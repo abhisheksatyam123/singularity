@@ -537,7 +537,16 @@ function tickCivGatheringInner(state) {
 
       if (!b || b.completed || b.hp <= 0) {
         u.targetBuildingId = null;
-        if (u.action === 'build') {
+        // Construction steps clear the movement coordinates. A late builder otherwise
+        // stays player-ordered with no destination. Keep explicit walks home intact.
+        const walkingHome = b?.completed && b.id === u.homeBuildingId &&
+          Number.isFinite(u.targetX) && Number.isFinite(u.targetY);
+        if (u.action === 'build' || (u.action === 'walk' && !walkingHome)) {
+          u.targetX = null;
+          u.targetY = null;
+          u.vx = 0;
+          u.vy = 0;
+          u.gatherPath = null;
           u.action = 'idle';
           u.playerOrdered = false;
         }
