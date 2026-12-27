@@ -66,7 +66,7 @@ const MAX_OCCLUDERS = 256;
 import { ChunkTextureCache } from './chunkTextureCache.js';
 import { CityAtlas } from './cityAtlas.js';
 import { TerrainGpuPass } from './terrainGpu.js';
-import { resolvePixelArtScale } from './pixelArt.js';
+import { campaignPixelScale, pixelSnappedView, resolvePixelArtScale } from './pixelArt.js';
 import { WorldInstancer } from './worldInstancer.js';
 import { NetworkGpuPass, isPlainNetTile } from './networkGpu.js';
 import { netActive } from '../renderer/net/state.js';
@@ -643,7 +643,7 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
     if (alpha <= 0) return null;
     if (alpha < 1) c.globalAlpha = alpha;
     toylandState.groundDone = toylandState.on; // the ground is already in the chunk
-    drawObject(c, t, tx, ty, AX, AY, indLookup, waterAt, fieldAt, null);
+    drawObject(c, t, tx, ty, AX, AY, indLookup, waterAt, fieldAt);
     toylandState.groundDone = false;
     if (alpha < 1) c.globalAlpha = 1;
     const p = this.tileCenterScreen(tx, ty);
@@ -707,20 +707,41 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
     this._demandDirty = true;
   }
 
+  /** CSS px per drawn pixel. Campaign: follows the zoom, so one art pixel is always one drawn pixel. */
+  _drawPixelScale(cam = this.camera) {
+    const base = this._pixelScale || resolvePixelArtScale();
+    return base > 1 && !this.fixedView && this.game?.state?.settings?.civRtsMode ? campaignPixelScale(cam.zoom) : base;
+  }
+
+  /** 2 = sprites are drawn with two pixels per art pixel, so units can use finer art. Needs a screen that can show it. */
+  _spriteFineScale(cam = this.camera) {
+    if (this.fixedView || !this.game?.state?.settings?.civRtsMode || !((this._pixelScale || resolvePixelArtScale()) > 1)) return 1;
+    const ratio = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    return this._drawPixelScale(cam) * ratio >= 2 ? 2 : 1;
+  }
+
+  /** Camera/size the GPU world layer is drawn with (see pixelSnappedView). */
+  _worldView(cam = this.camera) {
+    const ratio = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    return pixelSnappedView(cam, this._drawPixelScale(cam), ratio, !this.fixedView && (this._pixelScale || resolvePixelArtScale()) > 1);
+  }
+
   _syncSize() {
     const w = this.canvas.width | 0;
     const h = this.canvas.height | 0;
     if (!w || !h) return false;
-    const pxScale = this._pixelScale || resolvePixelArtScale();
-    this._pixelScale = pxScale;
-    const gw = pxScale > 1 ? Math.max(1, Math.round(this.camera.viewW / pxScale)) : w;
-    const gh = pxScale > 1 ? Math.max(1, Math.round(this.camera.viewH / pxScale)) : h;
+    this._pixelScale = this._pixelScale || resolvePixelArtScale();
+    const pxScale = this._drawPixelScale(), pixelated = pxScale > 1 || (this._pixelScale > 1 && !this.fixedView);
+    const wv = this._worldView();
+    const fine = pixelated ? this._spriteFineScale() : 1;
+    const gw = pixelated ? Math.max(1, Math.round(wv.viewW / pxScale)) * fine : w;
+    const gh = pixelated ? Math.max(1, Math.round(wv.viewH / pxScale)) * fine : h;
     const key = w + 'x' + h + ':' + gw + 'x' + gh + ':' + pxScale;
     if (key === this._sizeKey) return false;
     this._sizeKey = key;
-    this.gpuCanvas.style.width = this.camera.viewW + 'px';
-    this.gpuCanvas.style.height = this.camera.viewH + 'px';
-    this.gpuCanvas.style.imageRendering = pxScale > 1 ? 'pixelated' : 'auto';
+    this.gpuCanvas.style.width = wv.viewW + 'px';
+    this.gpuCanvas.style.height = wv.viewH + 'px';
+    this.gpuCanvas.style.imageRendering = pixelated ? 'pixelated' : 'auto';
     this._gpuBackend?.resize(gw, gh);
     this._demandDirty = true;
     return true;
@@ -752,17 +773,20 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
     }
     const cv = this.groundDecalCanvas;
     if (!cv) return null;
-    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; this.groundDecalCtx = null; }
+    // Drawn on the snapped world grid, so paths keep their pixels while panning too.
+    const wv = this._worldView(cam);
+    const cw = Math.round(wv.viewW * this.dpr), ch = Math.round(wv.viewH * this.dpr);
+    if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; this.groundDecalCtx = null; }
     if (!this.groundDecalCtx) this.groundDecalCtx = cv.getContext('2d');
     const c = this.groundDecalCtx;
     if (!c) return null;
     c.setTransform(1, 0, 0, 1, 0, 0);
-    c.clearRect(0, 0, w, h);
-    c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    c.clearRect(0, 0, cw, ch);
+    c.setTransform(this.dpr, 0, 0, this.dpr, wv.offX * this.dpr, wv.offY * this.dpr);
     this._decalDirty = true;
     this._demandDirty = true;
     this._decalCam = { x: cam.x, y: cam.y, zoom: cam.zoom, viewW: cam.viewW, viewH: cam.viewH,
-      w, h, dpr: this.dpr, map: state.map, key, terrain, drawn: false };
+      w, h, dpr: this.dpr, map: state.map, key, terrain, drawn: false, world: wv };
     return c;
   }
 
@@ -770,7 +794,8 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
     const tex = this._decalTex, c = this._decalCam;
     if (!tex || !c?.drawn || !this._gpuBackend) return;
     this._chunkQuad.clear();
-    this._chunkQuad.push(c.x - c.viewW / (2 * c.zoom), c.y - c.viewH / (2 * c.zoom), c.viewW / c.zoom, c.viewH / c.zoom, 0, 0, 1, 1, 1, 1, 1, 1);
+    const v = c.world;
+    this._chunkQuad.push(v.x - v.viewW / (2 * v.zoom), v.y - v.viewH / (2 * v.zoom), v.viewW / v.zoom, v.viewH / v.zoom, 0, 0, 1, 1, 1, 1, 1, 1);
     this._gpuBackend.drawBatch(tex, this._chunkQuad.activeView(), 1);
   }
 
@@ -807,6 +832,7 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
       this.gpuInstancer = null;
     } else if (this._worldGpu) {
       this.gpuInstancer = this._worldGpu;
+      this._worldGpu.fineScale = this._spriteFineScale();
     }
     // 1. Run transparent 2D overlay pass (also calls this.resize() -> this._syncSize())
     const tOv = performance.now();
@@ -841,9 +867,10 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
     const map = state.map;
     const range = cam.visibleTileRange();
     const pixelScale = cam.zoom * this.dpr;
-    const halfW = cam.viewW / (2 * cam.zoom);
-    const halfH = cam.viewH / (2 * cam.zoom);
-    const view = { x0: cam.x - halfW, y0: cam.y - halfH, x1: cam.x + halfW, y1: cam.y + halfH };
+    const wv = this._worldView(cam);
+    const halfW = wv.viewW / (2 * wv.zoom);
+    const halfH = wv.viewH / (2 * wv.zoom);
+    const view = { x0: wv.x - halfW, y0: wv.y - halfH, x1: wv.x + halfW, y1: wv.y + halfH };
 
     // Time-of-day color grade computed once and executed in GPU fragment shader
     const colorGradeOn = this.overlay.dayNight !== false && this.overlay.colorGradeEnabled !== false;
@@ -959,7 +986,7 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
         if (t.bridgeDeck !== undefined) drawBridgeVectorTile(c, t, sx, sy, this.heights, map, x, y, periodThemeActive());
         drawTrackDecor(c, t, map, this.heights, x, y, sx, sy, wireAlpha, detail, lamps);
         drawCatenaryPiece(c, wires, wireAlpha);
-        const piece = drawObject(c, t, x, y, sx, sy, indLookup, waterAt, fieldAt, null);
+        const piece = drawObject(c, t, x, y, sx, sy, indLookup, waterAt, fieldAt, this.game?.state?.history10k?.enabled !== true); // the campaign has its own resource nodes
         if (alpha < 1) c.globalAlpha = 1;
         return piece ? { piece, sx, sy } : null;
       },
@@ -1168,32 +1195,36 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
       }
       this._decalDirty = false;
     }
+    const fineScale = this._worldGpu?.fineScale || 1;
     const started = this._gpuBackend.beginFrame({
       clearColor: skyClearColor(emissive),
-      camX: cam.x,
-      camY: cam.y,
-      zoom: cam.zoom,
+      camX: wv.x,
+      camY: wv.y,
+      zoom: wv.zoom,
       dpr: this.dpr,
-      viewW: cam.viewW,
-      viewH: cam.viewH,
+      viewW: wv.viewW,
+      viewH: wv.viewH,
       gradeMix,
       nightEmissive: emissive,
       gradeTint,
+      fineScale,
     });
     if (!started) return;
+    // Same frame as the draw: the snapped image and its remainder must change together.
+    this.gpuCanvas.style.transform = wv.left || wv.top ? `translate(${wv.left}px, ${wv.top}px)` : '';
 
     if (this._terrainGpu) {
       const tg = this._terrainGpu;
       this._gpuBackend.runInPass((pass) => tg.draw(pass, {
-        camX: cam.x, camY: cam.y, zoom: cam.zoom, dpr: this.dpr, viewW: cam.viewW, viewH: cam.viewH,
+        camX: wv.x, camY: wv.y, zoom: wv.zoom, dpr: this.dpr, viewW: wv.viewW, viewH: wv.viewH,
         time: (performance.now() / 1000) % 4096, eraIndex: campaignCivEraIndex(state) || 0,
-        winter: getWinterBlend(), gradeTint, gradeMix,
+        winter: getWinterBlend(), gradeTint, gradeMix, ditherX: wv.ditherX, ditherY: wv.ditherY,
       }));
     }
     if (this._networkGpu) { // W8: native crisp road/rail ribbons: after terrain, before canvas overlay chunks / decal / sprites
       const ng = this._networkGpu;
       this._gpuBackend.runInPass((pass) => ng.draw(pass, {
-        camX: cam.x, camY: cam.y, zoom: cam.zoom, dpr: this.dpr, viewW: cam.viewW, viewH: cam.viewH,
+        camX: wv.x, camY: wv.y, zoom: wv.zoom, dpr: this.dpr, viewW: wv.viewW, viewH: wv.viewH,
         time: (performance.now() / 1000) % 4096, eraIndex: campaignCivEraIndex(state) || 0, gradeTint, gradeMix,
       }));
     }
@@ -1207,11 +1238,14 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
     }
     // W4a: GPU silhouette shadows (on the ground, over terrain/roads) then depth-sorted upright world sprites
     const wg = this._worldGpu;
-    if (wg && wg.active && state?.settings?.civRtsMode && (wg.spCount > 0 || wg.shCount > 0)) {
+    const drawSprites = wg && wg.active && state?.settings?.civRtsMode && (wg.spCount > 0 || wg.shCount > 0);
+    if (drawSprites) {
       wg.upload();
-      wg.setView(cam.viewW, cam.viewH, gradeTint, gradeMix);
-      this._gpuBackend.runInPass((pass) => { wg.renderShadows(pass); wg.renderSprites(pass); wg.renderXray(pass); });
+      wg.setView(wv.viewW, wv.viewH, gradeTint, gradeMix, wv.offX, wv.offY, this._drawPixelScale(cam));
+      this._gpuBackend.runInPass((pass) => { wg.renderShadows(pass); });
     }
+    if (fineScale > 1) this._gpuBackend.beginFinePass();
+    if (drawSprites) this._gpuBackend.runInPass((pass) => { wg.renderSprites(pass); wg.renderXray(pass); });
     for (let i = 0; i < this._depthOps.length; i++) {
       const op = this._depthOps[i];
       if (op.tex && op.count > 0) {

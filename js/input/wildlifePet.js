@@ -7,7 +7,7 @@
  * The renderer plays the pet clip while wildlifePetElapsed(animal, nowSec)
  * returns a number.
  */
-export const PET_SPECIES = new Set(['lion', 'lioness', 'tiger', 'tigress']);
+export const PET_SPECIES = new Set(['lion', 'lioness', 'tiger', 'tigress', 'cub']);
 export const PET_DURATION = 1.2; // seconds the pet clip plays
 const PET_HIT_RADIUS = 1.25; // world tiles from the tapped tile centre (tile-space fallback)
 

@@ -7,8 +7,10 @@
  * stage: 3 lush, 2 thinned, 1 sparse, 0 stump, -1 cleared override (no grove).
  * Zero DOM / renderer imports.
  */
+import { markTileDirty } from '../../world/map.js';
 import { buildingTileSet } from '../units/civBuildingIndex.js';
 import { allocId } from '../../core/state.js';
+import { groveTrunkCount } from './groveTrunks.js';
 
 const SPECIES = ['oak', 'pine', 'birch', 'mixed'];
 
@@ -34,6 +36,74 @@ export function treeSeed(state, tx, ty) {
   h = Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 0;
   h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
   return (h ^ (h >>> 16)) >>> 0;
+}
+
+/** Ticks of chop work (at base wood-step rate, speed-scaled) to fell one trunk. */
+export const CHOP_TICKS_PER_TRUNK = 40;
+/** Ticks a felled trunk spends falling before its logs can be collected. */
+export const FALL_TICKS = 72;
+
+function isWetTile(t) { return !!t && t.terrain === 'water'; }
+
+/** Shore = any of the 8 neighbouring tiles is water (mirrors renderer waterMaskAt in civWorldLayer.js). */
+export function groveIsShore(state, tx, ty) {
+  const m = state && state.map;
+  if (!m || !m.tiles) return false;
+  const w = m.width, h = m.height;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const x = tx + dx, y = ty + dy;
+      if (x < 0 || y < 0 || x >= w || y >= h) continue;
+      if (isWetTile(m.tiles[y * w + x])) return true;
+    }
+  }
+  return false;
+}
+
+// Legacy saves have only an amount. A partially used share is still one trunk.
+function freshCut(total, amount, maxAmount) {
+  const remaining = amount > 0 ? Math.max(1, Math.min(total, Math.ceil(total * amount / maxAmount))) : 0;
+  return { remaining, hits: 0, fallTick: null, dir: 1, logs: 0 };
+}
+
+function initCut(state, res) {
+  const { treeTileX: tx, treeTileY: ty } = res;
+  res.trunkTotal ??= groveTrunkCount(res.species, res.seed, groveIsShore(state, tx, ty));
+  res.cut ??= treeRecordAt(state, tx, ty)?.cut || freshCut(res.trunkTotal, res.amount, res.maxAmount);
+  return res.cut;
+}
+
+// Each standing trunk owns a share of the original amount. Stop at its lower
+// boundary, even with several cutters, so no work spills into a standing tree.
+export function workTree(state, res, unit, work, capacity) {
+  const cut = initCut(state, res);
+  const tick = state.tick || 0;
+  if (cut.fallTick == null) {
+    cut.dir = res.x - res.y < unit.x - unit.y ? -1 : 1;
+    cut.hits = Math.min(1, cut.hits + work / CHOP_TICKS_PER_TRUNK);
+    if (cut.hits === 1) {
+      cut.fallTick = tick;
+      // Drop the forest-floor tint once, not on every subsequent hauling tick.
+      if (cut.remaining === 1) markTileDirty(state.map, res.treeTileX, res.treeTileY);
+    }
+    syncHarvestedTree(state, res);
+    return 0;
+  }
+  if (tick < cut.fallTick + FALL_TICKS) return 0;
+  const share = res.maxAmount / res.trunkTotal;
+  const floor = (cut.remaining - 1) * share;
+  const harvested = Math.min(capacity, Math.max(0, res.amount - floor));
+  res.amount -= harvested;
+  if (res.amount <= floor + 1e-9) {
+    res.amount = floor;
+    cut.remaining--;
+    cut.hits = 0; cut.fallTick = null; cut.logs = 0;
+  } else {
+    cut.logs = Math.min(3, Math.ceil(3 * (res.amount - floor) / share));
+  }
+  syncHarvestedTree(state, res);
+  return harvested;
 }
 
 function hash2D(ix, iy, ms) {
@@ -240,10 +310,19 @@ function buildTreeGrove(state, tx, ty, tile) {
   } else {
     species = speciesFor(state, tile, tx, ty, seed);
   }
-  return {
+  const grove = {
     tx, ty, key, species, stage, amount, maxAmount, trees, seed,
     materializedId: rec ? aliveMaterializedId(state, rec.materializedId) : null,
   };
+  // Sequential felling state: only materialized/touched groves carry `cut`
+  // (untouched virtual groves omit it entirely so iteration stays cheap).
+  if (rec) {
+    const shore = groveIsShore(state, tx, ty);
+    const trunkTotal = groveTrunkCount(species, seed, shore);
+    grove.trunkTotal = trunkTotal;
+    grove.cut = rec.cut || freshCut(trunkTotal, amount, maxAmount);
+  }
+  return grove;
 }
 
 /**
@@ -287,15 +366,16 @@ export function materializeTreeResource(state, tx, ty) {
   if (!g || !(g.amount > 0)) return null;
   if (g.materializedId != null) {
     const ex = state.civResources.find((r) => r && r.id === g.materializedId);
-    if (ex) return ex;
+    if (ex) { initCut(state, ex); return ex; }
   }
   if (!Array.isArray(state.civResources)) state.civResources = [];
   const res = {
     id: allocId(state), type: 'wood', x: tx, y: ty, amount: g.amount, maxAmount: g.maxAmount,
     isTreeGrove: true, treeTileX: tx, treeTileY: ty, species: g.species, seed: g.seed,
   };
+  initCut(state, res);
   state.civResources.push(res);
-  setTreeRecord(state, tx, ty, { amount: g.amount, maxAmount: g.maxAmount, stage: g.stage, trees: g.trees, materializedId: res.id });
+  setTreeRecord(state, tx, ty, { amount: g.amount, maxAmount: g.maxAmount, stage: g.stage, trees: g.trees, materializedId: res.id, cut: res.cut });
   return res;
 }
 
@@ -310,6 +390,8 @@ export function syncHarvestedTree(state, res) {
   const base = tile ? baseTrees(tile) : 3;
   const baseStored = prev.baseTrees || base;
   const rec = { amount, maxAmount, stage, trees: treesForStage(stage, baseStored), baseTrees: baseStored, materializedId: amount > 0 ? res.id : null };
+  rec.cut = initCut(state, res);
+  if (!amount) rec.cut.remaining = 0;
   setTreeRecord(state, tx, ty, rec);
   if (tile) tile.trees = rec.trees;
 }
@@ -336,6 +418,7 @@ export function clearTreesInFootprint(state, x, y, w, h) {
       }
       if (tile.terrain === 'forest') tile.terrain = 'grass';
       tile.trees = 0;
+      markTileDirty(state.map, tx, ty);
       setTreeRecord(state, tx, ty, { amount: 0, maxAmount: 0, stage: -1, trees: 0, materializedId: null });
       n++;
     }
@@ -345,6 +428,7 @@ export function clearTreesInFootprint(state, x, y, w, h) {
 
 /** Remove any override at a tile (used when trees are planted again). */
 export function plantTreeAt(state, tx, ty) {
+  if (treeRecordAt(state, tx, ty)) markTileDirty(state.map, tx, ty);
   deleteTreeRecord(state, tx, ty);
 }
 

@@ -120,7 +120,7 @@ export function formatEraYear(year) {
 export function formatUnitAction(u) {
   if (!u) return 'Idle';
   const act = String(u.action || 'idle');
-  if (u.targetDeerId != null) return 'Hunting Deer';
+  if (u.targetDeerId != null) return 'Hunting';
   switch (act) {
     case 'chop': return 'Chopping Wood';
     case 'mine': return 'Mining';

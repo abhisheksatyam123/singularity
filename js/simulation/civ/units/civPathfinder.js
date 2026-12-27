@@ -4,7 +4,8 @@
  * zero imports from other simulation modules (cycle-free).
  */
 
-import { smoothUnitPath } from './civSteering.js';
+import { clearTileSegment, isWetTileValue } from './tileWater.js';
+import { isLandFootDry, smoothUnitPath } from './civSteering.js';
 import { pointInBuilding } from './civBuildingIndex.js';
 import { hasSplineBridgeAt } from '../../transport/spline/splineNet.js';
 
@@ -306,13 +307,14 @@ function passabilityTest(state, tiles, width, height, sx, sy, gx, gy, domain, mo
   return (tx, ty) => {
     if (tx < 0 || ty < 0 || tx >= width || ty >= height) return false;
     const idx = ty * width + tx;
-    if (idx === goalIdx) return true;
-    if (blocked && blocked.has(idx)) return false;
+    if (idx === goalIdx && (isNaval || !deterministicCivPaths(state))) return true;
+    if (idx !== goalIdx && blocked && blocked.has(idx)) return false;
     const tile = tiles[idx];
     if (!tile) return false;
-    const isWater = tile.terrain === 'water' || tile.isWater === true;
+    const isWater = isWetTileValue(tile);
     if (isNaval) return isWater;
-    return !isWater || hasSplineBridgeAt(state, tx + 0.5, ty + 0.5, 1.6);
+    if (!isWater) return true;
+    return deterministicCivPaths(state) ? isLandFootDry(state, tx + 0.25, ty + 0.25) : hasSplineBridgeAt(state, tx + 0.5, ty + 0.5, 1.6);
   };
 }
 
@@ -409,7 +411,7 @@ function searchSimplified(isTilePassable, width, sx, sy, gx, gy, maxNodes, probe
 /**
  * Compute a waypoint list from `(x0, y0)` to `(x1, y1)` for a Civ+RTS unit.
  * Uses a fast bounded 8-way A* search with a per-state non-enumerable LRU cache (256 entries)
- * and falls back cleanly to `[{ x: x1, y: y1 }]` if unreachable within the node budget.
+ * Campaign land routes return [] on failure rather than walking into the obstacle.
  *
  * @param {object} state
  * @param {number} x0
@@ -420,15 +422,16 @@ function searchSimplified(isTilePassable, width, sx, sy, gx, gy, maxNodes, probe
  * @returns {Array<{ x: number, y: number }>}
  */
 export function findCivUnitPath(state, x0, y0, x1, y1, opts = {}) {
-  const destX = Number.isFinite(x1) ? x1 : (Number.isFinite(x0) ? x0 : 0);
-  const destY = Number.isFinite(y1) ? y1 : (Number.isFinite(y0) ? y0 : 0);
+  let destX = Number.isFinite(x1) ? x1 : (Number.isFinite(x0) ? x0 : 0);
+  let destY = Number.isFinite(y1) ? y1 : (Number.isFinite(y0) ? y0 : 0);
 
   if (!Number.isFinite(x0) || !Number.isFinite(y0)) {
     return [{ x: destX, y: destY }];
   }
 
   const domain = opts.domain || 'land';
-  if (domain === 'air' || Math.hypot(destX - x0, destY - y0) <= 2.5) {
+  const land = domain === 'land' && deterministicCivPaths(state);
+  if (domain === 'air' || (!land && Math.hypot(destX - x0, destY - y0) <= 2.5)) {
     return [{ x: destX, y: destY }];
   }
 
@@ -445,6 +448,17 @@ export function findCivUnitPath(state, x0, y0, x1, y1, opts = {}) {
   const gx = Math.max(0, Math.min(width - 1, Math.floor(destX)));
   const gy = Math.max(0, Math.min(height - 1, Math.floor(destY)));
 
+  if (land) {
+    // +0.25 lies inside both the logical and drawn tile, unlike +0.5.
+    if (!isLandFootDry(state, destX, destY)) {
+      destX = gx + 0.25;
+      destY = gy + 0.25;
+      if (!isLandFootDry(state, destX, destY)) return [];
+    }
+    if (Math.hypot(destX - x0, destY - y0) <= 2.5 && clearTileSegment(state, x0, y0, destX, destY, isLandFootDry)) {
+      return [{ x: destX, y: destY }];
+    }
+  }
   if (sx === gx && sy === gy) {
     return [{ x: destX, y: destY }];
   }
@@ -500,7 +514,7 @@ export function findCivUnitPath(state, x0, y0, x1, y1, opts = {}) {
   }
   if (!opts.ignoreBudget) budget.used++;
 
-  const maxNodes = nodeBudget(opts);
+  const maxNodes = land && opts.maxNodes == null ? 2500 : nodeBudget(opts);
   const fullKey = cacheKey + ':' + maxNodes;
   const isPassable = passabilityTest(state, tiles, width, height, sx, sy, gx, gy, domain, moverFactionId);
   let entry = cache.get(fullKey);
@@ -513,6 +527,7 @@ export function findCivUnitPath(state, x0, y0, x1, y1, opts = {}) {
     cache.delete(fullKey);
     const probes = new Set();
     const res = searchSimplified(isPassable, width, sx, sy, gx, gy, maxNodes, probes);
+    if (land && !res.found) return [];
     simplified = res.simplified;
     if (res.found) {
       if (cache.size >= PATH_CACHE_MAX) {
@@ -521,6 +536,14 @@ export function findCivUnitPath(state, x0, y0, x1, y1, opts = {}) {
       }
       cache.set(fullKey, { simplified, probes: Int32Array.from(probes) });
     }
+  }
+  if (land) {
+    // Smooth only after including the actual endpoints. Never replace a tested
+    // final leg with an untested diagonal across the shore.
+    const points = [{ x: sx + 0.25, y: sy + 0.25 }];
+    for (const wp of simplified) points.push({ x: wp.x - 0.25, y: wp.y - 0.25 });
+    points.push({ x: destX, y: destY });
+    return smoothUnitPath(state, x0, y0, points, domain);
   }
   const smoothed = smoothUnitPath(state, x0, y0, simplified, domain);
   const templatePath = Array.isArray(smoothed) && smoothed.length > 0 ? smoothed : simplified;
@@ -555,10 +578,11 @@ export function blockedTileAhead(state, unit, wx, wy, destX, destY, domain = 'la
     const ty = Math.floor(py);
     if (tx < 0 || ty < 0 || tx >= width || ty >= map.height) return -1;
     const idx = ty * width + tx;
+    if (domain === 'land' && !isLandFootDry(state, px, py)) return idx;
     if (idx === destIdx) continue;
     const tile = map.tiles[idx];
     if (!tile) continue;
-    const isWater = tile.terrain === 'water' || tile.isWater === true;
+    const isWater = isWetTileValue(tile);
     if (domain === 'naval' ? !isWater : isWater && !hasSplineBridgeAt(state, px, py)) return idx;
     for (const b of state.civBuildings || []) {
       if (!b || !b.completed || !(b.hp > 0) || !pointInBuilding(px, py, b)) continue;

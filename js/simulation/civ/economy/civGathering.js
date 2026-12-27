@@ -16,11 +16,11 @@ import {
 } from '../units/civUnits.js';
 import { getDayHour, isNightHour } from '../../world/dayCycle.js';
 import { getFactionWonderBonuses } from './civWonders.js';
-import { findNearestTreeGrove, materializeTreeResource, syncHarvestedTree } from './civTrees.js';
+import { findNearestTreeGrove, materializeTreeResource, workTree } from './civTrees.js';
 import { invalidateCivPathCache, findCivUnitPath, blockedTileAhead } from '../units/civPathfinder.js';
 import { hasLineOfSight, isLandFootDry } from '../units/civSteering.js';
 import { findConstructionJob, isGatedJobOpen, isPlayerVillager, nearestJobReach, canAdvanceCivBuilding, resumeEarlierJob } from './campaignBuilders.js';
-import { tickCivGame, getCivDeer, findNearestDeer, killCivDeer } from './civHerds.js';
+import { tickCivGame, getCivDeer, findNearestDeer, killCivDeer, noteAnimalStruck } from './civHerds.js';
 
 const NON_GATHERING_CIVILIANS = new Set([
   'trade_cart',
@@ -31,7 +31,6 @@ const NON_GATHERING_CIVILIANS = new Set([
 ]);
 
 const MAX_FLOATING_EVENTS = 40;
-const MAX_SFX_QUEUE = 20;
 const BUILD_RANGE = 2.0;
 const DROPOFF_RANGE = 2.2;
 const WOOD_CHOP_RATE_MULT = 0.125; // 0.4/tick*0.125 = 0.05/tick -> 10 wood in ~200 ticks (~5s at 40 ticks/s)
@@ -56,19 +55,6 @@ function pushFloatingEvent(state, event) {
   });
   if (state.civFloatingEvents.length > MAX_FLOATING_EVENTS) {
     state.civFloatingEvents.splice(0, state.civFloatingEvents.length - MAX_FLOATING_EVENTS);
-  }
-}
-
-/**
- * Push a sound-effect cue into `state.civSfxQueue`, capping length at 20.
- * @param {object} state
- * @param {string} cue
- */
-function pushSfxCue(state, cue) {
-  if (!Array.isArray(state.civSfxQueue)) state.civSfxQueue = [];
-  state.civSfxQueue.push(cue);
-  if (state.civSfxQueue.length > MAX_SFX_QUEUE) {
-    state.civSfxQueue.splice(0, state.civSfxQueue.length - MAX_SFX_QUEUE);
   }
 }
 
@@ -98,32 +84,10 @@ function stepUnitToward(state, u, tx, ty, speed, action) {
     rawStepToward(u, tx, ty, speed, action);
     return;
   }
-  const landOk = (x, y) => hasLineOfSight(state, x, y, x, y, 'land');
-  // Clamp a water / off-map destination to the nearest land tile centre.
+  const landOk = (x, y) => isLandFootDry(state, x, y);
   if (!landOk(tx, ty)) {
-    let best = null;
-    let bestD = Infinity;
-    const cx = Math.floor(tx);
-    const cy = Math.floor(ty);
-    for (let r = 1; r <= 8 && !best; r++) {
-      for (let oy = -r; oy <= r; oy++) {
-        for (let ox = -r; ox <= r; ox++) {
-          if (Math.max(Math.abs(ox), Math.abs(oy)) !== r) continue;
-          const px = cx + ox + 0.5;
-          const py = cy + oy + 0.5;
-          if (!landOk(px, py)) continue;
-          const d = Math.hypot(px - tx, py - ty);
-          if (d < bestD) {
-            bestD = d;
-            best = { x: px, y: py };
-          }
-        }
-      }
-    }
-    if (best) {
-      tx = best.x;
-      ty = best.y;
-    }
+    tx = Math.floor(tx) + 0.25;
+    ty = Math.floor(ty) + 0.25;
   }
   // Already stranded on water: walk out directly.
   if (!landOk(u.x, u.y)) {
@@ -155,50 +119,23 @@ function stepUnitToward(state, u, tx, ty, speed, action) {
         u.vy = 0;
         return;
       }
+      if (!wps.length) {
+        u.gatherPath = null;
+        u.targetResourceId = u.targetDeerId = u.targetBuildingId = u.targetJobId = null;
+        u.playerOrdered = false;
+        rawStepToward(u, u.x, u.y, speed, 'idle');
+        return;
+      }
       gp = { key, wps: wps.slice() };
       if (replan) gp.replanTile = ahead;
       u.gatherPath = gp;
     }
-    // Shoreline waypoints inside the dry-foot margin can never be stood on exactly (snap pushes the unit
-    // inland), so treat them as reached when within ~0.55 tile.
-    while (
-      gp.wps.length > 1 &&
-      Math.hypot(gp.wps[0].x - u.x, gp.wps[0].y - u.y) < (isLandFootDry(state, gp.wps[0].x, gp.wps[0].y) ? 0.2 : 0.55)
-    ) gp.wps.shift();
     gx = gp.wps[0].x;
     gy = gp.wps[0].y;
-    if (!landOk(gx, gy)) {
-      gx = tx;
-      gy = ty;
-    } else if (!isLandFootDry(state, gx, gy)) {
-      // Shoreline waypoint inside the dry-foot margin: aim at the nearest margin-safe point instead.
-      let best = null;
-      let bestScore = -1;
-      for (let r = 0.25; r <= 1.01 && !best; r += 0.25) {
-        for (let a = 0; a < 16; a++) {
-          const nx = gx + Math.cos((a * Math.PI) / 8) * r;
-          const ny = gy + Math.sin((a * Math.PI) / 8) * r;
-          if (!isLandFootDry(state, nx, ny)) continue;
-          let score = 0;
-          for (let k = 0; k < 8; k++) {
-            if (isLandFootDry(state, nx + Math.cos((k * Math.PI) / 4) * 0.4, ny + Math.sin((k * Math.PI) / 4) * 0.4)) score++;
-          }
-          if (score > bestScore) {
-            bestScore = score;
-            best = { x: nx, y: ny };
-          }
-        }
-      }
-      if (best) {
-        gx = best.x;
-        gy = best.y;
-      }
-    }
     if (!stepOk(gx, gy)) {
-      // Slide along whichever axis stays on land (shoreline corner cutting).
-      if (stepOk(gx, u.y)) gy = u.y;
-      else if (stepOk(u.x, gy)) gx = u.x;
-      else gp.wps = [];
+      u.gatherPath = null;
+      rawStepToward(u, u.x, u.y, speed, action);
+      return;
     }
     if (Math.hypot(gx - u.x, gy - u.y) <= speed && gp.wps.length > 1) gp.wps.shift();
   } else {
@@ -377,14 +314,75 @@ export function tickCivGathering(state) {
   }
 }
 
+/** A land soldier with a Hunt order, free to follow it: enemies come first (civCombat.js). */
+function isSoldierOnHunt(u) {
+  return u.role !== 'civilian' && u.role !== 'naval' && u.role !== 'air_ai' && u.targetUnitId == null && u.hp > 0
+    && u.action !== 'dead' && u.action !== 'riding' && u.insideBuildingId == null && u.embarkedIn == null;
+}
+
+/**
+ * Chase the animal in targetDeerId and strike it (action 'attack'). A struck cat may fight back (civPredators.js).
+ * @returns {boolean} false when the hunt is over and the unit may do something else this tick
+ */
+function huntAnimal(state, u, uDef, mult, speed, tick) {
+  const civilian = u.role === 'civilian', deer = getCivDeer(state, u.targetDeerId);
+  if (!deer || deer.state === 'dead' || !(deer.hp > 0)) {
+    u.targetDeerId = null;
+    const carcass = civilian && deer && deer.carcassResourceId != null ? getResourceById(state, deer.carcassResourceId) : null;
+    if (carcass && carcass.amount > 0) {
+      u.targetResourceId = carcass.id;
+      u.action = 'walk';
+    } else if (u.carryAmt > 0) {
+      u.action = 'haul';
+    } else {
+      u.action = 'idle';
+      u.playerOrdered = false;
+    }
+    return false;
+  }
+  if (civilian && u.attackCooldown > 0) u.attackCooldown -= 1; // civCombat.js counts it down for soldiers
+  if (Math.hypot(deer.x - u.x, deer.y - u.y) > HUNT_RANGE) {
+    stepUnitToward(state, u, deer.x, deer.y, speed, 'walk');
+    return true;
+  }
+  u.action = 'attack';
+  u.vx = 0;
+  u.vy = 0;
+  u.targetX = null;
+  u.targetY = null;
+  u.dir = ((Math.round(Math.atan2(deer.y - u.y, deer.x - u.x) / (Math.PI / 4)) % 8) + 8) % 8;
+  if (u.attackCooldown > 0) return true;
+  deer.hp -= Math.max(1, Math.round((Number(uDef?.attack) || 3) * mult.attackMult));
+  u.attackCooldown = Math.max(1, Number(uDef?.attackCooldown) || 30);
+  noteAnimalStruck(state, deer, u);
+  if (deer.hp > 0) return true;
+  const carcass = killCivDeer(state, deer);
+  pushFloatingEvent(state, {
+    kind: 'hunt',
+    text: (deer.species || 'deer').replace(/^./, (c) => c.toUpperCase()) + ' hunted',
+    x: deer.x,
+    y: deer.y,
+    tick,
+  });
+  u.targetDeerId = null;
+  if (carcass && civilian) {
+    u.targetResourceId = carcass.id;
+    u.action = 'walk';
+  } else {
+    u.action = 'idle';
+    if (!civilian) u.playerOrdered = false;
+  }
+  return true;
+}
+
 function tickCivGatheringInner(state) {
+  const tick = state.tick || 0;
   initCivState(state);
   // Deer AI first, so hunters chase this tick's deer positions.
   tickCivGame(state);
 
   const hour = getDayHour(state);
   const night = isNightHour(hour);
-  const tick = Number.isFinite(state.tick) ? state.tick : 0;
 
   const multCache = new Map();
   const getMults = (factionId) => {
@@ -418,7 +416,13 @@ function tickCivGatheringInner(state) {
 
   for (let i = 0; i < state.civUnits.length; i++) {
     const u = state.civUnits[i];
-    if (!u || u.role !== 'civilian' || NON_GATHERING_CIVILIANS.has(u.typeId)) continue;
+    if (!u) continue;
+    if (u.targetDeerId != null && isSoldierOnHunt(u)) {
+      const uDef = CIV_UNIT_BY_ID[u.typeId], mult = getMults(u.factionId);
+      huntAnimal(state, u, uDef, mult, (Number(uDef?.speed) || 0.055) * mult.moveSpeedMult, tick);
+      continue;
+    }
+    if (u.role !== 'civilian' || NON_GATHERING_CIVILIANS.has(u.typeId)) continue;
     if (
       u.hp <= 0 ||
       u.action === 'dead' ||
@@ -540,62 +544,9 @@ function tickCivGatheringInner(state) {
       }
     }
 
-    // 1b. Hunting: chase the target deer, strike it (action 'attack'), and
-    // turn the kill into a food carcass to gather/haul below.
-    if (u.targetDeerId != null && !(u.carryAmt >= carryCap || (u.action === 'haul' && u.carryAmt > 0))) {
-      const deer = getCivDeer(state, u.targetDeerId);
-      if (!deer || deer.state === 'dead' || !(deer.hp > 0)) {
-        u.targetDeerId = null;
-        const carcass = deer && deer.carcassResourceId != null ? getResourceById(state, deer.carcassResourceId) : null;
-        if (carcass && carcass.amount > 0) {
-          u.targetResourceId = carcass.id;
-          u.action = 'walk';
-        } else if (u.carryAmt > 0) {
-          u.action = 'haul';
-        } else {
-          u.action = 'idle';
-          u.playerOrdered = false;
-        }
-        // Fall through: the hauling/gathering/auto sections below take over.
-      } else {
-        if (u.attackCooldown > 0) u.attackCooldown -= 1;
-        const dist = Math.hypot(deer.x - u.x, deer.y - u.y);
-        if (dist <= HUNT_RANGE) {
-          u.action = 'attack';
-          u.vx = 0;
-          u.vy = 0;
-          u.targetX = null;
-          u.targetY = null;
-          u.dir = ((Math.round(Math.atan2(deer.y - u.y, deer.x - u.x) / (Math.PI / 4)) % 8) + 8) % 8;
-          if (u.attackCooldown <= 0) {
-            const damage = Math.max(1, Math.round((Number(uDef?.attack) || 3) * mult.attackMult));
-            deer.hp -= damage;
-            u.attackCooldown = Math.max(1, Number(uDef?.attackCooldown) || 30);
-            if (deer.hp <= 0) {
-              deer.hp = 0;
-              const carcass = killCivDeer(state, deer);
-              pushFloatingEvent(state, {
-                kind: 'hunt',
-                text: 'Deer hunted',
-                x: deer.x,
-                y: deer.y,
-                tick,
-              });
-              u.targetDeerId = null;
-              if (carcass) {
-                u.targetResourceId = carcass.id;
-                u.action = 'walk';
-              } else {
-                u.action = 'idle';
-              }
-            }
-          }
-        } else {
-          stepUnitToward(state, u, deer.x, deer.y, speed, 'walk');
-        }
-        continue;
-      }
-    }
+    // 1b. Hunting: a kill becomes a food carcass to gather/haul below.
+    if (u.targetDeerId != null && !(u.carryAmt >= carryCap || (u.action === 'haul' && u.carryAmt > 0))
+      && huntAnimal(state, u, uDef, mult, speed, tick)) continue;
 
     // 2. Hauling & Drop-off
     if (u.carryAmt >= carryCap || (u.action === 'haul' && u.carryAmt > 0)) {
@@ -633,21 +584,6 @@ function tickCivGatheringInner(state) {
             state.civStats.resourcesGathered =
               (Number(state.civStats.resourcesGathered) || 0) + deposited;
           }
-
-          // Only float a dropoff label for a visible (>0) deposit; "+0" text fell through
-          // to raw canvas text in civWorldLayer when civMarkers filtered it out.
-          if (deposited > 0) {
-            pushFloatingEvent(state, {
-              kind: 'dropoff',
-              resource: resType,
-              amount: deposited,
-              text: '+' + deposited + ' ' + resType,
-              x: cx,
-              y: cy,
-              tick,
-            });
-          }
-          pushSfxCue(state, 'dropoff');
 
           u.carryAmt = 0;
           u.vx = 0;
@@ -706,14 +642,14 @@ function tickCivGatheringInner(state) {
           const techGatherMult = getTechMods(u.factionId).gatherRateMult;
           const stepAmt = gatherRate * (res.type === 'wood' ? WOOD_CHOP_RATE_MULT : 1) * mult.gatherSpeedMult * techGatherMult * ironSmithMult;
           const room = Math.max(0, carryCap - u.carryAmt);
-          const harvested = Math.min(res.amount, stepAmt, room);
-          u.carryAmt += harvested;
-          res.amount = Math.max(0, res.amount - harvested);
-          if (res.isTreeGrove) syncHarvestedTree(state, res);
-
-          if (res.amount <= 0 || u.carryAmt >= carryCap) {
-            u.action = 'haul';
+          const capacity = Math.min(res.amount, stepAmt, room);
+          if (res.isTreeGrove) {
+            u.carryAmt += workTree(state, res, u, stepAmt / (0.4 * WOOD_CHOP_RATE_MULT), capacity);
+          } else {
+            u.carryAmt += capacity;
+            res.amount -= capacity;
           }
+          if (res.amount <= 0 || u.carryAmt >= carryCap) u.action = 'haul';
         } else {
           // Fan gatherers around a resource ring inside GATHER_RANGE instead of converging on the exact centre.
           const slotAngle = ((((Number(u.id) || 0) * 2.399963229728653) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
@@ -759,7 +695,7 @@ function tickCivGatheringInner(state) {
       const faction = getCivFaction(state, u.factionId);
       const foodStock = Number(faction?.stockpile?.food) || 0;
       if (foodStock < AUTO_HUNT_FOOD_MAX) {
-        const deer = findNearestDeer(state, u.x, u.y, AUTO_HUNT_RANGE, true);
+        const deer = findNearestDeer(state, u.x, u.y, AUTO_HUNT_RANGE, true, true); // no cats: they fight back
         if (deer) {
           u.targetDeerId = deer.id;
           u.action = 'walk';

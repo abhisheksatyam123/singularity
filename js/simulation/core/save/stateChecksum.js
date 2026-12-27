@@ -477,6 +477,17 @@ export function stateChecksum(state) {
       h = mixInt(h, Number(d.herdId) || 0);
       h = mixInt(h, d.carcassResourceId == null ? -1 : Number(d.carcassResourceId) || 0);
       h = mixStr(h, d.state || '');
+      h = mixInt(h, Number(d.stateTicks) || 0);
+      h = mixInt(h, d.preyId == null ? -1 : Number(d.preyId) || 0);
+      h = mixInt(h, Math.round((Number(d.stamina) || 0) * 4));
+      h = mixInt(h, Number(d.wary) || 0);
+      h = mixInt(h, d.foeId == null ? -1 : Number(d.foeId) || 0);
+      h = mixInt(h, Number(d.hunger) || 0);
+      h = mixInt(h, Number(d.foeTicks) || 0);
+      h = mixInt(h, Number(d.foeRest) || 0);
+      h = mixInt(h, Number(d.cornerTicks) || 0);
+      h = mixInt(h, Math.round((Number(d.homeX) || 0) * 10));
+      h = mixInt(h, Math.round((Number(d.homeY) || 0) * 10));
     }
   }
 

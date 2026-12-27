@@ -6,9 +6,9 @@
 
 /** Whether a map tile is water. */
 export function isWetTileValue(t) {
-  if (t.isWater) return true;
+  if (t.isWater || t.water || t.canal) return true;
   const terrain = t.terrain;
-  return terrain === 'water' || terrain === 'river' || terrain === 'deep_water' || terrain === 'ocean' || terrain === 'sea' || terrain === 'canal';
+  return terrain === 'water' || terrain === 'river' || terrain === 'deep_water' || terrain === 'ocean' || terrain === 'sea' || terrain === 'canal' || terrain === 'lake';
 }
 
 /**
@@ -72,4 +72,23 @@ export function tileClass(cache, tx, ty) {
     cache.classes[i] = c = !t ? TILE_MISSING : isWetTileValue(t) ? TILE_WET : TILE_DRY;
   }
   return c;
+}
+
+/** Traverse each half-tile interval used by simulation and display coordinates. */
+export function clearTileSegment(context, x0, y0, x1, y1, passable) {
+  // Check each interval between floor and rounded tile boundaries, including
+  // tiny diagonal clips of a bank that evenly spaced probes can miss.
+  const dx = x1 - x0, dy = y1 - y0;
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return false;
+  const sx = dx ? 0.5 / Math.abs(dx) : Infinity, sy = dy ? 0.5 / Math.abs(dy) : Infinity;
+  let ax = dx ? ((dx > 0 ? Math.floor(x0 * 2) + 1 : Math.ceil(x0 * 2) - 1) * 0.5 - x0) / dx : Infinity;
+  let ay = dy ? ((dy > 0 ? Math.floor(y0 * 2) + 1 : Math.ceil(y0 * 2) - 1) * 0.5 - y0) / dy : Infinity;
+  for (let t = 0; t < 1;) {
+    const next = Math.min(ax, ay, 1), mid = (t + next) / 2;
+    if (!passable(context, x0 + dx * mid, y0 + dy * mid)) return false;
+    if (ax === next) ax += sx;
+    if (ay === next) ay += sy;
+    t = next;
+  }
+  return passable(context, x1, y1);
 }

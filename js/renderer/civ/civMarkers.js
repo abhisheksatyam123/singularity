@@ -363,7 +363,7 @@ export function estimateBuildingRoofHeight(typeId, eraIndex = 0, constructionPct
   }
 }
 
-function drawConstructionLabel(ctx, cx, bottomY, zoom, progress) {
+function drawConstructionLabel(ctx, cx, bottomY, zoom, progress, skipBar = false) {
   const pct = clamp(Number.isFinite(progress) ? progress : 0, 0, 1);
   const label = `Constructing ${Math.round(pct * 100)}%`;
   const fontPx = Math.round(clamp(11 * Math.pow(clamp(zoom, 0.55, 2), 0.28), 11, 15));
@@ -396,22 +396,24 @@ function drawConstructionLabel(ctx, cx, bottomY, zoom, progress) {
   ctx.fillStyle = '#f8fafc';
   ctx.fillText(label, cx, pillTop + pillH * 0.5 + 0.5);
 
-  // Thin progress bar directly underneath the pill
-  traceRoundedRect(ctx, left, barY, barW, barH, barH * 0.5);
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
-  ctx.fill();
+  if (!skipBar) {
+    // Thin progress bar directly underneath the pill
+    traceRoundedRect(ctx, left, barY, barW, barH, barH * 0.5);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.fill();
 
-  ctx.save();
-  traceRoundedRect(ctx, left, barY, barW, barH, barH * 0.5);
-  ctx.clip();
-  ctx.fillStyle = '#4ade80';
-  ctx.fillRect(left, barY, barW * pct, barH);
-  ctx.restore();
+    ctx.save();
+    traceRoundedRect(ctx, left, barY, barW, barH, barH * 0.5);
+    ctx.clip();
+    ctx.fillStyle = '#4ade80';
+    ctx.fillRect(left, barY, barW * pct, barH);
+    ctx.restore();
 
-  traceRoundedRect(ctx, left, barY, barW, barH, barH * 0.5);
-  ctx.strokeStyle = 'rgba(2, 6, 23, 0.88)';
-  ctx.lineWidth = 1;
-  ctx.stroke();
+    traceRoundedRect(ctx, left, barY, barW, barH, barH * 0.5);
+    ctx.strokeStyle = 'rgba(2, 6, 23, 0.88)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -429,6 +431,7 @@ export function drawBuildingFeedback(ctx, sx, sy, zoom, options = {}) {
     constructionPct = 0,
     hpLabel = null,
     minTopY = null,
+    skipBars = false,
   } = options || {};
 
   let baseTopY = sy - (Math.max(0, roofHeight) + 10) * zoom;
@@ -444,9 +447,11 @@ export function drawBuildingFeedback(ctx, sx, sy, zoom, options = {}) {
     hpHeight = Math.max(3, 3.4 * zoom);
     hpBorder = Math.max(1, 0.9 * zoom);
     const width = Math.max(24, 28 * zoom);
-    ctx.save();
-    drawHpBar(ctx, sx, baseTopY, width, hpHeight, hpRatio, hpBorder);
-    ctx.restore();
+    if (!skipBars) {
+      ctx.save();
+      drawHpBar(ctx, sx, baseTopY, width, hpHeight, hpRatio, hpBorder);
+      ctx.restore();
+    }
     if (hpLabel && !showConstruction) {
       const fs = Math.max(9, 10 * zoom);
       ctx.save();
@@ -470,7 +475,7 @@ export function drawBuildingFeedback(ctx, sx, sy, zoom, options = {}) {
 
   if (showConstruction) {
     const bottomY = baseTopY - (showHp ? hpHeight + hpBorder * 2 + 6 : 4);
-    drawConstructionLabel(ctx, sx, bottomY, zoom, constructionPct);
+    drawConstructionLabel(ctx, sx, bottomY, zoom, constructionPct, skipBars);
   }
 }
 

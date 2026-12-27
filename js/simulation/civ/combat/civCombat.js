@@ -605,6 +605,16 @@ function applyUnitDamage(
 }
 
 /**
+ * A wild animal (civPredators.js) hurts a unit: the damage and death of any other fight, without an attacking unit or
+ * faction, so nobody is credited with a kill and the victim does not turn on a unit.
+ */
+export function applyAnimalDamage(state, targetUnit, damage) {
+  applyUnitDamage(state, targetUnit, damage, null, null, new Map(), new Map((state.civBuildings || []).map((b) => [b?.id, b])));
+  pushVfxEvent(state, 'hit_spark', targetUnit.x, targetUnit.y, '#fde047', 0.65, 0.25);
+  queueSfx(state, 'melee');
+}
+
+/**
  * A civilian that can fight (config attack > 0: villager, general, spy, iron smith) turns on the unit that just
  * hit it, unless it is already fighting, on a Move order (fleeing), or inside a building / vehicle / ship.
  * Civilians never search for enemies on their own; this and a player Attack order are the only ways they fight.
@@ -1443,7 +1453,7 @@ function resumeCombatOrders(ctx, u) {
         u.vy = 0;
       }
     }
-  } else if (u.action === 'attack') {
+  } else if (u.action === 'attack' && u.targetDeerId == null) {
     u.action = 'idle';
     u.vx = 0;
     u.vy = 0;

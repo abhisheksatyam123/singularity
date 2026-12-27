@@ -22,8 +22,9 @@ export const MAX_INSTANCE_SHEAR = 0.25;
 
 export const WORLD_SPRITE_WGSL = /* wgsl */ `
 struct U {
-  view: vec4<f32>,   // viewW, viewH (css px), 0, 0
+  view: vec4<f32>,   // viewW, viewH (css px), offset added to screen anchors (css px)
   grade: vec4<f32>,  // gradeTint rgb, gradeMix
+  snap: vec4<f32>,   // drawn pixels per art pixel (1 = the target has one pixel per art pixel), css px per art pixel
 };
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var tex: texture_2d_array<f32>;
@@ -32,7 +33,7 @@ struct U {
 struct VIn {
   @builtin(vertex_index) vi: u32,
   @location(0) a: vec4<f32>,    // ax, ay (screen anchor = ground baseline point), sw, sh
-  @location(1) b: vec4<f32>,    // pivotX, pivotY (0..1), 2 * layer + flipX, mode + shear (mode = round(w): 0 sprite, 1 shadow, 2 x-ray; shear = w - mode)
+  @location(1) b: vec4<f32>,    // pivotX, pivotY (0..1), 4 * layer + 2 * fine + flipX, mode + shear (mode = round(w): 0 sprite, 1 shadow, 2 x-ray; shear = w - mode)
   @location(2) uv: vec4<f32>,   // u0, v0, u1, v1
   @location(3) tint: vec4<f32>, // sprite: r,g,b,alpha | shadow: skewX, scaleY, -, alpha
 };
@@ -42,6 +43,8 @@ struct VOut {
   @location(1) tint: vec4<f32>,
   @location(2) shadow: f32,
   @location(3) @interpolate(flat) layer: u32,
+  @location(4) quad: vec2<f32>,                  // 0..1 inside the sprite; outside on the extra border
+  @location(5) @interpolate(flat) coarse: u32,   // 1 = keep this sprite on the art pixel grid
 };
 
 @vertex
@@ -49,8 +52,12 @@ fn vs_main(in: VIn) -> VOut {
   var corners = array<vec2<f32>, 6>(
     vec2<f32>(0.0, 0.0), vec2<f32>(1.0, 0.0), vec2<f32>(0.0, 1.0),
     vec2<f32>(0.0, 1.0), vec2<f32>(1.0, 0.0), vec2<f32>(1.0, 1.0));
-  let cn = corners[in.vi];
+  var cn = corners[in.vi];
   let flags = u32(in.b.z);
+  let shadowMode = floor(in.b.w + 0.5) == 1.0;
+  let coarse = u.snap.x > 1.5 && !shadowMode && (flags & 2u) == 0u;
+  // One art pixel of border, so that whole art pixels are covered; fs_main cuts it back on the art grid.
+  if (coarse) { cn = cn + (cn * 2.0 - 1.0) * u.snap.y / max(in.a.zw, vec2<f32>(0.001)); }
   let flip = (flags & 1u) != 0u;
   let cxu = select(cn.x, 1.0 - cn.x, flip);
   let pxn = select(in.b.x, 1.0 - in.b.x, flip);
@@ -60,23 +67,40 @@ fn vs_main(in: VIn) -> VOut {
   // per-instance horizontal shear about the ground baseline (tree wind): dx = shear * height, root fixed
   let shear = in.b.w - mode;
   var p = vec2<f32>(lx + up * shear, -up);
+  // Mode -1 stores rotation in turns in the fractional part, preserving the 64-byte stride.
+  if (mode < -0.5) {
+    let angle = shear * 6.28318530718;
+    let c = cos(angle); let sn = sin(angle);
+    p = vec2<f32>(lx * c + up * sn, lx * sn - up * c);
+  }
   if (mode > 0.5 && mode < 1.5) {
     // sheared + compressed silhouette lying on the ground plane (follows the sprite's own sway)
     p = vec2<f32>(lx + up * in.tint.x + up * shear, up * in.tint.y);
   }
-  let s = vec2<f32>(in.a.x, in.a.y) + p;
+  let s = vec2<f32>(in.a.x, in.a.y) + u.view.zw + p;
   var o: VOut;
   o.pos = vec4<f32>(s.x / u.view.x * 2.0 - 1.0, 1.0 - s.y / u.view.y * 2.0, 0.0, 1.0);
   o.uv = vec2<f32>(mix(in.uv.x, in.uv.z, cxu), mix(in.uv.y, in.uv.w, cn.y));
   o.tint = in.tint;
   o.shadow = mode;
-  o.layer = flags >> 1u;
+  o.layer = flags >> 2u;
+  o.quad = cn;
+  o.coarse = select(0u, 1u, coarse);
   return o;
 }
 
 @fragment
 fn fs_main(in: VOut) -> @location(0) vec4<f32> {
-  let t = textureSample(tex, smp, in.uv, in.layer);
+  // On a finer target every drawn pixel of an ordinary sprite takes the value at the centre of its art pixel.
+  let ux = dpdx(in.uv); let uy = dpdy(in.uv); let qx = dpdx(in.quad); let qy = dpdy(in.quad);
+  var uv = in.uv;
+  if (in.coarse == 1u) {
+    let d = (floor(in.pos.xy / u.snap.x) + 0.5) * u.snap.x - in.pos.xy;
+    uv = uv + ux * d.x + uy * d.y;
+    let q = in.quad + qx * d.x + qy * d.y;
+    if (q.x < 0.0 || q.y < 0.0 || q.x >= 1.0 || q.y >= 1.0) { discard; }
+  }
+  let t = textureSampleLevel(tex, smp, uv, in.layer, 0.0);
   if (in.shadow > 1.5) {
     // W14a x-ray ghost: the unit's own pixels lifted toward a light tint, drawn over whatever occludes it
     let a = t.a * in.tint.w;
@@ -338,7 +362,9 @@ export class WorldInstancer {
     this.stats = { instances: 0, shadows: 0, draws: 0, pages: 0, sprites: 0, uploads: 0 };
     this.buffer = null; this.bufBytes = 0;
     this.pipeline = null; this.uniformBuffer = null; this.sampler = null;
-    this.uniforms = new Float32Array(8);
+    this.uniforms = new Float32Array(12);
+    /** Drawn pixels per art pixel this frame: 2 = sprites pushed with opts.fine show art pixels of half the size. */
+    this.fineScale = 1;
     if (device) this._initGpu();
   }
 
@@ -363,7 +389,7 @@ export class WorldInstancer {
       },
       primitive: { topology: 'triangle-list', cullMode: 'none' },
     });
-    this.uniformBuffer = d.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.uniformBuffer = d.createBuffer({ size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     const f = isPixelArtEnabled() ? 'nearest' : 'linear';
     this.sampler = d.createSampler({ magFilter: f, minFilter: f, addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
   }
@@ -424,7 +450,7 @@ export class WorldInstancer {
     if (!slot || !this.active) return false;
     if (slot.gen !== this.atlas.generation) { this._invalid = true; return false; }
     const flip = opts && opts.flip ? 1 : 0;
-    const flags = slot.page * 2 + flip;
+    const flags = slot.page * 4 + (opts && opts.fine ? 2 : 0) + flip;
     const sr = opts && opts.shear ? Number(opts.shear) : 0;
     const shear = sr > 0 ? Math.min(MAX_INSTANCE_SHEAR, sr) : sr < 0 ? Math.max(-MAX_INSTANCE_SHEAR, sr) : 0;
     const alpha = opts && opts.alpha !== undefined ? opts.alpha : 1;
@@ -447,7 +473,7 @@ export class WorldInstancer {
     this._grow('sp', this.spCount + 1);
     const a = this.sp;
     a[i] = ax; a[i + 1] = ay; a[i + 2] = sw; a[i + 3] = sh;
-    a[i + 4] = px; a[i + 5] = py; a[i + 6] = flags; a[i + 7] = shear;
+    a[i + 4] = px; a[i + 5] = py; a[i + 6] = flags; a[i + 7] = opts?.angle ? -1 + opts.angle / (2 * Math.PI) : shear;
     a[i + 8] = slot.u0; a[i + 9] = slot.v0; a[i + 10] = slot.u1; a[i + 11] = slot.v1;
     a[i + 12] = tr; a[i + 13] = tg; a[i + 14] = tb; a[i + 15] = alpha;
     this.spCount++;
@@ -464,7 +490,7 @@ export class WorldInstancer {
     const i = this.xrCount * FLOATS_PER_INSTANCE, a = this.xr;
     const t = opts && opts.tint ? opts.tint : XRAY_TINT;
     a[i] = ax; a[i + 1] = ay; a[i + 2] = sw; a[i + 3] = sh;
-    a[i + 4] = px; a[i + 5] = py; a[i + 6] = slot.page * 2 + (opts && opts.flip ? 1 : 0); a[i + 7] = 2;
+    a[i + 4] = px; a[i + 5] = py; a[i + 6] = slot.page * 4 + (opts && opts.fine ? 2 : 0) + (opts && opts.flip ? 1 : 0); a[i + 7] = 2;
     a[i + 8] = slot.u0; a[i + 9] = slot.v0; a[i + 10] = slot.u1; a[i + 11] = slot.v1;
     a[i + 12] = t[0]; a[i + 13] = t[1]; a[i + 14] = t[2]; a[i + 15] = opts && opts.alpha !== undefined ? opts.alpha : XRAY_ALPHA;
     this.xrCount++;
@@ -502,11 +528,12 @@ export class WorldInstancer {
     if (this.xrCount) q.writeBuffer(this.buffer, (this.shCount + this.spCount) * BYTES_PER_INSTANCE, this.xr.buffer, 0, this.xrCount * BYTES_PER_INSTANCE);
   }
 
-  setView(viewW, viewH, gradeTint = null, gradeMix = 0) {
+  setView(viewW, viewH, gradeTint = null, gradeMix = 0, offX = 0, offY = 0, artPx = 1) {
     if (this._unloading || !this.device || !this.uniformBuffer) return;
     const u = this.uniforms;
-    u[0] = viewW; u[1] = viewH; u[2] = 0; u[3] = 0;
+    u[0] = viewW; u[1] = viewH; u[2] = offX; u[3] = offY;
     u[4] = gradeTint ? gradeTint[0] : 1; u[5] = gradeTint ? gradeTint[1] : 1; u[6] = gradeTint ? gradeTint[2] : 1; u[7] = gradeMix || 0;
+    u[8] = this.fineScale; u[9] = artPx;
     this.device?.queue.writeBuffer(this.uniformBuffer, 0, u);
   }
 

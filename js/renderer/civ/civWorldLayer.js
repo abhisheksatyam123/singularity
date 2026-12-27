@@ -16,12 +16,15 @@ import {
   drawCivProjectile,
 } from './civSprites.js';
 import { drawCivBuildingModel, skipLegacyPainted } from './civBuildingModels.js';
+import { gpuAddBuildingState } from './pixelBuildingStates.js';
 import { getPaintedBuilding } from '../core/paintedSprites.js';
 import { getStaticSprite, statics as spriteStaticStats } from '../core/staticSprites.js';
+import { personFlip, personFrameKey, personHeadHeight, personKindFor, personSlot } from './pixelPeople.js';
 import { spriteVariantKey, spriteFrameKey, spriteUnitSheetFrame } from '../core/spriteAtlases.js';
 import {
   unitSpriteKindForTypeId, unitPoseFor, unitSpriteLayout, normalizeUnitSpriteEra,
   SPRITE_CELL_W, SPRITE_CELL_H, UNIT_SPRITE_SCALE, getUnitDrawSprite, realUnitEra, noteSpriteTypeDraw, framesForUnitPose,
+  DEATH_FRAMES, recordDeadUnitCorpse, deleteDeadUnitCorpse, collectDetachedCorpses, setGpuCorpseFlushActive,
 } from './civUnitSprites.js';
 import {
   drawBattleVfxEvent,
@@ -40,6 +43,7 @@ import {
 import {
   drawSelectedUnitGroundEllipse,
   drawUnitHpBar,
+  getUnitHpBarLayout,
   drawBuildingFeedback,
   drawSelectedBuildingFootprint,
   estimateBuildingRoofHeight,
@@ -52,15 +56,18 @@ import {
   formatBuildingHpLabel,
   isOwnSelectableBuilding,
 } from './civSelectionCues.js';
-import { drawCivResourceArt } from './civResourceArt.js';
+import { drawFelling } from './treeFelling.js';
+import { pushCivResourcePixelArt, targetRing, drawCivResourceArt } from './civResourceArt.js';
 import { setCampaignGround, getSeason } from '../canvasArt/infrastructure/groundArt.js';
 import { sortIsoRenderItems } from '../core/isoDepthSort.js';
 import {
-  drawInteractiveTreeGrove, groveLook, treeInstances, groveSprites, treeWindTime, TREE_SWAY_MIN_ZOOM,
+  drawInteractiveTreeGrove, groveLook, treeInstances, groveSprites, treeWindTime,
   shoreOffset,
 } from './civTreeArt.js';
 import { drawVillageFootpaths } from './civVillageGround.js';
 import { forEachVisibleTreeGrove } from '../../simulation/civ/economy/civTrees.js';
+import { PIXEL_UNITS, drawPixelSprite, pixelDrawnSlot, pixelImage, pixelSlot, pixelTreeFrames } from './pixelSprites.js';
+import { createPixelOverlay, buildAuraCanvas } from './pixelOverlay.js';
 import { drawGroundFloraPass } from './civGroundFlora.js';
 import { getTerritoryBorderSegments } from '../../simulation/civ/world/civTerritory.js';
 import { getDayHour } from '../../simulation/world/dayCycle.js';
@@ -179,24 +186,11 @@ function projectTile(state, camera, heights, tx, ty, level = null) {
 // per-frame cost is one instance each). Pushed before the depth-sorted loop
 // => drawn after terrain, before units, and {shadow:false} keeps them out of
 // the sheared-shadow layer. WebGPU-only: no Canvas2D aura pass.
-const AURA_SPRITE_W = 512, AURA_SPRITE_H = 256, AURA_SPRITE_RX = 232, AURA_SPRITE_RY = 116;
-// Baked ellipse radii are 232/256 = 116/128 of the sprite half-extent, so the
-// GPU quad must be expanded by 256/232 for the displayed centerline to land
-// exactly on the sim radius in BOTH axes (stroke half-width stays inside the
-// 24px/12px transparent padding: 232+1.5 < 256, 116+1.5 < 128).
-const AURA_QUAD_EXPAND = 256 / 232;
-function auraSpriteSlot(gi, key, rgba) {
-  return gi.getSlot(key, () => {
-    const cv = gpuMakeCanvas(AURA_SPRITE_W, AURA_SPRITE_H);
-    const c = cv && cv.getContext('2d');
-    if (!c) return null;
-    c.strokeStyle = rgba;
-    c.lineWidth = 3; // sprite shader discards alpha<0.36 edge texels: ~2px visible at z1, ~1px at z0.5, ~5px at z2.5
-    c.beginPath();
-    c.ellipse(AURA_SPRITE_W / 2, AURA_SPRITE_H / 2, AURA_SPRITE_RX, AURA_SPRITE_RY, 0, 0, Math.PI * 2);
-    c.stroke();
-    return { source: cv, w: AURA_SPRITE_W, h: AURA_SPRITE_H };
-  });
+function auraSpriteSlot(gi, kind, radius, color) {
+  const rx = Math.max(1, Math.round((radius * Math.SQRT2 * HALF_W) / PIXEL_UNITS));
+  const ry = Math.max(1, Math.round((radius * Math.SQRT2 * HALF_H) / PIXEL_UNITS));
+  const key = 'pxd:aura:' + kind + ':' + rx + 'x' + ry;
+  return gi.getSlot(key, () => buildAuraCanvas(rx, ry, color, 4, 3));
 }
 function gpuAddSupportAuras(gi, state, camera, heights, zoom, tileBounds, viewW, viewH) {
   if (!gi || !camera || !Array.isArray(state?.civUnits)) return false;
@@ -209,11 +203,10 @@ function gpuAddSupportAuras(gi, state, camera, heights, zoom, tileBounds, viewW,
   if (rawSelectedIds.length === 0) return false;
   const selectedIds = new Set(rawSelectedIds);
   const z = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
-  const sxFactor = Math.SQRT2 * HALF_W * z;
-  const syFactor = Math.SQRT2 * HALF_H * z;
+  const k = PIXEL_UNITS * z;
   const slots = {
-    shaman: auraSpriteSlot(gi, 'aura:shaman', 'rgba(45,212,191,0.55)'),
-    chieftain: auraSpriteSlot(gi, 'aura:chieftain', 'rgba(250,204,21,0.55)'),
+    shaman: auraSpriteSlot(gi, 'shaman', SHAMAN_HEALING_PULSE.healRadius, '#2dd4bf'),
+    chieftain: auraSpriteSlot(gi, 'chieftain', GENERAL_AURA_RADIUS, '#facc15'),
   };
   if (!slots.shaman || !slots.chieftain) return false;
   let pushed = 0;
@@ -229,12 +222,11 @@ function gpuAddSupportAuras(gi, state, camera, heights, zoom, tileBounds, viewW,
     if (!Number.isFinite(u.x) || !Number.isFinite(u.y) || !Number.isFinite(r)) continue;
     if (isTileOutsideBounds(tileBounds, u.x, u.y)) continue;
     const sp = projectTile(state, camera, heights, u.x, u.y);
-    const rx = r * sxFactor;
+    const sw = slot.w * k, sh = slot.h * k;
     if (!Number.isFinite(sp.x) || !Number.isFinite(sp.y)) continue;
-    if (sp.x + rx < 0 || sp.x - rx > viewW || sp.y + rx * (HALF_H / HALF_W) < 0 || sp.y - rx * (HALF_H / HALF_W) > viewH) continue;
-    // pivot (0.5,0.5): anchor is the ellipse center, quad spans sp.y +/- ry.
-    const ry = Math.max(1, r * syFactor);
-    if (gi.push(slot, sp.x, sp.y, 2 * rx * AURA_QUAD_EXPAND, 2 * ry * AURA_QUAD_EXPAND, 0.5, 0.5, { shadow: false })) pushed++;
+    if (sp.x + sw * 0.5 < 0 || sp.x - sw * 0.5 > viewW || sp.y + sh * 0.5 < 0 || sp.y - sh * 0.5 > viewH) continue;
+    // Exact 1.25 world units per texel; hard alpha 0/255 dashed ring, no shadow.
+    if (gi.push(slot, sp.x, sp.y, sw, sh, 0.5, 0.5, { shadow: false })) pushed++;
   }
   return true;
 }
@@ -415,7 +407,7 @@ function drawTerritoryBordersPass(ctx, state, camera, heights, viewW, viewH, til
 /**
  * Draw subtle green supply-tether pulses around active transit stations in Civ+RTS mode.
  */
-function drawStationSupplyPulsesPass(ctx, state, camera, heights, viewW, viewH, tick, tileBounds) {
+function drawStationSupplyPulsesPass(ctx, state, camera, heights, viewW, viewH, tick, tileBounds, pxOverlay = null) {
   if (!state?.settings?.civRtsMode) return;
   const stations = state.stations;
   if (!Array.isArray(stations) || stations.length === 0) return;
@@ -446,6 +438,7 @@ function drawStationSupplyPulsesPass(ctx, state, camera, heights, viewW, viewH, 
       continue;
     }
 
+    if (pxOverlay) { pxOverlay.stationPulse(sp.x, sp.y, zoom, tick, i); continue; }
     // Gentle expanding isometric green supply pulse ring
     const phase = ((tick * 0.015 + i * 0.27) % 1 + 1) % 1;
     const rx = (22 + phase * 42) * zoom;
@@ -470,7 +463,7 @@ function drawStationSupplyPulsesPass(ctx, state, camera, heights, viewW, viewH, 
 /**
  * Draw animated gold dashed trade caravan routes connecting active `trade_cart` hubs.
  */
-function drawTradeCaravanRoutesPass(ctx, state, camera, heights, viewW, viewH, tileBounds, timeSec) {
+function drawTradeCaravanRoutesPass(ctx, state, camera, heights, viewW, viewH, tileBounds, timeSec, pxOverlay = null) {
   const units = state.civUnits;
   const buildings = state.civBuildings;
   if (!Array.isArray(units) || !Array.isArray(buildings) || units.length === 0 || buildings.length === 0) {
@@ -534,7 +527,8 @@ function drawTradeCaravanRoutesPass(ctx, state, camera, heights, viewW, viewH, t
       continue;
     }
 
-    drawTradeCaravanRoute(ctx, p0.x, p0.y, p1.x, p1.y, timeSec);
+    if (pxOverlay) pxOverlay.tradeRoute(p0.x, p0.y, p1.x, p1.y, timeSec);
+    else drawTradeCaravanRoute(ctx, p0.x, p0.y, p1.x, p1.y, timeSec);
   }
 }
 
@@ -954,7 +948,7 @@ function collectTreeGroves(list, state, camera, heights, viewW, viewH, zoom, ove
   const hov = overlayState?.hoveredTreeTile || null;
   const sel = overlayState?.selectedTreeTile || null;
   const season = getSeason();
-  const mx = 90 * zoom;
+  const mx = 125 * zoom;
   const mapW = state.map.width, mapTiles = state.map.tiles;
   forEachVisibleTreeGrove(state, bounds, (tx, ty, grove) => {
     // Never grow a standard-map tree through a town house / industry / station / depot tile.
@@ -1007,39 +1001,27 @@ function gpuMakeCanvas(w, h) {
   return null;
 }
 
-/** GPU slot resolution for one SPRITE tree frame: crisp when zoomed in, small (less minification shimmer) zoomed out. */
-const GPU_SPRITE_TREE_DIM_NEAR = 192, GPU_SPRITE_TREE_DIM_FAR = 96;
 /** Shared screen-rect scratch for the per-tree path's x-ray occluder (union of the grove's tree quads). */
 const gpuTreeUnion = { x: 0, y: 0, w: 0, h: 0 };
 
-/**
- * One SPRITE tree frame cropped out of its shared atlas into its own GPU atlas slot. Keys are model/frame/size-band only
- * (13 models x 3 yaw frames x 2 bands max): never time, grove or seed, so wind costs no texture uploads.
- */
-function gpuSpriteTreeSlot(gi, s, far) {
-  const dim = far ? GPU_SPRITE_TREE_DIM_FAR : GPU_SPRITE_TREE_DIM_NEAR;
-  return gi.getSlot('gt:' + s.key + ':' + s.frame + ':' + dim, () => {
-    const w = Math.max(1, Math.round(s.sw)), h = Math.max(1, Math.round(s.sh));
-    const cv = gpuMakeCanvas(w, h);
-    const c = cv && cv.getContext('2d');
-    if (!c) return null;
-    c.drawImage(s.image, s.sx, s.sy, s.sw, s.sh, 0, 0, w, h);
-    return { source: cv, w, h, maxDim: dim };
-  });
+/** One SPRITE tree frame at its game size in art pixels. Heights are rounded to 4 px so few sizes are baked. */
+function gpuSpriteTreeSlot(gi, s, treeH) {
+  const h = Math.max(4, Math.round((treeH / s.pivotY) * s.sh / PIXEL_UNITS / 4) * 4) * PIXEL_UNITS;
+  return pixelSlot(gi, 'gt:' + s.key + ':' + s.frame, s.image, { x: s.sx, y: s.sy, w: s.sw, h: s.sh }, h * s.sw / s.sh, h);
 }
 
 /**
  * Trees on the GPU. SPRITE-ready groves: the painted ground layer (shadow, stumps, litter) as one baked quad plus one quad
  * per standing tree, each with its own root-anchored wind shear (WorldInstancer opts.shear) and silhouette shadow.
- * Otherwise the painted grove bake (one quad, cached per look) sheared gently about its base. Selected/hovered groves
- * return false and are drawn by the Canvas path with the same instances, models and wind.
+ * Otherwise the painted grove bake (one quad, cached per look) sheared gently about its base. The caller draws the hover/selection ring.
  */
 export function gpuAddTree(gi, grove, item, zoom, windT = treeWindTime()) {
-  if (!gi || !grove || item.hovered || item.selected || !(zoom > 0)) return false;
+  if (!gi || !grove || !(zoom > 0)) return false;
   const season = item.season || 'summer';
   const mask = item.waterMask | 0;
   const look = groveLook(grove, { season, waterMask: mask });
   const insts = look.stage > 0 ? treeInstances(look.species, look.variant, look.stage, look.shore, look.seed, look.tx, look.ty, look.season) : [];
+  if (insts.length && insts.every((t) => pixelTreeFrames(t.model) > 0)) return gpuAddPixelTrees(gi, grove, item, zoom, look, insts, windT);
   const spriteS = groveSprites(insts);
   if (spriteS) return gpuAddSpriteTrees(gi, grove, item, zoom, windT, look, insts, spriteS);
   const key = 'tree:' + look.species + ':' + look.variant + ':' + look.stage + ':' + look.season + ':' + look.mask;
@@ -1049,29 +1031,63 @@ export function gpuAddTree(gi, grove, item, zoom, windT = treeWindTime()) {
     const c = cv && cv.getContext('2d');
     if (!c) return null;
     drawInteractiveTreeGrove(c, GPU_TREE_ANCHOR_X * GPU_TREE_RES, GPU_TREE_ANCHOR_Y * GPU_TREE_RES, GPU_TREE_RES, grove, { season, waterMask: mask, alpha: 1, still: true });
-    return { source: cv, w: S, h: S, maxDim: 192 };
+    return pixelImage(cv, GPU_TREE_SIZE, GPU_TREE_SIZE);
   });
   if (!slot) return false;
   const sz = GPU_TREE_SIZE * zoom;
-  return gi.push(slot, item.sx, item.sy, sz, sz, GPU_TREE_ANCHOR_X / GPU_TREE_SIZE, GPU_TREE_ANCHOR_Y / GPU_TREE_SIZE, null);
+  return gi.push(slot, item.sx, item.sy, sz, sz, GPU_TREE_ANCHOR_X / GPU_TREE_SIZE, GPU_TREE_ANCHOR_Y / GPU_TREE_SIZE, { shadow: look.stage > 0 });
 }
 
-function gpuAddSpriteTrees(gi, grove, item, zoom, windT, look, insts, spriteS) {
-  const season = look.season, mask = look.mask;
-  const gkey = 'treeg:' + look.species + ':' + look.variant + ':' + look.stage + ':' + season + ':' + mask;
-  const ground = gi.getSlot(gkey, () => {
+// Opt-in while measuring on real devices. No wind assets or timers for normal games.
+let drawWindTree = null;
+if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('treeWind') === '1'
+    && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+  import('./treeWind.js').then(mod => { drawWindTree = mod.drawWindTree; });
+}
+
+/** Hand-drawn pixel trees. A grove being chopped also shows its stumps. */
+function gpuAddPixelTrees(gi, grove, item, zoom, look, insts, windT) {
+  if (look.stage < 3) {
+    const ground = groveGroundSlot(gi, grove, look);
+    const sz = GPU_TREE_SIZE * zoom;
+    if (ground) gi.push(ground, item.sx, item.sy, sz, sz, GPU_TREE_ANCHOR_X / GPU_TREE_SIZE, GPU_TREE_ANCHOR_Y / GPU_TREE_SIZE, { shadow: false });
+  }
+  const o = look.shore ? shoreOffset(look.mask) : null;
+  const ox = item.sx + (o ? o.x : 0) * zoom, oy = item.sy + (o ? o.y : 0) * zoom;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const t of insts) {
+    const key = t.young ? (t.kind === 'pine' ? 'sapling_pine' : 'sapling_leaf') : 'tree:' + t.model + ':' + (t.frame % pixelTreeFrames(t.model));
+    const sx = ox + t.x * zoom, sy = oy + t.y * zoom;
+    if (!(drawWindTree && drawWindTree(gi, key, t, look, sx, sy, zoom, windT)) &&
+      !drawPixelSprite(gi, null, key, sx, sy, zoom * t.scale,
+      { flip: (t.swaySeed & 4) !== 0, fine: !t.young })) continue;
+    const r = gi.lastRect;
+    x0 = Math.min(x0, r.x); y0 = Math.min(y0, r.y); x1 = Math.max(x1, r.x + r.w); y1 = Math.max(y1, r.y + r.h);
+  }
+  if (x1 > x0) Object.assign(gi.lastRect, { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }); // x-ray occluder = the whole grove
+  return true;
+}
+
+function groveGroundSlot(gi, grove, look) {
+  const { season, mask } = look;
+  return gi.getSlot('treeg:' + look.species + ':' + look.variant + ':' + look.stage + ':' + season + ':' + mask, () => {
     const S = GPU_TREE_SIZE * GPU_TREE_RES;
     const cv = gpuMakeCanvas(S, S);
     const c = cv && cv.getContext('2d');
     if (!c) return null;
     drawInteractiveTreeGrove(c, GPU_TREE_ANCHOR_X * GPU_TREE_RES, GPU_TREE_ANCHOR_Y * GPU_TREE_RES, GPU_TREE_RES, grove, { season, waterMask: mask, part: 'ground' });
-    return { source: cv, w: S, h: S, maxDim: 192 };
+    return pixelImage(cv, GPU_TREE_SIZE, GPU_TREE_SIZE);
   });
+}
+
+function gpuAddSpriteTrees(gi, grove, item, zoom, windT, look, insts, spriteS) {
+  const mask = look.mask;
+  const ground = groveGroundSlot(gi, grove, look);
   if (!ground) return false;
-  const far = zoom < TREE_SWAY_MIN_ZOOM;
   const slots = new Array(insts.length);
   for (let i = 0; i < insts.length; i++) {
-    slots[i] = gpuSpriteTreeSlot(gi, spriteS[i], far);
+    if (!(insts[i].h > 0) || !(spriteS[i].pivotY > 0)) continue;
+    slots[i] = gpuSpriteTreeSlot(gi, spriteS[i], insts[i].h);
     if (!slots[i]) return false; // nothing pushed yet: the Canvas path draws the whole grove instead
   }
   const sz = GPU_TREE_SIZE * zoom;
@@ -1083,8 +1099,8 @@ function gpuAddSpriteTrees(gi, grove, item, zoom, windT, look, insts, spriteS) {
   for (let i = 0; i < insts.length; i++) {
     const t = insts[i], s = spriteS[i];
     if (!(t.h > 0) || !(s.pivotY > 0)) continue;
-    const k = (t.h / s.pivotY) * zoom; // screen px per atlas px (drawSpriteTree scale)
-    if (!gi.push(slots[i], ox + t.x * zoom, oy + t.y * zoom, s.sw * k, s.sh * k, s.pivotX / s.sw, s.pivotY / s.sh, null)) continue;
+    const k = PIXEL_UNITS * zoom * t.scale;
+    if (!gi.push(slots[i], ox + t.x * zoom, oy + t.y * zoom, slots[i].w * k, slots[i].h * k, s.pivotX / s.sw, s.pivotY / s.sh, null)) continue;
     pushed++;
     const r = gi.lastRect;
     if (r.x < x0) x0 = r.x;
@@ -1107,7 +1123,7 @@ function gpuAddBuilding(gi, item) {
   const typeId = b.typeId || b.id || 'mud_hut';
   const pct = Number.isFinite(item.constructionPct) ? item.constructionPct : 1;
   const hp = Number.isFinite(item.hpPct) ? item.hpPct : 1;
-  if (pct < 1 || hp < 0.75) return false; // scaffolds/damage overlays stay on Canvas2D
+  if (pct < 1 || hp < 0.75) return false; // scaffolds and damage: gpuAddBuildingState
   const era = clamp(Number.isFinite(item.eraIndex) ? item.eraIndex : 0, 0, 7);
   if (skipLegacyPainted(typeId, era)) return false;
   // A4a: a ready SPRITE static takes precedence; the procedural bake (gpuAddProceduralBuilding) draws it.
@@ -1117,12 +1133,13 @@ function gpuAddBuilding(gi, item) {
   const w = img ? Number(img.naturalWidth) || 0 : 0;
   const h = img ? Number(img.naturalHeight) || 0 : 0;
   if (!(w > 0 && h > 0) || img.complete === false || w > 2040 || h > 2040) return false;
-  const slot = gi.getSlot('pb:' + typeId + ':' + era, () => ({ source: img, w, h }));
+  const units = (Number.isFinite(entry.scale) && entry.scale > 0 ? entry.scale : 1) * BUILDING_VISUAL_SCALE;
+  const slot = pixelSlot(gi, 'pb:' + typeId + ':' + era, img, { x: 0, y: 0, w, h }, w * units, h * units);
   if (!slot) return false;
-  const k = (Number.isFinite(entry.scale) && entry.scale > 0 ? entry.scale : 1) * BUILDING_VISUAL_SCALE * item.zoom;
+  const k = PIXEL_UNITS * item.zoom;
   const ax = Number.isFinite(Number(entry.anchorX)) ? Number(entry.anchorX) : 0.5;
   const ay = Number.isFinite(Number(entry.anchorY)) ? Number(entry.anchorY) : 0.85;
-  return gi.push(slot, item.sx, item.sy, w * k, h * k, ax, ay);
+  return gi.push(slot, item.sx, item.sy, slot.w * k, slot.h * k, ax, ay);
 }
 
 /** W6a: completed procedural/era buildings baked ONCE per (type, era, team colour) at 2x and instanced on the GPU. */
@@ -1130,7 +1147,7 @@ const GPU_PROC_BAKE_SCALE = 2;
 const BUILDING_VISUAL_SCALE = 1.2;
 function gpuAddProceduralBuilding(gi, item, factionColor) {
   const b = item.entity;
-  if (!gi || !b || item.hovered || item.isSelected || !(item.zoom > 0)) return false;
+  if (!gi || !b || !(item.zoom > 0)) return false;
   const typeId = b.typeId || b.id || 'mud_hut';
   const pct = Number.isFinite(item.constructionPct) ? item.constructionPct : 1;
   const hp = Number.isFinite(item.hpPct) ? item.hpPct : 1;
@@ -1144,19 +1161,15 @@ function gpuAddProceduralBuilding(gi, item, factionColor) {
   const baseX = S / 2;
   const spriteTag = getStaticSprite('buildings', typeId, 0, era) ? ':sprite' : '';
   const key = 'proc:' + typeId + ':' + era + ':' + factionColor + ':' + fw + 'x' + fh + spriteTag;
-  const slot = gi.getSlot(key, () => {
-    const cv = gpuMakeCanvas(S, S);
-    const c = cv && cv.getContext('2d');
-    if (!c) return null;
+  const units = S / GPU_PROC_BAKE_SCALE * BUILDING_VISUAL_SCALE;
+  const slot = pixelDrawnSlot(gi, key, S, units, (c) => {
     drawCivBuildingModel(c, b, { x: baseX, y: baseY, scale: GPU_PROC_BAKE_SCALE, eraIndex: era, nightAlpha: 0, timeSec: 0, teamColor: factionColor, constructionPct: 1, hpPct: 1, footprint: { w: fw, h: fh }, slopeDrop: 0, isTraining: false, skipGroundShadow: true });
-    return { source: cv, w: S, h: S };
   });
   if (!slot) return false;
-  const sz = S / GPU_PROC_BAKE_SCALE * BUILDING_VISUAL_SCALE * item.zoom;
+  const sz = slot.w * PIXEL_UNITS * item.zoom;
   return gi.push(slot, item.sx, item.sy, sz, sz, baseX / S, baseY / S);
 }
 
-const GPU_UNIT_SLOT_MAX = 128;
 /** Layout of each cached unit sprite (trimmed canvas offset / full frame), keyed by its atlas slot. */
 const slotLayouts = new WeakMap();
 
@@ -1195,41 +1208,68 @@ export function pushUnitXrays(gi, units, occluders) {
       cover += xrayCover(u, occluders[k]);
       if (cover >= XRAY_MIN_COVER) break;
     }
-    if (cover >= XRAY_MIN_COVER && gi.pushXray(u.slot, u.sx, u.sy, u.sw, u.sh, u.px, u.py, { flip: u.flip })) n++;
+    if (cover >= XRAY_MIN_COVER && gi.pushXray(u.slot, u.sx, u.sy, u.sw, u.sh, u.px, u.py, { flip: u.flip, fine: u.fine })) n++;
   }
   return n;
 }
 // Shared push options: worldInstancer.push reads opts synchronously (flip only) and never stores it.
 const PUSH_FLIP_OPTS = Object.freeze({ flip: true });
-function gpuAddUnit(gi, unit, sx, sy, zoom, factionColor, tick, eraIndex, xrayOut = null, now = performance.now(), lodStep = 1) {
+const worldPixelOverlay = createPixelOverlay();
+function pushUnitSheetFrame(gi, sheet, sx, sy, zoom, body, opts = null, xrayOut = null) {
+  const uw = sheet.width * UNIT_SPRITE_SCALE * body, uh = sheet.height * UNIT_SPRITE_SCALE * body * SPRITE_CELL_H / sheet.cellH;
+  const frame = pixelSlot(gi, sheet.key + ':' + sheet.frame.x + ',' + sheet.frame.y, sheet.source, sheet.frame, uw, uh, { outline: true });
+  if (!frame) return false;
+  const k = PIXEL_UNITS * zoom;
+  const flip = Boolean(sheet.flip);
+  if (xrayOut) return pushUnitFrame(gi, frame, sx, sy, frame.w * k, frame.h * k, sheet.px, sheet.py, flip, xrayOut);
+  const pushOpts = opts ? { ...opts, flip } : (flip ? PUSH_FLIP_OPTS : null);
+  return gi.push(frame, sx, sy, frame.w * k, frame.h * k, sheet.px, sheet.py, pushOpts);
+}
+/** Draw a unit that has native pixel art (pixelPeople.js). False = use its painted sheet. */
+function pushPerson(gi, unit, sel, eraIndex, sx, sy, zoom, team, alpha = 1, xrayOut = null) {
+  const kind = personKindFor(unit.typeId, unit.id, eraIndex);
+  const key = kind && personFrameKey(kind, sel);
+  const art = key && personSlot(gi, key, team);
+  if (!art) return false;
+  const flip = personFlip(sel.dir8), opts = { flip, fine: art.fine, alpha, shadow: sel.pose !== 'death' };
+  return pushUnitFrame(gi, art.slot, sx, sy, art.w * zoom, art.h * zoom, art.px, art.py, flip, xrayOut, opts);
+}
+function gpuAddUnit(gi, unit, sx, sy, zoom, factionColor, tick, eraIndex, xrayOut = null, now = performance.now(), lodStep = 1, body = 1, state = null) {
+  // body: a bigger figure is sampled with more art pixels, never drawn with bigger ones.
   if (!gi || !unit || !(zoom > 0)) return false;
   try {
     const kind = unitSpriteKindForTypeId(unit.typeId);
-    const action = typeof unit.action === 'string' ? unit.action : 'idle';
-    if (action === 'dead') return false;
     const realEra = realUnitEra(unit, Number.isFinite(Number(eraIndex)) ? Number(eraIndex) : null);
     const sel = unitPoseFor(unit, tick, now, realEra, kind, { lodStep });
-    if (!sel || sel.pose === 'death') return false;
+    if (!sel) return false;
+    const isDeath = sel.pose === 'death';
+    if (isDeath) {
+      if (sel.deathDone) { deleteDeadUnitCorpse(unit.id); return true; }
+      const era = normalizeUnitSpriteEra(realEra ?? 0);
+      if (kind) recordDeadUnitCorpse(unit, factionColor, realEra ?? era, sel.firstDeadTime ?? now, state);
+      if (sel.deathAlpha <= 0.01) return true;
+      if (pushPerson(gi, unit, sel, realEra, sx, sy, zoom, factionColor, sel.deathAlpha)) return true;
+      const sheet = kind && spriteUnitSheetFrame(unit, sel, realEra, DEATH_FRAMES);
+      if (sheet) return pushUnitSheetFrame(gi, sheet, sx, sy, zoom, body, { alpha: sel.deathAlpha, shadow: false }, null);
+      return false; // sheet not ready: fall back to Canvas2D
+    }
+    if (pushPerson(gi, unit, sel, realEra, sx, sy, zoom, factionColor, 1, xrayOut)) return true;
     const poseFrames = framesForUnitPose(sel.pose);
     const sheet = kind && spriteUnitSheetFrame(unit, sel, realEra, poseFrames);
     if (sheet) {
-      const frame = gi.getSheetFrame(sheet.key, sheet.source, sheet.frame);
-      if (frame) {
-        const k = UNIT_SPRITE_SCALE * zoom;
-        return pushUnitFrame(gi, frame, sx, sy, sheet.width * k, sheet.height * k * SPRITE_CELL_H / sheet.cellH, sheet.px, sheet.py, sheet.flip, xrayOut);
-      }
+      return pushUnitSheetFrame(gi, sheet, sx, sy, zoom, body, null, xrayOut);
     }
     const era = normalizeUnitSpriteEra(realEra ?? 0);
     const key = 'u:' + (kind || unit.typeId) + ':' + sel.srcDir + ':' + sel.dir8 + ':' + sel.pose + ':' + sel.frame + ':' + (sel.sub || 0) + ':' + factionColor + ':' + (sel.carry || '') + ':' + era + ':e' + (realEra ?? '-') + ':' + spriteVariantKey(kind, unit.id, unit.typeId, realEra, sel.pose, sel.carry)
       // baked frame of a SPRITE body: bakes may hold more frames than the vector cycle, so the game frame alone is not unique
       + ':' + (spriteFrameKey({ kind, typeId: unit.typeId, variant: unit.id, eraIndex: realEra, pose: sel.pose, carry: sel.carry, frame: sel.frame, gameFrames: poseFrames, phase: sel.phase }) || '');
-    const spr0 = getUnitDrawSprite(unit, sel, factionColor, realEra, zoom);
+    const spr0 = getUnitDrawSprite(unit, sel, factionColor, realEra, zoom * body);
     if (!spr0 || !spr0.canvas) return false;
     if (spr0.direct) {
       // Offline PNG atlas sprite (T3b): upload the packed cell once and push its source-rect UV frame.
-      const frame = gi.getSheetFrame('us:' + key, spr0.canvas, { x: spr0.sx, y: spr0.sy, w: spr0.sw, h: spr0.sh });
+      const frame = pixelSlot(gi, 'us:' + key, spr0.canvas, { x: spr0.sx, y: spr0.sy, w: spr0.sw, h: spr0.sh }, spr0.worldW * body, spr0.worldH * body, { outline: true });
       if (!frame) return false;
-      const w = spr0.worldW * zoom, h = spr0.worldH * zoom;
+      const w = spr0.worldW * body * zoom, h = spr0.worldH * body * zoom;
       const px = spr0.worldW > 0 ? spr0.pivotX / spr0.worldW : 0.5;
       const py = spr0.worldH > 0 ? spr0.pivotY / spr0.worldH : 1;
       const ok = pushUnitFrame(gi, frame, sx, sy, w, h, px, py, !!spr0.flip, xrayOut);
@@ -1240,14 +1280,14 @@ function gpuAddUnit(gi, unit, sx, sy, zoom, factionColor, tick, eraIndex, xrayOu
     const slot = gi.getSlot(key, () => {
       lay = unitSpriteLayout(spr0);
       lay.static = !!spr0.static;
-      return { source: spr0.canvas, w: spr0.canvas.width, h: spr0.canvas.height, maxDim: GPU_UNIT_SLOT_MAX };
+      return pixelImage(spr0.canvas, SPRITE_CELL_W * UNIT_SPRITE_SCALE * body * lay.w / lay.full, SPRITE_CELL_H * UNIT_SPRITE_SCALE * body * lay.h / lay.fullH, { outline: true });
     });
     if (!slot) return false;
     // trimmed sprites: the quad covers only the canvas (figure bbox) at the same scale; pivot/feet stay on the cell pivot
     if (lay) slotLayouts.set(slot, lay); else lay = slotLayouts.get(slot);
     if (!lay) return false;
     const flip = !!sel.mirror && !lay.static; // 8-dir static sprites are never mirrored
-    const sz = SPRITE_CELL_W * UNIT_SPRITE_SCALE * zoom;
+    const sz = SPRITE_CELL_W * UNIT_SPRITE_SCALE * body * zoom;
     const sh = sz * (SPRITE_CELL_H / SPRITE_CELL_W);
     const qw = sz * lay.w / lay.full, qh = sh * lay.h / lay.fullH;
     const px = (lay.px - lay.ox) / lay.w, py = (lay.py - lay.oy) / lay.h;
@@ -1256,12 +1296,12 @@ function gpuAddUnit(gi, unit, sx, sy, zoom, factionColor, tick, eraIndex, xrayOu
     return ok;
   } catch { return false; }
 }
-function pushUnitFrame(gi, slot, sx, sy, qw, qh, px, py, flip, xrayOut) {
-  const ok = gi.push(slot, sx, sy, qw, qh, px, py, flip ? PUSH_FLIP_OPTS : null);
+function pushUnitFrame(gi, slot, sx, sy, qw, qh, px, py, flip, xrayOut, opts = null) {
+  const ok = gi.push(slot, sx, sy, qw, qh, px, py, opts || (flip ? PUSH_FLIP_OPTS : null));
   if (ok && xrayOut) {
     // body box: central 40% width, upper 80% height of the quad
     const r = gi.lastRect;
-    xrayOut.push({ slot, sx, sy, sw: qw, sh: qh, px, py, flip, seq: xrayOut.seq, x0: r.x + r.w * 0.3, x1: r.x + r.w * 0.7, y0: r.y + r.h * 0.1, y1: r.y + r.h * 0.9 });
+    xrayOut.push({ slot, sx, sy, sw: qw, sh: qh, px, py, flip, fine: Boolean(opts?.fine), seq: xrayOut.seq, x0: r.x + r.w * 0.3, x1: r.x + r.w * 0.7, y0: r.y + r.h * 0.1, y1: r.y + r.h * 0.9 });
   }
   return ok;
 }
@@ -1350,6 +1390,11 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
   const zoom = camera.zoom || 1;
   const gi = viewport && viewport.gpuInstancer && viewport.gpuInstancer.device ? viewport.gpuInstancer : null;
   if (gi) gi.beginFrame();
+  const pxScale = gi && viewport?.pixelScale > 1 ? viewport.pixelScale : 1;
+  const pxOverlay = gi && pxScale > 1 && viewport?.pixelView && worldPixelOverlay.begin(viewport.pixelView, pxScale, viewport.dpr || 1)
+    ? worldPixelOverlay
+    : null;
+  const deferredLabels = pxOverlay ? [] : null;
   const { w: viewW, h: viewH } = resolveViewport(camera, viewport);
   const heights = viewport?.heights || overlayState?.heights || null;
   const tileBounds = computeVisibleTileBounds(camera, viewW, viewH);
@@ -1374,35 +1419,45 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
   // -------------------------------------------------------------------------
   const borderByFaction = drawTerritoryBordersPass(ctx, state, camera, heights, viewW, viewH, tileBounds);
   if (borderByFaction && borderByFaction.size > 0) {
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    for (const [factionId, segs] of borderByFaction.entries()) {
-      const col = resolveFactionColor(factionId, factionColorById);
-
-      // Soft translucent outer glow
-      ctx.strokeStyle = col;
-      ctx.globalAlpha = 0.26;
-      ctx.lineWidth = clamp(5.5 * zoom, 3.5, 9);
-      ctx.beginPath();
-      for (let i = 0; i < segs.length; i++) {
-        const s = segs[i];
-        ctx.moveTo(s[0], s[1]);
-        ctx.lineTo(s[2], s[3]);
+    if (pxOverlay) {
+      for (const [factionId, segs] of borderByFaction.entries()) {
+        const col = resolveFactionColor(factionId, factionColorById);
+        for (let i = 0; i < segs.length; i++) {
+          const s = segs[i];
+          pxOverlay.line(s[0], s[1], s[2], s[3], col);
+        }
       }
-      ctx.stroke();
+    } else {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (const [factionId, segs] of borderByFaction.entries()) {
+        const col = resolveFactionColor(factionId, factionColorById);
 
-      // Crisp inner border edge
-      ctx.globalAlpha = 0.78;
-      ctx.lineWidth = clamp(2.0 * zoom, 1.4, 3.5);
-      ctx.stroke();
+        // Soft translucent outer glow
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = 0.26;
+        ctx.lineWidth = clamp(5.5 * zoom, 3.5, 9);
+        ctx.beginPath();
+        for (let i = 0; i < segs.length; i++) {
+          const s = segs[i];
+          ctx.moveTo(s[0], s[1]);
+          ctx.lineTo(s[2], s[3]);
+        }
+        ctx.stroke();
+
+        // Crisp inner border edge
+        ctx.globalAlpha = 0.78;
+        ctx.lineWidth = clamp(2.0 * zoom, 1.4, 3.5);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
-    ctx.restore();
   }
 
   // Subtle green supply-tether pulses around active transit stations
-  drawStationSupplyPulsesPass(ctx, state, camera, heights, viewW, viewH, tick, tileBounds);
-  drawTradeCaravanRoutesPass(ctx, state, camera, heights, viewW, viewH, tileBounds, tick / 60);
+  drawStationSupplyPulsesPass(ctx, state, camera, heights, viewW, viewH, tick, tileBounds, pxOverlay);
+  drawTradeCaravanRoutesPass(ctx, state, camera, heights, viewW, viewH, tileBounds, tick / 60, pxOverlay);
 
   // -------------------------------------------------------------------------
   // Pass 2 — Resource Nodes
@@ -1425,12 +1480,13 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
     if (!Number.isFinite(res.x) || !Number.isFinite(res.y)) continue;
     if (isTileOutsideBounds(tileBounds, res.x, res.y)) continue;
 
+    const margin = res.isTreeGrove ? 175 * zoom : resMargin;
     const sp = projectTile(state, camera, heights, res.x, res.y);
     if (
-      sp.x < -resMargin ||
-      sp.x > viewW + resMargin ||
-      sp.y < -resMargin ||
-      sp.y > viewH + resMargin
+      sp.x < -margin ||
+      sp.x > viewW + margin ||
+      sp.y < -margin ||
+      sp.y > viewH + margin
     ) {
       continue;
     }
@@ -1665,7 +1721,7 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
   // ground animals join the depth-sorted drawList so trees/units sort with them.
   const wildlifeTimeSec = frameNow / 1000;
   const wildlifeBirds =
-    state.history10k?.enabled === true && zoom >= CIV_UNIT_LOD_THRESHOLD
+    state.history10k?.enabled === true
       ? appendCivWildlife(state, drawList, {
           camera,
           heights,
@@ -1674,6 +1730,7 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
           viewH,
           zoom,
           timeSec: wildlifeTimeSec,
+          nightAlpha: computeNightAlpha(dayHour),
           units,
           buildings,
           project: (tx, ty) => projectTile(state, camera, heights, tx, ty),
@@ -1747,10 +1804,40 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
           }
         }
       }
-      drawGroundFloraPass(gi, ctx, state, floraBounds, (fx, fy) => projectTile(state, camera, heights, fx, fy), zoom, windT, floraOcc);
+      drawGroundFloraPass(gi, ctx, state, floraBounds, (fx, fy) => projectTile(state, camera, heights, fx, fy), zoom, windT, floraOcc, viewW, viewH, drawList);
+    }
+  }
+  // Detached corpses (units already removed from state.civUnits) pushed once via gi before live units.
+  if (gi) {
+    const detached = collectDetachedCorpses(state, frameNow, tick);
+    const cMargin = 64 * zoom;
+    for (let i = 0; i < detached.length; i++) {
+      const entry = detached[i];
+      const c = entry.corpse;
+      if (!unitSpriteKindForTypeId(c.typeId)) continue;
+      const sp = projectTile(state, camera, heights, c.x, c.y);
+      if (!sp || !Number.isFinite(sp.x) || !Number.isFinite(sp.y)) continue;
+      if (sp.x < -cMargin || sp.x > viewW + cMargin || sp.y < -cMargin || sp.y > viewH + cMargin) continue;
+      if (pushPerson(gi, c, entry.sel, c.realEra, sp.x, sp.y, zoom, c.factionColor, entry.alpha)) continue;
+      const sheet = spriteUnitSheetFrame(c, entry.sel, c.realEra, DEATH_FRAMES);
+      if (sheet) {
+        pushUnitSheetFrame(gi, sheet, sp.x, sp.y, zoom, unitBodyScale(c.typeId), { alpha: entry.alpha, shadow: false }, null);
+      } else {
+        const spr = getUnitDrawSprite({ id: c.id, typeId: c.typeId }, entry.sel, c.factionColor, c.realEra ?? null, zoom);
+        if (spr?.canvas) {
+          ctx.save();
+          ctx.globalAlpha *= entry.alpha;
+          ctx.translate(sp.x, sp.y);
+          const s = zoom * UNIT_SPRITE_SCALE * unitBodyScale(c.typeId);
+          ctx.drawImage(spr.canvas, -spr.pivotX * (spr.direct ? zoom : s), -spr.pivotY * (spr.direct ? zoom : s), (spr.worldW || spr.canvas.width) * (spr.direct ? zoom : s), (spr.worldH || spr.canvas.height) * (spr.direct ? zoom : s));
+          ctx.restore();
+        }
+      }
     }
   }
   const xrayUnits = [], xrayOccs = [];
+  if (gi) setGpuCorpseFlushActive(true);
+  try {
   for (let i = 0; i < drawList.length; i++) {
     const item = drawList[i];
     xrayUnits.seq = i;
@@ -1766,32 +1853,52 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
       continue;
     }
     if (item.kind === 'wildlife') {
-      drawCivWildlife(ctx, item.sx, item.sy, zoom, item.animal, nightAlpha);
+      drawCivWildlife(ctx, item.sx, item.sy, zoom, item.animal, gi);
       continue;
+    }
+    const cutting = item.kind === 'tree' ? item.grove : item.isTree ? item.entity : null;
+    if (cutting?.cut && (gi || ctx)) {
+      if (item.hovered || item.selected) {
+        if (pxOverlay) pxOverlay.targetRing(item.sx, item.sy, zoom, !!item.selected);
+        else { ctx.save(); ctx.translate(item.sx, item.sy); ctx.scale(zoom, zoom); targetRing(ctx, !!item.selected); ctx.restore(); }
+      }
+      if (drawFelling(gi, ctx, cutting, item, zoom, tick)) continue;
     }
     if (item.kind === 'tree') {
       if (!(gi && gpuAddTree(gi, item.grove, item, zoom, windT))) drawTreeItem(ctx, item, zoom, windT);
       else recordXrayOccluder(gi, xrayOccs, i, spBefore);
     } else if (item.kind === 'resource') {
       if (item.isTree) {
+        if (gi && (item.hovered || item.selected)) {
+          if (pxOverlay) pxOverlay.targetRing(item.sx, item.sy, zoom, !!item.selected);
+          else { ctx.save(); ctx.translate(item.sx, item.sy); ctx.scale(zoom, zoom); targetRing(ctx, !!item.selected); ctx.restore(); }
+        }
         if (gi && gpuAddTree(gi, item.entity.grove || item.entity, item, zoom, windT)) recordXrayOccluder(gi, xrayOccs, i, spBefore);
         else drawInteractiveTreeGrove(ctx, item.sx, item.sy, zoom, item.entity.grove || item.entity, {
           hovered: item.hovered, selected: item.selected, season: item.season, alpha: 1,
           waterMask: item.waterMask | 0, time: windT,
         });
       } else if (campaign) {
-        drawCivResourceArt(ctx, item.sx, item.sy, zoom, item.entity, tick, nightAlpha, { waterMask: item.waterMask | 0 });
+        if (!pushCivResourcePixelArt(gi, ctx, item.sx, item.sy, zoom, item.entity, { waterMask: item.waterMask | 0 })) drawCivResourceArt(ctx, item.sx, item.sy, zoom, item.entity, tick, nightAlpha, { waterMask: item.waterMask | 0 });
       } else {
         drawCivResourceNode(ctx, item.sx, item.sy, zoom, item.entity, tick);
       }
     } else if (item.kind === 'building') {
-      if (item.footprint) drawSelectedBuildingFootprint(ctx, item.footprint, zoom, 'fill', timeSec);
-      // Ground-plane selection outline sits UNDER the model (and under anything sorted in front).
-      if (item.footprint) drawSelectedBuildingFootprint(ctx, item.footprint, zoom, 'edge', timeSec);
-      if (item.entity?.typeId === 'air_defense_turret' && item.entity.completed !== false) {
-        drawSonarSweep(ctx, item.sx, item.sy + 2 * zoom, 46 * zoom, timeSec);
+      if (item.footprint) {
+        if (pxOverlay) pxOverlay.buildingFootprint(item.footprint, 'fill', timeSec);
+        else drawSelectedBuildingFootprint(ctx, item.footprint, zoom, 'fill', timeSec);
       }
-      if (!(gi && (gpuAddBuilding(gi, { ...item, zoom }) || gpuAddProceduralBuilding(gi, { ...item, zoom }, factionColor)))) drawCivBuildingModel(ctx, item.entity, {
+      // Ground-plane selection outline sits UNDER the model (and under anything sorted in front).
+      if (item.footprint) {
+        if (pxOverlay) pxOverlay.buildingFootprint(item.footprint, 'edge', timeSec);
+        else drawSelectedBuildingFootprint(ctx, item.footprint, zoom, 'edge', timeSec);
+      }
+      if (item.entity?.typeId === 'air_defense_turret' && item.entity.completed !== false) {
+        if (pxOverlay) pxOverlay.sonarSweep(item.sx, item.sy + 2 * zoom, 46 * zoom, timeSec);
+        else drawSonarSweep(ctx, item.sx, item.sy + 2 * zoom, 46 * zoom, timeSec);
+      }
+      if (!(gi && (gpuAddBuilding(gi, { ...item, zoom }) || gpuAddProceduralBuilding(gi, { ...item, zoom }, factionColor)
+        || gpuAddBuildingState(gi, { ...item, zoom }, factionColor, timeSec, BUILDING_VISUAL_SCALE)))) drawCivBuildingModel(ctx, item.entity, {
         x: item.sx,
         y: item.sy,
         scale: zoom * BUILDING_VISUAL_SCALE,
@@ -1830,7 +1937,7 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
         constructionPct = clamp(b.buildProgress / b.buildWork, 0, 1);
       }
 
-      drawBuildingFeedback(ctx, item.sx, item.sy, zoom, {
+      const bfOpts = {
         roofHeight,
         showHp,
         hpRatio,
@@ -1838,7 +1945,30 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
         constructionPct,
         hpLabel: item.footprint ? formatBuildingHpLabel(b) : null,
         minTopY: campaign ? 72 : 12,
-      });
+      };
+      if (pxOverlay) {
+        let baseTopY = item.sy - (Math.max(0, roofHeight) + 10) * zoom;
+        const labelRoom = showHp && bfOpts.hpLabel && !showConstruction ? Math.max(9, 10 * zoom) + 10 : 0;
+        baseTopY = Math.max(baseTopY, bfOpts.minTopY + labelRoom);
+        const hpH = Math.max(3, 3.4 * zoom);
+        const hpB = Math.max(1, 0.9 * zoom);
+        if (showHp) pxOverlay.bar(item.sx, baseTopY, Math.max(24, 28 * zoom), hpH, hpRatio);
+        if (showConstruction) {
+          const fontPx = Math.round(clamp(11 * Math.pow(clamp(zoom, 0.55, 2), 0.28), 11, 15));
+          const lbl = 'Constructing ' + Math.round(clamp(constructionPct, 0, 1) * 100) + '%';
+          const tw = typeof mainCtx.measureText === 'function' ? mainCtx.measureText(lbl).width : lbl.length * fontPx * 0.6;
+          const barW = Math.max(60, Math.ceil(tw) + 16);
+          const barH = Math.max(4, 4 * clamp(zoom, 0.8, 1.3));
+          const bottomY = baseTopY - (showHp ? hpH + hpB * 2 + 6 : 4);
+          pxOverlay.bar(item.sx, bottomY - barH, barW, barH, constructionPct, '#4ade80');
+        }
+        if ((showHp && bfOpts.hpLabel && !showConstruction) || showConstruction) {
+          const bsx = item.sx, bsy = item.sy;
+          deferredLabels.push(() => drawBuildingFeedback(mainCtx, bsx, bsy, zoom, { ...bfOpts, skipBars: true }));
+        }
+      } else {
+        drawBuildingFeedback(ctx, item.sx, item.sy, zoom, bfOpts);
+      }
       }
     } else if (item.kind === 'naval_craft') {
       drawUnifiedCraft(ctx, item.entity, item.sx, item.sy, item.groundSx, item.groundSy, zoom, factionColor, tick);
@@ -1847,38 +1977,59 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
         zoom >= CIV_UNIT_LOD_THRESHOLD &&
         (item.isSelected || Boolean(item.entity?.selected))
       ) {
-        drawSelectedUnitGroundEllipse(ctx, item.sx, item.sy, zoom, timeSec);
+        if (pxOverlay) pxOverlay.selectionRing(item.sx, item.sy, zoom, timeSec);
+        else drawSelectedUnitGroundEllipse(ctx, item.sx, item.sy, zoom, timeSec);
       }
       if (item.entity.typeId === 'destroyer' || item.entity.typeId === 'aircraft_carrier') {
         const sonarR = (item.entity.typeId === 'aircraft_carrier' ? 54 : 42) * zoom;
-        drawSonarSweep(ctx, item.sx, item.sy + 2 * zoom, sonarR, timeSec);
+        if (pxOverlay) pxOverlay.sonarSweep(item.sx, item.sy + 2 * zoom, sonarR, timeSec);
+        else drawSonarSweep(ctx, item.sx, item.sy + 2 * zoom, sonarR, timeSec);
       }
       const unitThreshold = item.entity.selected || item.entity.typeId === 'general'
         ? CIV_UNIT_LOD_THRESHOLD
         : denseLodThreshold;
       const unitEraIndex = factionEraById.get(item.factionId);
-      const bodyZoom = zoom * unitBodyScale(item.entity.typeId);
+      const body = unitBodyScale(item.entity.typeId), bodyZoom = zoom * body;
       const unitLodStep = civUnitLodStep(bodyZoom, unitThreshold, item.entity);
-      if (!(gi && gpuAddUnit(gi, item.entity, item.sx, item.sy, bodyZoom, factionColor, tick, unitEraIndex, item.factionId === PLAYER_FACTION_ID ? xrayUnits : null, frameNow, unitLodStep))) {
+      if (!(gi && gpuAddUnit(gi, item.entity, item.sx, item.sy, zoom, factionColor, tick, unitEraIndex, item.factionId === PLAYER_FACTION_ID ? xrayUnits : null, frameNow, unitLodStep, body, state))) {
         drawCivUnitLod(ctx, item.sx, item.sy, bodyZoom, item.entity, factionColor, tick, unitThreshold, unitEraIndex);
       }
       { const _eu = item.entity; const _act = _eu.action;
-        if (zoom >= 0.6 && (_act === 'chop' || _act === 'forage' || _act === 'mine' || (_act === 'haul' && (Number(_eu.carryAmt) || 0) > 0))) drawGatherFeedback(ctx, _eu, item.sx, item.sy, zoom, timeSec);
+        if (zoom >= 0.6 && (_act === 'chop' || _act === 'forage' || _act === 'mine' || (_act === 'haul' && (Number(_eu.carryAmt) || 0) > 0))) {
+          if (pxOverlay) {
+            const amt = Number(_eu.carryAmt) || 0, cap = Number(_eu.carryCap) || 10;
+            const frac = Math.max(0, Math.min(1, amt / cap));
+            const head = personHeadHeight(_eu.typeId, _eu.id, realUnitEra(_eu, unitEraIndex)); // above the HP bar
+            pxOverlay.bar(item.sx, item.sy - (head ? head + 9.5 : 29.5) * zoom, 22 * zoom, 3.5 * zoom, frac, frac >= 0.999 ? '#7bd36b' : '#f0b84a');
+            if (_act === 'chop') pxOverlay.chopChips(item.sx, item.sy, zoom, timeSec);
+          } else {
+            drawGatherFeedback(ctx, _eu, item.sx, item.sy, zoom, timeSec);
+          }
+        }
       }
       // HP bar belongs to the unit's depth slot: anything sorted in front (trees, buildings) occludes both.
       {
         const hu = item.entity;
         if (hu && hu.action !== 'dead' && Number.isFinite(hu.hp) && Number.isFinite(hu.maxHp) && hu.maxHp > 0) {
           const hurt = hu.hp < hu.maxHp;
-          if (hurt || (markersEnabled && (item.isSelected || hu.selected))) drawUnitHpBar(ctx, item.sx, item.sy, zoom, hu);
+          if (hurt || (markersEnabled && (item.isSelected || hu.selected))) {
+            if (pxOverlay) {
+              const lay = getUnitHpBarLayout(hu.typeId, zoom);
+              const head = personHeadHeight(hu.typeId, hu.id, realUnitEra(hu, unitEraIndex));
+              pxOverlay.bar(item.sx, item.sy + (head ? -(head + 5) * zoom : lay.topOffset), lay.width, lay.height, clamp(hu.hp / hu.maxHp, 0, 1));
+            } else {
+              drawUnitHpBar(ctx, item.sx, item.sy, zoom, hu);
+            }
+          }
         }
       }
     }
   }
 
+  } finally { if (gi) setGpuCorpseFlushActive(false); }
   if (gi && xrayUnits.length && xrayOccs.length) pushUnitXrays(gi, xrayUnits, xrayOccs);
   if (wildlifeBirds.length > 0) {
-    drawCivWildlifeBirds(ctx, wildlifeBirds, zoom, nightAlpha);
+    drawCivWildlifeBirds(ctx, wildlifeBirds, zoom, gi);
   }
 
   if (useOccLayer) {
@@ -1902,7 +2053,8 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
       // Tree/house occluders erase earlier pixels (destination-out); re-trace the selected ring outline
       // so a selected unit stays locatable behind foliage.
       if (useOccLayer && markersEnabled && (item.isSelected || u.selected)) {
-        drawSelectedUnitGroundEllipse(ctx, item.sx, item.sy, zoom, timeSec, true);
+        if (pxOverlay) pxOverlay.selectionRing(item.sx, item.sy, zoom, timeSec, true);
+        else drawSelectedUnitGroundEllipse(ctx, item.sx, item.sy, zoom, timeSec, true);
       }
     }
   }
@@ -1949,7 +2101,8 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
     ) {
       continue;
     }
-    drawCivProjectile(ctx, p0.x, p0.y, p1.x, p1.y, proj.progress ?? 0, proj, zoom);
+    if (pxOverlay) pxOverlay.projectile(p0.x, p0.y, p1.x, p1.y, proj.progress ?? 0, proj, zoom);
+    else drawCivProjectile(ctx, p0.x, p0.y, p1.x, p1.y, proj.progress ?? 0, proj, zoom);
   }
 
   // -------------------------------------------------------------------------
@@ -1989,7 +2142,8 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
         continue;
       }
 
-      drawBattleVfxEvent(ctx, evt, {
+      if (pxOverlay) pxOverlay.vfxEvent(evt, sp.x, sp.y, zoom);
+      else drawBattleVfxEvent(ctx, evt, {
         x: sp.x,
         y: sp.y,
         scale: zoom,
@@ -1997,6 +2151,17 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
         timeSec,
       });
     }
+  }
+
+  // Rally flags sit below floating text; flush pixelOverlay once before native-res labels/pills.
+  if (pxOverlay) {
+    for (let i = 0; i < selectedBuildingsForRally.length; i++) {
+      const { b, sx, sy } = selectedBuildingsForRally[i];
+      const rp = projectTile(state, camera, heights, b.rallyX, b.rallyY);
+      pxOverlay.rallyFlag(sx, sy, rp.x, rp.y, factionColorById.get(b.factionId) || '#34d399', zoom, tick);
+    }
+    pxOverlay.flush(mainCtx);
+    for (let i = 0; i < deferredLabels.length; i++) deferredLabels[i]();
   }
 
   const events = Array.isArray(state.civFloatingEvents) ? state.civFloatingEvents : [];
@@ -2124,11 +2289,13 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
   // -------------------------------------------------------------------------
   // Pass 6 — Rally Flags & RTS Marquee Selection Box
   // -------------------------------------------------------------------------
-  for (let i = 0; i < selectedBuildingsForRally.length; i++) {
-    const { b, sx, sy } = selectedBuildingsForRally[i];
-    const rp = projectTile(state, camera, heights, b.rallyX, b.rallyY);
-    const factionColor = factionColorById.get(b.factionId) || '#34d399';
-    drawRallyFlag(ctx, sx, sy, rp.x, rp.y, factionColor, zoom, tick);
+  if (!pxOverlay) {
+    for (let i = 0; i < selectedBuildingsForRally.length; i++) {
+      const { b, sx, sy } = selectedBuildingsForRally[i];
+      const rp = projectTile(state, camera, heights, b.rallyX, b.rallyY);
+      const factionColor = factionColorById.get(b.factionId) || '#34d399';
+      drawRallyFlag(ctx, sx, sy, rp.x, rp.y, factionColor, zoom, tick);
+    }
   }
 
   const marquee = overlayState?.rtsMarquee;

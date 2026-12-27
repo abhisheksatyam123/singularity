@@ -112,9 +112,21 @@ function isFlatLandArea(map, cx, cy, radius = 2) {
  * @param {number} [maxRadius=32]
  * @returns {{ x: number, y: number }}
  */
-function findAnchorTile(map, startX, startY, maxRadius = 32) {
+function findAnchorTile(map, startX, startY, maxRadius = 32, dryYard = false) {
   const origin = clampToMap(map, startX, startY, 3);
-  if (isFlatLandArea(map, origin.x, origin.y, 2)) return origin;
+  // The CC anchor is its upper corner. The courtyard and initial spawn ring
+  // extend beyond the flat 5x5 core, especially to the south and east.
+  let fallback = null;
+  function suitable(x, y) {
+    if (!isFlatLandArea(map, x, y, 2)) return false;
+    if (!dryYard) return true;
+    if (!fallback) fallback = { x, y };
+    for (let dy = -3; dy <= 5; dy++) for (let dx = -3; dx <= 5; dx++) {
+      if (!isLandTile(map, x + dx, y + dy)) return false;
+    }
+    return true;
+  }
+  if (suitable(origin.x, origin.y)) return origin;
 
   let firstLand = isLandTile(map, origin.x, origin.y) ? origin : null;
   for (let r = 1; r <= maxRadius; r++) {
@@ -123,7 +135,7 @@ function findAnchorTile(map, startX, startY, maxRadius = 32) {
         if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
         const tx = origin.x + dx;
         const ty = origin.y + dy;
-        if (isFlatLandArea(map, tx, ty, 2)) {
+        if (suitable(tx, ty)) {
           return { x: tx, y: ty };
         }
         if (!firstLand && isLandTile(map, tx, ty)) {
@@ -133,7 +145,7 @@ function findAnchorTile(map, startX, startY, maxRadius = 32) {
     }
   }
 
-  return firstLand || origin;
+  return fallback || firstLand || origin;
 }
 
 /**
@@ -413,8 +425,8 @@ export function bootstrapCivRtsWorld(state, opts = {}) {
 
   const playerAnchor =
     opts.anchor && Number.isFinite(opts.anchor.x) && Number.isFinite(opts.anchor.y)
-      ? findAnchorTile(state.map, opts.anchor.x, opts.anchor.y, 16)
-      : findAnchorTile(state.map, defaultCenterX, defaultCenterY, 32);
+      ? findAnchorTile(state.map, opts.anchor.x, opts.anchor.y, 16, state.history10k?.enabled)
+      : findAnchorTile(state.map, defaultCenterX, defaultCenterY, 32, state.history10k?.enabled);
 
   // 1. Player Faction
   const playerFaction = createFactionRecord({

@@ -479,7 +479,7 @@ function drawBarnGroundShadow(ctx, sx, sy) {
   ctx.restore();
 }
 
-export function drawObject(ctx, tile, x, y, sx, sy, industryById, waterAt, fieldIsField) {
+export function drawObject(ctx, tile, x, y, sx, sy, industryById, waterAt, fieldIsField, mapDeposits = true) {
   const b = tile.building;
   // vector house art (svg/buildingArt.js): ordinary 1x1 town houses
   // houses and multi-tile footprints take precedence over the pack / procedural sprites.
@@ -529,7 +529,7 @@ export function drawObject(ctx, tile, x, y, sx, sy, industryById, waterAt, field
       blit(ctx, fieldSprite(x + y), sx, sy);
       return null;
     }
-    if (tile.deposit && tile.terrain !== 'water' && !tile.rail && !tile.road && !tile.building && tile.deposit.type !== 'timber') {
+    if (tile.deposit && mapDeposits && tile.terrain !== 'water' && !tile.rail && !tile.road && !tile.building && tile.deposit.type !== 'timber') {
       drawDepositOutcrop(ctx, tile, x, y, sx, sy);
     }
     // Trees are NOT baked here: interactive painterly groves are drawn in the unified depth-sorted overlay pass

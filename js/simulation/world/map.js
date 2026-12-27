@@ -1,6 +1,7 @@
 /**
  * Tile grid: creation, indexing and value-noise terrain generation.
  */
+import { cleanCampaignShore } from './campaignShore.js';
 import { DIRS } from '../core/constants.js';
 import { DEFAULT_SNOW_LINE } from './climate.js';
 import { rotateGrid } from './heightmap.js';
@@ -440,6 +441,8 @@ function finishTerrain(map, rng, opts, forest, dry) {
   // limitSlopes so the land next to the new water drops to within the normal 1-level step (a coast).
   const borderMask = waterBorderMask(opts.waterBorders, opts.seed);
   if (borderMask) applyWaterBorders(map, borderMask);
+  // Only remove noise puddles before intentional rivers and lakes exist.
+  if (opts.campaignShore) cleanCampaignShore(map, true);
   limitSlopes(map, cap);
   if (opts.rivers === 'flowing') carveFlowingRivers(map, rng, FLOW_RIVER_COUNT);
   const riverTarget = RIVER_COUNTS[opts.rivers ?? 'none'] ?? 0;
@@ -452,6 +455,8 @@ function finishTerrain(map, rng, opts, forest, dry) {
     const lakeTiles = carveLakes(map, rng, lakeTarget);
     if (lakeTiles.length) relaxAround(map, lakeTiles, cap); // lake shores drop like river banks (local, not a full sweep)
   }
+  // River carving can isolate new pockets of land. Repair heights before cover.
+  if (opts.campaignShore && cleanCampaignShore(map, false)) limitSlopes(map, cap);
   // Coverage (U1-U3, opt-in): snow/desert lines from the land height histogram, climate-scoped.
   // Both are null on the default path, which keeps the historic thresholds below verbatim.
   const snowFrac = opts.climate === 'arctic' ? coverageFraction(opts.snowCoverage) : null;
@@ -466,6 +471,10 @@ function finishTerrain(map, rng, opts, forest, dry) {
   // Tree placer (U4, opt-in): 'classic' assigns forest by the fbm threshold in the pass below. The other
   // modes leave forest out of the pass (eligible tiles are marked) and place it afterwards on a derived stream.
   const placer = TREE_PLACERS.includes(opts.treePlacer) ? opts.treePlacer : 'classic';
+  // Local recruitment and canopy openings break up the broad forest field. Use a
+  // separate stream so changing vegetation never advances the terrain RNG.
+  const pockets = opts.campaignShore && placer === 'classic'
+    ? fbm(makeRng(String(opts.seed) + ':woodland'), width, height, 4, 2) : null;
   const eligible = placer === 'classic' ? null : new Uint8Array(width * height);
   let wanted = 0;
   for (let y = 0; y < height; y++) {
@@ -477,7 +486,9 @@ function finishTerrain(map, rng, opts, forest, dry) {
       if (t.height >= snowAt) t.terrain = 'snow';
       else if (t.height >= 6 && dry(x, y) > 0.55) t.terrain = 'rock';
       else if (placer === 'classic') {
-        if (forest(x, y) > 0.6) t.terrain = 'forest';
+        const patch = pockets ? pockets(x, y) : 0.5;
+        const cover = forest(x, y) + (patch - 0.5) * 0.32;
+        if (cover > 0.6 && patch > 0.18) t.terrain = 'forest';
         else if (isDesert) t.terrain = 'desert';
         else t.terrain = 'grass';
       } else {

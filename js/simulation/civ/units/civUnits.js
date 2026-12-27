@@ -4,6 +4,7 @@
  * Zero DOM, zero renderer/UI imports, defensive against missing config lookups.
  */
 
+import { CAT_SPECIES, isHuntable } from '../../../config/civ/wildlife.js';
 import { materializeTreeResource } from '../economy/civTrees.js';
 import { CIV_UNIT_BY_ID, CIV_BUILDING_BY_ID } from '../../../config/civ/civUnits.js';
 import {
@@ -17,7 +18,7 @@ import { findCivUnitPath, invalidateCivPathCache, deterministicCivPaths, blocked
 import { findConstructionJob, isGatedJobOpen, nearestJobReach, canAdvanceCivBuilding } from '../economy/campaignBuilders.js';
 import { getSplineRoadSpeedMultiplier, getGatehouseTransitEffect, hasSplineBridgeAt } from '../../transport/spline/splineNet.js';
 import { isLandFootDry } from './civSteering.js';
-import { isDryFooting } from './tileWater.js';
+import { isDryFooting, isWetTileValue } from './tileWater.js';
 export { getGatehouseTransitEffect };
 
 export const MAX_SIM_CITIZENS = 2000; // campaign, skirmish and multiplayer
@@ -201,11 +202,9 @@ function getUnitDomain(unit) {
   return 'land';
 }
 
-const GUARD_WATER_TERRAINS = new Set(['water', 'deep_water', 'river', 'ocean', 'sea', 'canal']);
-
 function isWaterTileAt(map, tx, ty) {
   const t = map.tiles[ty * map.width + tx];
-  return !t || t.isWater === true || GUARD_WATER_TERRAINS.has(t.terrain);
+  return !t || isWetTileValue(t);
 }
 
 /**
@@ -231,34 +230,10 @@ export function snapLandUnitToLand(state, u) {
   const floorDry = inMap && !isWaterTileAt(map, tx, ty);
   if (floorDry && isLandFootDry(state, u.x, u.y)) return false;
   if (floorDry) {
-    // Dry floor tile but feet/shadow would paint on the bank/water (renderer centres tiles on integers):
-    // push to the nearest foot-safe point (<=1 tile) so movement rules stay unchanged.
-    let best = null;
-    let bestScore = -1;
-    // Prefer the most inland (max clearance) safe point within 0.3 tile; widen to 1 tile only if none.
-    for (const rMax of [0.3, 1.0]) {
-      for (let r = 0.06; r <= rMax + 1e-9; r += 0.06) {
-        for (let a = 0; a < 16; a++) {
-          const px = u.x + Math.cos((a * Math.PI) / 8) * r;
-          const py = u.y + Math.sin((a * Math.PI) / 8) * r;
-          if (!isLandFootDry(state, px, py)) continue;
-          let score = 0;
-          for (let k = 0; k < 8; k++) {
-            if (isLandFootDry(state, px + Math.cos((k * Math.PI) / 4) * 0.3, py + Math.sin((k * Math.PI) / 4) * 0.3)) score++;
-          }
-          if (score > bestScore) {
-            bestScore = score;
-            best = { x: px, y: py };
-          }
-        }
-      }
-      if (best) break;
-    }
-    if (best) {
-      u.x = best.x;
-      u.y = best.y;
-      return true;
-    }
+    // Keep the unit on its own tile instead of probing a ring of nearby tiles.
+    u.x = Math.min(u.x, tx + 0.25);
+    u.y = Math.min(u.y, ty + 0.25);
+    return true;
   }
   if (inMap && hasSplineBridgeAt(state, u.x, u.y)) return false;
   const cx = Math.min(w - 1, Math.max(0, tx));
@@ -270,28 +245,9 @@ export function snapLandUnitToLand(state, u) {
         const nx = cx + dx;
         const ny = cy + dy;
         if (nx < 0 || ny < 0 || nx >= w || ny >= h || isWaterTileAt(map, nx, ny)) continue;
-        if (!isLandFootDry(state, nx + 0.5, ny + 0.5)) continue;
-        u.x = nx + 0.5;
-        u.y = ny + 0.5;
-        u.vx = 0;
-        u.vy = 0;
-        u.waypoints = [];
-        if (u.action === 'walk') u.action = 'idle';
-        return true;
-      }
-    }
-  }
-  // No margin-safe tile anywhere nearby (thin isthmus): a dry floor tile is acceptable as-is.
-  if (floorDry) return false;
-  for (let r = 1; r <= 40; r++) {
-    for (let dy = -r; dy <= r; dy++) {
-      for (let dx = -r; dx <= r; dx++) {
-        if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
-        const nx = cx + dx;
-        const ny = cy + dy;
-        if (nx < 0 || ny < 0 || nx >= w || ny >= h || isWaterTileAt(map, nx, ny)) continue;
-        u.x = nx + 0.5;
-        u.y = ny + 0.5;
+        if (!isLandFootDry(state, nx + 0.25, ny + 0.25)) continue;
+        u.x = nx + 0.25;
+        u.y = ny + 0.25;
         u.vx = 0;
         u.vy = 0;
         u.waypoints = [];
@@ -427,12 +383,12 @@ function applyOrderToUnit(state, unit, order) {
       // itself (striking, carcass) runs in tickCivGathering.
       const deerList = Array.isArray(state.civGame) ? state.civGame : [];
       let deer = order.deerId != null ? deerList.find((d) => d && d.id === order.deerId) ?? null : null;
-      if (!deer || deer.state === 'dead' || !(deer.hp > 0)) {
+      if (!isHuntable(deer)) {
         deer = null;
         let bestD = Infinity;
         for (let i = 0; i < deerList.length; i++) {
           const d = deerList[i];
-          if (!d || d.state === 'dead' || !(d.hp > 0)) continue;
+          if (!isHuntable(d) || CAT_SPECIES.has(d.species)) continue; // cats fight back: only when named
           const dist = Math.hypot(d.x - unit.x, d.y - unit.y);
           if (dist < bestD) {
             bestD = dist;
@@ -515,6 +471,10 @@ function planPath(state, u) {
     domain: getUnitDomain(u),
     factionId: u.factionId,
   });
+  if (!path.length) {
+    applyOrderToUnit(state, u, { type: 'stop' });
+    return;
+  }
   // Battle Lab issues its opening orders before `civRts.battleLab` exists, so its armies are
   // known by the faction flag: they keep the old straight-line behaviour (digest goldens).
   if (path.deferred && deterministicCivPaths(state) && !state.civFactions.some((f) => f.battleLab)) {
@@ -2072,7 +2032,7 @@ function moveUnit(ctx, u) {
   requestPathIfFar(state, u);
   replanIfBlocked(state, u);
   // Wait for a deferred search instead of walking straight at whatever lies between.
-  if (u.pathPending) return;
+  if (u.pathPending || u.action !== 'walk') return;
 
   let stepX = u.targetX;
   let stepY = u.targetY;
@@ -2092,6 +2052,14 @@ function moveUnit(ctx, u) {
   const dy = stepY - u.y;
   const dist = Math.hypot(dx, dy);
 
+  // Loaded paths and separation pushes can invalidate even the last short leg.
+  const fraction = dist <= speed || dist < 0.05 ? 1 : speed / dist;
+  if (deterministicCivPaths(state) && getUnitDomain(u) === 'land' &&
+      !isLandFootDry(state, u.x + dx * fraction, u.y + dy * fraction)) {
+    u.vx = u.vy = 0;
+    planPath(state, u);
+    return;
+  }
   if (dist <= speed || dist < 0.05) {
     u.x = stepX;
     u.y = stepY;

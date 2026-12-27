@@ -10,7 +10,7 @@ import { cellKey } from './civSpatialHash.js';
 import { isPointInLiveBuilding, pointInBuilding, rebuildBuildingIndex } from './civBuildingIndex.js';
 import { buildSepGrid, createSepGrid, releaseSepGrid, sepCellIndex } from './sepGrid.js';
 import { hasSplineBridgeAt } from '../../transport/spline/splineNet.js';
-import { createTileCache, resetTileCache, tileClass, TILE_DRY, TILE_WET } from './tileWater.js';
+import { clearTileSegment, isWetTileValue, createTileCache, resetTileCache, tileClass, TILE_WET } from './tileWater.js';
 
 const LOS_SAMPLE_STEP = 0.45;
 /** Slack on the segment bounding box, above the rounding of a sample point. */
@@ -73,7 +73,8 @@ function isTerrainPassable(state, x, y, domain) {
 
   const tile = map.tiles[ty * width + tx];
   if (!tile) return false;
-  const isWater = Boolean(tile.isWater || tile.terrain === 'water' || tile.terrain === 'river' || tile.terrain === 'deep_water' || tile.terrain === 'ocean' || tile.terrain === 'sea' || tile.terrain === 'canal');
+  if (domain === 'land') return isLandFootDry(state, x, y);
+  const isWater = isWetTileValue(tile);
   if (domain === 'naval') return isWater;
   return !isWater || hasSplineBridgeAt(state, x, y);
 }
@@ -84,7 +85,7 @@ function wetTileAt(map, tx, ty) {
   if (tx < 0 || ty < 0 || tx >= width || ty >= height) return true;
   const t = map.tiles[ty * width + tx];
   if (!t) return true;
-  return Boolean(t.isWater || t.terrain === 'water' || t.terrain === 'river' || t.terrain === 'deep_water' || t.terrain === 'ocean' || t.terrain === 'sea' || t.terrain === 'canal');
+  return isWetTileValue(t);
 }
 
 /**
@@ -150,6 +151,8 @@ export function hasLineOfSight(state, x0, y0, x1, y1, domain = 'land') {
     return isTerrainPassable(state, x0, y0, domain);
   }
 
+  if (domain === 'land' && !clearTileSegment(state, x0, y0, x1, y1, isLandFootDry)) return false;
+
   // Only a building overlapping the segment's bounding box can contain a sample point.
   const minX = Math.min(x0, x1) - LOS_BOUNDS_PAD;
   const maxX = Math.max(x0, x1) + LOS_BOUNDS_PAD;
@@ -169,13 +172,14 @@ export function hasLineOfSight(state, x0, y0, x1, y1, domain = 'land') {
     }
   }
 
+  if (domain === 'land' && !obstacles.length) return true;
   const steps = Math.max(1, Math.ceil(dist / LOS_SAMPLE_STEP));
   for (let s = 1; s <= steps; s++) {
     const t = s / steps;
     const px = x0 + dx * t;
     const py = y0 + dy * t;
 
-    if (!isTerrainPassable(state, px, py, domain)) {
+    if (domain !== 'land' && !isTerrainPassable(state, px, py, domain)) {
       return false;
     }
 
@@ -341,7 +345,7 @@ function canUnitStandAt(state, buildingIndex, px, py, domain) {
     const c = tileClass(terrain, tx, ty);
     if (domain === 'naval') {
       if (c !== TILE_WET) return false;
-    } else if (c !== TILE_DRY && !(c === TILE_WET && hasSplineBridgeAt(state, px, py))) {
+    } else if (!isLandFootDry(state, px, py)) {
       return false;
     }
   }

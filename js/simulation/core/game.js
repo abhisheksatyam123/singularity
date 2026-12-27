@@ -262,7 +262,7 @@ export class Game {
     if (mg.townLayout) setSetting(state, 'townLayout', mg.townLayout);
     // heightmap import (newGame window): the heights are the terrain; never stored in state (tiles hold them)
     if (o.heightmap && o.heightmap.length === state.map.tiles.length) generateTerrainFromHeights(state.map, game.rng, o.heightmap, { ...mg, seed: o.seed, snowRespread: getSetting(state, 'snowRespread') });
-    else generateTerrain(state.map, game.rng, { waterRatio: o.waterRatio, ...mg, seed: o.seed, snowRespread: getSetting(state, 'snowRespread') });
+    else generateTerrain(state.map, game.rng, { waterRatio: o.waterRatio, ...mg, campaignShore: !!o.wilderness10k, seed: o.seed, snowRespread: getSetting(state, 'snowRespread') });
     // density options scale the requested counts (normal = 1x, so default games are unchanged)
     const townMul = DENSITY[mg.townDensity ?? 'normal'] ?? 1, indMul = DENSITY[mg.industryDensity ?? 'normal'] ?? 1;
     generateTowns(state, game.rng, Math.max(1, Math.round(o.townCount * townMul)));

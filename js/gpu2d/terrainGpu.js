@@ -46,7 +46,7 @@ const isWaterTile = (t) => !!t && (t.terrain === 'water' || !!t.canal);
  *  R biome id (BIOME_ID) | G water: depth-from-shore (0 shore..255 deep, 4 tiles), land: wetness (255 touches water,
  *  128 two tiles away) | B land: elevation level*32 + tile hash low bits; canal: neighbour-canal mask
  *  (bit0 -x, bit1 +x, bit2 -y, bit3 +y) | A flags (FLAG).
- * @param {{map?:{width:number,height:number,tiles:any[]},width?:number,height?:number,tiles?:any[]}} state
+ * @param {{civTrees?:object,map?:{width:number,height:number,tiles:any[]},width?:number,height?:number,tiles?:any[]}} state
  * @param {Uint8Array} [out]
  */
 export function packMapTextureData(state, out) {
@@ -118,7 +118,10 @@ export function packMapTextureData(state, out) {
         }
       } else {
         const terr = t.terrain;
-        if (terr === 'forest') id = BIOME_ID.forest;
+        // Forest is the original biome, not evidence that a canopy still exists.
+        const grove = terr === 'forest' && state.civTrees?.[x + ',' + y];
+        const clearing = grove && (grove.stage <= 0 || (grove.cut?.remaining === 1 && grove.cut.fallTick != null));
+        if (terr === 'forest' && !clearing) id = BIOME_ID.forest;
         else if (terr === 'rock') id = BIOME_ID.rock;
         else if (terr === 'desert') id = BIOME_ID.sand;
         else if (terr === 'snow') id = BIOME_ID.snow;
@@ -185,6 +188,7 @@ struct Uniforms {
   mapi: vec4<f32>,  // mapW, mapH, winterBlend, textured (0/1)
   grade: vec4<f32>, // gradeTint rgb, gradeMix
   mean: array<vec4<f32>, 7>, // mean colour of each texture layer
+  dither: vec4<f32>, // x,y: Bayer phase that keeps the dither fixed to the world while panning
 };
 @group(0) @binding(0) var<uniform> u: Uniforms;
 @group(0) @binding(1) var mapTex: texture_2d<f32>;
@@ -384,7 +388,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     layer = select(layer, L_ROCK, rockMix > 0.5);
     // smooth domain warp (reuses the noise above): each repeat of a texture lands differently
     let wq = p + (vec2<f32>(mB, hue) - vec2<f32>(0.5, 0.5)) * 1.1;
-    let tone = strokes(layer, wq, abs(dx.x * dy.y - dx.y * dy.x));
+    // only the light/dark of the painted strokes: colour comes from the biome palette, so each biome stays a clean ramp
+    let tone = vec3<f32>(1.0 + (dot(strokes(layer, wq, abs(dx.x * dy.y - dx.y * dy.x)), vec3<f32>(0.3, 0.59, 0.11)) - 1.0) * 0.55);
     c = c * select(vec3<f32>(1.0), tone, painted);
     // soil / blade grain (sharp at any zoom)
     c = c * (1.0 + (nG - 0.5) * 0.22 * wGrain);
@@ -439,6 +444,23 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     // winter blend
     let snowCol = vec3<f32>(0.90, 0.94, 0.98) * (0.96 + nG * 0.05);
     c = mix(c, snowCol, clamp(u.mapi.z, 0.0, 1.0) * select(0.0, 0.85, id != 8));
+    // pixel-art ground: flat brightness steps with warm lights and cool shadows, then small hand-placed grass marks
+    let lum = max(dot(c, vec3<f32>(0.3, 0.59, 0.11)), 0.01);
+    let stepped = max(floor(lum / 0.055 + 0.5) * 0.055, 0.03);
+    c = c * (stepped / lum);
+    if (id <= 2 && wet < 0.1 && rockMix < 0.1 && u.mapi.z < 0.5 && u.cam.z > 0.75) {
+      let g = floor(vec2<f32>((p.x - p.y) * 32.0, (p.x + p.y) * 16.0 - in.h * 8.0) / 1.25);
+      let cell = floor(g / vec2<f32>(15.0, 10.0));
+      let r = hash21(cell + 3.0);
+      let at = floor(vec2<f32>(3.0, 3.0) + vec2<f32>(hash21(cell + 11.0), hash21(cell + 29.0)) * vec2<f32>(8.0, 4.0));
+      let m = g - cell * vec2<f32>(15.0, 10.0) - at;
+      // a three-blade mark: tall middle blade, two short side blades
+      let blade = (m.x == 0.0 && m.y >= -2.0 && m.y <= 0.0) || (abs(m.x) == 2.0 && m.y >= -1.0 && m.y <= 0.0);
+      if (r > 0.45 && blade) {
+        let tip = (m.x == 0.0 && m.y == -2.0) || (m.x != 0.0 && m.y == -1.0);
+        c = c * select(vec3<f32>(0.78, 0.82, 0.74), vec3<f32>(1.20, 1.17, 0.95), tip);
+      }
+    }
     rgb = c;
     // directional hillshade; warm sun from the NW, same side the building sprites are lit from
     let nrm = normalize(vec3<f32>(-in.grad.x * 0.62, -in.grad.y * 0.62, 1.0));
@@ -455,8 +477,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
   let gm = clamp(u.grade.w, 0.0, 1.0);
   rgb = mix(rgb, rgb * u.grade.xyz, gm);
   // Crisp pixel-art ordered Bayer 4x4 dither + 16-step palette quantization
-  let bx = i32(floor(in.pos.x)) & 3;
-  let by = i32(floor(in.pos.y)) & 3;
+  let bx = (i32(floor(in.pos.x)) + i32(u.dither.x)) & 3;
+  let by = (i32(floor(in.pos.y)) + i32(u.dither.y)) & 3;
   let bIdx = (by << 2) | bx;
   var bayer = array<f32, 16>(
      0.0,  8.0,  2.0, 10.0,
@@ -493,7 +515,7 @@ export class TerrainGpuPass {
       fragment: { module, entryPoint: 'fs_main', targets: [{ format }] },
       primitive: { topology: 'triangle-list', cullMode: 'none' },
     });
-    this.uniforms = new Float32Array(16 + TERRAIN_LAYERS.length * 4).fill(1);
+    this.uniforms = new Float32Array(16 + TERRAIN_LAYERS.length * 4 + 4).fill(1);
     this.uniformBuffer = device.createBuffer({ size: this.uniforms.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.mapTex = null; this.vbuf = null; this.ibuf = null; this.bindGroup = null;
     this.W = 0; this.H = 0; this.indexCount = 0;
@@ -597,6 +619,8 @@ export class TerrainGpuPass {
     u[8] = this.W; u[9] = this.H; u[10] = f.winter || 0; u[11] = this.texturesReady && this.texturesEnabled ? 1 : 0;
     u[12] = f.gradeTint ? f.gradeTint[0] : 1; u[13] = f.gradeTint ? f.gradeTint[1] : 1; u[14] = f.gradeTint ? f.gradeTint[2] : 1;
     u[15] = f.gradeMix || 0;
+    const d = 16 + TERRAIN_LAYERS.length * 4;
+    u[d] = f.ditherX || 0; u[d + 1] = f.ditherY || 0;
     this.device.queue.writeBuffer(this.uniformBuffer, 0, u);
     pass.setPipeline(this.pipeline);
     pass.setBindGroup(0, this.bindGroup);

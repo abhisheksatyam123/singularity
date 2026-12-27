@@ -5,6 +5,8 @@
  * No state mutation; no DOM access.
  */
 
+import { CIV_UNIT_TYPES } from '../../../config/civ/civUnits.js';
+
 export const GROUP_ORDER_IDS = Object.freeze(['move', 'attack_move', 'gather', 'stop']);
 
 const CIVILIAN_TYPES = new Set(['villager', 'worker', 'citizen']);
@@ -20,6 +22,11 @@ export function isCivilianUnit(u) {
 /** True only for villagers: the sole unit type that gathers resources in the sim (config/civ/civUnits.js id 'villager'). */
 export function isGatherer(u) {
   return Boolean(u) && u.typeId === 'villager';
+}
+
+/** Ships and aircraft cannot chase animals. */
+function isLandUnit(u) {
+  return (CIV_UNIT_TYPES.find((d) => d.id === u.typeId)?.domain || 'land') === 'land';
 }
 
 export function isCombatUnit(u) {
@@ -45,13 +52,14 @@ export function selectedOwnUnits(state, ids) {
  * - attack / attack_move engagement: combat units only for 'attack'
  * @param {any} state
  * @param {number[]} ids
- * @param {'move'|'attack_move'|'gather'|'stop'|'attack'} orderType
+ * @param {'move'|'attack_move'|'gather'|'stop'|'attack'|'hunt'} orderType
  * @returns {number[]}
  */
 export function applicableUnitIds(state, ids, orderType) {
   const units = selectedOwnUnits(state, ids);
   if (orderType === 'gather') return units.filter(isGatherer).map((u) => u.id);
   if (orderType === 'attack') return units.filter(isCombatUnit).map((u) => u.id);
+  if (orderType === 'hunt') return units.filter(isLandUnit).map((u) => u.id);
   return units.map((u) => u.id);
 }
 

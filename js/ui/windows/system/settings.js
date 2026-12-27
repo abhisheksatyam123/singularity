@@ -15,6 +15,8 @@ import { loadAutosavePrefs, setAutosaveInterval } from '../../prefs/autosavePref
 import { loadTransparency, setTransparency } from '../../../renderer/core/transparency.js';
 import { CURRENCIES, SPEED_UNITS } from '../../../simulation/company/currency.js';
 import { loadUnits, setUnits, DATE_FORMATS } from '../../core/units.js';
+import { loadArtScale, setArtScale } from '../../prefs/artScalePrefs.js';
+import { ART_SCALES } from '../../../gpu2d/pixelArt.js';
 import { UI_SCALES, loadA11y, setA11y, applyA11y } from '../../prefs/a11yPrefs.js';
 import { getSignalSpacing, setSignalSpacing } from '../../tools/transport/signalSpacing.js';
 import { saveNewGameSetting, clearNewGameSettings } from '../../prefs/newGamePrefs.js';
@@ -153,6 +155,14 @@ export function openSettings(app) {
           const scaleRow = el('div.set-row', null, el('label.set-line', { title: 'Size of the toolbar, status bar and windows (75-200%). The map is not scaled.' }, scaleSel, el('span.set-label', { text: 'UI scale' })), el('span.set-help.muted', { text: 'Toolbar, status bar and windows. The map is not scaled. 100% = default.' }));
           rows.push({ item: { label: 'UI scale', help: '', group: g.id }, row: scaleRow, pref: true, sync: () => { if (document.activeElement !== scaleSel) scaleSel.value = String(loadA11y().uiScale); } });
           inner.push(scaleRow);
+          {
+            const help = 'Size of campaign pixel art: 2x or 4x. Whole doublings keep every pixel square and equal. Zooming out still gives an overview.';
+            const sel = /** @type {HTMLSelectElement} */ (el('select.input', { 'aria-label': 'Art scale' }, ...ART_SCALES.map((v) => el('option', { value: String(v), text: v + 'x' }))));
+            sel.addEventListener('change', () => { setArtScale(sel.value, app); });
+            const row = el('div.set-row', null, el('label.set-line', { title: help }, sel, el('span.set-label', { text: 'Art scale' })), el('span.set-help.muted', { text: help }));
+            rows.push({ item: { label: 'Art scale', help, group: g.id }, row, pref: true, sync: () => { if (document.activeElement !== sel) sel.value = String(loadArtScale()); } });
+            inner.push(row);
+          }
           for (const [key, label, help] of [
             ['highContrast', 'High contrast', 'Opaque panels, white text and borders, stronger focus rings.'],
             ['reduceMotion', 'Reduce motion', 'No UI transitions, and no vehicle smoke/sparks/wakes. Also follows the OS reduced-motion setting.'],

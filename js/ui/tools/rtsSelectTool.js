@@ -14,12 +14,38 @@ import { getDiplomacyState } from '../../simulation/civ/ai/civDiplomacy.js';
 import { isUnitStealthedTo } from '../../simulation/civ/combat/civNaval.js';
 import { getTreeGrove } from '../../simulation/civ/economy/civTrees.js';
 import { CIV_BUILDINGS } from '../../config/civ/civUnits.js';
+import { isHuntable } from '../../config/civ/wildlife.js';
 import { applicableUnitIds } from './transport/groupOrders.js';
 
 import { siteAtTile, siteOrderPayload, selectedBuilderIds, readSites, workerOrderOpts } from './city/siteOrders.js';
 import { campaignActive } from '../../simulation/industry/campaignIndustries.js';
 import { getUnitHpBarLayout, estimateBuildingRoofHeight } from '../../renderer/civ/civMarkers.js';
 export const PLAYER_FACTION_ID = 1;
+
+/** Living huntable animal whose drawn body is under canvas point `p`, or null. */
+export function huntableAtPoint(state, renderer, p, tile = null) {
+  const list = state?.civGame;
+  const cam = renderer?.camera;
+  if (!Array.isArray(list) || !p) return null;
+  const zoom = cam?.zoom || 1;
+  let best = null, bestD = Infinity;
+  for (const a of list) {
+    if (!isHuntable(a)) continue;
+    const wp = renderer?.tileCenterScreen?.(a.x, a.y);
+    const sp = wp && cam?.worldToScreen?.(wp.x, wp.y);
+    let d;
+    if (sp) {
+      const dx = p.x - sp.x, dy = p.y - sp.y;
+      if (Math.abs(dx) > 20 * zoom || dy > 6 * zoom || dy < -30 * zoom) continue; // sprite box above the feet
+      d = dx * dx + dy * dy;
+    } else {
+      d = tile ? Math.hypot(a.x - tile.x, a.y - tile.y) : Infinity;
+      if (d > 0.8) continue;
+    }
+    if (d < bestD) { bestD = d; best = a; }
+  }
+  return best;
+}
 
 export const SELECTABLE_PRODUCTION_BUILDINGS = Object.freeze([
   'civic_center',
@@ -1101,6 +1127,18 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
       if (direct) {
         currentGame?.civOrder?.(selectedUnitIds, { type: 'build', buildingId: direct.id, queue });
         playCivSfx('order', { orderType: 'gather' });
+        notify();
+        return true;
+      }
+    }
+
+    // 0b. Living wild animal under the cursor -> hunt it (big cats fight back, so only on this explicit order)
+    const animal = huntableAtPoint(state, renderer, p, tile);
+    if (animal) {
+      const hunters = applicableUnitIds(state, selectedUnitIds, 'hunt');
+      if (hunters.length) {
+        currentGame?.civOrder?.(hunters, { type: 'hunt', deerId: animal.id, queue });
+        playCivSfx('order', { orderType: 'attack' });
         notify();
         return true;
       }

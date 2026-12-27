@@ -15,6 +15,7 @@
 
 import { drawInteractiveTreeGrove } from './civTreeArt.js';
 import { drawSpriteResourceNode } from '../core/staticSprites.js';
+import { drawPixelSprite } from './pixelSprites.js';
 
 const TAU = Math.PI * 2;
 
@@ -296,7 +297,7 @@ function drawFood(ctx, pct, seed) {
 }
 
 /** Crisp target ring under a hovered / selected resource node. */
-function targetRing(ctx, selected) {
+export function targetRing(ctx, selected) {
   ellipse(ctx, 0, 2, 20, 10);
   ctx.strokeStyle = selected ? 'rgba(255, 236, 140, 0.95)' : 'rgba(255, 255, 255, 0.6)';
   ctx.lineWidth = selected ? 2 : 1.4;
@@ -411,6 +412,13 @@ function drawOil(ctx, pct, seed) {
   ctx.fill();
 }
 
+/** Move a deposit on a shore tile inland. Mask bits: 1=N 2=E 4=S 8=W, 16 NE 32 SE 64 SW 128 NW (tile axes). */
+function shoreNudge(wm) {
+  const ax = (wm & (8 | 64 | 128) ? 1 : 0) - (wm & (2 | 16 | 32) ? 1 : 0);
+  const ay = (wm & (1 | 16 | 128) ? 1 : 0) - (wm & (4 | 32 | 64) ? 1 : 0);
+  return { x: (ax - ay) * 5, y: (ax + ay) * 2.5 };
+}
+
 /**
  * Draw one campaign resource node as cartoon art at screen point (sx, sy)
  * (the tile centre at ground level), scaled by zoom.
@@ -437,7 +445,7 @@ export function drawCivResourceArt(ctx, sx, sy, zoom, res, tick = 0, nightAlpha 
   const amt = Number.isFinite(res.amount) ? Math.max(0, res.amount) : maxAmt;
   if (!(amt > 0)) return;
   const pct = clamp(amt / maxAmt, 0, 1);
-  const seed = seedOf(res);
+  const seed = opts && Number.isFinite(opts.seed) ? opts.seed : seedOf(res);
   // A4a: SPRITE deposit ('props/<type>_deposit') when a static entry is ready (shoreline nudge not applied to SPRITE).
   if (!res.isTreeGrove && drawSpriteResourceNode(ctx, { ...res, seed }, sx, sy, zoom)) return;
   const type = typeof res.type === 'string' ? res.type.toLowerCase() : 'stone';
@@ -445,15 +453,7 @@ export function drawCivResourceArt(ctx, sx, sy, zoom, res, tick = 0, nightAlpha 
   ctx.save();
   // Shoreline: nudge inland (away from water-facing sides) and shrink so pile/shadow stays dry.
   const wm = (opts && opts.waterMask | 0) || 0;
-  let nx = 0, ny = 0, ks = 1;
-  if (wm) {
-    // mask bits: 1=N(ty-1) 2=E(tx+1) 4=S(ty+1) 8=W(tx-1); diagonals 16 NE 32 SE 64 SW 128 NW (tile axes)
-    const ax = ((wm & 8) || (wm & 64) || (wm & 128) ? 1 : 0) - ((wm & 2) || (wm & 16) || (wm & 32) ? 1 : 0);
-    const ay = ((wm & 1) || (wm & 16) || (wm & 128) ? 1 : 0) - ((wm & 4) || (wm & 32) || (wm & 64) ? 1 : 0);
-    nx = (ax - ay) * 5;
-    ny = (ax + ay) * 2.5;
-    ks = 0.78;
-  }
+  const { x: nx, y: ny } = shoreNudge(wm), ks = wm ? 0.78 : 1;
   ctx.translate(sx + nx * zoom, sy + ny * zoom);
   ctx.scale(zoom * ks, zoom * ks);
   ctx.lineJoin = 'round';
@@ -471,4 +471,24 @@ export function drawCivResourceArt(ctx, sx, sy, zoom, res, tick = 0, nightAlpha 
     ctx.fill();
   }
   ctx.restore();
+}
+
+/** Same deposit as a hand-drawn pixel sprite on the GPU world layer. false = caller draws the Canvas2D version. */
+export function pushCivResourcePixelArt(gi, ctx, sx, sy, zoom, res, opts = null) {
+  if (!gi || !res || res.isTreeGrove || !(zoom > 0)) return false;
+  const max = Number(res.maxAmount) > 0 ? Number(res.maxAmount) : 100;
+  const amount = Number.isFinite(res.amount) ? res.amount : max;
+  if (!(amount > 0)) return false;
+  const level = Math.max(0, Math.ceil(clamp(amount / max, 0, 1) * 3) - 1);
+  const n = shoreNudge((opts && opts.waterMask | 0) || 0);
+  const type = typeof res.type === 'string' ? res.type.toLowerCase() : 'stone';
+  if (res.hovered || res.selected) {
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.scale(zoom, zoom);
+    targetRing(ctx, !!res.selected);
+    ctx.restore();
+  }
+  const flat = type === 'oil';
+  return drawPixelSprite(gi, null, 'deposit:' + type + ':' + level, sx + n.x * zoom, sy + (n.y + 6) * zoom, zoom, { flip: Math.floor(seedOf(res)) % 2 !== 0, shadow: !flat });
 }

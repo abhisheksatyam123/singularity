@@ -45,6 +45,8 @@ import { App } from './ui/core/app.js';
 import { createToolbar } from './ui/hud/toolbar.js';
 import { syncLinkLegend, toggleLinkOverlay } from './ui/hud/linkLegend.js';
 import { applyA11y } from './ui/prefs/a11yPrefs.js';
+import { loadArtScale } from './ui/prefs/artScalePrefs.js';
+import { zoomForArtScale } from './gpu2d/pixelArt.js';
 import { createStatusbar } from './ui/hud/statusbar.js';
 import { setupInput } from './input/input.js';
 import { startLoop } from './ui/core/loop.js';
@@ -53,6 +55,8 @@ import { updateCostReadout } from './ui/hud/costReadout.js';
 import { AutosaveController } from './ui/core/save/autosaveController.js';
 import { cargoColorMap } from './ui/core/cargo.js';
 import { installAudioUnlock, isMuted, getAudioContext } from './audio/sfx.js';
+import { playWildlifeSound } from './audio/wildlifeSfx.js';
+import { setWildlifeSoundSink } from './renderer/civ/civWildlife.js';
 import { setAudioCamera } from './audio/spatial.js';
 import { initPack, togglePack } from './renderer/pack/index.js';
 import { openTitleMenu, titleMenuOpen } from './ui/windows/system/titleMenu.js';
@@ -469,12 +473,13 @@ async function main() {
   wireMinimapToggle($('minimap-wrap'), $('minimap-toggle'), signal);
   syncCampaignMinimapFrame(app);
   if (game?.state?.settings?.civRtsMode) {
-    if (source === 'campaign') renderer.camera.zoom = 1.65;
+    const artZoom = zoomForArtScale(loadArtScale());
+    renderer.camera.zoom = artZoom; // every campaign start is on a whole art-pixel step
     if (source === 'battle') {
       // 100 v 100: both blocks on screen. 500 v 500: the centre of the clash; the renderer draws icons instead of
       // figures when more than 500 units are on screen below zoom 1.35 (civWorldLayer.js density LOD).
       const lab = game.state.civRts?.battleLab;
-      renderer.camera.zoom = lab && (lab.start?.[1] || 0) > 150 ? 1.4 : 1.5;
+      renderer.camera.zoom = lab && (lab.start?.[1] || 0) > 150 ? 0.8 : zoomForArtScale(2); // at 4x both armies would be off screen
     }
     if (!centerOnCivCapital(game)) app.centerOnInterest();
     civRtsHud.update();
@@ -697,7 +702,10 @@ async function main() {
       setAudioCamera(renderer.camera);
       const tRender = performance.now();
       globalThis.__ttTraceRender?.();
-      renderer.render(dt, { paused: !renderer.gpuUsable || app.effectiveSpeed() === 0 });
+      const paused = !renderer.gpuUsable || app.effectiveSpeed() === 0;
+      setWildlifeSoundSink(paused || document.hidden ? null : playWildlifeSound);
+      try { renderer.render(dt, { paused }); }
+      finally { setWildlifeSoundSink(null); }
       recordFrame(renderer.perfFrame, performance.now() - tRender); // frontend telemetry (telemetry/perf.js)
       renderExtras(dt, app.game); // extra viewports (throttled inside; see ui/core/extraViewport.js)
       updateCostReadout(app); // T43 construction cost readout (no-op unless a build tool previews)

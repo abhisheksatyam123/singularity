@@ -1,0 +1,361 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Pixel Studio"><title>Pixel Studio</title><link rel="icon" href="data:,">
+<style>
+:root{--bg:#f4f6f3;--card:#fff;--line:#dde3da;--ink:#1d2820;--mut:#5e6d62;--acc:#2f7d4f;--acc2:#256841;--soft:#e7f3eb;--scene:#89a964;--warn:#b86214;--mark:#d2467e;accent-color:var(--acc)}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink)}
+button,input,select{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:var(--card);border-radius:9px;padding:7px 12px;cursor:pointer;touch-action:manipulation;transition:border-color .15s,background-color .15s,box-shadow .15s}
+button:hover:not(:disabled){border-color:var(--acc)}button:disabled{opacity:.42;cursor:default;border-color:var(--line)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:500}.primary:hover:not(:disabled){background:var(--acc2);border-color:var(--acc2)}
+canvas{image-rendering:pixelated;display:block}
+.topbar{position:sticky;top:0;z-index:6;display:flex;gap:10px;align-items:center;padding:11px 24px;background:var(--card);border-bottom:1px solid var(--line)}
+.topbar>header,.topbar>#actions{display:contents}
+.topbar b{font-size:16px;letter-spacing:-.01em;white-space:nowrap;margin-right:4px}.grow{flex:1}.mut{color:var(--mut);font-size:13px}
+#status:not(:empty){background:#fdf3e7;color:var(--warn);padding:4px 10px;border-radius:999px;font-size:12px;font-weight:500;white-space:nowrap}
+#actions>button{order:1}#save{order:2}
+#picker{position:relative;width:320px}#search{width:100%;padding:8px 34px 8px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg);transition:border-color .15s,box-shadow .15s}
+#search:focus{border-color:var(--acc);background:var(--card);box-shadow:0 0 0 3px #2f7d4f1f;outline:none}
+#open{position:absolute;right:2px;top:2px;bottom:2px;width:32px;border:0;background:none;padding:0;display:grid;place-items:center;color:var(--mut)}
+#menu{position:absolute;top:calc(100% + 6px);left:0;right:0;max-height:62vh;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px #1d28201f;padding:6px;z-index:8}
+#menu .cat{padding:8px 10px 4px;color:var(--mut);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.opt{display:flex;align-items:center;gap:10px;width:100%;border:0;text-align:left;padding:6px 8px;border-radius:8px}.opt:hover,.opt.cur{background:var(--soft)}
+.opt span:first-child{width:44px;height:36px;display:grid;place-items:center;flex:none}.opt canvas{max-width:44px;max-height:36px}
+main{max-width:1400px;margin:auto;padding:16px 24px 40px}
+.head{display:flex;align-items:center;gap:12px;margin-bottom:12px}.head h1{font-size:22px;letter-spacing:-.01em;margin:0}
+.speed{display:inline-flex;align-items:center;gap:8px}.speed input{width:110px}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px}
+.card{background:var(--card);border:2px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;box-shadow:0 1px 2px #1d282008;transition:border-color .15s,box-shadow .15s}
+.card:hover{border-color:#a2c5ae}.card.on{border-color:var(--acc);box-shadow:0 0 0 2px #2f7d4f24}
+.scene{height:124px;background:var(--scene);display:grid;place-items:center}
+.foot{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:46px;padding:6px 10px}.foot button{padding:4px 10px;font-size:13px}
+.dot{color:var(--warn);font-size:12px;font-weight:500;margin-left:auto}
+#editor{margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;grid-template-columns:120px minmax(0,1fr) 256px;gap:18px;box-shadow:0 1px 3px #1d282008}
+#editor h2{font-size:14px;margin:0 0 10px;font-weight:600}.tools{display:grid;gap:6px;align-content:start}.tools button{text-align:left;padding:7px 11px}.tools hr{width:100%;border:0;border-top:1px solid var(--line);margin:3px 0}
+.on.tool{background:var(--soft);border-color:var(--acc);font-weight:600;color:var(--ink)}
+#film{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.fr{padding:4px;text-align:center;font-size:12px;border-radius:9px}.fr div{background:var(--scene);border-radius:6px;padding:4px;min-width:56px;height:48px;display:grid;place-items:center;margin-bottom:2px}.fr.on{border-color:var(--acc);background:var(--soft);font-weight:600}.fr canvas{max-width:68px;max-height:40px}
+#wrap{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;display:flex;overflow:auto;max-height:66vh}#edit{flex:none;margin:auto;touch-action:none;cursor:crosshair}
+.bar{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:10px}.bar label{display:inline-flex;align-items:center;gap:6px}#hint{margin:8px 0 0}
+.sws{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.sw{width:30px;height:30px;padding:0;border-radius:7px;border:1px solid #0003}.sw.on{outline:2.5px solid var(--acc);outline-offset:1.5px}
+.col{display:flex;gap:8px;align-items:center;margin:8px 0}.col button{flex:1;text-align:center}input[type=color]{width:40px;height:34px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--card);cursor:pointer;flex:none}
+.ck{display:flex;gap:8px;align-items:center;cursor:pointer}
+details{margin:10px 0}summary{cursor:pointer;color:var(--mut);font-size:13px;display:flex;align-items:center;gap:6px;list-style:none}summary::-webkit-details-marker{display:none}summary::before{content:'▸';font-size:11px;transition:transform .15s}details[open]>summary::before{transform:rotate(90deg)}
+#hist{position:fixed;right:0;top:0;bottom:0;width:360px;max-width:100vw;z-index:10;background:var(--card);border-left:1px solid var(--line);box-shadow:-12px 0 36px #1d282026;padding:18px;overflow:auto}
+.hi{display:block;width:100%;text-align:left;margin-top:8px;padding:10px 12px;border-radius:10px}.hi b{display:block;margin-bottom:2px}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;z-index:12;box-shadow:0 8px 24px #1d282033;font-size:13px}
+select,input[type=number]{padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--card)}
+#imp{width:min(1060px,94vw);max-height:92dvh;border:0;border-radius:16px;padding:20px;color:var(--ink);overflow:auto;box-shadow:0 20px 60px #1d282038}#imp::backdrop{background:#1d282078}
+#impDrop{display:grid;gap:4px;text-align:center;border:2px dashed #a2c5ae;border-radius:12px;padding:22px 16px;cursor:pointer;background:var(--soft);transition:padding .15s,background-color .15s}#impDrop:hover{background:#dceee2}#impDrop:focus-within{outline:2px solid var(--acc)}
+#impDrop{-webkit-tap-highlight-color:transparent}#impDrop.has-img{padding:10px 14px;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;text-align:left}#impDrop.has-img .mut{font-size:12px}
+#impFile{position:absolute;opacity:0;width:1px;height:1px}
+.igrid{display:grid;grid-template-columns:minmax(0,1fr) 256px;gap:18px;margin-top:14px}
+.isheet{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px;max-height:46vh;overflow:auto}#impSheet{width:100%;height:auto;cursor:pointer;image-rendering:auto}
+#impFound{margin:8px 0 0}
+.iset,.iset details[open]{display:grid;gap:12px;align-content:start}.iset label:not(.ck){display:grid;gap:4px;font-size:13px;font-weight:500}.iset input[type=range]{width:100%}
+#impCells{display:grid;grid-template-columns:1fr 1fr;gap:8px}#impCells input{width:100%}
+#impRows{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-top:14px}
+.irow{display:grid;grid-template-columns:128px minmax(0,1fr);gap:12px;border:1.5px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card);transition:border-color .15s,opacity .15s}
+.irow.use{border-color:var(--acc);box-shadow:0 0 0 1px #2f7d4f24}.irow:not(.use){opacity:.84}
+.irow .scene{height:auto;min-height:142px;padding:6px}.irow .scene canvas{max-width:100%;max-height:126px;object-fit:contain}
+.irow>div:last-child{padding:10px 12px 10px 0;display:grid;gap:6px;align-content:center;min-width:0}
+.irow select,.irow button{width:100%;min-width:0}
+.ihd{display:flex;align-items:center;gap:7px}.inum{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:6px;background:var(--mark);color:#fff;font-size:12px;font-weight:700}
+.iadd{position:sticky;bottom:-20px;background:var(--card);border-top:1px solid var(--line);box-shadow:0 -4px 16px #1d28200d;padding:12px 20px;margin:14px -20px -20px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+@media(min-width:761px) and (max-width:1080px){.topbar{flex-wrap:wrap}#editor{grid-template-columns:112px minmax(0,1fr)}#editor>:last-child{grid-column:1/-1}}
+@media(max-width:760px){
+body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+button,select,input[type=number],summary{min-height:44px}
+input:not([type=checkbox]):not([type=range]){font-size:16px}
+input[type=checkbox]{width:20px;height:20px;flex:none}
+input[type=color]{width:48px;height:44px}
+input[type=range]{min-height:36px}
+.topbar{display:contents}
+.topbar>header{position:sticky;top:0;z-index:7;display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--card);border-bottom:1px solid var(--line)}
+.topbar b,.topbar .grow,#status{display:none}
+#picker{flex:1;min-width:0;width:auto}#search{height:44px;padding:8px 44px 8px 12px}#open{width:44px;height:44px;top:0;right:0;bottom:auto}
+#save{order:0;flex:none;min-width:72px;padding:0 14px}
+#menu{position:fixed;top:58px;left:12px;right:12px;max-height:calc(100dvh - 148px)}
+.opt{min-height:48px}
+.topbar>#actions{display:grid;grid-template-columns:auto 1fr;gap:8px;padding:10px 12px 4px;background:var(--bg)}
+#actions>button{order:0}#imgBtn{grid-column:1/-1;background:var(--card);font-weight:500}#histBtn,#build{font-size:13px;padding:8px 10px}
+main{padding:10px 12px 16px}
+.head{flex-wrap:wrap;gap:8px;margin-bottom:10px}.head h1{font-size:21px}main>.head .grow{display:none}#impDrop.has-img .mut{display:none}
+.speed{flex:1;min-width:140px}.speed input{flex:1;min-width:70px;width:auto}
+#cards{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x proximity;margin:0 -12px;padding:2px 12px 8px;scrollbar-width:none}#cards::-webkit-scrollbar{display:none}
+.card{flex:0 0 156px;scroll-snap-align:start}.scene{height:112px}.scene canvas{max-width:140px;max-height:100px;object-fit:contain}
+.foot{padding:6px 8px}.foot button{min-height:44px;padding:0 12px}
+#editor{display:block;padding:12px;margin-top:10px;border-radius:12px}#editor>:last-child{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+#wrap{padding:6px;max-height:58vh}
+#film{flex-wrap:nowrap;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}#film::-webkit-scrollbar{display:none}
+.fr{flex:none;min-width:68px;min-height:44px}
+.bar{gap:10px}.bar label,.ck{min-height:44px}
+.sws{gap:8px}.sw{width:44px;height:44px;min-height:44px}
+.tools{position:fixed;z-index:7;left:0;right:0;bottom:0;display:flex;gap:6px;overflow-x:auto;background:var(--card);border-top:1px solid var(--line);padding:8px 12px calc(8px + env(safe-area-inset-bottom));box-shadow:0 -6px 20px #1d282014;scrollbar-width:none}.tools::-webkit-scrollbar{display:none}
+.tools button{flex:none;min-width:54px;padding:0 12px;text-align:center;white-space:nowrap;font-size:13px}.tools hr{display:none}#undo,#redo{order:-1}
+#hist{width:100%;padding:14px}.hi{min-height:52px}
+#imp{width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;border-radius:0;padding:14px}
+#imp .head h1{font-size:20px}
+.igrid,#impRows{grid-template-columns:minmax(0,1fr)}.isheet{max-height:38vh}
+.irow{grid-template-columns:112px minmax(0,1fr);gap:10px}.irow .scene{min-height:126px}.irow>div:last-child{padding:10px 10px 10px 0}
+.iadd{bottom:-14px;margin:14px -14px -14px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));flex-direction:column;align-items:stretch;gap:6px}#impReady{text-align:center}
+#toast{bottom:calc(78px + env(safe-area-inset-bottom));width:calc(100% - 24px);text-align:center}
+}
+@media(max-width:360px){
+main>.head .grow{display:block;flex-basis:100%;height:0;margin:-4px 0}
+.irow{grid-template-columns:96px minmax(0,1fr);gap:8px}.irow .scene{min-height:112px}.irow>div:last-child{padding:8px 8px 8px 0}
+.card{flex:0 0 144px}
+}
+#chooser{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-bottom:12px}.pickrow{display:flex;gap:12px;align-items:center}.pickrow>.mut{width:72px;flex:none}.chips{display:flex;gap:6px;flex-wrap:wrap;min-width:0}
+.chips button.on{background:var(--soft);border-color:var(--acc);font-weight:600}
+#cards{display:block}.card{cursor:default}.card:hover,.card.on{border-color:var(--line);box-shadow:none}.scene{height:240px}
+@media(max-width:760px){.pickrow{display:block}.pickrow>.mut{display:block;margin-bottom:4px}.chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}.chips button{flex:none}
+#cards{margin:0;padding:0 0 4px;overflow:visible}.scene{height:200px}.scene canvas{max-width:92%;max-height:184px}}
+</style></head><body>
+<div class="topbar"><header><b>Pixel Studio</b>
+<div id="picker"><input id="search" placeholder="Search units, animals, trees" autocomplete="off" aria-label="Search assets"><button id="open" aria-label="Show all assets">▾</button><div id="menu" hidden></div></div>
+<span class="grow"></span><span id="status" class="mut"></span><button id="save" class="primary" disabled>Save</button></header>
+<div id="actions"><button id="imgBtn">Add from image</button><button id="histBtn">Changes</button><button id="build">Update game preview</button></div></div>
+<main><div class="head"><h1 id="name"></h1><span id="info" class="mut"></span><span class="grow"></span><label class="mut speed">Speed <input id="fps" type="range" min="1" max="16" value="6"></label><button id="playAll">Pause all</button></div>
+<div id="chooser"><div class="pickrow" id="poseRow"><span class="mut">Animation</span><div id="poses" class="chips" role="group" aria-label="Animation"></div></div>
+<div class="pickrow" id="dirRow"><span class="mut">Direction</span><div id="dirs" class="chips" role="group" aria-label="Direction"></div></div></div>
+<div id="cards"></div>
+<div id="editor"><div class="tools">
+<button class="tool" data-t="pencil" title="P">Pencil</button><button class="tool" data-t="eraser" title="E">Eraser</button><button class="tool" data-t="fill" title="G">Fill</button><button class="tool" data-t="pick" title="I">Pick colour</button><button class="tool" data-t="select" title="M">Select</button><hr>
+<button id="cut" title="Ctrl+X">Cut</button><button id="copy" title="Ctrl+C">Copy</button><button id="paste" title="Ctrl+V">Paste</button><button id="flip" title="H">Flip</button><button id="del" title="Delete">Delete</button><hr>
+<button id="undo" title="Ctrl+Z">Undo</button><button id="redo" title="Ctrl+Y">Redo</button></div>
+<div><h2 id="etitle"></h2><div id="film"></div><div id="wrap"><canvas id="edit"></canvas></div>
+<div class="bar"><label>Zoom <input id="zoom" type="range" min="4" max="32" value="14"></label><label><input id="grid" type="checkbox" checked> Grid</label><label><input id="onion" type="checkbox"> Show previous frame</label><span class="grow"></span><button id="revert">Restore original</button></div><p id="hint" class="mut"></p></div>
+<div><h2>Colours</h2><div id="used" class="sws"></div><details><summary>More colours</summary><div id="more" class="sws" style="margin-top:8px"></div></details>
+<div class="col"><input id="hex" type="color" aria-label="Replacement colour"><button id="recolour">Change this colour</button></div><label class="ck mut"><input id="allFrames" type="checkbox" checked> In every pose</label>
+<div class="col"><input id="newhex" type="color" value="#c98545" aria-label="New colour"><button id="addcol">Add new colour</button></div></div></div></main>
+<dialog id="imp" aria-labelledby="impTitle"><div class="head"><h1 id="impTitle">Add from image</h1><span class="grow"></span><button id="impClose">Close</button></div>
+<label id="impDrop"><input id="impFile" type="file" accept="image/*"><b id="impDropText">Choose a picture</b><span class="mut">One picture can hold many animations, each in its own row. You can also drop or paste it here.</span></label>
+<div id="impWork" hidden><div class="igrid"><div><div class="isheet"><canvas id="impSheet"></canvas></div><p id="impFound" class="mut"></p></div>
+<div class="iset"><label>Put it into <select id="impAsset"></select></label><label>Size <span id="impSizeText" class="mut"></span><input id="impSize" type="range" min="8" max="64"></label><label class="ck"><input id="impOutline" type="checkbox"> Add dark outline</label>
+<details><summary>Frames found wrong?</summary><label>Background removal<input id="impTol" type="range" min="5" max="140" value="40"></label><label id="impJoinRow">Join loose parts<input id="impJoin" type="range" min="0" max="40"></label><label class="ck"><input id="impGrid" type="checkbox"> The frames are in equal boxes</label><div id="impCells" hidden><label>Across <input id="impCols" type="number" min="1" max="64" value="4"></label><label>Down <input id="impLines" type="number" min="1" max="64" value="4"></label></div></details></div></div>
+<div id="impRows"></div><div class="iadd"><span id="impReady" class="mut"></span><button id="impAdd" class="primary"></button></div></div></dialog>
+<aside id="hist" hidden><div class="head"><b class="grow">Changes</b><button id="histClose">Close</button></div><div id="histList"></div></aside><div id="toast" role="status" hidden></div>
+<script type="module">
+const $ = (id) => document.getElementById(id), T = new URLSearchParams(location.search).get('t'), E = '.';
+async function api(path, body) {
+  const r = await fetch(path + (path.includes('?') ? '&' : '?') + 't=' + T, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : undefined);
+  const d = await r.json(); if (!r.ok) throw new Error(d.error || 'Request failed'); return d;
+}
+let toastTimer; function toast(m) { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 3500); }
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+const nice = (s) => { s = s.replace(/_/g, ' '); return s[0].toUpperCase() + s.slice(1); };
+const sprites = new Map(), assets = new Map();
+let asset, anim, key, tool = 'pencil', brush = 'o', sel = null, float = null, drag = null, clip = null, undo = [], redo = [], tick = 0;
+const paused = new Set();
+const sig = (s) => JSON.stringify([s.rows, Object.entries(s.palette).sort()]);
+const isDirty = (s) => sig(s) !== s.saved;
+const PERSON = { villager: 'villager man', villager_f: 'villager woman', stone_age_archer: 'archer', oldman: 'old man' };
+const FACING = { S: 'front', SW: 'front left', W: 'left', NW: 'back left', N: 'back' };
+function place(s) {
+  const p = s.key.split(':'); let cat = 'Animals', id = p[0], label = p[1] || 'Drawing';
+  if (p[0] === 'tree') { cat = 'Trees'; id = p[1]; label = 'Shape ' + (Number(p[2]) + 1); }
+  else if (p[0] === 'deposit') { cat = 'Resources'; id = p[1]; label = ['Low', 'Half', 'Full'][p[2]] || p[2]; }
+  else if (s.group === 'plants') { cat = 'Plants'; id = s.key; label = 'Drawing'; }
+  else if (s.group.startsWith('people/')) { cat = 'Units'; id = PERSON[p[0]] || p[0]; label = p[1].replace(/[0-9]+$/, '') + (p[3] ? ' ' + p[3] : '') + ', ' + FACING[p[2]]; }
+  else if (p[2] === '1') id = 'stag';
+  if (cat === 'Animals') label = label.replace(/[0-9]+$/, '');
+  const aid = cat + '/' + id;
+  if (!assets.has(aid)) assets.set(aid, { id: aid, cat, name: nice(id), anims: new Map() });
+  const a = assets.get(aid); label = nice(label);
+  if (!a.anims.has(label)) a.anims.set(label, []);
+  a.anims.get(label).push(s.key);
+}
+const keysOf = (a) => [...a.anims.values()].flat();
+function composite(s) {
+  if (!float || s.key !== key) return s.rows;
+  const r = s.rows.map((x) => [...x]); stamp(r); return r;
+}
+function stamp(rows) { float.data.forEach((r, y) => r.forEach((c, x) => { const a = float.x + x, b = float.y + y; if (c !== E && rows[b] && rows[b][a] !== undefined) rows[b][a] = c; })); }
+function paint(cv, s, z) {
+  const rows = composite(s); cv.width = rows[0].length * z; cv.height = rows.length * z; const g = cv.getContext('2d');
+  rows.forEach((r, y) => r.forEach((c, x) => { if (c !== E) { g.fillStyle = s.palette[c] || '#f0f'; g.fillRect(x * z, y * z, z, z); } }));
+}
+const cur = () => sprites.get(key);
+
+function menu() {
+  const q = $('search').value.trim().toLowerCase(), m = $('menu'); m.replaceChildren(); let cat;
+  const all = [...assets.values()].filter((a) => (a.name + ' ' + a.cat).toLowerCase().includes(q)).sort((a, b) => 0);
+  for (const c of ['Units', 'Animals', 'Trees', 'Plants', 'Resources']) for (const a of all.filter((x) => x.cat === c)) {
+    if (cat !== c) { m.append(el('div', 'cat', c)); cat = c; }
+    const b = el('button', 'opt' + (a === asset ? ' cur' : '')), box = el('span'), cv = el('canvas'); b.dataset.asset = a.id;
+    paint(cv, sprites.get(keysOf(a)[0]), 1); box.append(cv); b.append(box, el('span', '', a.name));
+    if (keysOf(a).some((k) => sprites.get(k).edited)) b.append(el('span', 'dot', 'Edited'));
+    b.onclick = () => openAsset(a); m.append(b);
+  }
+  if (!all.length) m.append(el('div', 'cat', 'Nothing matches that search'));
+  m.hidden = false;
+}
+function closeMenu() { $('menu').hidden = true; $('search').value = asset ? asset.name : ''; }
+$('search').onfocus = () => { $('search').value = ''; menu(); }; $('search').oninput = menu;
+$('open').onclick = () => { if ($('menu').hidden) { $('search').focus(); if ($('menu').hidden) { $('search').value = ''; menu(); } } else closeMenu(); };
+$('search').onkeydown = (e) => { if (e.key === 'Enter') { const b = $('menu').querySelector('.opt'); if (b) b.click(); } if (e.key === 'Escape') { closeMenu(); $('search').blur(); } if (e.key === 'ArrowDown') { const b = $('menu').querySelector('.opt'); if (b) { e.preventDefault(); b.focus(); } } };
+$('menu').onkeydown = (e) => { const o = [...$('menu').querySelectorAll('.opt')], i = o.indexOf(document.activeElement); if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); (o[i + (e.key === 'ArrowDown' ? 1 : -1)] || $('search')).focus(); } if (e.key === 'Escape') closeMenu(); };
+document.addEventListener('pointerdown', (e) => { if (!$('picker').contains(e.target) && !$('menu').hidden) closeMenu(); });
+
+function openAsset(a, k) {
+  drop(); asset = a; paused.clear(); closeMenu(); $('search').blur();
+  const names = [...a.anims.keys()]; anim = k ? names.find((n) => a.anims.get(n).includes(k)) : names.find((n) => /^Walk\b/.test(n)) || names[0];
+  key = k || a.anims.get(anim)[0]; sel = null; fit(); cards(); refresh();
+}
+function openFrame(k) { drop(); sel = null; key = k; anim = [...asset.anims.keys()].find((n) => asset.anims.get(n).includes(k)); fit(); cards(); refresh(); }
+function fit() { const r = cur().rows, mob = innerWidth <= 760; $('zoom').value = Math.max(4, Math.min(24, Math.floor(Math.min(($('wrap').clientWidth - (mob ? 16 : 24)) / r[0].length, (mob ? 340 : 380) / r.length)))); }
+/** An animation label is "Walk" or, for a unit drawn from several sides, "Walk, front left". */
+const poseOf = (n) => n.split(', ')[0], dirOf = (n) => n.split(', ')[1] || '';
+/** Show one animation from one side; keeps the frame number when only the direction changes. */
+function choose(pose, dir) {
+  const names = [...asset.anims.keys()], n = names.find((x) => poseOf(x) === pose && dirOf(x) === dir) || names.find((x) => poseOf(x) === pose);
+  const i = pose === poseOf(anim) ? asset.anims.get(anim).indexOf(key) : 0, f = asset.anims.get(n); openFrame(f[i] || f[0]);
+}
+function chooser() {
+  const names = [...asset.anims.keys()], fill = (row, box, list, now, pick) => {
+    $(row).hidden = list.length < 2;
+    $(box).replaceChildren(...list.map((x) => { const b = el('button', x === now ? 'on' : '', nice(x || 'Drawing')); b.setAttribute('aria-pressed', x === now); b.onclick = () => pick(x); return b; }));
+  };
+  const poses = [...new Set(names.map(poseOf))], dirs = [...new Set(names.map(dirOf))];
+  fill('poseRow', 'poses', poses, poseOf(anim), (x) => choose(x, dirOf(anim)));
+  fill('dirRow', 'dirs', dirs, dirOf(anim), (x) => choose(poseOf(anim), x));
+}
+function cards() {
+  const box = $('cards'), name = anim, frames = asset.anims.get(name); box.replaceChildren(); $('name').textContent = asset.name; chooser();
+  const poses = new Set([...asset.anims.keys()].map(poseOf)).size; $('info').textContent = poses + (poses === 1 ? ' pose' : ' animations and poses'); $('playAll').hidden = true;
+  const all = keysOf(asset).map((k) => sprites.get(k).rows), z = Math.max(1, Math.min(10, Math.floor(Math.min((innerWidth <= 760 ? innerWidth - 60 : 600) / Math.max(...all.map((r) => r[0].length)), (innerWidth <= 760 ? 184 : 224) / Math.max(...all.map((r) => r.length))))));
+  const c = el('div', 'card'), s = el('div', 'scene'), cv = el('canvas'), f = el('div', 'foot'), l = el('span'); c.dataset.anim = name; cv.dataset.z = z;
+  l.append(el('b', '', name), el('div', 'mut', frames.length > 1 ? frames.length + ' frames' : 'Still pose')); f.append(l); s.append(cv); c.append(s, f);
+  if (frames.length > 1) { const b = el('button', 'pp'); b.onclick = () => { if (!paused.delete(name)) paused.add(name); buttons(); }; f.append(b); }
+  box.append(c); buttons(); previews();
+}
+const movingNames = () => [...asset.anims].filter((x) => x[1].length > 1).map((x) => x[0]);
+function buttons() { document.querySelectorAll('.card').forEach((c) => { const b = c.querySelector('.pp'); if (b) b.textContent = paused.has(c.dataset.anim) ? 'Play' : 'Pause'; }); $('playAll').textContent = movingNames().every((n) => paused.has(n)) ? 'Play all' : 'Pause all'; }
+$('playAll').onclick = () => { const n = movingNames(); if (n.every((x) => paused.has(x))) paused.clear(); else n.forEach((x) => paused.add(x)); buttons(); };
+const shown = {};
+function previews() { document.querySelectorAll('.card').forEach((c) => { const n = c.dataset.anim, f = asset.anims.get(n), order = n === 'Fly' ? [0, 1, 2, 1] : f.map((_, i) => i); if (!paused.has(n)) shown[n] = tick; paint(c.querySelector('canvas'), sprites.get(f[order[(shown[n] || 0) % order.length]]), Number(c.querySelector('canvas').dataset.z)); }); }
+(function loop() { setTimeout(() => { tick++; if (asset) previews(); loop(); }, 1000 / Number($('fps').value)); })();
+
+function refresh() {
+  const s = cur(); if (!s.palette[brush]) brush = Object.keys(s.palette)[0];
+  document.querySelectorAll('.card').forEach((c) => c.classList.toggle('on', c.dataset.anim === anim));
+  const frames = asset.anims.get(anim); $('etitle').textContent = 'Editing: ' + anim + (frames.length > 1 ? ', frame ' + (frames.indexOf(key) + 1) + ' of ' + frames.length : '');
+  $('film').replaceChildren(); $('film').hidden = frames.length < 2;
+  frames.forEach((k, i) => { const b = el('button', 'fr' + (k === key ? ' on' : '')), d = el('div'), cv = el('canvas'); b.dataset.key = k; paint(cv, sprites.get(k), 2); d.append(cv); b.append(d, String(i + 1) + (isDirty(sprites.get(k)) ? ' •' : '')); b.onclick = () => openFrame(k); $('film').append(b); });
+  swatches(); draw(); state();
+}
+function state() {
+  const n = [...sprites.values()].filter(isDirty).length; $('save').disabled = !n && !float; $('status').textContent = n || float ? 'Unsaved changes' : '';
+  $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; $('revert').disabled = !cur().edited && !isDirty(cur());
+  document.querySelectorAll('.tool').forEach((b) => b.classList.toggle('on', b.dataset.t === tool));
+  for (const id of ['cut', 'copy', 'del', 'flip']) $(id).disabled = !sel && !float; $('paste').disabled = !clip;
+  $('hint').textContent = tool === 'select' ? 'Drag a box around a part, then drag inside the box to move it. Pick another tool to place it.' : matchMedia('(pointer:coarse)').matches ? 'Drag to draw. Pinch with two fingers to zoom and move around.' : 'Drag to draw. Right-click erases.';
+}
+function swatches() {
+  const s = cur(), used = new Set(); keysOf(asset).forEach((k) => sprites.get(k).rows.forEach((r) => r.forEach((c) => used.add(c))));
+  $('used').replaceChildren(); $('more').replaceChildren();
+  for (const [c, h] of Object.entries(s.palette)) { const b = el('button', 'sw' + (c === brush ? ' on' : '')); b.style.background = h; b.title = h; b.setAttribute('aria-label', 'Colour ' + h); b.onclick = () => { brush = c; if (tool !== 'fill') setTool('pencil'); swatches(); }; $(used.has(c) || c === brush ? 'used' : 'more').append(b); }
+  $('hex').value = s.palette[brush];
+}
+const rect = () => float ? { x0: float.x, y0: float.y, x1: float.x + float.data[0].length - 1, y1: float.y + float.data.length - 1 } : sel;
+function draw() {
+  const z = Number($('zoom').value), cv = $('edit'), s = cur(); paint(cv, s, z); const g = cv.getContext('2d'), w = cv.width, h = cv.height;
+  g.globalCompositeOperation = 'destination-over';
+  if ($('onion').checked) { const f = asset.anims.get(anim), i = f.indexOf(key); if (f.length > 1) { const o = el('canvas'); paint(o, sprites.get(f[(i + f.length - 1) % f.length]), z); g.globalAlpha = .35; g.drawImage(o, 0, 0); g.globalAlpha = 1; } }
+  for (let y = 0; y < h / z; y++) for (let x = 0; x < w / z; x++) { g.fillStyle = (x + y) % 2 ? '#e3e8e0' : '#f1f4ef'; g.fillRect(x * z, y * z, z, z); }
+  g.globalCompositeOperation = 'source-over';
+  if ($('grid').checked && z > 5) { g.fillStyle = '#0000001c'; for (let x = 0; x <= w; x += z) g.fillRect(x, 0, 1, h); for (let y = 0; y <= h; y += z) g.fillRect(0, y, w, 1); }
+  const r = rect(); if (r) { const a = [r.x0 * z + 1, r.y0 * z + 1, (r.x1 - r.x0 + 1) * z - 2, (r.y1 - r.y0 + 1) * z - 2]; g.lineWidth = 2; g.strokeStyle = '#fff'; g.strokeRect(...a); g.setLineDash([5, 5]); g.strokeStyle = '#111'; g.strokeRect(...a); g.setLineDash([]); }
+}
+const shot = (ks) => ({ at: key, items: ks.map((k) => { const s = sprites.get(k); return [k, s.rows.map((r) => [...r]), { ...s.palette }]; }) });
+function remember(ks = [key]) { undo.push(shot(ks)); if (undo.length > 200) undo.shift(); redo = []; }
+function travel(from, to) { drop(); const u = from.pop(); if (!u) return; to.push(shot(u.items.map((i) => i[0]))); for (const [k, r, p] of u.items) Object.assign(sprites.get(k), { rows: r, palette: p }); const a = [...assets.values()].find((x) => keysOf(x).includes(u.at)); sel = null; if (a !== asset) openAsset(a, u.at); else openFrame(u.at); }
+function drop() { if (!float) return; stamp(cur().rows); sel = clampSel(rect()); float = null; }
+function clampSel(r) { const s = cur().rows, n = { x0: Math.max(0, r.x0), y0: Math.max(0, r.y0), x1: Math.min(s[0].length - 1, r.x1), y1: Math.min(s.length - 1, r.y1) }; return n.x0 > n.x1 || n.y0 > n.y1 ? null : n; }
+function setTool(t) { drop(); tool = t; if (t !== 'select') sel = null; draw(); state(); }
+document.querySelectorAll('.tool').forEach((b) => { b.onclick = () => setTool(b.dataset.t); });
+function region() { const r = sel, o = []; for (let y = r.y0; y <= r.y1; y++) o.push(cur().rows[y].slice(r.x0, r.x1 + 1)); return o; }
+function clear() { for (let y = sel.y0; y <= sel.y1; y++) for (let x = sel.x0; x <= sel.x1; x++) cur().rows[y][x] = E; }
+function copy() { drop(); if (!sel) return false; clip = region().map((r) => r.map((c) => c === E ? null : cur().palette[c])); return true; }
+function symbol(s, hex) { hex = hex.toLowerCase(); const f = Object.keys(s.palette).find((c) => s.palette[c].toLowerCase() === hex); if (f) return f; for (let i = 33; i < 0x250; i++) { const c = String.fromCharCode(i); if (i > 126 && i < 161 || c === E || s.palette[c]) continue; s.palette[c] = hex; return c; } }
+$('copy').onclick = () => { if (copy()) toast('Copied'); refresh(); };
+$('cut').onclick = () => { if (copy()) { remember(); clear(); toast('Cut. Paste it here or in another frame.'); } refresh(); };
+$('paste').onclick = () => { if (!clip) return; drop(); remember(); const at = sel || { x0: 0, y0: 0 }; tool = 'select'; float = { x: at.x0, y: at.y0, data: clip.map((r) => r.map((h) => h ? symbol(cur(), h) : E)) }; sel = null; refresh(); };
+$('del').onclick = () => { drop(); if (sel) { remember(); clear(); } refresh(); };
+$('flip').onclick = () => { drop(); if (sel) { remember(); const r = region(); r.forEach((q, y) => q.reverse().forEach((c, x) => { cur().rows[sel.y0 + y][sel.x0 + x] = c; })); } refresh(); };
+$('undo').onclick = () => travel(undo, redo); $('redo').onclick = () => travel(redo, undo);
+$('zoom').oninput = draw; $('grid').onchange = draw; $('onion').onchange = draw;
+const cv = $('edit'), cell = (e) => { const r = cv.getBoundingClientRect(), z = Number($('zoom').value); return [Math.floor((e.clientX - r.left) / z), Math.floor((e.clientY - r.top) / z)]; };
+const ok = (x, y) => cur().rows[y] !== undefined && cur().rows[y][x] !== undefined;
+function line(a, b, c) { const n = Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]), 1); for (let i = 0; i <= n; i++) { const x = Math.round(a[0] + (b[0] - a[0]) * i / n), y = Math.round(a[1] + (b[1] - a[1]) * i / n); if (ok(x, y)) cur().rows[y][x] = c; } }
+cv.oncontextmenu = (e) => e.preventDefault();
+cv.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+cv.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+const touches = new Map(); let pinch = null;
+const spread = () => { const [a, b] = [...touches.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; };
+function startPinch() {
+  if (drag && drag.last) { const u = undo.pop(); for (const [k, r, p] of u.items) Object.assign(sprites.get(k), { rows: r, palette: p }); }
+  drag = null; const r = cv.getBoundingClientRect(), c = spread(), z = Number($('zoom').value); pinch = { d: c.d, z, ax: (c.x - r.left) / z, ay: (c.y - r.top) / z }; draw();
+}
+function movePinch() {
+  const c = spread(); $('zoom').value = Math.round(pinch.z * c.d / Math.max(1, pinch.d)); draw();
+  const r = cv.getBoundingClientRect(), z = Number($('zoom').value); $('wrap').scrollLeft += r.left + pinch.ax * z - c.x; $('wrap').scrollTop += r.top + pinch.ay * z - c.y;
+}
+cv.onpointerdown = (e) => {
+  if (e.pointerType === 'touch') { touches.set(e.pointerId, [e.clientX, e.clientY]); if (touches.size === 2) { startPinch(); return; } if (touches.size > 2 || pinch) return; }
+  const p = cell(e), [x, y] = p; cv.setPointerCapture(e.pointerId); const c = e.button === 2 || tool === 'eraser' ? E : brush;
+  if (tool === 'select') {
+    const r = rect();
+    if (r && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1) { if (!float) { remember(); float = { x: sel.x0, y: sel.y0, data: region() }; clear(); sel = null; } drag = { move: true, dx: x - float.x, dy: y - float.y }; }
+    else { drop(); drag = { box: p }; sel = null; }
+  } else if (tool === 'pick') { if (ok(x, y) && cur().rows[y][x] !== E) { brush = cur().rows[y][x]; tool = 'pencil'; swatches(); } }
+  else if (tool === 'fill') { if (ok(x, y) && cur().rows[y][x] !== c) { remember(); const t = cur().rows[y][x], q = [p]; while (q.length) { const [a, b] = q.pop(); if (!ok(a, b) || cur().rows[b][a] !== t) continue; cur().rows[b][a] = c; q.push([a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]); } } }
+  else { remember(); drag = { last: p, c }; line(p, p, c); }
+  draw(); state();
+};
+cv.onpointermove = (e) => { if (touches.has(e.pointerId)) touches.set(e.pointerId, [e.clientX, e.clientY]); if (pinch) { if (touches.size === 2) movePinch(); return; } if (!drag) return; const p = cell(e); if (drag.move) { float.x = p[0] - drag.dx; float.y = p[1] - drag.dy; } else if (drag.box) sel = clampSel({ x0: Math.min(p[0], drag.box[0]), y0: Math.min(p[1], drag.box[1]), x1: Math.max(p[0], drag.box[0]), y1: Math.max(p[1], drag.box[1]) }); else { line(drag.last, p, drag.c); drag.last = p; } draw(); };
+cv.onpointerup = cv.onpointercancel = (e) => { touches.delete(e.pointerId); if (pinch) { if (!touches.size) { pinch = null; refresh(); } return; } if (drag) { drag = null; refresh(); } };
+$('recolour').onclick = () => { drop(); const old = cur().palette[brush], hex = $('hex').value, ks = ($('allFrames').checked ? keysOf(asset) : [key]).filter((k) => sprites.get(k).palette[brush] === old); remember(ks); ks.forEach((k) => { sprites.get(k).palette[brush] = hex; }); refresh(); };
+$('addcol').onclick = () => { drop(); remember(); brush = symbol(cur(), $('newhex').value); tool = 'pencil'; refresh(); };
+
+$('save').onclick = async () => {
+  drop(); $('save').disabled = true; let n = 0;
+  try { for (const s of [...sprites.values()].filter(isDirty)) { const sent = sig(s), r = await api('/api/save', { key: s.key, rows: s.rows.map((x) => x.join('')), palette: s.palette }); s.saved = sent; s.edited = r.edited; n++; } toast('Saved ' + n + (n === 1 ? ' frame' : ' frames') + '. Update the game preview to see it in the game.'); }
+  catch (e) { toast('Not saved: ' + e.message); } refresh();
+};
+$('revert').onclick = async () => {
+  if (!confirm('Restore the original art for this frame? Your edits to it will be removed.')) return;
+  try { drop(); await api('/api/revert', { key }); const d = await api('/api/sprite?key=' + encodeURIComponent(key)), s = cur(); s.rows = d.rows.map((r) => [...r]); s.palette = d.palette; s.edited = false; s.saved = sig(s); undo = []; redo = []; sel = null; refresh(); toast('Original restored'); } catch (e) { toast(e.message); }
+};
+$('histBtn').onclick = async () => {
+  try { const h = (await api('/api/history')).entries.slice(-100).reverse(), box = $('histList'); box.replaceChildren(); $('hist').hidden = false;
+    if (!h.length) box.append(el('p', 'mut', 'No changes saved yet.'));
+    for (const c of h) { const a = [...assets.values()].find((x) => keysOf(x).includes(c.key)); if (!a) continue; const n = [...a.anims].find((x) => x[1].includes(c.key)), i = n[1].indexOf(c.key), b = el('button', 'hi'); b.append(el('b', '', a.name + ', ' + n[0] + (n[1].length > 1 ? ' ' + (i + 1) : '')), el('div', 'mut', (c.note === 'reverted to generated' ? 'Original restored' : c.pixels + ' pixels, ' + c.palette.length + ' colours changed') + ' · ' + new Date(c.at).toLocaleString())); b.onclick = () => { $('hist').hidden = true; openAsset(a, c.key); }; box.append(b); }
+  } catch (e) { toast(e.message); }
+};
+$('histClose').onclick = () => { $('hist').hidden = true; };
+$('build').onclick = async () => {
+  const b = $('build'); if (!$('save').disabled) return toast('Save your changes first'); b.disabled = true; b.textContent = 'Updating...';
+  try { await api('/api/build', {}); let r; do { await new Promise((f) => setTimeout(f, 2000)); r = await api('/api/build'); } while (r.state === 'running'); toast(r.state === 'ok' ? 'Game preview updated. Reload the game.' : 'Update failed: ' + r.log.slice(-160)); } catch (e) { toast(e.message); }
+  b.disabled = false; b.textContent = 'Update game preview';
+};
+addEventListener('beforeunload', (e) => { if (float || [...sprites.values()].some(isDirty)) e.preventDefault(); });
+addEventListener('keydown', (e) => {
+  if ($('imp').open || e.target.matches('#search, input[type=color]') || $('menu').contains(e.target)) return;
+  const k = e.key.toLowerCase(), id = (e.ctrlKey || e.metaKey) ? { s: 'save', z: e.shiftKey ? 'redo' : 'undo', y: 'redo', x: 'cut', c: 'copy', v: 'paste' }[k] : { delete: 'del', backspace: 'del', h: 'flip' }[k];
+  if (id) { e.preventDefault(); $(id).click(); return; } if (e.ctrlKey || e.metaKey) return;
+  if (float && (k === 'enter' || k === 'escape')) { e.preventDefault(); drop(); refresh(); return; }
+  const t = { p: 'pencil', e: 'eraser', g: 'fill', i: 'pick', m: 'select' }[k]; if (t) setTool(t);
+});
+/** Put imported frames in as unsaved edits. Frames of one animal share a canvas, so it does not change size when it starts to walk. */
+function applyImport(a, frames) {
+  drop(); const ks = keysOf(a); remember(ks);
+  for (const [k, px] of frames) { const s = sprites.get(k); s.rows = px.map((r) => r.map((h) => h ? symbol(s, h) : E)); }
+  if (ks.length > 1) {
+    const odd = Math.max(...ks.map((k) => sprites.get(k).rows[0].length)), h = Math.max(...ks.map((k) => sprites.get(k).rows.length));
+    for (const k of ks) { const s = sprites.get(k), l = (odd - s.rows[0].length) >> 1, r = odd - s.rows[0].length - l; s.rows = [...Array.from({ length: h - s.rows.length }, () => Array(odd).fill(E)), ...s.rows.map((q) => [...Array(l).fill(E), ...q, ...Array(r).fill(E)])]; }
+  }
+  openAsset(a, [...frames.keys()][0]);
+}
+try { const all = await api('/api/all'); for (const s of all.sprites) { s.rows = s.rows.map((r) => [...r]); s.saved = sig(s); sprites.set(s.key, s); place(s); } openAsset(assets.get('Units/' + (PERSON[new URLSearchParams(location.search).get('open')] || new URLSearchParams(location.search).get('open'))) || assets.get('Animals/' + new URLSearchParams(location.search).get('open')) || assets.get('Animals/lion')); (await import('/import.js?t=' + T)).setup({ $, el, assets, sprites, keysOf, colours: all.colours, current: () => asset, apply: applyImport, toast }); } catch (e) { toast('Could not load the art: ' + e.message); }
+</script></body></html>

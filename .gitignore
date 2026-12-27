@@ -16,3 +16,5 @@ __pycache__/
 *.key
 certs/
 lan-cert/
+# Pixel Studio access key
+tools/pixel-studio/.token

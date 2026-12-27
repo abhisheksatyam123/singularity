@@ -113,7 +113,7 @@ export function createCampaignUnitHeader(ctx, { orders, setCampaignBuildTab }) {
       if (!u) return 'Idle';
       const res = targetResourceFor(u);
       const tk = cargoTypeKeyFor(u);
-      if (u.targetDeerId != null || u.action === 'hunt') return 'Hunting (Deer)';
+      if (u.targetDeerId != null || u.action === 'hunt') return 'Hunting';
       if (u.action === 'haul') return `Hauling (${cargoLabelFor(tk, res)})`;
       if (res) return `Gathering (${sourceNameFor(tk, res)})`;
       if (u.action === 'forage') return 'Gathering (Berry Bush)';

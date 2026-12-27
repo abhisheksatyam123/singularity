@@ -12,6 +12,7 @@
 
 import { tileToScreen } from '../core/iso.js';
 import { CIV_UNIT_BY_ID, SHAMAN_HEALING_PULSE } from '../../config/civ/civUnits.js';
+import { PERSON_STRIDE_TILES, personHasClip, personKindFor } from './pixelPeople.js';
 import { spriteStats, spriteResolve, spriteVariantKey, spriteFrameKey, spriteUnitSheetFrame, buildUnitSprite, spriteScaleFor, preloadSpriteUnits, onSpriteUnitsReady, setSpriteCacheProbe, spriteIndexReady, spritePlanBodyReady, preloadSpritePlan, resetSpriteForRetry, spriteStateEpoch, SPRITE_FETCH_TIMEOUT_MS, resolveRaw,
 } from '../core/spriteAtlases.js';
 import { loadUnitSpriteAtlas, hasUnitSprite as hasAtlasUnitSprite, getAtlasUnitSprite } from '../core/unitSpriteAtlas.js';
@@ -95,7 +96,7 @@ const WORK_BOB_KEYS = Object.freeze([-0.3, -1.2, 0.4, -0.3]);
 const WORK_CYCLE_SEC = Object.freeze({ chop: 1.8, mine: 1.9, forage: 2.0, gather: 2.0, build: 1.4, attack: 1.0, farm: 0.8 });
 const IDLE_FRAMES = 4;
 const WALK_FRAMES = 8;
-const DEATH_FRAMES = 6;
+export const DEATH_FRAMES = 6;
 
 /**
  * Render-only death timing in real wall-clock ms (cosmetic; never feeds sim):
@@ -124,6 +125,7 @@ let lastCorpseFrameToken = NaN;
 let lastCorpseFlushMs = -Infinity;
 let lastCorpseFlushTick = NaN;
 let flushedInUnitPass = false;
+let gpuCorpseFlushActive = false;
 let corpseFallbackRafId = 0;
 let corpseFallbackTimerId = 0;
 let lastFallbackPerfFrame = null;
@@ -427,6 +429,8 @@ function flinchPhase(u, tick, kind, basePose, eraIndex, carry) {
   const elapsed = t - t0;
   if (elapsed < 0 || elapsed >= HIT_FLINCH_TICKS) return null;
   const era = realUnitEra(u, eraIndex);
+  const person = personHasClip(u.typeId, u.id, era, 'hit');
+  if (person !== null) return person ? elapsed / HIT_FLINCH_TICKS : null;
   const r = resolveLookupFor(kind, u, era, 'hit', carry);
   if (!r || r.static) return null;
   const base = resolveLookupFor(kind, u, era, basePose, carry);
@@ -449,6 +453,8 @@ function battleElapsed(tick) {
   return Number.isFinite(start) && Number.isFinite(t) ? t - start : null;
 }
 function hasClip(u, kind, eraIndex, pose) {
+  const person = personHasClip(u.typeId, u.id, realUnitEra(u, eraIndex), pose);
+  if (person !== null) return person;
   const r = spriteResolve({ kind, typeId: u.typeId, variant: u.id, eraIndex: realUnitEra(u, eraIndex), pose, carry: null });
   return !!r && !r.static && r.clip === pose;
 }
@@ -541,14 +547,15 @@ export function unitPoseFor(unit, tick = 0, now = nowMs(), eraIndex = null, kind
       phase = gesture.phase;
       frame = Math.floor(phase * frames);
     } else if (pose === 'walk' || pose === 'haul') {
+      const stride = personKindFor(u.typeId, u.id, eraIndex) ? PERSON_STRIDE_TILES : 1.1; // tiles per cycle
       let dist = Number(u.walkDist);
       if (!Number.isFinite(dist)) {
         const at = Number(u.animTick);
         dist = Number.isFinite(at) ? at * 0.055 : (Number.isFinite(tick) ? tick * 0.055 : 0);
       }
-      if (lodQuantized) { const _ws = 1.1 / WALK_FRAMES * lodStep; dist = Math.floor(dist / _ws) * _ws; }
-      frame = Math.floor((dist / 1.1) * WALK_FRAMES) % WALK_FRAMES;
-      phase = (((dist / 1.1) % 1) + 1) % 1;
+      if (lodQuantized) { const _ws = stride / WALK_FRAMES * lodStep; dist = Math.floor(dist / _ws) * _ws; }
+      frame = Math.floor((dist / stride) * WALK_FRAMES) % WALK_FRAMES;
+      phase = (((dist / stride) % 1) + 1) % 1;
     } else if (pose === 'idle') {
       const _rawSec = timeSecFor(u, tick); const _sec = lodQuantized ? Math.floor(_rawSec * 40 / lodStep) * lodStep / 40 : _rawSec;
       frame = Math.floor(_sec * 2) % IDLE_FRAMES;
@@ -815,6 +822,63 @@ function drawDirectSprite(ctx, spr, scale) {
 // Once the baked bodies are loaded, drop cached vector figures so units switch to them on the next frame.
 onSpriteUnitsReady(() => clearUnitSpriteCache());
 
+/** Enable/disable Canvas2D detached corpse flush while WebGPU pushes corpses via `gi`. */
+export function setGpuCorpseFlushActive(active) {
+  gpuCorpseFlushActive = Boolean(active);
+}
+
+/** Record (or refresh) a dead unit snapshot so it persists after removal from `state.civUnits`. */
+export function recordDeadUnitCorpse(unit, factionColor, eraIndex, firstDeadTime, state) {
+  return recordUnitCorpse(unit, factionColor, eraIndex, firstDeadTime, state);
+}
+
+/** Remove a finished corpse snapshot from the registry. */
+export function deleteDeadUnitCorpse(unitId) {
+  if (unitId != null) unitCorpses.delete(unitId);
+}
+
+/**
+ * Collect, prune, and depth-sort detached corpses (units already gone from `state.civUnits`)
+ * for WebGPU rendering. Marks this frame flushed so Canvas2D flush and fallback RAF do not
+ * draw the same corpses a second time.
+ */
+export function collectDetachedCorpses(state, now = nowMs(), tick = 0) {
+  syncCorpseState(state);
+  flushedInUnitPass = true;
+  lastCorpseFlushMs = now;
+  lastCorpseFlushTick = tick;
+  if (unitCorpses.size === 0) return [];
+
+  const liveIds = new Set();
+  const units = Array.isArray(state?.civUnits) ? state.civUnits : null;
+  if (units) {
+    for (let i = 0; i < units.length; i++) {
+      const u = units[i];
+      if (u && u.id != null && unitCorpses.has(u.id)) liveIds.add(u.id);
+    }
+  }
+
+  const out = [];
+  const expired = [];
+  for (const [id, corpse] of unitCorpses.entries()) {
+    const dt = computeDeathTimingFromStart(corpse.firstDeadTime, now);
+    if (dt.done) {
+      expired.push(id);
+      continue;
+    }
+    if (liveIds.has(id)) continue;
+    const dir8 = Number.isFinite(corpse.screenDir8)
+      ? ((Math.round(corpse.screenDir8) % 8) + 8) % 8
+      : resolveUnitDir8(corpse);
+    const mapped = DIR8_MAP[dir8];
+    const sel = { srcDir: mapped.src, mirror: mapped.mirror, dir8, pose: 'death', frame: dt.frame, carry: corpse.carry };
+    out.push({ corpse, frame: dt.frame, alpha: dt.alpha, dir8, sel, depth: corpse.x + corpse.y });
+  }
+  for (let i = 0; i < expired.length; i++) unitCorpses.delete(expired[i]);
+  if (out.length > 1) out.sort((a, b) => a.depth - b.depth);
+  return out;
+}
+
 export function clearUnitCorpses() {
   unitCorpses.clear();
   lastCorpseFrameToken = NaN;
@@ -1021,6 +1085,7 @@ function runCorpseFallbackRaf() {
  */
 export function flushUnitCorpsesForFrame(ctx, zoom, unit = null, tick = 0) {
   try {
+    if (gpuCorpseFlushActive) return 0;
     const state = resolveGameState();
     syncCorpseState(state);
     if (!ctx || !(zoom > 0) || unitCorpses.size === 0) return 0;

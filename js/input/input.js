@@ -1,3 +1,4 @@
+import { isPixelArtEnabled, stepPixelZoom } from '../gpu2d/pixelArt.js';
 import { saveHeld } from '../simulation/core/save/saveHold.js';
 /**
  * Input: mouse / keyboard / touch on the world canvas -> camera movement and active tool.
@@ -49,6 +50,7 @@ export function setupInput(app, canvas, shortcuts) {
   const TAP_PX = 8;
   const ZOOM_MIN = 0.5, ZOOM_MAX = 2.6;
   let gestureMulti = false;
+  let zoomSum = 0, zoomAt = 0, zoomStepAt = 0;
   /** One-finger box-select drag state while the HUD Select toggle is on: { id, x, y, started }. */
   let selTouch = null;
   /** Anchored, clamped zoom: factor > 1 zooms in. The anchor point (px,py) stays fixed under the finger / cursor. */
@@ -56,6 +58,20 @@ export function setupInput(app, canvas, shortcuts) {
     const cam = app.renderer.camera;
     if (!Number.isFinite(factor) || factor <= 0) return;
     const cur = cam.zoom;
+    if (app.game?.state?.settings?.civRtsMode && isPixelArtEnabled()) {
+      // pixel art: whole zoom steps only; small wheel / pinch moves add up to one step
+      const now = performance.now();
+      if (now - zoomAt > 400 || zoomSum * Math.log(factor) < 0) zoomSum = 0;
+      zoomAt = now;
+      zoomSum += Math.log(factor);
+      if (Math.abs(zoomSum) < 0.15 || now - zoomStepAt < 160) return;
+      const next = stepPixelZoom(cur, zoomSum);
+      zoomSum = 0;
+      zoomStepAt = now;
+      if (px === undefined) cam.zoomAt(next / cur);
+      else cam.zoomAt(next / cur, px, py);
+      return;
+    }
     if (factor > 1 && cur >= ZOOM_MAX) return;
     const target = Math.max(ZOOM_MIN, Math.min(Math.max(ZOOM_MAX, factor < 1 ? cur : 0), cur * factor));
     if (px === undefined) cam.zoomAt(target / cur);

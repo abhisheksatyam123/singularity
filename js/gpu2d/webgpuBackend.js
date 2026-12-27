@@ -69,6 +69,26 @@ export class WebGpuUnavailableError extends Error {
 /** True when this origin can expose WebGPU (secure context; localhost counts as secure). */
 export function webGpuSecureContextOk(){ try { return !!(globalThis.isSecureContext ?? globalThis.window?.isSecureContext); } catch { return false; } }
 
+
+/** Copies the ground to the canvas, every ground pixel to a whole block of canvas pixels. */
+const WGSL_BLIT_SHADER = /* wgsl */ `
+@group(0) @binding(0) var ground: texture_2d<f32>;
+struct VOut { @builtin(position) pos: vec4<f32>, @location(0) uv: vec2<f32> };
+@vertex
+fn vs_main(@builtin(vertex_index) i: u32) -> VOut {
+  let p = vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u));
+  var o: VOut;
+  o.pos = vec4<f32>(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);
+  o.uv = p;
+  return o;
+}
+@fragment
+fn fs_main(in: VOut) -> @location(0) vec4<f32> {
+  let size = vec2<f32>(textureDimensions(ground));
+  return textureLoad(ground, vec2<i32>(min(floor(in.uv * size), size - 1.0)), 0);
+}
+`;
+
 /**
  * Create a native WebGPU 2D backend attached to `canvas`.
  * Throws WebGpuUnavailableError (kind) if WebGPU is unavailable; the game is WebGPU-only and never falls back.
@@ -195,6 +215,22 @@ export async function createWebGpu2DBackend(canvas, opts = {}) {
   });
   let instanceOffset = 0;
   const deferredBuffers = [];
+
+  // Sprites may be drawn at twice the art resolution (beginFinePass); the ground is drawn once per art pixel before that.
+  const blitModule = device.createShaderModule({ code: WGSL_BLIT_SHADER });
+  let blitPipeline = null, groundTarget = null, canvasView = null;
+  const groundTargetFor = (w, h) => {
+    if (groundTarget?.w === w && groundTarget.h === h) return groundTarget;
+    groundTarget?.tex.destroy();
+    blitPipeline ||= device.createRenderPipeline({
+      layout: 'auto', vertex: { module: blitModule, entryPoint: 'vs_main' },
+      fragment: { module: blitModule, entryPoint: 'fs_main', targets: [{ format }] }, primitive: { topology: 'triangle-list' },
+    });
+    const tex = device.createTexture({ size: [w, h, 1], format, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT });
+    const view = tex.createView();
+    const bindGroup = device.createBindGroup({ layout: blitPipeline.getBindGroupLayout(0), entries: [{ binding: 0, resource: view }] });
+    return (groundTarget = { tex, view, bindGroup, w, h });
+  };
 
   let encoder = null;
   let pass = null;
@@ -339,7 +375,9 @@ export async function createWebGpu2DBackend(canvas, opts = {}) {
       device.queue.writeBuffer(uniformBuffer, 0, uniformData);
 
       const cc = frame.clearColor || [0.11, 0.16, 0.23, 1];
-      const texView = currentTex.createView();
+      canvasView = currentTex.createView();
+      const fine = frame.fineScale > 1;
+      const texView = fine ? groundTargetFor(Math.max(1, Math.round(canvas.width / frame.fineScale)), Math.max(1, Math.round(canvas.height / frame.fineScale))).view : canvasView;
       encoder = device.createCommandEncoder();
       pass = encoder.beginRenderPass({
         colorAttachments: [{
@@ -349,6 +387,17 @@ export async function createWebGpu2DBackend(canvas, opts = {}) {
           storeOp: 'store',
         }],
       });
+      pass.setPipeline(pipeline);
+      return true;
+    },
+    /** With frame.fineScale > 1: copy the finished ground to the full canvas and continue there with the sprites. */
+    beginFinePass() {
+      if (disposed || deviceLost || !pass || !groundTarget) return false;
+      pass.end();
+      pass = encoder.beginRenderPass({ colorAttachments: [{ view: canvasView, clearValue: { r: 0, g: 0, b: 0, a: 1 }, loadOp: 'clear', storeOp: 'store' }] });
+      pass.setPipeline(blitPipeline);
+      pass.setBindGroup(0, groundTarget.bindGroup);
+      pass.draw(3);
       pass.setPipeline(pipeline);
       return true;
     },
@@ -413,6 +462,7 @@ export async function createWebGpu2DBackend(canvas, opts = {}) {
       try { ctx.unconfigure?.(); } catch { /* ignore */ }
       if (!deviceLost) {
         uniformBuffer.destroy?.();
+        groundTarget?.tex.destroy?.();
         instanceBuffer.destroy?.();
         for (const b of deferredBuffers) b?.destroy?.();
       }

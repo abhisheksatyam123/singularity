@@ -372,11 +372,19 @@ function drawHearthFire(ctx, x, y, timeSec, nightAlpha, scale = 1) {
 /**
  * Draw rising animated smoke puffs (smokestacks, forges, damaged structures).
  */
-function drawSmokePlume(ctx, x, y, timeSec, count = 3, dark = false) {
+function drawSmokePlume(ctx, x, y, timeSec, count = 3, dark = false, solid = false) {
   for (let i = 0; i < count; i++) {
     const phase = ((timeSec * 0.55 + i / count) % 1 + 1) % 1;
     const px = x + Math.sin(timeSec * 1.8 + i * 2.1) * 2.6 + phase * 5.5;
     const py = y - phase * 18;
+    if (solid) { // hard-edged pixel art: small opaque puffs that lighten, then break up
+      if (phase > 0.85) continue;
+      ctx.fillStyle = phase < 0.3 ? '#54433a' : phase < 0.6 ? '#75645a' : '#9a8b7e';
+      ctx.beginPath();
+      ctx.arc(px, py, phase < 0.6 ? 1.1 + phase * 2.2 : 2.4 - (phase - 0.6) * 4, 0, TWO_PI);
+      ctx.fill();
+      continue;
+    }
     const r = 2.0 + phase * 4.2;
     const alpha = (1 - phase) * (dark ? 0.56 : 0.36);
     ctx.fillStyle = dark
@@ -417,12 +425,15 @@ export function skipLegacyPainted(typeId, era) {
   return false;
 }
 
-function drawConstructionStage(ctx, baseRx, baseRy, roofH, pct, timeSec) {
+/** Foundation slab under every construction stage (matches footprint); drawn before the rising building. */
+function drawConstructionSlab(ctx, baseRx, baseRy) {
+  drawIsoPrism(ctx, 0, 3, baseRx * 0.96, baseRy * 0.96, 2.4, '#b8b2a4', '#8c8576', '#6b6558', 'rgba(15,23,42,0.4)');
+}
+
+function drawConstructionStage(ctx, baseRx, baseRy, roofH, pct, timeSec, skipBar = false) {
   const p = clamp(pct, 0, 1);
   const progressBarY = -Math.max(18, roofH * p) - 14;
 
-  // Grounded foundation slab under every construction stage (matches footprint).
-  drawIsoPrism(ctx, 0, 3, baseRx * 0.96, baseRy * 0.96, 2.4, '#b8b2a4', '#8c8576', '#6b6558', 'rgba(15,23,42,0.4)');
   // Stage 1 (0–33%): Foundation pad, corner stakes, perimeter rope & material stacks
   if (p < 0.34) {
     drawIsoDiamond(ctx, 0, 2, baseRx * 0.9, baseRy * 0.9, 'rgba(148,163,184,0.45)', '#a16207', 1.1);
@@ -447,7 +458,7 @@ function drawConstructionStage(ctx, baseRx, baseRy, roofH, pct, timeSec) {
     // Stage 2 (33–66%) & Stage 3 (66–99%): Vertical scaffolding & cross-braces
     const scafH = Math.max(12, roofH * (p < 0.67 ? 0.68 : 0.96));
     const span = baseRx * 0.74;
-    ctx.strokeStyle = p >= 0.67 ? '#ca8a04' : '#a16207';
+    ctx.strokeStyle = p >= 0.67 ? '#5c3820' : '#80532f'; // timber poles
     ctx.lineWidth = 1.3;
     for (const px of [-span, 0, span]) {
       ctx.beginPath();
@@ -455,7 +466,7 @@ function drawConstructionStage(ctx, baseRx, baseRy, roofH, pct, timeSec) {
       ctx.lineTo(px, -scafH - 3);
       ctx.stroke();
     }
-    ctx.strokeStyle = '#eab308';
+    ctx.strokeStyle = '#a67343';
     ctx.lineWidth = 0.9;
     for (let y = -3; y >= -scafH; y -= 8) {
       ctx.beginPath();
@@ -496,6 +507,7 @@ function drawConstructionStage(ctx, baseRx, baseRy, roofH, pct, timeSec) {
   }
 
   // Construction progress bar
+  if (skipBar) return;
   const barW = 28;
   ctx.fillStyle = 'rgba(15,23,42,0.86)';
   ctx.fillRect(-barW * 0.5 - 1, progressBarY - 1, barW + 2, 5.2);
@@ -503,7 +515,7 @@ function drawConstructionStage(ctx, baseRx, baseRy, roofH, pct, timeSec) {
   ctx.fillRect(-barW * 0.5, progressBarY, barW * p, 3.2);
 }
 
-function drawDamageOverlay(ctx, roofH, hpPct, timeSec) {
+function drawDamageOverlay(ctx, roofH, hpPct, timeSec, solidSmoke = false) {
   if (hpPct >= 0.75) return;
 
   // Cracks & scorch patches
@@ -519,13 +531,13 @@ function drawDamageOverlay(ctx, roofH, hpPct, timeSec) {
   ctx.stroke();
 
   drawEllipse(ctx, -3, -roofH * 0.35, 4.2, 2.4, 'rgba(15,23,42,0.28)');
-  drawSmokePlume(ctx, -2, -roofH * 0.72, timeSec, hpPct < 0.4 ? 4 : 2, true);
+  drawSmokePlume(ctx, -2, -roofH * 0.72, timeSec, hpPct < 0.4 ? 4 : 2, true, solidSmoke);
 
   // Flickering fire flames when heavily damaged (< 40% HP)
   if (hpPct < 0.4) {
     drawHearthFire(ctx, -4, -roofH * 0.45, timeSec * 1.4, 1, 1.15);
     drawHearthFire(ctx, 5, -roofH * 0.32, timeSec * 1.6 + 1.1, 1, 0.95);
-    drawSmokePlume(ctx, 5, -roofH * 0.55, timeSec + 0.5, 3, true);
+    drawSmokePlume(ctx, 5, -roofH * 0.55, timeSec + 0.5, 3, true, solidSmoke);
   }
   ctx.restore();
 }
@@ -1582,7 +1594,7 @@ export function drawCivBuildingModel(ctx, building, opts = {}) {
   if (paintedEntry) {
     // Ground the painted art (soft contact shadow + worn yard); the construction
     // foundation pad covers the <34% stage, so skip the yard there.
-    if (pct >= 0.34) {
+    if (pct >= 0.34 && !opts?.skipGroundShadow) {
       drawPaintedGrounding(ctx, {
         x, y, scale, rx: baseRx, w: fw, h: fh, slopeDrop, eraIndex: era, nightAlpha: night,
         contactOnly: typeId === 'civic_center' || typeId === 'arcology' || typeId === 'brick_apartment' || typeId === 'market',
@@ -1592,8 +1604,15 @@ export function drawCivBuildingModel(ctx, building, opts = {}) {
     // Stone Age watch tower under construction shows the scaffold-tower
     // drawing instead of the finished tower (procedural scaffold overlay
     // and progress bar below still apply).
-    if (pct >= 1) drawPaintedSilhouetteShadow(ctx, paintedEntry, { x, y, scale, alpha: night > 0.5 ? 0.12 : 0.22 });
+    if (pct >= 1 && !opts?.skipGroundShadow) drawPaintedSilhouetteShadow(ctx, paintedEntry, { x, y, scale, alpha: night > 0.5 ? 0.12 : 0.22 });
     const scaffoldEntry = typeId === 'watch_tower' && pct < 1 ? getPaintedBuilding('scaffold_tower', era) : null;
+    if (pct < 1) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+      drawConstructionSlab(ctx, baseRx, baseRy);
+      ctx.restore();
+    }
     const roofHeight = scaffoldEntry
       ? drawPaintedBuilding(ctx, scaffoldEntry, { x, y, scale, constructionPct: 1 })
       : drawPaintedBuilding(ctx, paintedEntry, { x, y, scale, constructionPct: pct });
@@ -1601,8 +1620,8 @@ export function drawCivBuildingModel(ctx, building, opts = {}) {
       ctx.save();
       ctx.translate(x, y);
       ctx.scale(scale, scale);
-      if (pct < 1) drawConstructionStage(ctx, baseRx, baseRy, roofHeight, pct, timeSec);
-      if (pct >= 0.34 && hpRatio < 0.75) drawDamageOverlay(ctx, roofHeight, hpRatio, timeSec);
+      if (pct < 1) drawConstructionStage(ctx, baseRx, baseRy, roofHeight, pct, timeSec, opts?.skipProgressBar);
+      if (pct >= 0.34 && hpRatio < 0.75) drawDamageOverlay(ctx, roofHeight, hpRatio, timeSec, opts?.solidSmoke);
       ctx.restore();
     }
     return;
@@ -1617,6 +1636,7 @@ export function drawCivBuildingModel(ctx, building, opts = {}) {
   if (!opts?.skipGroundShadow) drawGroundFootprint(ctx, baseRx, baseRy, era, fw, fh, slopeDrop, typeId + ':' + (building.id ?? ''), contactOnly);
 
   let roofHeight = 22;
+  if (pct < 1) drawConstructionSlab(ctx, baseRx, baseRy);
 
   // Stage 1 construction (< 34%): only foundation + stakes (hide full building silhouette)
   if (pct >= 0.34) {
@@ -1748,12 +1768,12 @@ export function drawCivBuildingModel(ctx, building, opts = {}) {
 
   // 3-Stage Construction Scaffolding when incomplete
   if (pct < 1) {
-    drawConstructionStage(ctx, baseRx, baseRy, roofHeight, pct, timeSec);
+    drawConstructionStage(ctx, baseRx, baseRy, roofHeight, pct, timeSec, opts?.skipProgressBar);
   }
 
   // Damage cracks, smoke & fire states when HP < 75%
   if (pct >= 0.34 && hpRatio < 0.75) {
-    drawDamageOverlay(ctx, roofHeight, hpRatio, timeSec);
+    drawDamageOverlay(ctx, roofHeight, hpRatio, timeSec, opts?.solidSmoke);
   }
 
   ctx.restore();
