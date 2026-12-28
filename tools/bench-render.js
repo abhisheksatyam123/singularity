@@ -47,7 +47,9 @@ if (!url) {
   url = 'http://localhost:' + port + '/';
   await new Promise((r) => setTimeout(r, 1500));
 }
-const pageUrl = url;
+const direct = new URL(url);
+direct.searchParams.set('notitle', '1');
+const pageUrl = direct.href;
 
 const args = soft ? ['--js-flags=--expose-gc'] : ['--js-flags=--expose-gc', '--enable-unsafe-webgpu', '--enable-features=Vulkan,WebGPU', '--use-vulkan', '--use-angle=vulkan', '--ignore-gpu-blocklist'];
 const browser = await chromium.launch({ channel: 'chromium', args });

@@ -7,7 +7,7 @@
  * HERD_FLOOR grown deer to cats, nor any fawn: they are chased, never caught.
  *
  * People. A cat runs from people. It strikes one only while that person attacks it (noteAnimalStruck), or stands
- * close when it has no way out; then it breaks off. It never stalks or chases a person.
+ * close when it has no way out; then it breaks off. Only on a raid (civRaids.js) does it come after people.
  *
  * Pure simulation module: no DOM, no clock, no Math.random.
  */
@@ -505,7 +505,7 @@ export function tickHunter(state, d) {
 /* ---- people ---- */
 /** A unit has just hit this animal. A cat turns on it for a while, and one grown pride mate close by helps. */
 export function noteAnimalStruck(state, d, unit) {
-  if (!isAlive(d) || !CAT_SPECIES.has(d.species) || d.foeId != null || d.foeRest > 0) return;
+  if (!isAlive(d) || d.raid || !CAT_SPECIES.has(d.species) || d.foeId != null || d.foeRest > 0) return;
   startFight(d, unit, FIGHT_TICKS);
   if (!isLion(d)) return;
   let helper = null, bestDist = HELP_RADIUS;

@@ -24,6 +24,7 @@ import {
   canIndustrialize,
 } from '../world/wildernessMap.js';
 import { addFunds, getFunds, hasFunds } from '../company/companyFunds.js';
+import { campaignMatch } from './campaignMatch.js';
 
 function round4(n) {
   return Math.round(n * 10000) / 10000;
@@ -55,6 +56,78 @@ function deductResearchPoints(state, h10, cost) {
   if (remaining > 0 && state?.singularity && typeof state.singularity.researchPoints === 'number') {
     state.singularity.researchPoints = round4(Math.max(0, state.singularity.researchPoints - remaining));
   }
+}
+
+/**
+ * One-to-one mapping from the 15 historical Chronicle discoveries to campaign tech IDs
+ * in the unified Civ tech tree (`CIV_TECHS`, js/config/civ/civRtsEras.js).
+ *
+ * Mapping is by meaning, not by name concatenation. Each campaign tech ID appears once;
+ * `domestication_and_plow` is the campaign tech added for agriculture.
+ */
+export const HISTORY_TO_CAMPAIGN_TECH = Object.freeze({
+  slash_and_burn: 'fire_hearths',
+  domestication_and_plow: 'domestication_and_plow',
+  wheel_and_dirt_track: 'wheel_and_chariotry',
+  bronze_metallurgy: 'bronze_metallurgy',
+  horse_harness_and_wagons: 'stirrups_barding',
+  iron_plow_and_crop_rotation: 'crop_rotation',
+  macadam_gravel_roads: 'paved_stone_roads',
+  coal_and_steam_engine: 'steam_engine',
+  bessemer_steel: 'bessemer_steel',
+  internal_combustion_and_asphalt: 'internal_combustion',
+  electrification_grid: 'electrification_grid',
+  border_customs_trade: 'automated_warehousing',
+  semiconductor_cleanrooms: 'semiconductor_fab',
+  autonomous_industrial_robotics: 'autonomous_robotics_fabs',
+  singularity_core_synthesis: 'singularity_core',
+});
+
+/** Reverse lookup: campaign tech ID -> historical Chronicle tech ID. */
+export const CAMPAIGN_TECH_TO_HISTORY = Object.freeze(
+  Object.fromEntries(
+    Object.entries(HISTORY_TO_CAMPAIGN_TECH).map(([historyId, campaignId]) => [campaignId, historyId]),
+  ),
+);
+
+/** Campaign tech ID that records the given historical discovery, or null. */
+export function campaignTechIdForHistoryTech(historyTechId) {
+  return HISTORY_TO_CAMPAIGN_TECH[historyTechId] || null;
+}
+
+/** Historical discovery ID recorded by the given campaign tech ID, or null. */
+export function historyTechIdForCampaignTech(campaignTechId) {
+  return CAMPAIGN_TECH_TO_HISTORY[campaignTechId] || null;
+}
+
+/**
+ * Legacy historical discoveries already earned in `state` as campaign tech IDs, in
+ * Chronicle order. Used by save migration to seed the player's completed campaign techs
+ * without charging or demoting the save.
+ * @param {any} state
+ * @returns {string[]}
+ */
+export function legacyCampaignTechIds(state) {
+  const h10 = state && state.history10k;
+  if (!h10) return [];
+  const legacy = new Set(Array.isArray(h10.unlockedTechs) ? h10.unlockedTechs : []);
+  if (Array.isArray(h10.chronicle)) {
+    for (const entry of h10.chronicle) {
+      if (entry && typeof entry.techId === 'string') legacy.add(entry.techId);
+    }
+  }
+  const ids = [];
+  for (const tech of HISTORY_10K_TECHS) {
+    const campaignId = HISTORY_TO_CAMPAIGN_TECH[tech.id];
+    if (campaignId && (legacy.has(tech.id) || legacy.has(campaignId)) && !ids.includes(campaignId)) {
+      ids.push(campaignId);
+    }
+  }
+  for (const legacyId of legacy) {
+    const campaignId = HISTORY_TO_CAMPAIGN_TECH[legacyId];
+    if (campaignId && !ids.includes(campaignId)) ids.push(campaignId);
+  }
+  return ids;
 }
 
 /**
@@ -103,6 +176,13 @@ export function researchHistoryTech(state, techId) {
   if (!state) return { ok: false, error: 'Invalid state' };
   const tech = HISTORY_10K_TECH_BY_ID[techId];
   if (!tech) return { ok: false, error: `Unknown historical technology: ${techId}` };
+  if (campaignMatch(state)) {
+    return {
+      ok: false,
+      reason: 'campaign_uses_tech_tree',
+      error: 'Campaign technologies are researched in the Campaign Tech Tree',
+    };
+  }
 
   const h10 = ensureHistoryTechState(state);
   const unlocked = new Set(h10.unlockedTechs);
@@ -205,6 +285,81 @@ export function researchHistoryTech(state, techId) {
 }
 
 /**
+ * Record a completed campaign technology as its historical Chronicle discovery.
+ *
+ * Called by the campaign tech completion path. Charges nothing (no wealth/RP), does not
+ * check the old Industrialization gate and does NOT advance the historical year (era
+ * milestones are handled separately). Preserves legacy state: the historical tech ID in
+ * `history10k.unlockedTechs`, the Chronicle lesson, `singularitySynthesized`, and
+ * cumulative legacy bonuses.
+ *
+ * @param {any} state
+ * @param {string} techId campaign CIV tech ID from CIV_TECHS
+ * @returns {{ ok: boolean, recorded?: boolean, reason?: string, error?: string, tech?: any, chronicleEntry?: any }}
+ */
+export function recordCampaignDiscovery(state, techId) {
+  if (!state) return { ok: false, recorded: false, error: 'Invalid state' };
+  const historyTechId = CAMPAIGN_TECH_TO_HISTORY[techId];
+  if (!historyTechId) {
+    return {
+      ok: false,
+      recorded: false,
+      reason: 'not_chronicle_tech',
+      error: `No historical discovery mapped to campaign technology: ${techId}`,
+    };
+  }
+  const tech = HISTORY_10K_TECH_BY_ID[historyTechId];
+  if (!tech) {
+    return {
+      ok: false,
+      recorded: false,
+      reason: 'unknown_history_tech',
+      error: `Unknown historical technology: ${historyTechId}`,
+    };
+  }
+  const h10 = ensureHistoryTechState(state);
+  if (!h10) return { ok: false, recorded: false, error: 'Invalid state' };
+
+  if (h10.unlockedTechs.includes(tech.id)) {
+    return {
+      ok: false,
+      recorded: false,
+      alreadyRecorded: true,
+      reason: 'already_recorded',
+      error: `Historical discovery already recorded: ${tech.name}`,
+      tech,
+    };
+  }
+
+  h10.unlockedTechs.push(tech.id);
+
+  if (tech.id === 'singularity_core_synthesis') {
+    h10.singularitySynthesized = true;
+  }
+
+  const chronicleEntry = {
+    techId: tech.id,
+    name: tech.name,
+    eraIndex: tech.eraIndex,
+    eraId: h10.eraId,
+    year: h10.historicalYear,
+    yearLabel: formatHistoryYear(h10.historicalYear),
+    lesson: tech.historyLesson,
+  };
+  h10.chronicle.push(chronicleEntry);
+
+  return {
+    ok: true,
+    recorded: true,
+    tech,
+    historyTechId: tech.id,
+    campaignTechId: techId,
+    chronicleEntry,
+    bonuses: getHistoryTechBonuses(state),
+  };
+}
+
+/**
  * Aggregate cumulative bonuses across all unlocked historical technologies.
  * Returns multipliers >= 1.0 for `foodMult`, `clearSpeedMult`, `factoryMult`, `researchMult`.
  */
@@ -262,7 +417,15 @@ export function getPlayerNextGuidance(state) {
 
   if (era.index === 0) {
     headline = 'Clear the Jungle & Establish Agriculture';
-    if (!unlocked.has('slash_and_burn')) {
+    if (campaignMatch(state)) {
+      if (!unlocked.has('domestication_and_plow')) {
+        nextStep = 'Research Flint Tools and Woven Baskets in the Tech Tree. Build a Granary, then research Agriculture & Oxen to cultivate farmland.';
+      } else if (!unlocked.has('wheel_and_dirt_track')) {
+        nextStep = 'Build a Lumber Camp and grow to six villagers. Research Stone Axes, then Wheel & Chariotry.';
+      } else {
+        nextStep = 'Research Fire Hearths and Pottery Kilns. Grow to ten villagers and complete Bronze Metallurgy to enter the Bronze Age.';
+      }
+    } else if (!unlocked.has('slash_and_burn')) {
       nextStep =
         'Research Jungle Clearing & Fire, then queue jungle-clearing jobs around your starting valley to open fertile farmland and harvest timber.';
     } else if (indGate.farmTiles < gateCfg.minFarmTiles) {
@@ -308,7 +471,9 @@ export function getPlayerNextGuidance(state) {
     if (!unlocked.has('singularity_core_synthesis')) {
       headline = 'Synthesize The Singularity Core';
       nextStep =
-        'Channel your robotics output, global wealth, and Research Points into The Singularity Core to complete 10,000 years of human technological ascent.';
+        (campaignMatch(state)
+          ? 'Channel your robotics output and global wealth into The Singularity Core to complete 10,000 years of human technological ascent.'
+          : 'Channel your robotics output, global wealth, and Research Points into The Singularity Core to complete 10,000 years of human technological ascent.');
     } else {
       headline = 'The Singularity Achieved';
       nextStep =

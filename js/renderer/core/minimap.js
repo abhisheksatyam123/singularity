@@ -225,7 +225,7 @@ export class Minimap {
     // PF2: skip the repaint when everything it shows is unchanged (paused sim, still camera). The key
     // covers the sim tick, camera, canvas size and the overlay flags; the base is rebuilt above.
     const R = this.renderer, cam = R.camera, st = R.game.state;
-    const colorGradeOn = R.overlay?.colorGradeEnabled !== false;
+    const colorGradeOn = R.overlay?.colorGradeEnabled !== false && R.overlay?.dayNight !== false;
     const rawEmissive = colorGradeOn ? Number(R.colorGrade?.emissiveStrength) : 0;
     const emissive = Number.isFinite(rawEmissive) ? Math.max(0, Math.min(1, rawEmissive)) : 0;
     const pings = R.overlay && Array.isArray(R.overlay.mapPings) ? R.overlay.mapPings : null;

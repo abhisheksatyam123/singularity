@@ -34,8 +34,6 @@ import { vectorShipSprite } from '../renderer/canvasArt/vehicles/shipArt.js';
 import { angleToBin, resolveHeadingAngle } from '../renderer/canvasArt/isoAngle.js';
 import { playerVehicleColour } from '../renderer/core/palette.js';
 import { getSeason, getWinterBlend } from '../renderer/canvasArt/infrastructure/groundArt.js';
-import { getActiveLightingHour, hourFromTick, sampleTimeOfDayGrade } from '../renderer/effects/timeOfDayGrade.js';
-import { nightEmissiveFactor } from '../renderer/effects/colorGradePass.js';
 import { invalidateNet, invalidateNetArea, netEdgeTilesInArea } from '../renderer/net/index.js';
 import { setPoseMap, smoothPose, poseCovered, angleFromBit } from '../renderer/net/pose.js';
 import { loadTransparency, tileTransparency, catenaryAlpha } from '../renderer/core/transparency.js';
@@ -104,15 +102,6 @@ export function skyBackdropColors(emissiveStrength) {
   }
   const t = (e - 0.45) / 0.55;
   return { topColor: lerpHexRgb(DUSK_TOP, NIGHT_TOP, t), bottomColor: lerpHexRgb(DUSK_BOT, NIGHT_BOT, t) };
-}
-
-function hexToRgb01(hex, fallback) {
-  if (typeof hex !== 'string' || hex.length < 7 || hex[0] !== '#') return fallback;
-  const r = parseInt(hex.slice(1, 3), 16);
-  const g = parseInt(hex.slice(3, 5), 16);
-  const b = parseInt(hex.slice(5, 7), 16);
-  if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b)) return fallback;
-  return [r / 255, g / 255, b / 255];
 }
 
 function skyClearColor(emissive) {
@@ -848,7 +837,10 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
     const camMoved = camKey !== this._lastCamKey;
     const moved = camMoved || tick !== this._lastTick;
     const objPending = (this._objCache?.stats?.stale > 0) || (this._objCache?.stats?.live > 0);
-    const needsWorld = resized || moved || this._demandDirty || (this._groundCache?.pending > 0) || objPending || this._worldSprites.cityPending > 0;
+    // super.render sampled the simulation clock (or Lighting Studio override).
+    // A paused preview can change the light without moving the camera or tick.
+    const lighting = this.worldLighting;
+    const needsWorld = resized || moved || lighting?.hour !== this._lastLightHour || this._demandDirty || (this._groundCache?.pending > 0) || objPending || this._worldSprites.cityPending > 0;
 
     if (!this._gpuBackend || this._gpuBackend.isLost || !this._chunkTex || !this._atlas) return;
     if (!needsWorld && isPaused) return;
@@ -861,6 +853,7 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
 
     this._lastCamKey = camKey;
     this._lastTick = tick;
+    this._lastLightHour = lighting?.hour;
     this._demandDirty = false;
 
     const tWorld = performance.now();
@@ -872,17 +865,7 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
     const halfH = wv.viewH / (2 * wv.zoom);
     const view = { x0: wv.x - halfW, y0: wv.y - halfH, x1: wv.x + halfW, y1: wv.y + halfH };
 
-    // Time-of-day color grade computed once and executed in GPU fragment shader
-    const colorGradeOn = this.overlay.dayNight !== false && this.overlay.colorGradeEnabled !== false;
-    const hour = colorGradeOn
-      ? (this.overlay.timeOfDayOverride != null
-          ? this.overlay.timeOfDayOverride
-          : (state?.settings?.civRtsMode ? getActiveLightingHour(state) : hourFromTick(tick)))
-      : 12;
-    const todGrade = colorGradeOn ? sampleTimeOfDayGrade(hour) : null;
-    const emissive = colorGradeOn ? nightEmissiveFactor(hour) : 0;
-    const gradeTint = todGrade ? hexToRgb01(todGrade.tintHex || todGrade.ambientHex, [1, 1, 1]) : [1, 1, 1];
-    const gradeMix = todGrade ? Math.max(0, Math.min(0.45, (todGrade.tintAlpha || 0) * 1.15)) : 0;
+    const emissive = lighting?.emissiveStrength || 0;
 
     const chunkUpBefore = this._chunkTex.uploads;
     const atlasUpBefore = this._atlas.uploads;
@@ -1204,9 +1187,8 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
       dpr: this.dpr,
       viewW: wv.viewW,
       viewH: wv.viewH,
-      gradeMix,
-      nightEmissive: emissive,
-      gradeTint,
+      lighting, lights: state.settings?.civRtsMode ? this._worldGpu?.lights : null,
+      offX: wv.offX, offY: wv.offY,
       fineScale,
     });
     if (!started) return;
@@ -1218,14 +1200,14 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
       this._gpuBackend.runInPass((pass) => tg.draw(pass, {
         camX: wv.x, camY: wv.y, zoom: wv.zoom, dpr: this.dpr, viewW: wv.viewW, viewH: wv.viewH,
         time: (performance.now() / 1000) % 4096, eraIndex: campaignCivEraIndex(state) || 0,
-        winter: getWinterBlend(), gradeTint, gradeMix, ditherX: wv.ditherX, ditherY: wv.ditherY,
+        winter: getWinterBlend(), ditherX: wv.ditherX, ditherY: wv.ditherY,
       }));
     }
     if (this._networkGpu) { // W8: native crisp road/rail ribbons: after terrain, before canvas overlay chunks / decal / sprites
       const ng = this._networkGpu;
       this._gpuBackend.runInPass((pass) => ng.draw(pass, {
         camX: wv.x, camY: wv.y, zoom: wv.zoom, dpr: this.dpr, viewW: wv.viewW, viewH: wv.viewH,
-        time: (performance.now() / 1000) % 4096, eraIndex: campaignCivEraIndex(state) || 0, gradeTint, gradeMix,
+        time: (performance.now() / 1000) % 4096, eraIndex: campaignCivEraIndex(state) || 0,
       }));
     }
     for (let i = 0; i < this._visGround.length; i++) {
@@ -1241,7 +1223,7 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
     const drawSprites = wg && wg.active && state?.settings?.civRtsMode && (wg.spCount > 0 || wg.shCount > 0);
     if (drawSprites) {
       wg.upload();
-      wg.setView(wv.viewW, wv.viewH, gradeTint, gradeMix, wv.offX, wv.offY, this._drawPixelScale(cam));
+      wg.setView(wv.viewW, wv.viewH, lighting, wv.offX, wv.offY, this._drawPixelScale(cam));
       this._gpuBackend.runInPass((pass) => { wg.renderShadows(pass); });
     }
     if (fineScale > 1) this._gpuBackend.beginFinePass();

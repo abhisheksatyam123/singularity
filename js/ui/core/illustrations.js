@@ -2,7 +2,6 @@
  * Pure-code SVG UI illustrations for intuitive gameplay (zero raster files, crisp at any DPR).
  * Styled in the warm "Railhead Dispatch" railway enamel & brass palette.
  * Provides:
- *  - Title screen hero banner (`titleHeroSvg`)
  *  - Side-profile vehicle illustrations for Buy Vehicle & Vehicle Detail (`vehicleIllustrationSvg`)
  *  - Mini visual diagrams for Quick-Start onboarding steps (`quickStartStepSvg`)
  *  - Annotated horizontal schematics for Help & Getting Started (`helpDiagramSvg`)
@@ -12,97 +11,6 @@
 /** Escape text for safe SVG inclusion. */
 function esc(s) {
   return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
-/**
- * Rich stylized city-transit hero banner (360x104) for the Title Menu.
- * @returns {string} inline SVG markup
- */
-export function titleHeroSvg() {
-  return `<svg class="tm-hero-svg" viewBox="0 0 360 104" width="360" height="104" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <linearGradient id="ttSky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#181613"/>
-      <stop offset="55%" stop-color="#2c221b"/>
-      <stop offset="100%" stop-color="#5c361e"/>
-    </linearGradient>
-    <linearGradient id="ttWater" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#263138" stop-opacity="0.9"/>
-      <stop offset="100%" stop-color="#181613"/>
-    </linearGradient>
-    <linearGradient id="ttTrain" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#e3dac7"/>
-      <stop offset="82%" stop-color="#f3ede0"/>
-      <stop offset="100%" stop-color="#e0a12b"/>
-    </linearGradient>
-  </defs>
-  <rect width="360" height="104" rx="10" fill="url(#ttSky)"/>
-  <!-- Sunset glow & subtle stars -->
-  <circle cx="292" cy="34" r="26" fill="#d94826" opacity="0.2"/>
-  <circle cx="292" cy="34" r="14" fill="#e0a12b" opacity="0.38"/>
-  <circle cx="48" cy="18" r="1" fill="#f3ede0" opacity="0.7"/>
-  <circle cx="112" cy="14" r="1.2" fill="#f3ede0" opacity="0.55"/>
-  <circle cx="194" cy="12" r="1" fill="#f3ede0" opacity="0.6"/>
-  <circle cx="250" cy="16" r="1.1" fill="#f2c66d" opacity="0.72"/>
-  <!-- Distant skyline -->
-  <g fill="#181613" opacity="0.92">
-    <rect x="14" y="42" width="22" height="38" rx="1"/>
-    <rect x="40" y="30" width="28" height="50" rx="1"/>
-    <rect x="72" y="48" width="20" height="32" rx="1"/>
-    <rect x="102" y="24" width="24" height="56" rx="1"/>
-    <rect x="130" y="38" width="32" height="42" rx="1"/>
-    <rect x="218" y="34" width="26" height="46" rx="1"/>
-    <rect x="248" y="20" width="22" height="60" rx="1"/>
-    <rect x="274" y="40" width="30" height="40" rx="1"/>
-    <rect x="310" y="32" width="28" height="48" rx="1"/>
-  </g>
-  <!-- Lit city windows -->
-  <g fill="#f2c66d" opacity="0.78">
-    <rect x="46" y="36" width="3" height="3"/><rect x="53" y="36" width="3" height="3"/><rect x="60" y="36" width="3" height="3"/>
-    <rect x="46" y="44" width="3" height="3"/><rect x="60" y="44" width="3" height="3"/>
-    <rect x="108" y="30" width="3" height="3"/><rect x="116" y="30" width="3" height="3"/>
-    <rect x="108" y="38" width="3" height="3"/><rect x="116" y="46" width="3" height="3"/>
-    <rect x="253" y="27" width="3" height="3"/><rect x="261" y="27" width="3" height="3"/>
-    <rect x="253" y="35" width="3" height="3"/><rect x="261" y="43" width="3" height="3"/>
-    <rect x="316" y="38" width="3" height="3"/><rect x="325" y="38" width="3" height="3"/>
-  </g>
-  <!-- Water & reflection -->
-  <rect x="0" y="76" width="360" height="28" fill="url(#ttWater)"/>
-  <path d="M18 88h34M92 92h44M178 86h52M264 91h46M322 85h24" stroke="#e0a12b" stroke-width="1.1" stroke-linecap="round" opacity="0.36"/>
-  <!-- Arched rail viaduct & catenary -->
-  <path d="M0 68H360" stroke="#4a4238" stroke-width="4"/>
-  <path d="M0 70H360" stroke="#a69882" stroke-width="1"/>
-  <path d="M18 76a22 10 0 0 1 44 0M84 76a22 10 0 0 1 44 0M150 76a22 10 0 0 1 44 0M216 76a22 10 0 0 1 44 0M282 76a22 10 0 0 1 44 0" fill="none" stroke="#2e2822" stroke-width="3"/>
-  <!-- Overhead catenary wire & masts -->
-  <g stroke="#6e6253" stroke-width="1.2">
-    <path d="M40 66V47h8M124 66V47h8M208 66V47h8M292 66V47h8"/>
-  </g>
-  <path d="M0 49Q42 52 84 49T168 49T252 49T360 49" fill="none" stroke="#b8ab97" stroke-width="0.9" opacity="0.72"/>
-  <!-- High-speed electric train crossing viaduct -->
-  <g transform="translate(88, 53)">
-    <!-- Headlight cone -->
-    <polygon points="158,8 192,2 192,15" fill="#f6d88b" opacity="0.3"/>
-    <!-- Coach 1 -->
-    <rect x="0" y="2" width="48" height="11" rx="2.5" fill="#dfd6c3"/>
-    <rect x="0" y="8.5" width="48" height="2.2" fill="#d94826"/>
-    <g fill="#181613"><rect x="6" y="4.5" width="7" height="3" rx="0.8"/><rect x="16" y="4.5" width="7" height="3" rx="0.8"/><rect x="26" y="4.5" width="7" height="3" rx="0.8"/><rect x="36" y="4.5" width="7" height="3" rx="0.8"/></g>
-    <!-- Coach 2 -->
-    <rect x="51" y="2" width="48" height="11" rx="2.5" fill="#f3ede0"/>
-    <rect x="51" y="8.5" width="48" height="2.2" fill="#d94826"/>
-    <g fill="#181613"><rect x="57" y="4.5" width="7" height="3" rx="0.8"/><rect x="67" y="4.5" width="7" height="3" rx="0.8"/><rect x="77" y="4.5" width="7" height="3" rx="0.8"/><rect x="87" y="4.5" width="7" height="3" rx="0.8"/></g>
-    <!-- Lead electric locomotive -->
-    <path d="M102 2h44c6 0 11 4.5 13 9.5v1.5H102Z" fill="url(#ttTrain)"/>
-    <path d="M102 8.5h55l1 2.2H102Z" fill="#d94826"/>
-    <path d="M139 4h8l5 4h-13Z" fill="#181613"/>
-    <rect x="108" y="4.5" width="8" height="3" rx="0.8" fill="#181613"/>
-    <rect x="120" y="4.5" width="8" height="3" rx="0.8" fill="#181613"/>
-    <!-- Pantograph & warm brass arc spark -->
-    <path d="M114 2l5-5-4-3h10" fill="none" stroke="#b8ab97" stroke-width="1.2"/>
-    <circle cx="120" cy="-4" r="2.2" fill="#e0a12b" opacity="0.88"/>
-    <!-- Headlight dot -->
-    <circle cx="157" cy="9" r="1.6" fill="#f6d88b"/>
-  </g>
-</svg>`;
 }
 
 /**

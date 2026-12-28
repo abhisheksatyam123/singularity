@@ -66,23 +66,26 @@ export function trapModalKeys(backdrop, { focusables, close, onKey }) {
 /**
  * Yes / No confirmation (destructive actions). Cancel is focused on open (the safe default), Escape
  * and Cancel close without running `onYes`; the danger button runs `onYes` after closing.
- * @param {{question: string, yesText?: string, onYes: () => void}} o
+ * @param {{question: string, yesText?: string, onYes: () => void, onCancel?: () => void}} o
  * @returns {{close: () => void, root: HTMLElement}}
  */
-export function openConfirm({ question, yesText = 'Yes', onYes }) {
+export function openConfirm({ question, yesText = 'Yes', onYes, onCancel }) {
   const backdrop = el('div.prompt-backdrop');
   const prev = typeof document !== 'undefined' ? document.activeElement : null;
   let detach = () => {};
   let closed = false;
-  const close = () => {
+  const finish = (accepted) => {
     if (closed) return;
     closed = true;
     detach();
     backdrop.remove();
     if (prev && prev.isConnected && typeof prev.focus === 'function') prev.focus({ preventScroll: true });
+    if (accepted) onYes();
+    else onCancel?.();
   };
+  const close = () => finish(false);
   const cancelBtn = el('button.btn', { type: 'button', text: 'Cancel', onclick: close });
-  const yesBtn = el('button.btn.danger', { type: 'button', text: yesText, onclick: () => { close(); onYes(); } });
+  const yesBtn = el('button.btn.danger', { type: 'button', text: yesText, onclick: () => finish(true) });
   backdrop.appendChild(el('section.prompt', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Confirm' },
     el('div.win-header', null, el('span.win-title', { text: 'Confirm' })),
     el('div.prompt-body', null,
@@ -92,4 +95,11 @@ export function openConfirm({ question, yesText = 'Yes', onYes }) {
   detach = trapModalKeys(backdrop, { focusables: [cancelBtn, yesBtn], close });
   cancelBtn.focus();
   return { close, root: backdrop };
+}
+
+/** @returns {Promise<boolean>} */
+export function askPlayer(question, yesText) {
+  return new Promise((resolve) => openConfirm({
+    question, yesText, onYes: () => resolve(true), onCancel: () => resolve(false),
+  }));
 }

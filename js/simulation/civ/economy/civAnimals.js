@@ -6,6 +6,7 @@
  */
 import { clearTileSegment } from '../units/tileWater.js';
 import { allocCivId } from '../units/civUnits.js';
+import { isPalisade } from '../../../config/civ/palisade.js';
 import { CAT_SPECIES, CAT_TRAITS, YOUNG_SPECIES } from '../../../config/civ/wildlife.js';
 
 export const DEER_CARCASS_FOOD = 150;
@@ -35,8 +36,31 @@ export function tileAt(map, x, y) {
 
 const hasTiles = (map) => !!map && Array.isArray(map.tiles) && map.tiles.length > 0;
 
+const fence = { map: null, tiles: new Set() };
+
+/** Once per tick: the tiles finished palisade walls and gates close to animals. Gates open for people only. */
+export function gatherFences(state) {
+  fence.map = state?.map || null;
+  fence.tiles.clear();
+  const W = fence.map?.width | 0;
+  for (const b of state?.civBuildings || []) {
+    if (!isPalisade(b) || !b.completed || !(b.hp > 0)) continue;
+    for (let y = Math.floor(b.y), y1 = y + ((b.h | 0) || 1); y < y1; y++) {
+      for (let x = Math.floor(b.x), x1 = x + ((b.w | 0) || 1); x < x1; x++) fence.tiles.add(y * W + x);
+    }
+  }
+}
+
+/** Is there a palisade here? Checked at the simulation tile and at the drawn one, like water. */
+export function isFenced(map, x, y) {
+  if (!fence.tiles.size || map !== fence.map) return false;
+  const W = map.width | 0;
+  return fence.tiles.has(Math.floor(y) * W + Math.floor(x)) || fence.tiles.has(Math.round(y) * W + Math.round(x));
+}
+
 export function isPassableLand(map, x, y) {
   if (!hasTiles(map)) return true;
+  if (isFenced(map, x, y)) return false;
   const t = tileAt(map, x, y);
   if (!t) return false;
   if (t.isWater || t.water || t.canal) return false;
@@ -363,6 +387,11 @@ export function carcassOf(state, d) {
  */
 const SPECIES_CARCASS_FOOD = Object.freeze({ mammoth: 320, bison: 140, ox: 120, horse: 95, crocodile: 85, sheep: 65, wolf: 60, hyena: 55, fish: 40, monkey: 35, vulture: 30, snake: 20 });
 
+/** Food a carcass of this species yields; the same value killCivDeer puts on the carcass node. */
+export function carcassFoodFor(species) {
+  return SPECIES_CARCASS_FOOD[species] || DEER_CARCASS_FOOD;
+}
+
 export function killCivDeer(state, deer, byPeople = true) {
   if (!deer || deer.state === 'dead' || YOUNG_SPECIES.has(deer.species)) return null;
   deer.hp = 0;
@@ -381,8 +410,8 @@ export function killCivDeer(state, deer, byPeople = true) {
     type: 'food',
     x: deer.x,
     y: deer.y,
-    amount: SPECIES_CARCASS_FOOD[deer.species] || DEER_CARCASS_FOOD,
-    maxAmount: SPECIES_CARCASS_FOOD[deer.species] || DEER_CARCASS_FOOD,
+    amount: carcassFoodFor(deer.species),
+    maxAmount: carcassFoodFor(deer.species),
     kind: 'carcass',
     deerId: deer.id,
   };

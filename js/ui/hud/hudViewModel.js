@@ -10,6 +10,8 @@ import { eraIndexForId, normalizeEraId } from '../../config/progression/eraTable
 import { CIV_BUILDING_BY_ID } from '../../config/civ/civUnits.js';
 import { CARGO_BY_ID } from '../../config/industry/cargos.js';
 import { KMH_TO_TILES_PER_TICK, AIR_KMH_TO_TILES_PER_TICK } from '../../simulation/transport/vehicles/vehicleMotion.js';
+import { formatClockTime, getDayHour, getDayPhase } from '../../simulation/world/dayCycle.js';
+import { campaignMatch } from '../../simulation/progression/campaignMatch.js';
 
 /** Default fleet cap per era when explicit cap/settings are absent. */
 const DEFAULT_FLEET_CAP_BY_ERA = Object.freeze([12, 20, 30, 45, 80, 150, 300, 500]);
@@ -158,7 +160,8 @@ function selectResources(spec, state, pf, company, incomeValue, opts) {
     || (pf && typeof pf.incomeRates === 'object' && pf.incomeRates)
     || null;
 
-  return spec.topResources.map((def) => {
+  const inCampaign = campaignMatch(state);
+  return spec.topResources.filter((def) => !(inCampaign && def.key === 'science')).map((def) => {
     let raw = 0;
     if (def.key === 'money') {
       if (company && Number.isFinite(Number(company.money))) {
@@ -620,7 +623,8 @@ export function selectHudSnapshot(game, opts = {}) {
       },
       population,
       military,
-      clock: formatGameClock(state.tick),
+      clock: state.settings?.civRtsMode ? formatClockTime(getDayHour(state)) : formatGameClock(state.tick),
+      phase: state.settings?.civRtsMode ? getDayPhase(state) : null,
     },
     radar: {
       lenses,

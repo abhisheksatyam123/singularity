@@ -267,7 +267,7 @@ export function createLineTool(app, o) {
     return { id: c.id, name: c.name, speed: c.speed, minLen, maxLen, costMult: bridgeCostMult(c) };
   });
   /** Single-tile road click with a pinned piece orientation (cmdTrack buildLine n===1 reads opts.axis). */
-  const builderOpts = () => (o.layer === 'road' ? workerOrderOpts(app.game && app.game.state) : {});
+  const builderOpts = () => (o.layer === 'road' && o.id !== 'footpath' ? workerOrderOpts(app.game && app.game.state) : {});
   const pinOpts = (x0, y0, x1, y1) => (o.layer === 'road' && axis !== 'auto' && x0 === x1 && y0 === y1 ? { axis } : {});
   /** Single-tile autorail axis from cursor position inside the tile (matches up()). */
   const autorailAxis = (t) => {
@@ -311,7 +311,7 @@ export function createLineTool(app, o) {
   const snapFarShore = (s, e) => {
     if (!s || !e || (s.x === e.x && s.y === e.y)) return e;
     if (o.layer !== 'road' && o.layer !== 'rail') return e;
-    if (o.direct?.() || (o.layer === 'road' && upgrade)) return e;
+    if (o.id === 'footpath' || o.direct?.() || (o.layer === 'road' && upgrade)) return e;
     if (railMode !== 'bridge' && !(railMode === 'normal' && shape === 'L')) return e;
     const map = app.game?.state?.map;
     if (!map || !map.tiles) return e;

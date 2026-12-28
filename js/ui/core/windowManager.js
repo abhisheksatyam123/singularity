@@ -158,6 +158,7 @@ export class WindowManager {
     const header = el('div.win-header', null, titleEl, el('div.win-ctrls', null, shadeBtn, stickBtn, closeBtn));
     const body = el('div.win-body');
     const root = el('section.win.hud-surface' + (spec.className ? '.' + spec.className : ''), { role: 'dialog', tabindex: '-1', 'aria-labelledby': titleEl.id }, header, body);
+    root.dataset.window = id;
     if (spec.width) root.style.width = spec.width + 'px';
     /** Shade (roll up): hide the body, keep the title bar, position and width. */
     const setShaded = (on) => {

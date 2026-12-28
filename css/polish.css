@@ -590,21 +590,7 @@ html.hc .minimap-lens-btn.active {
   text-overflow: ellipsis;
 }
 
-/* ---- Illustrated UI Cards, Hero Banner & Visual Onboarding ---- */
-.tm-hero {
-  display: block;
-  margin: 0 0 10px 0;
-  border-radius: var(--radius);
-  overflow: hidden;
-  border: 1px solid var(--border-strong);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(224, 161, 43, 0.14);
-}
-.tm-hero-svg {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
+/* ---- Illustrated UI cards and visual onboarding ---- */
 .ui-veh-card,
 .ui-veh-banner {
   display: flex;

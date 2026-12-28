@@ -69,6 +69,24 @@ function diagramCard(title, kind) {
  * @param {import('../../core/app.js').App} app
  */
 export function openHelp(app) {
+  if (app.game?.state?.history10k?.enabled) {
+    return app.wm.open('help', {
+      title: 'How to Play', width: 580, className: 'campaign-guide',
+      build(body) {
+        const steps = [
+          ['Explore the valley', 'Slide two fingers together to pan. Pinch to zoom. On desktop, use the arrow keys and mouse wheel.'],
+          ['Move your villagers', 'Tap a villager, then tap open ground. Use Box select and drag around a group to move them together.'],
+          ['Gather and build', 'Select a villager and tap a tree to gather wood. Choose a Mud Hut from the building menu and place it on dry ground.'],
+          ['Protect the settlement', 'Train guards at the Barracks. To plan a palisade, select villagers and trace a wall. Touch the map with a second finger to cancel the stroke, or press Build to confirm the plan.'],
+          ['Advance through the ages', 'Open the Tech Tree to see what each discovery needs. Gather resources and finish the listed tasks to unlock research.'],
+        ];
+        for (const [heading, text] of steps) {
+          body.append(el('section', null, el('strong', { text: heading }), el('p', { text })));
+        }
+        body.append(el('button.btn', { type: 'button', text: 'Keyboard shortcuts', onclick: () => app.open('hotkeys') }));
+      },
+    });
+  }
   return app.wm.open('help', {
     title: 'Help & reference',
     width: 460,

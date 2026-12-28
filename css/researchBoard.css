@@ -1,0 +1,193 @@
+/* Research: a carved atlas above the valley. The panorama stays fixed as nodes pan. */
+.research-board {
+  --atlas-font: var(--pixel, monospace);
+  --carving: url('../assets/sprites/hud/walnut.png');
+  --tiles: url('../assets/sprites/hud/research/inventions.png');
+  padding: 8px;
+  background: #090916ad;
+}
+.research-board .civ-tech-dialog {
+  box-sizing: border-box;
+  width: min(1250px, 100%);
+  height: min(850px, 96dvh);
+  max-height: 100%;
+  border: 16px solid #522d26;
+  border-image: url('../assets/sprites/title/frame.png') 16 stretch;
+  border-radius: 0;
+  background: #261723;
+  font: 16px/1.15 var(--atlas-font);
+  color: #ffedbd;
+  image-rendering: pixelated;
+  box-shadow: 0 6px #0c0914;
+}
+.research-board .civ-tech-dialog .civ-tech-header {
+  flex: none;
+  padding: 8px 14px;
+  background: #522d26 var(--carving);
+  border-bottom: 3px solid #160f1a;
+  text-shadow: 2px 2px #1a101d;
+}
+.research-board .civ-tech-dialog .civ-tech-title-wrap { margin-right: auto; }
+.research-board .civ-tech-dialog .civ-tech-header::before {
+  content: ''; flex: 0 0 48px; height: 48px;
+  background: var(--tiles) -720px top / auto 48px;
+}
+.research-board .civ-tech-dialog .civ-tech-title, .research-board .civ-tech-dialog .civ-td-name {
+  font: 22px/1.1 var(--atlas-font); letter-spacing: 0; color: #ffdf85;
+}
+.research-board .civ-tech-dialog .civ-tech-subtitle {font: 15px/1.1 var(--atlas-font);color: #ffedbd;}
+.research-board .civ-tech-dialog .civ-tech-erabar {
+  flex: none; gap: 4px; padding: 5px 6px; background: #211420;
+  border-bottom: 2px solid #98603f; touch-action: pan-x;
+}
+.research-board .civ-tech-dialog .civ-erabar-btn, .research-board .civ-tech-dialog .civ-tech-header button, .research-board .civ-tech-dialog .civ-td-btn {
+  border-radius: 0; border: 2px solid #120d1a;
+  box-shadow: inset 0 2px #ffffff36,inset 0 -4px #130b184f,inset 2px 0 #ffffff18;
+  background: #56332d; color: #ffe5b0;
+  text-shadow: 1px 2px #231420; font: 16px/1 var(--atlas-font);
+  letter-spacing: 0; min-height: 42px; padding: 6px 12px;
+}
+.research-board .civ-tech-dialog .civ-erabar-btn { flex: 1 0 auto; justify-content: center; gap: 8px; padding: 6px; }
+.research-board .civ-tech-dialog .civ-erabar-btn span { color: #ffc86f; font-size: 14px; }
+.research-board .civ-tech-dialog .civ-erabar-btn.is-current, .research-board .civ-tech-dialog .civ-td-btn.is-ready {
+  background: #f5b344; color: #381b22; text-shadow: 0 1px #ffeb95;
+  box-shadow: inset 0 3px #ffe895,inset 0 -4px #ac552b,inset 3px 0 #ffd171;
+}
+.research-board .civ-tech-dialog .civ-erabar-btn.is-current span { color: inherit; }
+.research-board .civ-tech-dialog .civ-erabar-btn.is-viewing:not(.is-current) {
+  background: #3d3556; color: #ffedbd; border-color: #7dddea;
+  box-shadow: inset 0 2px #9ef3ff66, inset 0 -3px #14112680;
+}
+.research-board .civ-tech-dialog .civ-erabar-btn.is-viewing:not(.is-current) span { color: #8beeff; }
+.research-board .civ-tech-dialog button:enabled:hover {filter:brightness(1.17);}
+.research-board .civ-tech-dialog button:focus-visible {outline: 3px solid #7dddea;outline-offset:-3px;}
+.research-board .civ-tech-dialog .civ-tech-body {
+  display:block; padding:0;
+  background:
+    url('../assets/sprites/hud/research/horizon.png') center bottom / auto min(296px, 75%) repeat-x,
+    linear-gradient(180deg, #13142b 0%, #1c1b3b 55%, #261f3d 100%);
+  scrollbar-color:#ad784d #191526; overscroll-behavior: contain; touch-action: pan-x pan-y;
+}
+.research-board .civ-tech-dialog .civ-era-band {background:none; border-right: 2px dashed #f9cc972f;}
+.research-board .civ-tech-dialog .civ-era-band .civ-era-band-head {
+  z-index: 4; background:#24233f; padding: 9px 14px;
+  font: 16px/1 var(--atlas-font); letter-spacing: 1px; border-color: #655371; color:#ebd5af;
+}
+.research-board .civ-tech-dialog .civ-era-band.is-current .civ-era-band-head {color:#ffdf83; border-color:#c78646;}
+.research-board .civ-tech-dialog .civ-tech-links path {
+  stroke:#6c5c82; stroke-width: 2; opacity: 0.55; shape-rendering: crispEdges;
+}
+.research-board .civ-tech-dialog .civ-tech-links path.is-met { stroke:#d9a24c; opacity: 0.78; }
+.research-board .civ-tech-dialog .civ-tech-tree.has-focus .civ-tech-links path {
+  opacity: 0.24; stroke:#68587a; stroke-width: 2; shape-rendering: crispEdges;
+}
+.research-board .civ-tech-dialog .civ-tech-tree.has-focus .civ-tech-links path.is-met { opacity: 0.45; stroke:#c89346; }
+.research-board .civ-tech-dialog .civ-tech-tree.has-focus .civ-tech-links path.is-anc { stroke:#ffd066; stroke-width: 3; opacity: 1; filter:none; }
+.research-board .civ-tech-dialog .civ-tech-tree.has-focus .civ-tech-links path.is-dep { stroke:#8ff0b4; stroke-width: 3; opacity: 1; filter:none; }
+/* Double pixel rails and recessed sprite wells. */
+.research-board .civ-tech-dialog .civ-tech-card.civ-tech-node {
+  filter:none;
+  width:var(--node-width); height:var(--node-height); opacity:1; border-radius:0;
+  background:var(--face,#292740); border:3px solid var(--rim,#726182); outline: 2px solid #100f22;
+  box-shadow: inset 0 2px #ffffff14,inset 0 -4px #09061957,0 6px #100d20b8;
+  padding: 7px 8px 7px 64px; justify-content:center; align-items:stretch; gap:4px;
+  text-shadow:1px 2px #161021; transform:none;
+}
+.research-board .civ-tech-dialog .civ-tech-tree.has-focus .civ-tech-card.civ-tech-node { opacity: 0.68; }
+.research-board .civ-tech-dialog .civ-tech-tree.has-focus .civ-tech-card.civ-tech-node:is(.is-focus,.is-anc,.is-dep,.is-selected,.status-available,.status-researching,.status-unlocked) { opacity: 1; }
+.research-board .civ-tech-dialog .civ-tech-node.status-available {--rim:#e49243;--face:#502b27;--status:#ffcc62;}
+.research-board .civ-tech-dialog .civ-tech-node.status-unlocked {--rim:#6fb579;--face:#193639;--status:#99de90;}
+.research-board .civ-tech-dialog .civ-tech-node.status-researching {--rim:#5fd0e8;--face:#19334b;--status:#7dddea;}
+.research-board .civ-tech-dialog .civ-tech-tree.has-focus .civ-tech-node.is-dep {border-color:#73be9d;}
+.research-board .civ-tech-dialog .civ-tech-tree.has-focus .civ-tech-node.is-anc {border-color:#dda153;}
+.research-board .civ-tech-dialog .civ-tech-tree.has-focus .civ-tech-node.is-selected {border-color:#ffe586;outline:2px solid #f59b3f;box-shadow:inset 0 2px #fff2b244,inset 0 -4px #09061966,0 6px #100d20c0!important;}
+.research-board .civ-tech-dialog .civ-tech-card.civ-tech-node .civ-tech-ico,.research-board .civ-tech-dialog .civ-tech-ico.is-lg {
+  width:48px; height:48px; flex:0 0 48px; left:7px; padding:0; border:0;
+  background: #17162b var(--tiles) calc(var(--ti) * -48px) 0 / auto 48px no-repeat;
+  box-shadow:0 0 0 2px #100e1b,0 2px 0 2px #ffffff27;
+}
+.research-board .civ-tech-dialog .civ-tech-card.civ-tech-node .civ-tech-card-top {
+  order:2; display:flex; align-items:center; justify-content:space-between; gap:6px; width:100%;
+}
+.research-board .civ-tech-dialog .civ-tech-card.civ-tech-node .civ-tech-cat {display:none;}
+.research-board .civ-tech-dialog .civ-tech-card.civ-tech-node .civ-tech-status {
+  font:14px/1.1 var(--atlas-font);text-transform:none;color:var(--status,#bcbbd9);letter-spacing:0;white-space:nowrap;
+}
+.research-board .civ-tech-dialog .civ-tech-card.civ-tech-node .civ-tech-pips {
+  display:flex; align-items:center; gap:3px; flex:none;
+}
+.research-board .civ-tech-dialog .civ-tech-card.civ-tech-node .civ-tech-pip {
+  font:12px/1 var(--atlas-font); padding:2px 3px; border:1px solid #120f22;
+  background:#1c1931; color:#ffe08c; letter-spacing:0; text-shadow:none;
+}
+.research-board .civ-tech-dialog .civ-tech-card.civ-tech-node .civ-tech-pip.is-buildings {
+  background:#3e271e; color:#ffd67a; border-color:#8a5634;
+}
+.research-board .civ-tech-dialog .civ-tech-card.civ-tech-node .civ-tech-pip.is-units {
+  background:#1f3444; color:#8ef0ff; border-color:#448ca8;
+}
+.research-board .civ-tech-dialog .civ-tech-card.civ-tech-node .civ-tech-pip.is-vehicles {
+  background:#223836; color:#9af2c8; border-color:#4c9178;
+}
+.research-board .civ-tech-dialog .civ-tech-card.civ-tech-node .civ-tech-pip.is-weapons {
+  background:#42212b; color:#ffad99; border-color:#9e474b;
+}
+.research-board .civ-tech-dialog .civ-tech-card.civ-tech-node .civ-tech-pip.is-skills {
+  background:#33244a; color:#d7b3ff; border-color:#7d59a8;
+}
+.research-board .civ-tech-dialog .civ-tech-card.civ-tech-node .civ-tech-pip.is-infra {
+  background:#2b3140; color:#c8d8ee; border-color:#687b9c;
+}
+.research-board .civ-tech-dialog .civ-tech-card.civ-tech-node .civ-tech-pip.is-recipes {
+  background:#3c2f1a; color:#ffe38a; border-color:#9e7d34;
+}
+.research-board .civ-tech-dialog .civ-tech-card.civ-tech-node .civ-tech-pip.is-civics {
+  background:#3b2738; color:#ffc2e0; border-color:#8f567a;
+}
+.research-board .civ-tech-dialog .civ-tech-card.civ-tech-node .civ-tech-pip.is-upgrades {
+  background:#1e3628; color:#a6f09e; border-color:#4d9458;
+}
+.research-board .civ-tech-dialog .civ-tech-card.civ-tech-node .civ-tech-name {
+  font:16px/1.08 var(--atlas-font); white-space:normal; overflow-wrap:normal; word-break:normal; color:#ffedbd;
+}
+.research-board .civ-tech-dialog .civ-tech-card.civ-tech-node .civ-tech-progress {
+  display:block !important; order:3; width:100%; height:7px; margin-top:2px;
+  background:#100f22; border:1px solid #3f7b96; box-shadow:inset 0 1px #060611;
+}
+.research-board .civ-tech-dialog .civ-tech-card.civ-tech-node .civ-tech-progress-fill {
+  height:100%; background:repeating-linear-gradient(90deg,#7dddea 0 6px,#46a7c4 6px 8px);
+}
+.research-board .civ-tech-dialog .civ-tech-detail {
+  flex:none; max-height:33%; overflow:auto; padding:14px; gap:16px;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;
+  background:#392029; border-top:3px solid #da9040; text-shadow:1px 2px #190f1d;
+}
+.research-board .civ-tech-dialog .civ-td-desc {font:16px/1.16 var(--atlas-font);color:#ffedbd;}
+.research-board .civ-tech-dialog .civ-td-mid {gap:5px;}
+.research-board .civ-tech-dialog .civ-td-row {gap:3px 9px;font:16px/1.1 var(--atlas-font);color:#ffd086;}
+.research-board .civ-tech-dialog .civ-td-row b {font-weight:normal;}
+.research-board .civ-tech-dialog .civ-td-tag {background:none;border:none;font:inherit;padding:0;}
+.research-board .civ-tech-dialog .civ-td-btn.is-locked {color:#d4bad1; background:#292740;opacity:1;}
+.research-board .civ-tech-dialog .civ-td-btn.is-researching {background:#1e4555;color:#95efff;}
+@media (max-width:760px) {
+  .research-board {padding:0;}
+  .research-board .civ-tech-dialog {height:100dvh;border-width:9px;}
+  .research-board .civ-tech-dialog .civ-tech-header {padding:6px 8px;gap:4px;}
+  .research-board .civ-tech-dialog .civ-tech-header::before {display:none;}
+  .research-board .civ-tech-dialog .civ-tech-title {font-size:18px;}
+  .research-board .civ-tech-dialog .civ-tech-subtitle {font-size:14px;}
+  .research-board .civ-tech-dialog .civ-tech-header button {white-space:nowrap;}
+  .research-board .civ-tech-dialog .civ-tech-detail {grid-template-columns:1fr;gap:9px;padding:10px;max-height:38%;}
+  .research-board .civ-tech-dialog .civ-td-btn {width:100%;}
+}
+@media (max-height:540px) {
+  .research-board {padding:0;}
+  .research-board .civ-tech-dialog {height:100dvh;border-width:6px;}
+  .research-board .civ-tech-dialog .civ-tech-header {padding:0 6px;}
+  .research-board .civ-tech-dialog .civ-tech-header::before {display:none;}
+  .research-board .civ-tech-dialog .civ-tech-title {font-size:17px;}
+  .research-board .civ-tech-dialog .civ-tech-subtitle {font-size:13px;}
+  .research-board .civ-tech-dialog .civ-tech-erabar {padding:1px;}
+  .research-board .civ-tech-dialog .civ-tech-detail {padding:6px; max-height:26%;gap:8px;}
+  .research-board .civ-tech-dialog .civ-td-desc,.research-board .civ-tech-dialog .civ-td-row {font-size:14px;}
+}

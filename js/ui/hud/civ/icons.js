@@ -1,5 +1,6 @@
 /** Cost chips, painted building icons and campaign SVG icons. */
 
+import { palisadeIcon } from '../../../renderer/civ/palisadeSprites.js';
 import { getPaintedBuildingSrc } from '../../../renderer/core/paintedSprites.js';
 import { hudIcon } from '../hudIcons.js';
 import { BUILDING_ICON_ALIASES, RES_ICON_BY_ID, RES_LABEL_BY_ID } from './data.js';
@@ -50,7 +51,7 @@ export function appendCostChips(parent, cost, stockpile = null) {
 
 export function resolveBuildingPaintedPath(typeId, eraIndex = 0) {
   const id = BUILDING_ICON_ALIASES[typeId] || typeId;
-  return getPaintedBuildingSrc(id, eraIndex);
+  return palisadeIcon(id) || getPaintedBuildingSrc(id, eraIndex);
 }
 
 export function buildingHudIconKey(bDef, typeId) {

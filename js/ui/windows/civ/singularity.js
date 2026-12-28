@@ -59,8 +59,8 @@ export function openSingularity(app) {
 
       const navHistoryBtn = el('button.btn', {
         type: 'button',
-        text: 'History & Tech',
-        onclick: () => app.open?.('history10k'),
+        text: 'Tech Tree',
+        onclick: () => document.dispatchEvent(new CustomEvent('campaign-open-tech', { detail: {} })),
       });
 
       const navTradeBtn = el('button.btn', {

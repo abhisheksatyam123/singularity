@@ -94,7 +94,7 @@ export async function initialGame() {
   }
   if (bootLoadError) lockAutosaveSlot();
   // One game: a fresh boot always starts the Singularity campaign, whatever play style an older version remembered.
-  if (!navigator.webdriver || q.get('singularity') === '1') {
+  if (q.get('notitle') !== '1' || !navigator.webdriver || q.get('singularity') === '1') {
     const game = await runWithLoading(buildingLabel(SINGULARITY_SCENARIO_ID), async () => {
       const g = await Game.create({ scenario: SINGULARITY_SCENARIO_ID, seed: Math.floor(Math.random() * 1e9) || 1 });
       await gateUnitSprites(g, 'Loading unit sprites…');
@@ -102,7 +102,7 @@ export async function initialGame() {
     });
     return { game, source: 'campaign', bootLoadError };
   }
-  // Automation retains the random-map path unless ?singularity=1 is requested.
+  // Direct-play automation retains the random-map path unless ?singularity=1 is requested.
   // ?climate=arctic|tropic|toyland: a random map of that climate (opt-in; default games keep the temperate climate)
   const mapgenOpt = clim === 'arctic' || clim === 'tropic' || clim === 'toyland' ? { climate: clim } : undefined;
   // ?townLayout=original|better|2x2|3x3|random: debug/e2e opt-in for the town road layout (default 'mixed' is not stored)

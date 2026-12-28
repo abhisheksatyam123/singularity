@@ -584,12 +584,15 @@ export class TerrainGpuPass {
     const map = state && state.map;
     if (!map || !heights) return false;
     this._frame++;
+    const mapChanged = map !== this._mapRef || map.tiles !== this._tilesRef;
     const resized = map.width !== this.W || map.height !== this.H || !this.mapTex;
-    if (!resized && !this._forced && (this._frame & 15) !== 0) return true;
+    if (!resized && !mapChanged && !this._forced && (this._frame & 15) !== 0) return true;
     const ver = TerrainGpuPass.mapVersion(map, getChunkVersion);
-    if (!resized && !this._forced && ver === this._ver) return true;
+    if (!resized && !mapChanged && !this._forced && ver === this._ver) return true;
     this._forced = false;
     this._ver = ver;
+    this._mapRef = map;
+    this._tilesRef = map.tiles;
     const dev = this.device;
     const W = map.width, H = map.height;
     if (typeof heights.refreshArea === 'function') heights.refreshArea(0, 0, W - 1, H - 1);

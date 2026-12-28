@@ -101,6 +101,10 @@ export function createBuildPalette(ctx, { getUnifiedTab, startBuild }) {
     iconEl.innerHTML = campaignBuildingIconSvg(campCat);
     btn.append(iconEl, headRow, costEl);
     btn.addEventListener('click', () => {
+      if (btn.dataset.research) {
+        document.dispatchEvent(new CustomEvent('campaign-open-tech', { detail: { techId: btn.dataset.research } }));
+        return;
+      }
       startBuild(b.id);
     });
     buildGrid.appendChild(btn);
@@ -226,13 +230,18 @@ export function createBuildPalette(ctx, { getUnifiedTab, startBuild }) {
         ? ` • 🏛️ Wonder${Number(b.wonderPoints) > 0 ? ` (+${b.wonderPoints} WP)` : ''}${b.wonderBonus ? `: ${b.wonderBonus}` : ''}`
         : '';
       if (!eraOk) {
-        btn.title = `${b.name}${wonderNote}${trainsNote} — Locked: Requires ${reqEraName}${reqTechName ? ` & Tech: ${reqTechName} attack attack` : ''}`;
+        btn.title = `${b.name}${wonderNote}${trainsNote} — Locked: Requires ${reqEraName}${reqTechName ? ` & Tech: ${reqTechName}` : ''}`;
       } else if (!techOk) {
         btn.title = `${b.name}${wonderNote}${trainsNote} — Locked: Research ${reqTechName}`;
       } else {
         btn.title = `${b.name}${wonderNote}${trainsNote} — ${b.desc}`;
       }
-      btn.disabled = !(eraOk && techOk && affordOk);
+      const research = inCampaign && eraOk && !techOk ? b.techReq : '';
+      if ((btn.dataset.research || '') !== research) {
+        btn.dataset.research = research;
+        btn.querySelector('.civ-cmd-cost').textContent = research ? '🔒 ' + reqTechName : formatCostCompact(b.cost);
+      }
+      btn.disabled = !research && !(eraOk && techOk && affordOk);
       btn.classList.toggle('active', pendingBuild === b.id);
     }
     if (inCampaign) {

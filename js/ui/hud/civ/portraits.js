@@ -5,7 +5,7 @@ import {
   getUnitPortraitSprite,
   preloadUnitSpritesForTypes,
 } from '../../../renderer/civ/civUnitSprites.js';
-import { onSpriteAssetLoaded } from '../../../renderer/core/spriteAtlases.js';
+import { onSpriteAssetLoaded, spriteVariantKey } from '../../../renderer/core/spriteAtlases.js';
 
 export const unitPortraitCache = new Map();
 onSpriteAssetLoaded(() => unitPortraitCache.clear());
@@ -57,11 +57,11 @@ export function cropSpriteRectToDataUrl(canvas, sx, sy, sw, sh, outSize = 48, pa
   return cropAndCenterCanvasToDataUrl(full, outSize, pad);
 }
 
-export function getFinalPortraitSprite(typeId, eraIndex = 0, teamColor = '#2563eb') {
+export function getFinalPortraitSprite(typeId, eraIndex = 0, teamColor = '#2563eb', variant = 0) {
   // Canonical final-sprite path (DeepSeek T3a): genuine SPRITE sheet first (incl. Stone villager),
   // else offline atlas — resolved by getUnitPortraitSprite; never a live model, never an
   // alternate atlas load for Stone SPRITE types, never SVG.
-  const d = getUnitPortraitSprite(String(typeId || 'villager'), Number(eraIndex) || 0, teamColor);
+  const d = getUnitPortraitSprite(String(typeId || 'villager'), Number(eraIndex) || 0, teamColor, variant);
   if (!d || !d.canvas) return null;
   return cropSpriteRectToDataUrl(d.canvas, d.sx || 0, d.sy || 0, Math.max(1, d.sw || 0), Math.max(1, d.sh || 0));
 }
@@ -70,15 +70,15 @@ export function getFinalPortraitSprite(typeId, eraIndex = 0, teamColor = '#2563e
 // asset settles into a visible unavailable state instead of looping pending->retry forever.
 export const portraitPending = new Set();
 export const portraitAttempts = new Map();
-export function getUnitPortraitSrc(typeId, eraIndex = 0, teamColor = '#2563eb') {
+export function getUnitPortraitSrc(typeId, eraIndex = 0, teamColor = '#2563eb', variant = 0) {
   const tid = String(typeId || 'villager');
   const era = Number(eraIndex) || 0;
   const color = typeof teamColor === 'string' && teamColor ? teamColor : '#2563eb';
-  const cacheKey = `${tid}|${era}|${color}`;
+  const cacheKey = `${tid}|${era}|${color}` + '|' + spriteVariantKey(null, variant, tid, era, 'idle');
   if (unitPortraitCache.has(cacheKey)) return unitPortraitCache.get(cacheKey);
   let dataUrl = null;
   if (typeof document !== 'undefined') {
-    try { dataUrl = getFinalPortraitSprite(tid, era, color); } catch (_) { dataUrl = null; }
+    try { dataUrl = getFinalPortraitSprite(tid, era, color, variant); } catch (_) { dataUrl = null; }
   }
   if (!dataUrl) unitPortraitCache.delete(cacheKey);
   else unitPortraitCache.set(cacheKey, dataUrl);

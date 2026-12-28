@@ -17,10 +17,11 @@ import { initCivState, allocCivId } from '../units/civUnits.js';
 import { tickNewAnimal } from './civNewWildlife.js';
 import { ATTACK_TICKS, CAT_SPECIES, CAT_TRAITS, GAME_STATES, NEW_WORLD_SPECIES, YOUNG_SPECIES, fillAnimalFields, isHuntable, maxStamina } from '../../../config/civ/wildlife.js';
 import {
-  DEER_CARCASS_FOOD, DEER_FLEE_SPEED, TAU, animalRand, carcassOf, distance, faceTo, fleeSpeed, gatherPeople, getCivDeer,
-  inForest, isAlive, isGrazeTile, isPassableLand, killCivDeer, nearestPerson, separateGroundAnimals, setState, settlementCenter, stand, startFlee, steer, stepToLand, tileAt,
+  DEER_CARCASS_FOOD, DEER_FLEE_SPEED, TAU, animalRand, carcassOf, distance, faceTo, fleeSpeed, gatherFences, gatherPeople, getCivDeer,
+  inForest, isAlive, isFenced, isGrazeTile, isPassableLand, killCivDeer, nearestPerson, separateGroundAnimals, setState, settlementCenter, stand, startFlee, steer, stepToLand, tileAt,
 } from './civAnimals.js';
 import { isBusy, noteCornered, tickFight, tickHunter } from './civPredators.js';
+import { planRaids, tickRaider } from './civRaids.js';
 
 export { DEER_CARCASS_FOOD, DEER_FLEE_SPEED, getCivDeer, killCivDeer };
 export { noteAnimalStruck } from './civPredators.js';
@@ -313,7 +314,7 @@ export function ensureCivGame(state) {
 
 /**
  * Nearest huntable animal to `(x, y)` within `maxDist`. With `excludeTargeted`,
- * deer already chased by a civ unit are skipped (auto-hunt spreading). With `noCats`, cats are skipped: they fight back,
+ * deer already chased by a civ unit are skipped (auto-hunt spreading). With `noCats`, cats and wolves are skipped: they fight back,
  * so villagers go after one only when the player says so.
  */
 export function findNearestDeer(state, x, y, maxDist = 18, excludeTargeted = false, noCats = false) {
@@ -326,7 +327,7 @@ export function findNearestDeer(state, x, y, maxDist = 18, excludeTargeted = fal
   let bestD = Number.isFinite(maxDist) ? maxDist : 18;
   for (let i = 0; i < list.length; i++) {
     const d = list[i];
-    if (!isHuntable(d) || (noCats && CAT_SPECIES.has(d.species))) continue;
+    if (!isHuntable(d) || (noCats && (CAT_SPECIES.has(d.species) || d.species === 'wolf' || d.raid))) continue;
     if (targeted && targeted.has(d.id)) continue;
     const dist = Math.hypot(d.x - x, d.y - y);
     if (dist <= bestD) {
@@ -621,8 +622,19 @@ function buckAttack(state, d) {
 }
 
 /** A canal/water tile carved under a living animal: move it onto dry land. */
+/** The nearest open spot for an animal a palisade was just finished on. */
+function openGroundBeside(map, d) {
+  for (let r = 0.5; r <= 4; r += 0.5) {
+    for (let k = 0; k < 16; k++) {
+      const x = d.x + Math.cos((k * TAU) / 16) * r, y = d.y + Math.sin((k * TAU) / 16) * r;
+      if (isPassableLand(map, x, y)) return { x, y };
+    }
+  }
+  return null;
+}
+
 function rescue(map, d) {
-  const dry = findNearestDryLand(map, d.x, d.y);
+  const dry = isFenced(map, d.x, d.y) ? openGroundBeside(map, d) : findNearestDryLand(map, d.x, d.y);
   if (!dry) return;
   d.x = dry.x;
   d.y = dry.y;
@@ -685,7 +697,9 @@ export function tickCivGame(state) {
   const list = ensureCivGame(state);
   if (list.length === 0) return;
   gatherPeople(state);
+  gatherFences(state);
   gatherPredators(list);
+  planRaids(state);
 
   for (let i = list.length - 1; i >= 0; i--) {
     const d = list[i];
@@ -703,6 +717,7 @@ export function tickCivGame(state) {
       continue;
     }
     if (d.species !== 'fish' && !isPassableLand(state.map, d.x, d.y)) rescue(state.map, d);
+    if (tickRaider(state, d)) continue;
     if (!tickNewAnimal(state, d)) tickAnimal(state, d);
   }
   separateGroundAnimals(state);

@@ -1,0 +1,553 @@
+/* The campaign alone owns this frame. Keep later ages' existing material colours. */
+#singularity-hud {
+  --ink:#1b1316; --gold:#ffda83; --paper:#fff0ca; --muted:#d8bf98;
+  --panel-texture:none; --face:var(--btn-hi); --shade:var(--btn-lo);
+  font: 13px/1.18 'Trebuchet MS',sans-serif; color:var(--paper); text-shadow:0 1px var(--ink);
+}
+#singularity-hud.shud-theme-wood {
+  --panel-texture:url('../assets/sprites/hud/walnut.png'); --face:#60402b; --shade:#41271e;
+  --frame-hi:#cb944e; --frame-mid:#84522f; --frame-lo:#452715;
+}
+#singularity-hud > :is(.shud-topbar,.shud-bottom-left,.shud-overview,.shud-orders,.shud-build-grid) {
+  border:3px solid var(--frame-mid); border-top-color:var(--frame-hi); border-bottom-color:var(--frame-lo);
+  border-radius:0; background:var(--panel-texture) var(--bg) repeat; background-size:192px 64px; image-rendering:pixelated;
+  box-shadow:0 0 0 2px var(--ink), inset 0 0 0 2px var(--ink),inset 0 4px #24120e, inset 0 -3px var(--frame-mid),0 3px 0 #130d1677;
+}
+#singularity-hud button {
+  border-radius:0; color:var(--paper); border:1px solid var(--ink);
+  background:linear-gradient(var(--face) 50%,color-mix(in srgb,var(--face) 75%,var(--shade)) 50%);
+  box-shadow:inset 0 2px #ffda864d,inset 2px 0 #ffda8620,inset -2px -3px var(--shade),0 1px #1e1214;
+  font-weight:600; text-shadow:0 1px var(--ink);
+}
+#singularity-hud button:is(:hover,:focus-visible,.is-on,.is-active):not(:disabled):not(.is-locked),
+#singularity-hud button[data-lock=tech]:hover {background:#78532c; box-shadow:inset 0 0 0 2px var(--gold);color:#fff6ca;cursor:pointer;}
+#singularity-hud button:active:not(:disabled) {box-shadow:inset 2px 3px var(--ink);}
+#singularity-hud .shud-topbar {height:62px;padding:4px 12px;gap:10px;}
+#singularity-hud .shud-top-left {position:relative;padding-left:48px;}
+#singularity-hud .shud-logo {width:148px;height:20px;color:transparent;text-shadow:none;overflow:hidden;background:url('../assets/sprites/hud/title.png') left center / auto 20px no-repeat;}
+#singularity-hud .shud-era {font:bold 11px/15px monospace;text-transform:uppercase;color:var(--muted);letter-spacing:1px;white-space:nowrap;display:block;text-overflow:ellipsis;padding:1px 0 0;}
+#singularity-hud .shud-pill {padding:0 clamp(6px,.75vw,15px);gap:2px 8px;min-width:0;}
+#singularity-hud .shud-pill span,.shud-role,#singularity-hud .shud-panel-title {font:bold 10px/1.2 monospace;letter-spacing:1px;color:var(--gold);text-transform:uppercase;}
+#singularity-hud .shud-pill b,#singularity-hud .shud-clock {font:bold 16px/1.1 monospace;}
+#singularity-hud .shud-clock {font-size:14px; color:var(--muted);}
+#singularity-hud .shud-controls button {width:36px;height:36px;font:bold 16px monospace;}
+/* Integer-scaled sprite strip. Native SVGs stay available as fallbacks for later-era resources. */
+.shud-logo::before,.shud-pill:is(.shud-wood,.shud-food,.shud-stone,.shud-population,.shud-military,.shud-fleet,.shud-income)::before,
+.shud-options [data-act]::before {
+  content:'';display:block;grid-row:1/3;width:var(--px,32px);height:var(--px,32px);flex:none;
+  background:url('../assets/sprites/hud/controls.png') calc(var(--tile,0) * var(--px,32px) * -1) 0 / 1600% 100% no-repeat;image-rendering:pixelated;
+}
+.shud-logo::before {position:absolute;top:-3px;left:0;--px:40px;}
+.shud-wood {--tile:1}.shud-food {--tile:2}.shud-stone {--tile:3}.shud-population {--tile:4}.shud-military {--tile:5}.shud-fleet {--tile:6}.shud-income {--tile:7}
+.shud-pill:is(.shud-wood,.shud-food,.shud-stone,.shud-population,.shud-military,.shud-fleet,.shud-income) svg,.shud-options [data-act] svg {display:none;}
+.shud-options [data-act] {--tile:8;--px:24px;}
+.shud-options [data-act=home],.shud-options [data-act=mud_hut] {--tile:15}
+.shud-options [data-act=tech],.shud-options [data-act=research],.shud-options [data-act=guide] {--tile:14}
+.shud-options [data-act=goals],.shud-options [data-act=rally] {--tile:13}
+.shud-options [data-act=tools],.shud-options [data-act=gather],.shud-options [data-act=send] {--tile:10}
+.shud-options [data-act=lumber_camp] {--tile:1}
+.shud-options [data-act=stop] {--tile:11}.shud-options [data-act=deselect] {--tile:12}
+.shud-options [data-act^='train:'],.shud-options [data-act=villagers] {--tile:4}
+.shud-options [data-act=guide] {--tile:0}
+#singularity-hud > .shud-overview,#singularity-hud > .shud-orders {height:var(--dock);padding:9px;}
+#singularity-hud > .shud-overview {grid-template-columns:minmax(0,56fr) minmax(0,44fr);gap:8px;}
+#singularity-hud .shud-options {gap:4px;min-width:0;}
+#singularity-hud .shud-options .shud-command {font-size:clamp(10px,.82vw,13px);padding:2px;min-width:0;line-height:1.12;gap:4px;}
+#singularity-hud .shud-options .shud-command:only-child {grid-area:1/1/3/4;align-self:center;height:60px;}
+#singularity-hud .shud-radar {min-width:0;padding:6px;gap:4px;}
+#singularity-hud .shud-lens {font-size:11px;min-width:0;}
+#singularity-hud .shud-lens-tag:empty {display:none;}
+#singularity-hud .shud-build-grid {gap:3px;padding:7px;}
+#singularity-hud .shud-build {flex-direction:column;align-items:center;justify-content:center;padding:2px 1px 4px;gap:1px;}
+#singularity-hud .shud-build :is(img,svg) {width:90%; height:calc(100% - 13px);max-height:38px;align-self:center;object-fit:contain;margin:0;flex:0 1 auto;image-rendering:pixelated;filter:none;}
+#singularity-hud .shud-build-label {flex:none;text-align:center;line-height:12px;font-size:clamp(10px,.8vw,12px);}
+#singularity-hud .shud-build-lock {top:1px;left:auto;right:1px;bottom:auto;border-radius:0;}
+#singularity-hud .shud-build.is-locked {opacity:.8;filter:none;background:#312522;}
+#singularity-hud .shud-selbar {bottom:calc(var(--dock) + 4px);gap:2px;left:var(--left);}
+#singularity-hud .shud-selrow {gap:2px;background:var(--ink);padding:2px;}
+#singularity-hud .shud-selbtn {min-height:32px;font:bold 12px/1.1 sans-serif;}
+#singularity-hud .shud-selhint:not(:empty) {display:block;background:#251c18;color:var(--gold);border-radius:0;}
+#singularity-hud .shud-inspect-info.has-profile > :not(.shud-profile) {display:none!important;}
+#singularity-hud .shud-info.shud-inspect-info {padding:0;}
+#singularity-hud .shud-profile {display:grid;grid-template-columns:68px minmax(0,1fr);gap:4px 9px;align-items:center;line-height:1.12;}
+.shud-figure {width:100%;aspect-ratio:1;background:linear-gradient(#293337 60%,#41493a 60% 75%,#293327 75%);border:2px solid var(--ink);box-shadow:inset 0 0 0 2px #897143,0 1px #b27f48;}
+.shud-portrait {width:100%;height:100%;image-rendering:pixelated;display:block;object-fit:contain;}
+#singularity-hud .shud-name {font:bold 17px/1.15 sans-serif;margin:2px 0 5px;}
+.shud-identity,.shud-stat,.shud-task,.shud-carried,.shud-name,.shud-role {display:block;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.shud-health {display:flex;align-items:center;gap:6px;}
+.shud-meter {display:block;flex:1;min-width:15px;width:0;height:11px;border:2px solid var(--ink);background:#24191b;appearance:none;}
+.shud-meter::-webkit-meter-bar {border:none;background:transparent;border-radius:0;height:100%;}
+.shud-meter::-webkit-meter-optimum-value {background:linear-gradient(#b5e879 40%,#63ab56 40%);}
+.shud-meter::-moz-meter-bar {background:#7cc268;}
+.shud-hp {font:bold 11px monospace;white-space:nowrap;}
+.shud-stats,.shud-task,.shud-carried {grid-column:1/-1;}
+.shud-stats {display:flex;gap:3px;}
+.shud-stat {flex:1 1 auto;display:flex;justify-content:center;align-items:center;gap:4px;padding:4px 2px;background:#211816;border-bottom:1px solid #997548;font:11px monospace;}
+.shud-stat span {color:var(--muted);font:10px sans-serif;}
+.shud-task {color:#c5e89a;font-size:13px;font-weight:bold;}
+.shud-carried {font-size:12px;color:var(--muted);}
+.shud-carried:empty {display:none;}
+@media(min-width:901px){body.shud-active {--left:28%;--right:31%;--dock:clamp(166px,21vh,196px);}}
+@media(max-width:1150px){
+  #singularity-hud .shud-pill {display:grid;--px:24px;gap:1px 4px;}
+  #singularity-hud .shud-income,#singularity-hud .shud-military {display:none;}
+  #singularity-hud .shud-profile {grid-template-columns:54px minmax(0,1fr);gap:5px;}
+  #singularity-hud .shud-stat {flex-direction:column;gap:1px;}
+  #singularity-hud .shud-build-label {font-size:9px;}
+}
+@media(max-width:1000px){
+  #singularity-hud .shud-radar {display:none;}
+  #singularity-hud .shud-bottom-left {grid-template-columns:100%;}
+  body.shud-active {--left:20%;--right:33%;--dock:166px;}
+  #singularity-hud .shud-options [data-act] {--px:16px;}
+  #singularity-hud .shud-fleet,#singularity-hud .shud-clock {display:none;}
+  #singularity-hud .shud-top-left {padding-left:37px;}
+  #singularity-hud .shud-logo::before {--px:32px;top:1px;}
+}
+@media(max-width:900px){
+  #singularity-hud > .shud-overview:not(.is-inspecting) {grid-template-columns:1fr!important;}
+  #singularity-hud > .shud-overview {padding:6px;gap:5px;}
+  #singularity-hud .shud-name {font-size:14px;}
+  #singularity-hud .shud-options .shud-command {font-size:10px;gap:2px;}
+  #singularity-hud .shud-build-label {font-size:9px;}
+  #singularity-hud .shud-logo {background-size:auto 15px;width:116px;}
+  #singularity-hud .shud-controls button {width:30px;}
+}
+@media(max-width:740px){
+  body.shud-active {--left:0%;--right:37%;}
+  #singularity-hud > .shud-bottom-left,#singularity-hud .shud-top-left,#singularity-hud .shud-population {display:none;}
+  #singularity-hud .shud-topbar {justify-content:space-between;padding:0 5px;gap:3px;height:52px;}
+  #singularity-hud .shud-pill {padding:0 4px;--px:16px;}
+  #singularity-hud .shud-pill span {font-size:9px;letter-spacing:0;}
+  #singularity-hud .shud-pill b {font-size:12px;}
+  #singularity-hud .shud-controls {gap:2px;}
+  #singularity-hud .shud-controls button {width:28px;height:34px;}
+}
+@media(max-width:560px){
+  body.shud-active {--right:46%;--dock:150px;}
+  #singularity-hud > .shud-overview.is-inspecting {right:0;}
+  #singularity-hud .shud-build-grid {padding:4px;gap:1px;}
+  #singularity-hud .shud-build :is(img,svg) {height:95%;}
+  #singularity-hud .shud-selbtn {font-size:11px;padding:4px 6px;}
+}
+@media(pointer:coarse){#singularity-hud .shud-selbtn {min-height:44px;}}
+
+/* Campaign Tech Tree: the single research and unlock view, in the pixel HUD look. */
+.civ-tech-modal {background:rgba(14,9,6,.8);backdrop-filter:none;-webkit-backdrop-filter:none;image-rendering:pixelated;}
+.civ-tech-dialog {background:url('../assets/sprites/hud/walnut.png') #60402b;border:3px solid #84522f;border-top-color:#cb944e;border-bottom-color:#452715;border-radius:0;box-shadow:0 0 0 2px #2a170e,inset 0 0 0 2px #41271e;font-family:'Trebuchet MS',sans-serif;color:#fff0ca;}
+.civ-tech-header {background:#41271e;border-bottom:3px solid #452715;box-shadow:inset 0 -2px #84522f;}
+.civ-tech-title {color:#ffda83;text-shadow:0 2px #1b1316;text-transform:uppercase;letter-spacing:.06em;}
+.civ-tech-subtitle {color:#d8bf98;}
+.civ-tech-header .civ-rts-btn {background:#60402b;border:2px solid #cb944e;border-radius:0;color:#fff0ca;box-shadow:inset 0 -3px #41271e;font-weight:800;}
+.civ-tech-body {background:transparent;}
+.civ-era-section {background:#3a2519;border:3px solid #84522f;border-radius:0;box-shadow:inset 0 0 0 2px #41271e;}
+.civ-era-section.is-current {border-color:#ffda83;}
+.civ-era-section.is-future {opacity:.6;}
+.civ-era-head {background:#50311f;border-bottom:2px solid #452715;}
+.civ-era-num,.civ-era-name {color:#ffda83;text-transform:uppercase;letter-spacing:.05em;}
+.civ-era-year,.civ-era-count {color:#d8bf98;}
+.civ-tech-card {background:#2a1a12;border:2px solid #5c3b26;border-radius:0;box-shadow:inset 0 0 0 1px #1b1316;color:#fff0ca;}
+.civ-tech-card.status-available {border-color:#ffda83;box-shadow:0 0 0 1px #1b1316,inset 0 0 0 2px #84522f;}
+.civ-tech-card.status-available:hover {background:#50311f;transform:translateY(-1px);}
+.civ-tech-card.status-researching {border-color:#67e8f9;}
+.civ-tech-card.status-unlocked {border-color:#9bd57c;}
+.civ-tech-card.status-locked {filter:saturate(.45) brightness(.8);}
+.civ-tech-cat {background:#1b1316;color:#d8bf98;border-radius:0;box-shadow:inset 0 0 0 1px #84522f;}
+.civ-tech-name {color:#fff6ca;text-shadow:0 1px #1b1316;}
+.civ-tech-desc,.civ-tech-prereq {color:#d8bf98;}
+.civ-tech-cost-row {color:#ffe9b0;}
+.civ-tech-progress {background:#1b1316;border:2px solid #84522f;border-radius:0;}
+.civ-tech-progress-fill {background:repeating-linear-gradient(90deg,#67e8f9 0 6px,#3aa7bf 6px 8px);border-radius:0;}
+
+/* ---- RTS bottom bar: handcrafted walnut & brass strategy console ---- */
+body.shud-active .civ-rts-cmdbar {display:none!important;}
+#singularity-hud .shud-inspect-options {display:none!important;}
+
+/* Proportions: compact map (21%), balanced selection card (31%), spacious command deck (48%) */
+@media(min-width:901px){
+  body.shud-active {--left:21%;--right:42%;--dock:clamp(174px,21vh,198px);}
+  #singularity-hud.is-inspecting {--left:21%;--right:48%;}
+  #singularity-hud .shud-bottom-left {grid-template-columns:minmax(0,1fr) 38px;}
+}
+
+/* Unified handcrafted walnut & brass console trim matching the top bar */
+#singularity-hud > :is(.shud-bottom-left,.shud-overview,.shud-build-grid) {
+  border-top:2px solid #c99b52;
+  box-shadow:
+    inset 0 1px 0 rgba(255,232,168,.38),
+    inset 0 -2px 0 #160d06,
+    inset 0 0 0 2px #1c1109,
+    0 -3px 10px rgba(0,0,0,.45);
+}
+
+/* Left: recessed minimap well + sleek 38px vertical icon layer strip */
+#singularity-hud .shud-minimap-slot {
+  background:radial-gradient(circle at 50% 50%, #241911 0%, #140d08 100%);
+  box-shadow:inset 0 2px 8px rgba(0,0,0,.75);
+}
+#singularity-hud .shud-radar {
+  padding:4px 3px;gap:4px;display:flex;flex-direction:column;justify-content:center;align-items:center;
+  background:linear-gradient(180deg,#332215,#24170e);
+  border-left:2px solid #160d06;box-shadow:inset 1px 0 0 rgba(210,165,95,.18);
+}
+#singularity-hud .shud-radar .shud-panel-title,
+#singularity-hud .shud-radar .shud-idle:empty {display:none;}
+#singularity-hud .shud-lenses {display:flex;flex-direction:column;gap:4px;width:100%;align-items:center;}
+#singularity-hud .shud-lens {
+  width:28px;height:28px;padding:0;justify-content:center;align-items:center;
+  border:2px solid #120a05;box-shadow:inset 0 1px 0 rgba(230,185,115,.35), 0 1px 2px rgba(0,0,0,.5);
+  background:linear-gradient(180deg,#4d3522,#322014);color:#dec496;
+}
+#singularity-hud .shud-lens span {display:none;}
+#singularity-hud .shud-lens svg {width:15px;height:15px;margin:0;}
+#singularity-hud .shud-lens:hover {border-color:#d9a954;color:#fff4d4;background:linear-gradient(180deg,#63442a,#422b19);}
+#singularity-hud .shud-lens.is-active {
+  border-color:#f0c259;
+  background:linear-gradient(180deg,#7a5526,#4d3315);
+  box-shadow:inset 0 0 0 1px rgba(255,235,165,.45), 0 0 6px rgba(240,194,89,.3);color:#fff7dc;
+}
+
+/* Middle: clean, readable, recessed selection card */
+#singularity-hud > .shud-overview.is-inspecting {
+  grid-template-columns:minmax(0,1fr);padding:10px 14px;align-content:center;
+}
+#singularity-hud .shud-profile {grid-template-columns:74px minmax(0,1fr);gap:7px 12px;width:100%;}
+#singularity-hud .shud-figure {
+  background:radial-gradient(circle at 50% 35%, #3d4d46 0%, #232b26 68%, #151916 100%);
+  border:2px solid #120a05;
+  box-shadow:inset 0 0 0 2px #a88246, inset 0 2px 6px rgba(0,0,0,.6), 0 2px 4px rgba(0,0,0,.5);
+}
+#singularity-hud .shud-role {font-size:10px;font-weight:bold;letter-spacing:.1em;color:#e4bb6b;text-transform:uppercase;}
+#singularity-hud .shud-name {font-size:18px;color:#fff6dd;letter-spacing:.01em;text-shadow:0 2px 0 #140c06;margin:1px 0 6px;}
+#singularity-hud .shud-meter {height:10px;border:2px solid #120a05;background:#1a110c;box-shadow:inset 0 1px 3px rgba(0,0,0,.7);}
+#singularity-hud .shud-hp {font:bold 11px monospace;color:#e8d9b8;}
+#singularity-hud .shud-stats {gap:5px;margin-top:1px;}
+#singularity-hud .shud-stat {
+  background:linear-gradient(180deg,#251912,#1c120d);
+  border:1px solid #6e4e2c;box-shadow:inset 0 1px 3px rgba(0,0,0,.55);
+  padding:4px 6px;font-size:11px;color:#fff2d2;
+}
+#singularity-hud .shud-stat span {color:#b89c72;font-size:10px;}
+#singularity-hud .shud-task {
+  font-size:12px;color:#c2f08e;text-shadow:0 1px 0 #140c06;
+  display:flex;align-items:center;gap:6px;
+}
+#singularity-hud .shud-task::before {
+  content:'';width:7px;height:7px;background:#8ee054;border:1px solid #1b380d;
+  box-shadow:0 0 5px rgba(142,224,84,.6);flex:0 0 auto;
+}
+#singularity-hud .shud-carried {font-size:11px;color:#cfb995;}
+
+/* Right: sleek 28px sticky order strip + 2 full unclipped rows of recessed build/train slots */
+#singularity-hud .shud-build-grid {
+  overflow-y:auto;overflow-x:hidden;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-auto-rows:60px;grid-template-rows:none;
+  align-content:start;gap:5px;padding:5px 7px;
+  scrollbar-width:thin;scrollbar-color:#9e7540 #1a110c;
+}
+#singularity-hud .shud-build-grid:has(.shud-cmd-strip) {
+  grid-template-rows:28px;
+}
+#singularity-hud .shud-cmd-strip {
+  grid-column:1 / -1;position:sticky;top:-5px;z-index:2;
+  display:flex;flex-wrap:nowrap;gap:4px;height:28px;align-items:stretch;
+  padding:0 0 3px;margin:0;
+  background:linear-gradient(180deg,#3d291b,#2d1d12);
+  border-bottom:1px solid #7d5932;
+}
+#singularity-hud .shud-order-btn {
+  flex:1 1 0;min-width:0;height:25px;padding:0 6px;
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  background:linear-gradient(180deg,#5e4229,#3e2a1a);
+  border:1px solid #140c06;box-shadow:inset 0 1px 0 rgba(235,192,120,.38);
+  color:#f9ebcb;font:bold 11px/1 sans-serif;cursor:pointer;white-space:nowrap;
+}
+#singularity-hud .shud-order-btn:hover {
+  border-color:#f0c259;background:linear-gradient(180deg,#7a5634,#543920);color:#fff8e4;
+}
+#singularity-hud .shud-order-btn svg {width:13px;height:13px;flex:0 0 auto;color:#e8c170;}
+#singularity-hud .shud-order-btn[data-act="stop"] svg {color:#e57368;}
+#singularity-hud .shud-order-btn[data-act="deselect"] svg {color:#c7b08e;}
+
+/* Recessed dark-well build/train slots so pixel art sprites pop */
+#singularity-hud .shud-build {
+  position:relative;
+  background:radial-gradient(circle at 50% 40%, #3a2a1d 0%, #231810 85%);
+  border:2px solid #120a05;
+  box-shadow:inset 0 1px 0 rgba(215,170,100,.25), inset 0 -14px 0 rgba(18,10,5,.55), inset 0 2px 6px rgba(0,0,0,.55);
+  padding:3px 3px 2px;gap:1px;justify-content:space-between;
+}
+#singularity-hud .shud-build:hover:not(.is-locked) {
+  border-color:#f0c259;
+  background:radial-gradient(circle at 50% 40%, #523b26 0%, #302014 85%);
+  box-shadow:inset 0 0 0 1px rgba(255,230,150,.35), inset 0 -14px 0 rgba(24,14,6,.6);
+}
+#singularity-hud .shud-build :is(img,svg) {max-height:38px;width:auto;margin:auto 0;filter:drop-shadow(0 2px 2px rgba(0,0,0,.65));}
+#singularity-hud .shud-build-label {font-size:10px;font-weight:bold;line-height:13px;color:#f6e8c8;text-shadow:0 1px 0 #120a05;}
+#singularity-hud .shud-build.is-locked {opacity:.72;background:radial-gradient(circle at 50% 40%, #2b221e 0%, #1a1412 85%);}
+
+/* Train cards: unit portrait, name, gold cost */
+
+/* ---- Research: Handcrafted 8-Era Visual Tech Tree (The Soul of Singularity) ---- */
+.civ-tech-dialog {display:flex;flex-direction:column;max-height:90vh;}
+.civ-tech-body {flex:1 1 auto;overflow:auto;cursor:grab;position:relative;background:#1c120b;}
+.civ-tech-body.is-panning {cursor:grabbing;user-select:none;}
+
+/* Era Jump Bar */
+.civ-tech-erabar {
+  display:flex;flex-wrap:nowrap;gap:4px;overflow-x:auto;
+  padding:6px 12px;background:linear-gradient(180deg,#332216,#24170e);
+  border-bottom:2px solid #7d5932;scrollbar-width:thin;
+}
+.civ-erabar-btn {
+  flex:0 0 auto;padding:6px 10px;min-height:28px;display:inline-flex;align-items:center;cursor:pointer;white-space:nowrap;
+  background:linear-gradient(180deg,#4a3322,#302014);
+  border:2px solid #120a05;box-shadow:inset 0 1px 0 rgba(235,192,120,.3);
+  color:#d9c095;font:bold 11px/1 sans-serif;letter-spacing:.03em;
+}
+.civ-erabar-btn:hover {border-color:#d9a954;color:#fff4d4;}
+.civ-erabar-btn.is-current {
+  border-color:#f0c259;background:linear-gradient(180deg,#755125,#4d3315);
+  color:#fff7dc;box-shadow:inset 0 0 0 1px rgba(255,235,165,.4);
+}
+
+/* Tree Canvas & Era Bands */
+.civ-tech-tree {position:relative;min-width:100%;}
+.civ-era-band {
+  position:absolute;top:0;
+  background:rgba(44,29,18,.42);
+  border-right:1px dashed rgba(184,139,74,.28);
+}
+.civ-era-band.is-alt {background:rgba(28,18,11,.55);}
+.civ-era-band.is-current {background:rgba(76,52,24,.32);}
+.civ-era-band-head {
+  position:sticky;top:0;z-index:1;
+  padding:9px 14px;font:bold 12px/1 sans-serif;letter-spacing:.1em;
+  color:#e4bb6b;text-shadow:0 1px 0 #120a05;
+  background:linear-gradient(180deg,rgba(45,30,19,.95),rgba(32,21,13,.88));
+  border-bottom:2px solid #6e4e2c;
+}
+.civ-era-band.is-current .civ-era-band-head {
+  color:#fff2c2;border-bottom-color:#f0c259;
+  background:linear-gradient(180deg,rgba(92,63,28,.95),rgba(58,39,17,.9));
+}
+
+/* Dependency Connector Lines */
+.civ-tech-links {position:absolute;left:0;top:0;pointer-events:none;overflow:visible;z-index:1;}
+.civ-tech-links path {fill:none;stroke:#6b4a2a;stroke-width:2;opacity:.55;transition:opacity .15s, stroke .15s;}
+.civ-tech-links path.is-met {stroke:#c99b44;opacity:.85;}
+.civ-tech-tree.has-focus .civ-tech-links path {opacity:.18;}
+.civ-tech-tree.has-focus .civ-tech-links path.is-anc {stroke:#ffd466;stroke-width:3;opacity:1;filter:drop-shadow(0 0 4px rgba(255,212,102,.65));}
+.civ-tech-tree.has-focus .civ-tech-links path.is-dep {stroke:#7ee868;stroke-width:3;opacity:1;filter:drop-shadow(0 0 4px rgba(126,232,104,.55));}
+
+/* Handcrafted 24x24 Pixel-Art Category Icon (tech_icons.png) */
+.civ-tech-ico {
+  display:block;width:24px;height:24px;flex:0 0 24px;
+  background:url('../assets/sprites/hud/tech_icons.png') calc(var(--ti,0) * -24px) 0 / 120px 24px no-repeat;
+  image-rendering:pixelated;
+}
+.civ-tech-ico.is-lg {
+  width:48px;height:48px;flex:0 0 48px;
+  background-size:240px 48px;
+  background-position:calc(var(--ti,0) * -48px) 0;
+  border:2px solid #120a05;box-shadow:inset 0 0 0 2px #9c7a44;
+  background-color:#241810;
+}
+
+/* Compact, Unclipped Visual Tech Nodes */
+.civ-tech-tree .civ-tech-card.civ-tech-node {
+  position:absolute;width:216px;height:84px;z-index:2;
+  box-sizing:border-box;overflow:hidden;padding:8px 10px 8px 46px;
+  display:flex;flex-direction:column;justify-content:space-between;gap:2px;
+  background:linear-gradient(180deg,#3d2a1c,#261a11);
+  border:2px solid #120a05;box-shadow:inset 0 1px 0 rgba(220,175,105,.22), 0 2px 5px rgba(0,0,0,.5);
+  text-align:left;cursor:pointer;transition:opacity .15s, border-color .15s, transform .12s;
+}
+.civ-tech-card.civ-tech-node .civ-tech-ico {
+  position:absolute;left:9px;top:50%;transform:translateY(-50%);
+  width:28px;height:28px;padding:2px;box-sizing:border-box;
+  background-color:#1c120b;border:1px solid #6e4e2c;
+  background-position:calc(var(--ti,0) * -24px + 1px) 1px;
+}
+.civ-tech-card.civ-tech-node > :not(.civ-tech-ico):not(.civ-tech-card-top):not(.civ-tech-name):not(.civ-tech-cost):not(.civ-tech-progress) {display:none!important;}
+.civ-tech-card.civ-tech-node .civ-tech-name {flex:0 0 auto;min-height:17px;}
+.civ-tech-card.civ-tech-node .civ-tech-card-top {margin:0;gap:4px;}
+.civ-tech-card.civ-tech-node .civ-tech-cat {font-size:9px;padding:1px 4px;}
+.civ-tech-card.civ-tech-node .civ-tech-status {font-size:9px;}
+.civ-tech-card.civ-tech-node .civ-tech-name {font-size:13px;line-height:1.15;color:#fff4d6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0;}
+.civ-tech-card.civ-tech-node .civ-tech-cost {font-size:10px;color:#d6bc8c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0;}
+
+/* Status & Focus States */
+.civ-tech-card.civ-tech-node.status-available {
+  border-color:#e0b04a;background:linear-gradient(180deg,#523920,#332213);
+  box-shadow:inset 0 0 0 1px rgba(255,225,140,.35), 0 0 8px rgba(224,176,74,.25);
+}
+.civ-tech-card.civ-tech-node.status-unlocked {
+  border-color:#5b9e44;background:linear-gradient(180deg,#2d4224,#1d2b17);
+}
+.civ-tech-card.civ-tech-node.status-researching {
+  border-color:#6fd4e8;background:linear-gradient(180deg,#214252,#152a36);
+}
+.civ-tech-card.civ-tech-node.status-locked {opacity:.72;}
+.civ-tech-card.civ-tech-node.is-selected {
+  border-color:#fff0ad!important;
+  box-shadow:inset 0 0 0 2px #f0c259, 0 0 12px rgba(240,194,89,.55)!important;
+  opacity:1!important;
+}
+.civ-tech-tree.has-focus .civ-tech-card.civ-tech-node {opacity:.35;}
+.civ-tech-tree.has-focus .civ-tech-card.civ-tech-node:is(.is-focus,.is-anc,.is-dep,.is-selected) {opacity:1;}
+.civ-tech-tree.has-focus .civ-tech-card.civ-tech-node.is-anc {border-color:#ffd466;}
+.civ-tech-tree.has-focus .civ-tech-card.civ-tech-node.is-dep {border-color:#7ee868;}
+
+/* Bottom Visual Detail Drawer */
+.civ-tech-detail {
+  display:grid;grid-template-columns:minmax(220px,1.2fr) minmax(240px,1.4fr) auto;
+  gap:12px;align-items:center;padding:10px 14px;
+  background:linear-gradient(180deg,#382518,#24170e);
+  border-top:2px solid #c99b52;
+  box-shadow:inset 0 1px 0 rgba(255,232,168,.28);
+}
+.civ-td-left {display:flex;align-items:center;gap:10px;min-width:0;}
+.civ-td-info {min-width:0;}
+.civ-td-name {font:bold 15px/1.2 sans-serif;color:#fff4d6;margin-bottom:3px;}
+.civ-td-desc {font-size:11px;line-height:1.35;color:#d6c09a;}
+.civ-td-mid {display:flex;flex-direction:column;gap:4px;min-width:0;}
+.civ-td-row {display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:11px;color:#e0b768;}
+.civ-td-tag {padding:2px 6px;font-size:10px;border:1px solid #6b4a2a;background:#1e140d;color:#f3e3bf;}
+.civ-td-tag.is-ok {border-color:#5b9e44;color:#b8e986;}
+.civ-td-tag.is-miss {border-color:#a84638;color:#f2a094;}
+.civ-td-tag.is-unlock {border-color:#c99b52;color:#ffe699;}
+.civ-td-btn {
+  padding:10px 18px;font:bold 13px/1 sans-serif;cursor:pointer;white-space:nowrap;
+  border:2px solid #120a05;text-shadow:0 1px 0 #120a05;
+}
+.civ-td-btn.is-ready {
+  background:linear-gradient(180deg,#d9a441,#9e6e20);color:#fff9e6;
+  box-shadow:inset 0 1px 0 #fff0b3;
+}
+.civ-td-btn.is-ready:hover {background:linear-gradient(180deg,#ebb752,#b58028);}
+.civ-td-btn.is-unlocked {background:#2b4a23;color:#b8e986;cursor:default;}
+.civ-td-btn.is-researching {background:#1e4a5e;color:#9ee8f7;cursor:default;}
+.civ-td-btn.is-locked {background:#2b2019;color:#8c7a66;cursor:not-allowed;}
+
+/* Handcrafted 16x16 pixel-art sprite icons (orders.png) — zero SVGs in bottom bar */
+#singularity-hud .shud-pix-ico {
+  display:inline-block;width:16px;height:16px;flex:0 0 16px;
+  background:url('../assets/sprites/hud/orders.png') calc(var(--ot,0) * -16px) 0 / 192px 16px no-repeat;
+  image-rendering:pixelated;
+}
+#singularity-hud .shud-lens svg {display:none;}
+#singularity-hud .shud-lens::before {
+  content:'';display:block;width:16px;height:16px;
+  background:url('../assets/sprites/hud/orders.png') calc(var(--lt,8) * -16px) 0 / 192px 16px no-repeat;
+  image-rendering:pixelated;
+}
+#singularity-hud .shud-lens[data-id="trails"] {--lt:8;}
+#singularity-hud .shud-lens[data-id="rivers"] {--lt:9;}
+#singularity-hud .shud-lens[data-id="gather"] {--lt:10;}
+#singularity-hud .shud-lens[data-id="patrol"] {--lt:11;}
+
+/* Separate clearing selection from the destructive Stop order. */
+#singularity-hud .shud-order-btn[data-act="deselect"] {
+  color:#fff3ba;border-color:#c79b53;background:linear-gradient(#516640,#293e29);
+}
+#singularity-hud .shud-order-btn:active { transform:translateY(1px); }
+@media (any-pointer:coarse) {
+  #singularity-hud .shud-build-grid:has(.shud-cmd-strip) { grid-template-rows:44px; }
+  #singularity-hud .shud-cmd-strip { height:44px; }
+  #singularity-hud .shud-order-btn { height:41px;padding-inline:2px; }
+}
+
+/* Unit controls: one persistent order row, with selection tools above the dock. */
+#singularity-hud .shud-unit-count {
+  order:-1; padding:0 9px; white-space:nowrap; font:bold 12px sans-serif; color:#ffdb86;
+}
+#singularity-hud .shud-sel-toggle::before {
+  content:'';display:inline-block;vertical-align:-2px;margin-right:6px;
+  width:11px;height:9px;border:2px dashed currentColor;
+}
+#singularity-hud .shud-order-btn[data-act=stop] {background:linear-gradient(#773d30,#4d251d);color:#ffdbbc;}
+#singularity-hud :is(.shud-order-btn,.shud-selbtn)[aria-pressed=true] {
+  background:linear-gradient(#34625c,#183b38);color:#fff2b7;border-color:#ffda83;
+  box-shadow:inset 0 -3px #7de4bc;outline:none;
+}
+#singularity-hud button:focus-visible {outline:2px solid #fff6ca;outline-offset:-3px;}
+#singularity-hud .shud-build-grid:has(.shud-cmd-strip) {grid-template-rows:44px;scroll-padding-top:48px;}
+#singularity-hud .shud-cmd-strip {height:44px;padding:0;}
+#singularity-hud .shud-order-btn {height:44px;padding:0 2px;white-space:normal;line-height:1.1;}
+#singularity-hud .shud-order-btn span {min-width:0;}
+#singularity-hud.is-inspecting .shud-overview {grid-template-columns:minmax(0,1fr)!important;}
+@media(max-width:1050px){
+  #singularity-hud.is-inspecting {--left:19%;--right:48%;}
+  #singularity-hud.is-inspecting .shud-bottom-left {grid-template-columns:minmax(0,1fr) 36px;}
+  #singularity-hud.is-inspecting .shud-overview {padding:5px 8px;}
+  #singularity-hud .shud-profile {grid-template-columns:50px minmax(0,1fr);gap:4px 7px;}
+  #singularity-hud .shud-name {font-size:15px;}
+  #singularity-hud .shud-order-btn {flex-direction:column;gap:2px;}
+}
+@media (max-height:500px) and (min-width:741px){
+  #singularity-hud.is-inspecting {--dock:130px;}
+}
+@media(max-width:740px){
+  #singularity-hud.is-inspecting {--dock:236px;--left:33%;--right:100%;}
+  #singularity-hud.is-inspecting > .shud-bottom-left,
+  #singularity-hud.is-inspecting > .shud-overview {height:114px;bottom:122px;right:0;}
+  #singularity-hud.is-inspecting > .shud-bottom-left {display:grid;grid-template-columns:minmax(0,1fr);}
+  #singularity-hud.is-inspecting .shud-radar {display:none;}
+  #singularity-hud.is-inspecting > .shud-build-grid {height:122px;gap:4px;padding:4px 6px;}
+  #singularity-hud.is-inspecting .shud-selbar {left:4px;max-width:calc(100% - 8px);}
+  #singularity-hud .shud-profile {grid-template-columns:44px minmax(0,1fr);gap:3px 6px;}
+  #singularity-hud .shud-carried {display:none;}
+  #singularity-hud .shud-stat {padding:2px;}
+  #singularity-hud .shud-selhint:not(:empty) {font-size:12px;}
+}
+
+/* Phone command layout: a full-width thumb dock instead of a squeezed desktop panel.
+   Phones keep every desktop command. The order strip and tile grid scroll inside the deck. */
+@media (max-width:740px), (pointer:coarse) and (max-height:500px) {
+  #singularity-hud#singularity-hud > .shud-bottom-left {
+    display:block;left:6px;top:58px;bottom:auto;right:auto;width:92px;height:62px;
+    padding:2px;border:2px solid #7d5932;background:#2b1b10;box-shadow:0 3px 0 #120a05;
+  }
+  #singularity-hud#singularity-hud > .shud-bottom-left > :not(.shud-radar):not(.shud-layers) { display:none; }
+  #singularity-hud#singularity-hud > .shud-overview {
+    left:0;right:0;top:auto;bottom:184px;height:auto;min-height:88px;
+    grid-template-columns:minmax(0,1fr)!important;padding:7px 9px;gap:4px;
+    border-top:3px solid #c79b53;
+  }
+  #singularity-hud#singularity-hud > .shud-overview.is-inspecting { right:0; }
+  #singularity-hud#singularity-hud > .shud-selbar {
+    left:0;right:0;bottom:324px;max-width:none;justify-content:flex-start;overflow-x:auto;padding:4px 6px;
+    scrollbar-width:none;
+  }
+  #singularity-hud#singularity-hud > .shud-build-grid {
+    left:0;right:0;bottom:0;top:auto;height:184px;
+    grid-template-columns:repeat(4,minmax(0,1fr));
+    grid-template-rows:52px;grid-auto-rows:76px;
+    gap:6px;padding:6px 6px 8px;overflow-y:auto;overscroll-behavior:contain;
+    border-top:3px solid #c79b53;
+  }
+  #singularity-hud#singularity-hud > .shud-build-grid .shud-cmd-strip {
+    height:52px;top:-6px;gap:6px;padding:0 0 6px;
+  }
+  #singularity-hud .shud-order-btn { height:44px;font-size:13px;min-height:44px; }
+  #singularity-hud .shud-order-btn .shud-pix-ico { width:20px;height:20px; }
+  #singularity-hud .shud-build { min-height:72px; }
+  #singularity-hud .shud-build-label { font-size:11px; }
+  #singularity-hud .shud-stat { flex-direction:column; }
+  #singularity-hud .shud-carried { display:block; }
+}
+
+/* Landscape phones: the same dock, shorter. Map keeps the upper area. */
+@media (pointer:coarse) and (max-height:500px) {
+  #singularity-hud#singularity-hud > .shud-build-grid { left:0;right:0;width:auto;max-width:none;height:132px;grid-auto-rows:62px;grid-template-rows:44px;padding:4px 6px 6px; }
+  #singularity-hud#singularity-hud > .shud-build-grid .shud-cmd-strip { height:44px; }
+  #singularity-hud#singularity-hud > .shud-overview { bottom:140px;min-height:0;height:76px;padding:4px 8px; }
+  #singularity-hud#singularity-hud > .shud-selbar { bottom:222px; }
+  #singularity-hud .shud-order-btn { height:36px;min-height:36px; }
+}
+
+/* Messages appear under the top bar: the bottom belongs to the command deck and its buttons. */
+body.shud-active #viewport#viewport #toasts {top:78px;bottom:auto;}
+@media (max-width:740px), (pointer:coarse) and (max-height:500px) {body.shud-active #viewport#viewport #toasts {top:58px;}}

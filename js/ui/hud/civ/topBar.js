@@ -2,6 +2,8 @@
 
 import { playCivSfx } from '../../../audio/civSfx.js';
 import { CIV_ERAS, CIV_RESOURCES } from '../../../config/civ/civRtsEras.js';
+import { campaignTechById } from '../../../config/civ/campaignResearch.js';
+import { campaignMatch } from '../../../simulation/progression/campaignMatch.js';
 import { formatClockTime, getDayHour, getDayPhase } from '../../../simulation/world/dayCycle.js';
 import { openCivModelViewer } from '../../windows/civ/civModelViewer.js';
 import { focusCameraOnTile } from './camera.js';
@@ -25,6 +27,8 @@ export function createTopBar(ctx, { chronicleButton: chronicleBtn }) {
   resGroup.className = 'civ-rts-res-group';
   /** @type {Record<string, HTMLElement>} */
   const resValEls = {};
+  /** @type {Record<string, HTMLElement>} */
+  const resPills = {};
   for (let i = 0; i < CIV_RESOURCES.length; i++) {
     const res = CIV_RESOURCES[i];
     const pill = document.createElement('div');
@@ -40,6 +44,7 @@ export function createTopBar(ctx, { chronicleButton: chronicleBtn }) {
     pill.append(ic, val);
     resGroup.appendChild(pill);
     resValEls[res.id] = val;
+    resPills[res.id] = pill;
   }
 
   const sep1 = document.createElement('div');
@@ -158,6 +163,10 @@ export function createTopBar(ctx, { chronicleButton: chronicleBtn }) {
   eraAdvBtn.textContent = '⬆️ Advance Era';
   eraAdvBtn.addEventListener('click', () => {
     if (!ctx.game) return;
+    if (campaignMatch(ctx.game.state)) {
+      ctx.modals.tech.open(getPlayerFaction()?.eraIndex === 0 ? 'bronze_metallurgy' : null);
+      return;
+    }
     const fn = ctx.game.civAdvanceEra;
     if (typeof fn !== 'function') return;
     const res = fn.length >= 1 ? fn.call(ctx.game, PLAYER_FACTION_ID) : fn.call(ctx.game);
@@ -249,14 +258,17 @@ export function createTopBar(ctx, { chronicleButton: chronicleBtn }) {
       playerChariots, playerUnits, idleCount, milByFaction,
     } = counts;
     const stockpile = faction?.stockpile || {};
+    const inCampaign = campaignMatch(state);
 
-    // 1. Update resource stockpile pills
+    // 1. Update resource stockpile pills (campaign hides science entirely)
     for (let i = 0; i < CIV_RESOURCES.length; i++) {
       const res = CIV_RESOURCES[i];
       const elVal = resValEls[res.id];
       if (elVal) {
         elVal.textContent = String(Math.floor(Number(stockpile[res.id]) || 0));
       }
+      const pill = resPills[res.id];
+      if (pill) pill.hidden = inCampaign && res.id === 'science';
     }
 
     // 2. Pop, Era, 24h Day/Night clock, Transit Riders
@@ -304,7 +316,8 @@ export function createTopBar(ctx, { chronicleButton: chronicleBtn }) {
       const pct = activeRes.required > 0
         ? Math.min(100, Math.round(((Number(activeRes.progress) || 0) / activeRes.required) * 100))
         : 0;
-      const tName = TECH_BY_ID[activeRes.techId]?.name || activeRes.techId;
+      const tName = (inCampaign ? campaignTechById.get(activeRes.techId)?.name : null)
+        || TECH_BY_ID[activeRes.techId]?.name || activeRes.techId;
       techBtn.textContent = `🔬 ${tName} ${pct}%`;
     } else {
       techBtn.textContent = '🔬 Tech Tree';
@@ -317,6 +330,10 @@ export function createTopBar(ctx, { chronicleButton: chronicleBtn }) {
       eraAdvBtn.textContent = '✨ Max Era';
       eraAdvBtn.disabled = true;
       eraAdvBtn.title = 'You have reached the AI & Singularity Age';
+    } else if (inCampaign) {
+      eraAdvBtn.textContent = eraIdx === 0 ? 'Bronze Age requirements' : 'View technologies';
+      eraAdvBtn.disabled = false;
+      eraAdvBtn.title = eraIdx === 0 ? 'Complete Bronze Metallurgy to advance' : 'Open the Tech Tree';
     } else {
       const reqTechCount = Number(nextEra.requiredTechs) || 0;
       const eraTechsDone = countUnlockedInEra(unlockedSet, curEra.id);

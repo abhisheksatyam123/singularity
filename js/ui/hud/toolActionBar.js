@@ -724,7 +724,7 @@ export function createToolActionBar(viewportEl, app) {
       title: 'Return to Inspect / Query tool (Esc)',
       action: 'done',
       onClick: () => {
-        app.setTool?.('query');
+        app.setTool?.(tool.id === 'footpath' ? null : 'query');
         update();
       },
     }));
@@ -733,7 +733,7 @@ export function createToolActionBar(viewportEl, app) {
 
   function update() {
     const tool = app && app.tool ? app.tool : null;
-    if (!tool || tool.id === 'query') {
+    if (!tool || tool.id === 'query' || tool.id === 'palisade_wall') { // the wall tool has its buttons in the selection strip
       if (lastSig === 'hidden') return;
       lastSig = 'hidden';
       el.hidden = true;

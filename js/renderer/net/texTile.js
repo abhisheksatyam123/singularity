@@ -10,7 +10,7 @@ import { packState } from '../pack/state.js';
 import { roadSprite } from '../pack/road.js';
 import { getNet } from './index.js';
 import { visualLanes, isPavedRoad } from '../../config/transport/roadTypes.js';
-import { modernRoads, shadeRoad, roadSurfaceOf } from './roadStyle.js';
+import { modernRoads, shadeRoad, roadSurfaceOf, isFootpath } from './roadStyle.js';
 import { periodThemeActive } from '../effects/periodTheme.js';
 import { U, ribbonItems, drawItems, roadCanvasReady, ROAD_SEAM, ROAD_PAD_X, ROAD_PAD_Y } from '../canvasArt/infrastructure/roadArt.js';
 import { railRibbonItems } from '../canvasArt/infrastructure/railArt.js';
@@ -149,7 +149,7 @@ function paint(out, W, H, map, kind, x, y, ogfx) {
   const t = map.tiles[i];
   const bits = kind === 'rail' ? (t.tunnel ? 0 : t.rail | 0) : (t.road | 0);
   if (bits && !net.covered[i]) return false; // node tile: keeps its own sprite
-  const surf = kind === 'road' ? roadSurfaceOf(t) : 'asphalt'; // this tile's surface (dirt/cobble/asphalt)
+  const surf = kind === 'road' ? (isFootpath(t) ? 'footpath' : roadSurfaceOf(t)) : 'asphalt'; // this tile's surface (dirt/cobble/asphalt)
   let any = false;
   const ef_ = new Map(); // per-edge paved/hwy flags (constant within one paint call)
   // per-span bounding boxes (tile units): a span whose box is > BBOX_M away from the pixel has every
@@ -207,7 +207,7 @@ function paint(out, W, H, map, kind, x, y, ogfx) {
       const paved = kind === 'road' && (ef & 1) !== 0;
       const hwy = kind === 'road' && (ef & 2) !== 0;
       const lanes = ef >> 2;
-      if (kind === 'road' && modern) {
+      if (kind === 'road' && (modern || surf === 'footpath')) {
         const o = (py * W + px) * 4;
         const onWaterM = map.tiles[i].terrain === 'water';
         const adm = Math.abs(bd);
@@ -323,7 +323,7 @@ export function netTileSprite(map, x, y, ogfx = true) {
   const pt = periodThemeActive();
   // tile fields paint() reads directly; they can change without a net rebuild (owner, terrain from sim)
   const t = map.tiles[y * map.width + x];
-  let sig = (t.road | 0) + ',' + (t.rail | 0) + ',' + (t.tunnel | 0) + ',' + t.terrain + ',' + (t.roadLanes | 0) + ',' + roadSurfaceOf(t) + (pt ? ',pt' : '');
+  let sig = (t.road | 0) + ',' + (t.rail | 0) + ',' + (t.tunnel | 0) + ',' + t.terrain + ',' + (t.roadLanes | 0) + ',' + roadSurfaceOf(t) + (isFootpath(t) ? ',trail' : pt ? ',pt' : '');
   // isPaved/isHwy read the attributes of the edge's first tile: every edge listed for this tile
   for (const kind of ['road', 'rail']) {
     const list = getNet(map, kind).byTile[y * map.width + x];

@@ -1,16 +1,5 @@
 /* Wave 7 Track D + Wave 14 Track 14C — Play-with-Friends Multiplayer Lobby, Scoreboard, Chat & Top-Bar HUD */
 
-/* ---- Title Menu Multiplayer CTA ---- */
-.btn.tm-btn-mp {
-  border-color: var(--signal-green, #2e9b63);
-  background: linear-gradient(180deg, rgba(46, 155, 99, 0.2), var(--panel-elev, #23201c));
-  color: var(--ink, #f3ede0);
-}
-.btn.tm-btn-mp:hover:not(:disabled) {
-  border-color: #4ade80;
-  background: linear-gradient(180deg, rgba(46, 155, 99, 0.3), var(--btn-hover, #332f29));
-}
-
 /* ---- Top-Bar Multiplayer HUD Pill ---- */
 #mp-hud {
   position: absolute;

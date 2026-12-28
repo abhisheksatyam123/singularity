@@ -12,6 +12,7 @@ import { createVehicleSelectionResolver } from './ui/windows/transport/vehicleSe
 import { focusVehicleRefit } from './ui/windows/transport/vehicleDetail.js';
 import { createSingularityHud } from './ui/hud/singularityHud.js';
 import { createRtsOverlay } from './ui/hud/rtsOverlay.js';
+import { selectedBuilderIds } from './ui/tools/city/siteOrders.js';
 import { roadSurfaceForButton } from './ui/hud/roadSurfaceButton.js';
 import { createToolActionBar } from './ui/hud/toolActionBar.js';
 import { createLensDock } from './ui/hud/lensDock.js';
@@ -54,12 +55,12 @@ import { createSimWorkerClient } from './simworker/client.js';
 import { updateCostReadout } from './ui/hud/costReadout.js';
 import { AutosaveController } from './ui/core/save/autosaveController.js';
 import { cargoColorMap } from './ui/core/cargo.js';
-import { installAudioUnlock, isMuted, getAudioContext } from './audio/sfx.js';
+import { installAudioUnlock, isMuted, getAudioContext, play } from './audio/sfx.js';
 import { playWildlifeSound } from './audio/wildlifeSfx.js';
 import { setWildlifeSoundSink } from './renderer/civ/civWildlife.js';
 import { setAudioCamera } from './audio/spatial.js';
 import { initPack, togglePack } from './renderer/pack/index.js';
-import { openTitleMenu, titleMenuOpen } from './ui/windows/system/titleMenu.js';
+import { closeTitleMenu, openTitleMenu, titleMenuOpen } from './ui/windows/system/titleMenu.js';
 import { isEraDispatchModalOpen } from './ui/windows/civ/eraDispatchModal.js';
 import { screenshotCanvas } from './ui/core/screenshot.js';
 import { renderExtras } from './ui/core/extraViewport.js';
@@ -368,7 +369,7 @@ async function main() {
     singularityHud?.update(selectHudSnapshot(app.game, {
       selectedVehicleId,
       activeLenses: activeRadarLenses,
-      activeTool: app.tool?.id,
+      activeTool: app.tool?.id === 'footpath' ? 'road' : app.tool?.id,
       activeCivBuildingId: rtsController.pendingBuildTypeId,
     }), { year: state.history10k.historicalYear, speed: app.speed });
   };
@@ -380,14 +381,14 @@ async function main() {
     getTool: () => app.tool,
     onLeaveTool: () => app.setTool(null),
     onCommand: (cmd) => {
-      if (cmd === 'menu') openTitleMenu(app, { loaded: true });
+      if (cmd === 'menu') openTitleMenu(app);
       if (cmd === 'pause') app.togglePause();
       if (cmd === 'speed') app.setSpeed(app.speed === 1 ? 2 : app.speed === 2 ? 4 : 1);
-      if (cmd === 'tech') civRtsHud.toggleTechTree();
+      if (cmd === 'tech') document.dispatchEvent(new CustomEvent('campaign-open-tech', { detail: {} }));
       if (cmd === 'goals') civRtsHud.toggleObjectives();
       if (cmd === 'home') centerOnCivCapital(app.game);
       if (cmd === 'tools') app.commandPalette.toggle();
-      if (cmd === 'guide') app.open('history10k');
+      if (cmd === 'guide') app.open('help');
       if (cmd === 'build') document.body.classList.toggle('shud-catalog');
       refreshSingularityHud();
     },
@@ -430,6 +431,10 @@ async function main() {
       document.body.classList.remove('shud-catalog');
       if (item.actionType === 'window' && item.targetId) {
         app.open?.(item.targetId);
+      } else if (item.targetId === 'palisade_wall') {
+        rtsController.cancelPlacement?.();
+        if (!app.tool && !selectedBuilderIds(app.game.state).length) app.toast('Select villagers first, then choose Palisade Wall', 'warn');
+        else app.setTool('palisade_wall');
       } else if (item.actionType === 'civBuilding' && item.targetId) {
         civRtsHud.startBuild(item.targetId);
       } else if (item.targetId) {
@@ -444,7 +449,12 @@ async function main() {
     if (e.key === 'Escape') document.body.classList.remove('shud-catalog');
   }, { signal });
   app.singularityHud = singularityHud;
-  app.rtsOverlay = createRtsOverlay({ container: $('viewport'), getRenderer: () => renderer, getRts: () => rtsController, getGame: () => app.game });
+  app.rtsOverlay = createRtsOverlay({ container: $('viewport'), getRenderer: () => renderer, getRts: () => rtsController, getGame: () => app.game, getTool: () => app.tool,
+    onRaid: ({ species, count }) => {
+      const who = { wolf: count > 1 ? 'A wolf pack is' : 'A wolf is', lioness: count > 1 ? 'Lionesses are' : 'A lioness is', tiger: 'A tiger is', tigress: 'A tigress is' }[species] || 'Wild animals are';
+      app.toast(who + ' coming for your villagers! Send soldiers, or get everyone behind the palisade.', 'warn');
+      play('error');
+    } });
   refreshSingularityHud();
   app.commandPalette = createCommandPalette(app, document.body);
   app.quickStart = createQuickStartGuide(app, $('viewport'));
@@ -504,8 +514,8 @@ async function main() {
   app.ui.refreshToolbar = toolbar.refresh;
   app.ui.updateHint = () => {
     const t = app.tool;
-    hintEl.hidden = !t;
-    if (!t) return;
+    hintEl.hidden = !t || t.id === 'palisade_wall'; // that tool explains itself in the selection strip
+    if (hintEl.hidden) return;
     const h = t.hint;
     if (h && typeof h === 'object') {
       // two-line hint: main sentence + smaller key-hint line
@@ -694,6 +704,7 @@ async function main() {
     onFrameError: (err) => reportError(err, 'frame'), // telemetry: render errors reach the host automatically
     onError: reportSimError,
     frame(dt, now) {
+      if (titleMenuOpen() && !mp.isActiveGame?.()) return; // the illustrated title covers the entire world
       if (checkUnitSpriteGate()) return;
       battleStats?.frame(now, app.game.state, app.effectiveSpeed(), document.hidden);
       input.update(dt);
@@ -783,6 +794,7 @@ async function main() {
     if (disposed) return;
     disposed = true;
     if (orientTimer) { clearTimeout(orientTimer); orientTimer = null; }
+    closeTitleMenu();
     ac.abort();
     unsubHotkeys?.();
     unsubGameChanged?.();
@@ -805,13 +817,13 @@ async function main() {
     app.open('mpLobby', { roomCode: urlRoomCode });
   } else if (source === 'autosave') {
     // F11: a restored autosave opens the title menu like a plain boot; Continue resumes the running game (no reload)
-    if (shouldShowTitle()) openTitleMenu(app, { loaded: true });
+    if (shouldShowTitle()) openTitleMenu(app, { boot: 'autosave' });
     else app.toast('Continuing your autosaved game — New Game to start over', 'info');
   }
   else if (source === 'battle') mountBattleLabBanner(app, signal); // ?battle=<id>: no title menu, live scoreboard
   else if (source === 'scenario') app.toast('Scenario ready: ' + game.state.vehicles.length + ' vehicles', 'good');
   else if (source === 'campaign' && !shouldShowTitle()) return; // Guide is available from the campaign dock.
-  else if (shouldShowTitle()) openTitleMenu(app); // plain boot: title menu (replaces the help popup)
+  else if (shouldShowTitle()) openTitleMenu(app, { boot: 'new', loadError: !!bootLoadError });
   else {
     // First run: a compact getting-started hint instead of the old full-height How-to-play
     // window. "Don't show again" persists in tt.helpDismissed; the toolbar ?/Help button
@@ -820,20 +832,13 @@ async function main() {
   }
 }
 
-/**
- * Title menu on a plain boot. Not with `?notitle=1`; under automation (navigator.webdriver)
- * only with `?title=1`, so existing e2e scripts keep their map + How-to-play boot.
- * @returns {boolean}
- */
+/** Scenario and room links bypass this menu; developer tools can also request direct play. */
 function shouldShowTitle() {
-  const q = new URLSearchParams(location.search);
-  if (q.get('notitle') === '1') return false;
-  if (q.get('title') === '1') return true;
-  return !navigator.webdriver;
+  return new URLSearchParams(location.search).get('notitle') !== '1';
 }
 
 initLogger();
-main().catch((err) => {
+main().finally(() => document.getElementById('title-boot')?.remove()).catch((err) => {
   if (!logger.error('boot', 'Boot failed', err)) console.error('Boot failed', err);
   document.body.insertAdjacentHTML('beforeend', '<pre style="color:#f88;padding:12px">Boot failed: ' + String(err && err.message ? err.message : err) + '</pre>');
 });

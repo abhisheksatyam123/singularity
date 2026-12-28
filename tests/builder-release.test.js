@@ -21,7 +21,8 @@ test('lumber camp completion releases builders still approaching from either sid
   expect(b.completed).toBe(true);
   for (const u of s.civUnits) {
     expect(u.targetBuildingId).toBeNull();
-    expect(u.playerOrdered).toBe(false);
-    expect(u.targetResourceId != null || u.targetDeerId != null).toBe(true);
+    // Done building: wait there for orders, not back to an earlier job.
+    expect(u.action).toBe('idle');
+    expect(u.targetResourceId ?? u.targetDeerId ?? null).toBeNull();
   }
 });

@@ -1,3 +1,4 @@
+import { usesFootpaths } from '../../simulation/transport/road/roadSurface.js';
 /**
  * Glassmorphic Command Palette (Ctrl+K) — pure UI module.
  * Never mutates simulation state directly; all actions delegate to existing `app` hooks.
@@ -124,7 +125,11 @@ export function collectCommandPaletteItems(app) {
 
   // 1b. Core Build Tools & Workflows
   items.push(
-    {
+    usesFootpaths(app?.game?.state) ? {
+      id: 'tool:footpath', category: 'Tool', title: 'Footpath',
+      subtitle: 'Mark a trail across dry ground', keywords: ['road', 'trail', 'path'],
+      run: () => app.setTool?.('road'),
+    } : {
       id: 'tool:roadBuilder',
       category: 'Tool',
       title: 'Road Builder',

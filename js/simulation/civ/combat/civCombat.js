@@ -1,3 +1,4 @@
+import { resolveEquippedUnitStats } from '../../../config/civ/civWeapons.js';
 /**
  * Pure Civ+RTS combat, projectile, AoE/RoN counter-multiplier, General/Monk auras,
  * stance, supply-penalty, diplomacy-hostility, and RoN city capture simulation module.
@@ -1303,7 +1304,8 @@ function tickCombatant(ctx, u) {
       : null);
   if ((Number(def?.attack) || 0) <= 0) return;
 
-  const range = Number(def?.range) || 1.2;
+  const eqStats = resolveEquippedUnitStats(u, def);
+  const range = eqStats.usesEquipment ? eqStats.range : (Number(def?.range) || 1.2);
   const stance = u.stance || 'aggressive';
   const postX = Number.isFinite(u.postX) ? u.postX : u.x;
   const postY = Number.isFinite(u.postY) ? u.postY : u.y;
@@ -1539,7 +1541,8 @@ function pursueCombatTarget(ctx, u, isCivilian, tx, ty, dist) {
 function calculateAttackDamage(ctx, u) {
   const { getMults, getTechMods, generalAuraUnitIds, def, targetUnit, targetBuilding } = ctx;
   const attackerMult = getMults(u.factionId);
-  const baseAttack = Number(def?.attack) || 5;
+  const eqAttacker = resolveEquippedUnitStats(u, def);
+  const baseAttack = eqAttacker.usesEquipment ? eqAttacker.attack : (Number(def?.attack) || 5);
   const counterMult = targetUnit
     ? getUnitCounterMultiplier(u.typeId, targetUnit.role, targetUnit.typeId)
     : getUnitCounterMultiplier(u.typeId, 'building', null);
@@ -1547,12 +1550,14 @@ function calculateAttackDamage(ctx, u) {
   const generalOffenseMult = generalAuraUnitIds.has(u.id) ? GENERAL_DAMAGE_DEALT_MULT : 1.0;
   const veterancyMult = getUnitVeterancy(u).attackMult;
 
-  const armorPiercing = def?.armorPiercing === true;
+  const armorPiercing = eqAttacker.usesEquipment ? eqAttacker.armorPiercing : (def?.armorPiercing === true);
   let targetArmor = 0;
   if (!armorPiercing) {
     if (targetUnit) {
       const targetDef = CIV_UNIT_BY_ID[targetUnit.typeId];
-      targetArmor = (Number(targetDef?.armor) || 0) + getMults(targetUnit.factionId).armorBonus;
+      const eqDefender = resolveEquippedUnitStats(targetUnit, targetDef);
+      const baseTargetArmor = eqDefender.usesEquipment ? eqDefender.armor : (Number(targetDef?.armor) || 0);
+      targetArmor = baseTargetArmor + getMults(targetUnit.factionId).armorBonus;
     } else if (targetBuilding) {
       targetArmor = getMults(targetBuilding.factionId).armorBonus;
     }

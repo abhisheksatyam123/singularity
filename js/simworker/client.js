@@ -1,3 +1,4 @@
+import { CIV_UNIT_BY_ID } from '../config/civ/civUnits.js';
 /**
  * Main side of the Battle Lab sim worker (see simworker/mirrorProtocol.js). `game` becomes a mirror: its civ state is overwritten
  * by worker snapshots and its state-changing methods are replaced to send commands. `serializeAsync` asks the worker
@@ -225,7 +226,22 @@ export function createSimWorkerClient(o) {
     civSetFormation: ([ids]) => unitsIn(stanceIds(ids)),
     civSetRally: ([id]) => !!building(id),
     civSetRallyPoint: ([id]) => !!building(typeof id === 'object' ? id?.buildingId : id),
-    civTrain: ([id]) => (building(id) ? { ok: true, pending: true } : { ok: false, reason: 'invalid_building' }),
+    civTrain: ([id, typeId]) => {
+      const b = building(id);
+      if (!b || !b.completed || b.hp <= 0) return { ok: false, reason: 'invalid_building' };
+      const f = (game.state.civFactions || []).find((x) => x && x.id === b.factionId);
+      if (!f) return { ok: false, reason: 'unknown_faction' };
+      const def = CIV_UNIT_BY_ID?.[typeId];
+      if (def?.battleLabOnly) return { ok: false, reason: 'battle_lab_only' };
+      if (def && f.id === 1 && campaignActive(game.state)) {
+        const reqEra = Number.isFinite(def.eraMin) ? def.eraMin : null;
+        if (reqEra !== null && (f.eraIndex || 0) < reqEra) return { ok: false, reason: 'era_locked' };
+        if (def.techReq && (!Array.isArray(f.unlockedTechs) || !f.unlockedTechs.includes(def.techReq))) {
+          return { ok: false, reason: 'tech_locked' };
+        }
+      }
+      return { ok: true, pending: true };
+    },
     civBuild: ([typeId, x, y, opts = {}], original) => {
       const dry = original(typeId, x, y, { ...opts, dryRun: true });
       if (!dry?.ok) return dry;
@@ -235,6 +251,12 @@ export function createSimWorkerClient(o) {
       if (!builders.length && (opts.factionId ?? 1) === 1 && campaignActive(game.state)) return { ok: false, reason: 'no_builders' };
       return { ...dry, pending: true };
     },
+    civCraftGear: ([id]) => (building(id) ? { ok: true, pending: true } : { ok: false, reason: 'invalid_building' }),
+    civCancelCraft: ([id]) => (building(id) ? { ok: true, pending: true } : { ok: false, reason: 'invalid_building' }),
+    civClearCraftQueue: ([id]) => (building(id) ? { ok: true, pending: true } : { ok: false, reason: 'invalid_building' }),
+    civSetArmoryTarget: () => ({ ok: true, pending: true }),
+    civSetCommander: () => ({ ok: true, pending: true }),
+    civEquipUnits: ([ids]) => unitsIn(ids),
     civShowError: () => undefined,
   };
 

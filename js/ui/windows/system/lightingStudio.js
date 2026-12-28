@@ -13,7 +13,6 @@
  */
 import { el, setText, clear } from '../../core/dom.js';
 import { sampleTimeOfDayGrade, rgbToHex } from '../../../renderer/effects/timeOfDayGrade.js';
-import { nightEmissiveFactor } from '../../../renderer/effects/colorGradePass.js';
 
 /** Railhead Dispatch design tokens (zero neon cyan, zero backdrop-filter). */
 const PALETTE = {
@@ -114,7 +113,7 @@ const FALLBACK_MOODS = [
 
 const SWATCH_SLOTS = [
   { key: 'coolShadow', label: 'Cool Shadow' },
-  { key: 'neutralBase', label: 'Neutral Base' },
+  { key: 'neutralBase', label: 'Midtone / Bounce' },
   { key: 'warmKeyLight', label: 'Warm Key Light' },
   { key: 'contextualWhite', label: 'Contextual White' },
 ];
@@ -629,9 +628,7 @@ export function openLightingStudio(app, opts = {}) {
         // Clock readout & scrubber
         setText(clockReadout, formatClockHour(grade.hour));
         setText(moodReadout, grade.moodLabel);
-        const effectiveEmissive = !enabled
-          ? 0
-          : (hasCustomSampler ? grade.emissiveStrength : grade.emissiveStrength * nightEmissiveFactor(grade.hour));
+        const effectiveEmissive = enabled ? grade.emissiveStrength : 0;
         const emissivePct = Math.round(effectiveEmissive * 100);
         setText(emissiveReadout, `Emissive Glow ${emissivePct}%`);
 

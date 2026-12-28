@@ -25,6 +25,11 @@
   <link rel="stylesheet" href="css/civRts.css">
   <link rel="stylesheet" href="css/campaignMinimap.css">
   <link rel="stylesheet" href="css/singularityHud.css">
+  <link rel="stylesheet" href="css/pixelHud.css">
+  <link rel="stylesheet" href="css/title.css">
+  <link rel="stylesheet" href="css/gameSkin.css">
+  <link rel="stylesheet" href="css/buildingPanel.css">
+  <link rel="stylesheet" href="css/researchBoard.css">
 </head>
 <body>
   <div id="app">
@@ -38,7 +43,11 @@
     </main>
     <footer id="statusbar"></footer>
   </div>
-  <noscript>Singularity needs JavaScript (ES modules).</noscript>
+  <div id="title-boot" class="tm-overlay" role="status">
+    <div class="tm-scene" aria-hidden="true"></div>
+    <div class="tm-panel"><h1 class="tm-mark">Singularity</h1><div class="tm-busy">Loading world…</div></div>
+  </div>
+  <noscript><style>#title-boot { display: none; }</style>Singularity needs JavaScript (ES modules).</noscript>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

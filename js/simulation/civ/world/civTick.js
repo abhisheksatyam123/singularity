@@ -4,10 +4,15 @@
  */
 
 import { createCivSpatialHash, rebuildCivSpatialHash } from '../units/civSpatialHash.js';
-import { tickCivUnits } from '../units/civUnits.js';
+import { campaignMatch } from '../../progression/campaignMatch.js';
+import { recordCampaignDiscovery, legacyCampaignTechIds } from '../../progression/history10kProgression.js';
+import { advanceCampaignBronze } from '../economy/campaignCiv.js';
+import { getCivFaction, tickCivUnits } from '../units/civUnits.js';
 import { releaseCivPathBudget } from '../units/civPathfinder.js';
 import { applyLocalSeparationPass } from '../units/civSteering.js';
 import { tickCivGathering } from '../economy/civGathering.js';
+import { tickCivArmory } from '../economy/civArmory.js';
+import { tickCivCommanders } from '../ai/civCommanders.js';
 import { tickCivTransitCommutes } from '../../transport/spline/civTransitBridge.js';
 import { rebuildCivTerritory } from './civTerritory.js';
 import { tickCivCombat } from '../combat/civCombat.js';
@@ -61,8 +66,26 @@ export function tickCivRts(state, dtSec = 1 / 60) {
 
   const hash = ensureSpatialHash(state);
 
+  // Project older saves in both directions once, then only mirror newly completed projects.
+  const player = campaignMatch(state) && getCivFaction(state, 1);
+  if (player && !player.unifiedResearch) {
+    player.unlockedTechs ??= [];
+    for (const id of legacyCampaignTechIds(state)) {
+      if (!player.unlockedTechs.includes(id)) player.unlockedTechs.push(id);
+    }
+    for (const id of player.unlockedTechs) recordCampaignDiscovery(state, id);
+    if (player.unlockedTechs.includes('bronze_metallurgy')) advanceCampaignBronze(state);
+    player.unifiedResearch = true;
+  }
+  const project = player && player.activeResearch;
   tickCivUnits(state);
+  if (project && !player.activeResearch && player.unlockedTechs.includes(project.techId)) {
+    if (project.techId === 'bronze_metallurgy') advanceCampaignBronze(state);
+    recordCampaignDiscovery(state, project.techId);
+  }
   tickCivTransitCommutes(state);
+  tickCivArmory(state);
+  tickCivCommanders(state);
   tickCivGathering(state);
   applyLocalSeparationPass(state);
   rebuildCivSpatialHash(hash, state.civUnits || []);

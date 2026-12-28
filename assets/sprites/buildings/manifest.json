@@ -41,7 +41,7 @@
       "anchorY": 0.766,
       "scale": 0.27,
       "eras": {
-        "0": "assets/sprites/buildings/stone/granary_v2.png",
+        "0": "assets/sprites/buildings/stone/reed_granary.png",
         "1": "assets/sprites/buildings/stone/granary.png",
         "3": "assets/sprites/buildings/medieval/granary.png"
       },
@@ -86,7 +86,7 @@
       "anchorY": 0.711,
       "scale": 0.27,
       "eras": {
-        "0": "assets/sprites/buildings/stone/storage_pit_v2.png",
+        "0": "assets/sprites/buildings/stone/earth_pit.png",
         "1": "assets/sprites/buildings/stone/storage_pit.png",
         "3": "assets/sprites/buildings/medieval/storage_pit.png"
       },
@@ -95,32 +95,6 @@
           "anchorX": 0.4989,
           "anchorY": 0.6487,
           "scale": 0.225
-        }
-      }
-    },
-    "palisade_wall": {
-      "src": "assets/sprites/buildings/stone/palisade_wall.png",
-      "anchorX": 0.5,
-      "anchorY": 0.62,
-      "scale": 0.28,
-      "eras": {
-        "0": "assets/sprites/buildings/stone/palisade_wall.png"
-      }
-    },
-    "palisade_gate": {
-      "src": "assets/sprites/buildings/stone/palisade_gate.png",
-      "anchorX": 0.5,
-      "anchorY": 0.789,
-      "scale": 0.27,
-      "eras": {
-        "0": "assets/sprites/buildings/stone/palisade_gate_v2.png",
-        "1": "assets/sprites/buildings/stone/palisade_gate.png"
-      },
-      "eraFraming": {
-        "0": {
-          "anchorX": 0.512,
-          "anchorY": 0.6918,
-          "scale": 0.1142
         }
       }
     },
@@ -367,6 +341,23 @@
       "scale": 0.283,
       "eras": {
         "3": "assets/sprites/buildings/medieval/archery_range.png"
+      }
+    },
+    "armory_workshop": {
+      "src": "assets/sprites/buildings/stone/stone_workshop.png",
+      "anchorX": 0.5,
+      "anchorY": 0.72,
+      "scale": 0.255,
+      "eras": {
+        "0": "assets/sprites/buildings/stone/stone_workshop.png",
+        "1": "assets/sprites/buildings/bronze/bronze_smithy.png"
+      },
+      "eraFraming": {
+        "0": {
+          "anchorX": 0.5,
+          "anchorY": 0.7,
+          "scale": 0.245
+        }
       }
     }
   },

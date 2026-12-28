@@ -4,11 +4,16 @@
  * Zero DOM, zero renderer/UI imports, defensive against missing config lookups.
  */
 
+import { gateFootprint } from '../../../config/civ/palisade.js';
+import { campaignResearchStatus, campaignTechById } from '../../../config/civ/campaignResearch.js';
+import { campaignMatch } from '../../progression/campaignMatch.js';
+import { TICKS_PER_DAY } from '../../core/constants.js';
 import { CAT_SPECIES, isHuntable } from '../../../config/civ/wildlife.js';
 import { materializeTreeResource } from '../economy/civTrees.js';
 import { CIV_UNIT_BY_ID, CIV_BUILDING_BY_ID } from '../../../config/civ/civUnits.js';
 import {
   CIV_ERAS,
+  CIV_ERA_BY_ID,
   CIV_TECH_BY_ID,
   getCivEraByIndex,
   getFactionTechModifiers,
@@ -274,6 +279,7 @@ function applyOrderToUnit(state, unit, order) {
   // U1a: a campaign job assignment is the only order that keeps targetJobId; any other order releases the job.
   if (!(order.type === 'build' && order.jobId != null)) unit.targetJobId = null;
 
+  unit.holdSpot = order.type === 'move';
   unit.attackMove = false;
   unit.forceMove = false; // only a 'move' order sets it (civCombat: no auto-targeting while walking it)
   unit.retaliating = false;
@@ -682,7 +688,7 @@ export function assignResidentToHut(state, unit, building) {
  * @param {{ factionId: string|number, typeId: string, x: number, y: number, homeBuildingId?: number|null }} spec
  * @returns {object|null}
  */
-export function spawnCivUnit(state, { factionId, typeId, x, y, homeBuildingId = null }) {
+export function spawnCivUnit(state, { factionId, typeId, x, y, homeBuildingId = null, unarmed = false, withEquipment = false }) {
   initCivState(state);
 
   let aliveCount = 0;
@@ -742,6 +748,9 @@ export function spawnCivUnit(state, { factionId, typeId, x, y, homeBuildingId = 
     supplied: true,
     orderQueue: [],
     playerOrdered: false,
+    equipment: (unarmed || withEquipment) ? { weapon: null, clothes: null, armor: null, tool: null, basket: null } : null,
+    unarmed: Boolean(unarmed),
+    equipBuildingId: null,
   };
 
   snapLandUnitToLand(state, unit);
@@ -764,12 +773,36 @@ export function spawnCivUnit(state, { factionId, typeId, x, y, homeBuildingId = 
  * @param {{ factionId: string|number, typeId: string, x: number, y: number, completed?: boolean }} spec
  * @returns {object}
  */
-export function placeCivBuilding(state, { factionId, typeId, x, y, completed = false }) {
+const WALL_OR_GATE_IDS = new Set(['palisade_wall', 'palisade_gate', 'mudbrick_wall', 'wall_gate', 'stone_wall', 'gatehouse']);
+
+/** Which way a gate centred on (x, y) should run: along the wall line it stands in or touches. */
+export function inferGateOrientation(state, x, y, factionId = null) {
+  const blds = Array.isArray(state?.civBuildings) ? state.civBuildings : [];
+  const gx = Math.floor(Number(x) || 0);
+  const gy = Math.floor(Number(y) || 0);
+  let alongX = 0;
+  let alongY = 0;
+  for (let i = 0; i < blds.length; i++) {
+    const b = blds[i];
+    if (!b || (Number(b.hp) || 0) <= 0 || !WALL_OR_GATE_IDS.has(b.typeId)) continue;
+    if (factionId != null && b.factionId !== factionId) continue;
+    const bx = Math.floor(Number(b.x) || 0);
+    const by = Math.floor(Number(b.y) || 0);
+    const dx = Math.max(bx - gx, 0, gx - (bx + ((b.w | 0) || 1) - 1));
+    const dy = Math.max(by - gy, 0, gy - (by + ((b.h | 0) || 1) - 1));
+    if (dy === 0 && dx > 0 && dx <= 2) alongX += 3 - dx;
+    else if (dx === 0 && dy > 0 && dy <= 2) alongY += 3 - dy;
+  }
+  return alongY > alongX ? 'y' : 'x';
+}
+
+export function placeCivBuilding(state, { factionId, typeId, x, y, completed = false, orientation = null }) {
   initCivState(state);
 
   const def = lookupById(CIV_BUILDING_BY_ID, typeId);
-  const w = Math.max(1, Math.floor(Number(def?.w ?? def?.width ?? def?.footprint?.w) || 2));
-  const h = Math.max(1, Math.floor(Number(def?.h ?? def?.height ?? def?.footprint?.h) || 2));
+  let w = Math.max(1, Math.floor(Number(def?.w ?? def?.width ?? def?.footprint?.w) || 2));
+  let h = Math.max(1, Math.floor(Number(def?.h ?? def?.height ?? def?.footprint?.h) || 2));
+  if (typeId === 'palisade_gate') ({ w, h } = gateFootprint(orientation));
   const maxHp = Number(def?.hp ?? def?.maxHp) || 200;
   const buildWork = Number(def?.buildWork ?? def?.buildTime) || 60;
   const maxResidents = Number(def?.maxResidents ?? def?.housing ?? def?.popCap ?? def?.popBonus) || 0;
@@ -785,6 +818,7 @@ export function placeCivBuilding(state, { factionId, typeId, x, y, completed = f
     y: by,
     w,
     h,
+    orientation: orientation === 'x' || orientation === 'y' ? orientation : null,
     hp: isDone ? maxHp : Math.max(1, Math.round(maxHp * 0.15)),
     maxHp,
     completed: isDone,
@@ -882,34 +916,79 @@ export function trainCivUnit(state, buildingId, typeId) {
   const def = lookupById(CIV_UNIT_BY_ID, typeId);
   if (def?.battleLabOnly) return { ok: false, reason: 'battle_lab_only' };
   if (def) {
-    const reqEra = def.eraIndex ?? def.era;
+    const unified = faction.id === 1 && campaignMatch(state);
+    const reqEra = def.eraIndex ?? (unified ? CIV_ERA_BY_ID[def.eraId]?.index : null) ?? def.era;
     if (typeof reqEra === 'number' && (faction.eraIndex || 0) < reqEra) {
       return { ok: false, reason: 'era_locked' };
     }
-    const reqTech = def.requiresTech ?? def.requiredTech ?? def.tech ?? null;
+    const reqTech = (unified ? def.techReq : null) ?? def.requiresTech ?? def.requiredTech ?? def.tech ?? null;
     if (reqTech && (!Array.isArray(faction.unlockedTechs) || !faction.unlockedTechs.includes(reqTech))) {
       return { ok: false, reason: 'tech_locked' };
     }
   }
 
-  const popStats = computeFactionPopStats(state, faction.id);
-  let queuedForFaction = 0;
-  for (let i = 0; i < state.civBuildings.length; i++) {
-    const b = state.civBuildings[i];
-    if (b && b.factionId === faction.id && Array.isArray(b.trainQueue)) {
-      queuedForFaction += b.trainQueue.length;
-    }
-  }
-  if (popStats.population + queuedForFaction >= popStats.popCap) {
-    return { ok: false, reason: 'pop_cap' };
-  }
+  const isTrainingGround =
+    faction.id === 1 &&
+    campaignMatch(state) &&
+    typeId !== 'villager' &&
+    def &&
+    def.role !== 'civilian' &&
+    (building.typeId === 'barracks' ||
+      building.typeId === 'archery_range' ||
+      building.typeId === 'chariot_stable' ||
+      building.typeId === 'chariot_yard' ||
+      building.typeId === 'gunsmith_armory');
 
-  let totalAlive = 0;
-  for (let i = 0; i < state.civUnits.length; i++) {
-    if (state.civUnits[i] && state.civUnits[i].action !== 'dead') totalAlive++;
-  }
-  if (totalAlive + queuedForFaction >= simUnitCap(state)) {
-    return { ok: false, reason: 'sim_cap' };
+  let recruit = null;
+  if (isTrainingGround) {
+    // Barracks is a real training ground: enlist a living villager from your Huts to walk in and train!
+    const cx = (Number(building.x) || 0) + (Number(building.w) || 2) * 0.5;
+    const cy = (Number(building.y) || 0) + (Number(building.h) || 2) * 0.5;
+    const alreadyEnlisted = new Set();
+    for (const b of state.civBuildings || []) {
+      for (const q of b?.trainQueue || []) {
+        if (q?.recruitUnitId != null) alreadyEnlisted.add(q.recruitUnitId);
+      }
+    }
+    let bestScore = Infinity;
+    for (const cand of state.civUnits || []) {
+      if (!cand || cand.factionId !== faction.id || cand.typeId !== 'villager') continue;
+      if (cand.action === 'dead' || cand.hp <= 0 || cand.action === 'enlist') continue;
+      if (cand.insideBuildingId != null || cand.embarkedIn != null) continue;
+      if (alreadyEnlisted.has(cand.id)) continue;
+      const dist = Math.hypot((cand.x || 0) - cx, (cand.y || 0) - cy);
+      // Strongly prefer idle, unordered villagers so active builders/gatherers aren't disrupted first
+      const penalty = (cand.action === 'idle' ? 0 : 40) + (cand.playerOrdered ? 80 : 0);
+      if (dist + penalty < bestScore) {
+        bestScore = dist + penalty;
+        recruit = cand;
+      }
+    }
+    if (!recruit) {
+      return { ok: false, reason: 'no_villager_recruit' };
+    }
+  } else {
+    const popStats = computeFactionPopStats(state, faction.id);
+    let queuedForFaction = 0;
+    for (let i = 0; i < state.civBuildings.length; i++) {
+      const b = state.civBuildings[i];
+      if (b && b.factionId === faction.id && Array.isArray(b.trainQueue)) {
+        for (const q of b.trainQueue) {
+          if (q && q.recruitUnitId == null) queuedForFaction += 1;
+        }
+      }
+    }
+    if (popStats.population + queuedForFaction >= popStats.popCap) {
+      return { ok: false, reason: 'pop_cap' };
+    }
+
+    let totalAlive = 0;
+    for (let i = 0; i < state.civUnits.length; i++) {
+      if (state.civUnits[i] && state.civUnits[i].action !== 'dead') totalAlive++;
+    }
+    if (totalAlive + queuedForFaction >= simUnitCap(state)) {
+      return { ok: false, reason: 'sim_cap' };
+    }
   }
 
   const cost = def?.cost ?? { food: 30 };
@@ -918,10 +997,29 @@ export function trainCivUnit(state, buildingId, typeId) {
   }
 
   const totalTicks = Math.max(1, Math.round(Number(def?.trainTicks ?? def?.trainTime) || 40));
-  const entry = { typeId, remainingTicks: totalTicks, totalTicks };
+  const entry = recruit
+    ? { typeId, remainingTicks: totalTicks, totalTicks, recruitUnitId: recruit.id, arrived: false }
+    : { typeId, remainingTicks: totalTicks, totalTicks };
+  if (recruit) {
+    const cx = (Number(building.x) || 0) + (Number(building.w) || 2) * 0.5;
+    const cy = (Number(building.y) || 0) + (Number(building.h) || 2) * 0.5;
+    recruit.action = 'enlist';
+    recruit.enlistBuildingId = building.id;
+    recruit.enlistTypeId = typeId;
+    recruit.targetX = cx;
+    recruit.targetY = cy;
+    recruit.targetUnitId = null;
+    recruit.targetBuildingId = null;
+    recruit.targetResourceId = null;
+    recruit.treeTileX = null;
+    recruit.treeTileY = null;
+    recruit.waypoints = null;
+    recruit.playerOrdered = false;
+    recruit.forceMove = false;
+  }
   if (!Array.isArray(building.trainQueue)) building.trainQueue = [];
   building.trainQueue.push(entry);
-  return { ok: true, entry };
+  return { ok: true, entry, recruitUnitId: recruit?.id ?? null };
 }
 
 /**
@@ -1156,6 +1254,16 @@ export function setUnitFormation(state, unitIds, formation) {
 export function startCivResearch(state, factionId, techId) {
   const faction = getCivFaction(state, factionId);
   if (!faction) return { ok: false, reason: 'unknown_faction' };
+
+  if (faction.id === 1 && campaignMatch(state)) {
+    const project = campaignTechById.get(techId);
+    if (!project) return { ok: false, reason: 'unknown_tech' };
+    const status = campaignResearchStatus(state, faction, project);
+    if (!status.ok) return status;
+    if (!spendCost(faction.stockpile, project.cost)) return { ok: false, reason: 'insufficient_resources' };
+    faction.activeResearch = { techId, progress: 0, required: project.durationDays * TICKS_PER_DAY };
+    return { ok: true, activeResearch: faction.activeResearch };
+  }
 
   const tech = lookupById(CIV_TECH_BY_ID, techId);
   if (!tech) return { ok: false, reason: 'unknown_tech' };
@@ -1604,28 +1712,94 @@ function getMults(ctx, factionId) {
   return m;
 }
 
-/** Advance the head of a building's training queue, spawning the unit when ready. */
+/** Advance the head of a building's training queue, training an enlisted villager or spawning a new settler. */
 function advanceTrainingQueue(state, b) {
-  if (Array.isArray(b.trainQueue) && b.trainQueue.length > 0) {
-    const head = b.trainQueue[0];
+  if (!Array.isArray(b.trainQueue) || b.trainQueue.length === 0) return;
+  const head = b.trainQueue[0];
+  const cx = (Number(b.x) || 0) + (Number(b.w) || 2) * 0.5;
+  const cy = (Number(b.y) || 0) + (Number(b.h) || 2) * 0.5;
+
+  // Barracks / Training Ground path: wait for the enlisted villager to walk into the building!
+  if (head.recruitUnitId != null) {
+    const recruit = (state.civUnits || []).find((x) => x && x.id === head.recruitUnitId);
+    if (!recruit || recruit.action === 'dead' || recruit.hp <= 0) {
+      b.trainQueue.shift();
+      return;
+    }
+    if (!head.arrived) {
+      if (Math.hypot((recruit.x || 0) - cx, (recruit.y || 0) - cy) <= 3.2) {
+        head.arrived = true;
+        recruit.insideBuildingId = b.id;
+        recruit.vx = 0;
+        recruit.vy = 0;
+        recruit.targetX = null;
+        recruit.targetY = null;
+      } else {
+        recruit.action = 'enlist';
+        recruit.targetX = cx;
+        recruit.targetY = cy;
+        return;
+      }
+    }
     head.remainingTicks -= 1;
     if (head.remainingTicks <= 0) {
       b.trainQueue.shift();
-      const sx = Number.isFinite(b.rallyX) ? b.rallyX : b.x + b.w * 0.5;
-      const sy = Number.isFinite(b.rallyY) ? b.rallyY : b.y + b.h + 1;
-      const spawned = spawnCivUnit(state, {
-        factionId: b.factionId,
-        typeId: head.typeId,
-        x: sx,
-        y: sy,
-      });
-      if (spawned && b.rallyPoint && Number.isFinite(b.rallyPoint.x) && Number.isFinite(b.rallyPoint.y)) {
-        issueUnitOrder(state, [spawned.id], {
+      const sx = Number.isFinite(b.rallyX) ? b.rallyX : cx;
+      const sy = Number.isFinite(b.rallyY) ? b.rallyY : (Number(b.y) || 0) + (Number(b.h) || 2) + 1;
+      const uDef = lookupById(CIV_UNIT_BY_ID, head.typeId);
+      const newMaxHp = Number(uDef?.hp ?? uDef?.maxHp) || 55;
+      // Convert the villager into the specific trained unit (unarmed until equipped at Workshop/Armory)
+      detachUnitFromHome(state, recruit);
+      recruit.typeId = head.typeId;
+      recruit.role = uDef?.role || 'infantry';
+      recruit.maxHp = newMaxHp;
+      recruit.hp = newMaxHp;
+      recruit.insideBuildingId = null;
+      recruit.enlistBuildingId = null;
+      recruit.enlistTypeId = null;
+      recruit.action = 'idle';
+      recruit.x = sx;
+      recruit.y = sy;
+      recruit.postX = sx;
+      recruit.postY = sy;
+      recruit.carryType = null;
+      recruit.carryAmt = 0;
+      recruit.equipment = { weapon: null, clothes: recruit.equipment?.clothes || null, armor: null, tool: null, basket: null };
+      recruit.unarmed = true;
+      snapLandUnitToLand(state, recruit);
+      if (b.rallyPoint && Number.isFinite(b.rallyPoint.x) && Number.isFinite(b.rallyPoint.y)) {
+        issueUnitOrder(state, [recruit.id], {
           type: 'attack_move',
           x: b.rallyPoint.x,
           y: b.rallyPoint.y,
         });
       }
+    }
+    return;
+  }
+
+  head.remainingTicks -= 1;
+  if (head.remainingTicks <= 0) {
+    b.trainQueue.shift();
+    const sx = Number.isFinite(b.rallyX) ? b.rallyX : cx;
+    const sy = Number.isFinite(b.rallyY) ? b.rallyY : (Number(b.y) || 0) + (Number(b.h) || 2) + 1;
+    const isCampaignPlayer = b.factionId === 1 && campaignMatch(state);
+    const uDef = lookupById(CIV_UNIT_BY_ID, head.typeId);
+    const isCombatSpawn = Boolean(uDef && uDef.role !== 'civilian');
+    const spawned = spawnCivUnit(state, {
+      factionId: b.factionId,
+      typeId: head.typeId,
+      x: sx,
+      y: sy,
+      unarmed: isCampaignPlayer && isCombatSpawn,
+      withEquipment: isCampaignPlayer,
+    });
+    if (spawned && b.rallyPoint && Number.isFinite(b.rallyPoint.x) && Number.isFinite(b.rallyPoint.y)) {
+      issueUnitOrder(state, [spawned.id], {
+        type: 'attack_move',
+        x: b.rallyPoint.x,
+        y: b.rallyPoint.y,
+      });
     }
   }
 }
@@ -1718,20 +1892,22 @@ function applyFactionScience(ctx, f) {
   }
 
   const baseSci = ctx.scienceByFaction.get(f.id) || 0;
-  if (baseSci <= 0) return;
+  const timed = f.id === 1 && campaignMatch(ctx.state);
+  if (baseSci <= 0 && !timed) return;
 
   const gain = baseSci * sciMult;
-  f.stockpile.science = (Number(f.stockpile.science) || 0) + gain;
+  // Later wonders still consume science. Stone/Bronze projects need time, not Ideas.
+  if (!timed || f.eraIndex >= 2) f.stockpile.science = (Number(f.stockpile.science) || 0) + gain;
 
   if (f.activeResearch) {
-    f.activeResearch.progress += gain;
+    f.activeResearch.progress += timed ? 1 : gain;
     if (f.activeResearch.progress >= f.activeResearch.required) {
       const completedId = f.activeResearch.techId;
       if (!Array.isArray(f.unlockedTechs)) f.unlockedTechs = [];
       if (!f.unlockedTechs.includes(completedId)) {
         f.unlockedTechs.push(completedId);
       }
-      const techDef = lookupById(CIV_TECH_BY_ID, completedId);
+      const techDef = timed ? campaignTechById.get(completedId) : lookupById(CIV_TECH_BY_ID, completedId);
       pushFloatingEvent(ctx.state, {
         type: 'tech',
         factionId: f.id,
@@ -2015,7 +2191,7 @@ function arriveAtTarget(ctx, u, uDef) {
     u.action = 'walk';
   } else {
     u.action = 'idle';
-    u.playerOrdered = false;
+    u.playerOrdered = Boolean(u.holdSpot);
     u.attackMove = false;
     u.forceMove = false;
   }
@@ -2032,7 +2208,10 @@ function moveUnit(ctx, u) {
   requestPathIfFar(state, u);
   replanIfBlocked(state, u);
   // Wait for a deferred search instead of walking straight at whatever lies between.
-  if (u.pathPending || u.action !== 'walk') return;
+  // Enlisting recruits (`enlist`) and gear-seekers (`equip`) share 'walk' movement semantics,
+  // so they must not be treated as non-walking while `moveUnit` was entered for them.
+  if (u.pathPending) return;
+  if (u.action !== 'walk' && u.action !== 'enlist' && u.action !== 'equip') return;
 
   let stepX = u.targetX;
   let stepY = u.targetY;
@@ -2119,7 +2298,8 @@ function updateUnit(ctx, u) {
   showScholarProgress(ctx, u);
 
   // Automatic day/night sleep routine for non-player-ordered civilians (excluding trade shuttles).
-  if (!u.playerOrdered && !TRADE_SHUTTLE_UNIT_TYPES.has(u.typeId) && isCivilianRole(u.role)) {
+  // Enlisting recruits and gear-seekers keep marching to the Barracks/Armory instead of sleeping through training.
+  if (!u.playerOrdered && !TRADE_SHUTTLE_UNIT_TYPES.has(u.typeId) && isCivilianRole(u.role) && u.action !== 'enlist' && u.action !== 'equip') {
     if (isNightHour(hour + (u.wakeOffset || 0))) {
       if (sleepAtNight(state, u)) return;
     } else if (u.insideBuildingId != null || u.action === 'sleep') {
@@ -2127,7 +2307,7 @@ function updateUnit(ctx, u) {
     }
   }
 
-  if (u.action === 'walk' && Number.isFinite(u.targetX) && Number.isFinite(u.targetY)) {
+  if ((u.action === 'walk' || u.action === 'equip' || u.action === 'enlist') && Number.isFinite(u.targetX) && Number.isFinite(u.targetY)) {
     moveUnit(ctx, u);
   }
 }

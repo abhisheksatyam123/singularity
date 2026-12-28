@@ -1,6 +1,7 @@
 /**
  * Save / Load windows: localStorage slots 1-3 (+ autosave when loading), JSON export/import.
  */
+import { askPlayer } from '../../core/modal.js';
 import { el, setText } from '../../core/dom.js';
 import { saveToSlotAsync, readSlot, slotPresence, deleteSlot, exportToFile, importFromFile } from '../../core/save/storage.js';
 import { unlockAutosaveSlot } from '../../core/save/autosaveGuard.js';
@@ -12,7 +13,7 @@ import { confirmDiscardGame, confirmOverwriteSlot } from '../../core/save/discar
 const SLOTS = ['1', '2', '3'];
 const STORAGE_TIGHT_CHARS = 2 * 1024 * 1024;
 
-function describePresence(presence) {
+function describePresence(presence, fromTitle = false) {
   if (!presence || presence.state === 'empty') return 'Empty';
   if (presence.state === 'corrupt' || presence.state === 'meta-only') {
     return 'Corrupt save — delete it or save over it';
@@ -20,6 +21,7 @@ function describePresence(presence) {
   const m = presence.meta;
   if (!m) return 'Saved game';
   const when = new Date(m.savedAt).toLocaleString();
+  if (fromTitle) return 'Saved ' + when;
   return `${date(m.date)} · ${money(m.money)} · saved ${when}`;
 }
 
@@ -70,7 +72,7 @@ export function openSave(app) {
   const p = pauseWhileOpen(app);
   return app.wm.open('save', {
     title: 'Save Game',
-    width: 400,
+    width: 500,
     onClose: p.onClose,
     build(body) {
       p.pause();
@@ -104,8 +106,8 @@ export function openSave(app) {
             type: 'button',
             text: 'Delete',
             title: `Delete ${slotDisplayLabel(slot)}`,
-            onclick: () => {
-              if (!confirm(`Delete ${slotDisplayLabel(slot)}?`)) return;
+            onclick: async () => {
+              if (!(await askPlayer(`Delete ${slotDisplayLabel(slot)}?`, 'Delete'))) return;
               deleteSlot(slot);
               refreshCleanup(cleanupWrap.style.display !== 'none');
             },
@@ -125,9 +127,9 @@ export function openSave(app) {
           text: 'Delete',
           disabled: presence0.state === 'empty',
           title: 'Delete this save slot',
-          onclick: () => {
+          onclick: async () => {
             if (slotPresence(slot).state === 'empty') return;
-            if (!confirm(`Delete save slot ${slot}?`)) return;
+            if (!(await askPlayer(`Delete save slot ${slot}?`, 'Delete'))) return;
             deleteSlot(slot);
             setText(d, describe(slot));
             del.disabled = true;
@@ -139,7 +141,7 @@ export function openSave(app) {
           onclick: async () => {
             if (saving) return;
             const cur = slotPresence(slot);
-            if (cur.state !== 'empty' && !confirmOverwriteSlot(slot)) return;
+            if (cur.state !== 'empty' && !(await confirmOverwriteSlot(slot))) return;
             saving = true;
             save.disabled = true;
             setText(d, 'Saving…');
@@ -193,11 +195,11 @@ export function openSave(app) {
 /**
  * @param {import('../../core/app.js').App} app
  */
-export function openLoad(app) {
+export function openLoad(app, { fresh: unopened = false, fromTitle = false } = {}) {
   const p = pauseWhileOpen(app);
   return app.wm.open('load', {
     title: 'Load Game',
-    width: 380,
+    width: 500,
     onClose: p.onClose,
     build(body, win) {
       p.pause();
@@ -208,7 +210,7 @@ export function openLoad(app) {
         const isManual = SLOTS.includes(slot);
         const text = slotDisplayLabel(slot);
         const load = el('button.btn', { type: 'button', text, disabled: presence.state === 'empty', onclick: async () => {
-          if (!confirmDiscardGame(app.game)) return;
+          if (!unopened && !(await confirmDiscardGame(app.game))) return;
           // read fresh: an autosave may have been written after this window opened (pause saves run in idle time)
           const fresh = readSlot(slot);
           if (fresh.status !== 'ok') {
@@ -219,12 +221,12 @@ export function openLoad(app) {
           }
           if (await app.loadFromString(fresh.data)) win.close();
         } });
-        const desc = el('span.muted.small', { text: describePresence(presence) });
+        const desc = el('span.muted.small', { text: describePresence(presence, fromTitle) });
         const row = el('div.slot-row', null, load);
         if (isManual || corrupt) { // a corrupt autosave/ring slot can be cleared too (it would otherwise repeat each boot)
-          const del = el('button.btn', { type: 'button', text: 'Delete', disabled: presence.state === 'empty', title: 'Delete this save slot', onclick: () => {
+          const del = el('button.btn', { type: 'button', text: 'Delete', disabled: presence.state === 'empty', title: 'Delete this save slot', onclick: async () => {
             if (slotPresence(slot).state === 'empty') return;
-            if (!confirm(`Delete save slot ${slot}?`)) return;
+            if (!(await askPlayer(`Delete save slot ${slot}?`, 'Delete'))) return;
             deleteSlot(slot);
             load.disabled = true;
             del.disabled = true;
@@ -236,7 +238,7 @@ export function openLoad(app) {
         body.appendChild(row);
       }
       body.appendChild(el('div.btn-row', null, el('button.btn', { type: 'button', text: 'Import JSON file…', onclick: async () => {
-        if (!confirmDiscardGame(app.game)) return;
+        if (!unopened && !(await confirmDiscardGame(app.game))) return;
         const text = await importFromFile();
         if (text == null) return; // picker cancelled: stay silent
         if (await runWithLoading('Loading save…', () => app.loadFromString(text))) win.close();

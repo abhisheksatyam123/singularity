@@ -5,6 +5,7 @@
  * capped; a stamped surface caps road-vehicle speed (simulation/transport/vehicles/movement.js).
  */
 
+import { campaignMatch } from '../../progression/campaignMatch.js';
 import { campaignCivEraIndex } from '../../civ/economy/campaignCiv.js';
 
 export const ROAD_SURFACES = Object.freeze([
@@ -42,4 +43,9 @@ export function defaultRoadSurfaceFor(state) {
   if (!state || !state.history10k || !state.history10k.enabled) return undefined;
   const e = campaignCivEraIndex(state) || 0;
   return e <= 1 ? 'dirt' : e <= 4 ? 'cobble' : 'asphalt';
+}
+
+/** The opening campaign uses paths, not the transport road designer. */
+export function usesFootpaths(state) {
+  return campaignMatch(state) && campaignCivEraIndex(state) === 0;
 }

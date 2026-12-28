@@ -8,7 +8,7 @@
  * - Requires clearing jungle (taking real time) -> converting to agriculture (Food) ->
  *   growing population before heavy industrialization unlocks.
  */
-import { ERA_START_YEAR } from '../../config/progression/eraTable.js';
+import { CANONICAL_ERAS, ERA_START_YEAR } from '../../config/progression/eraTable.js';
 import { clearTreesInFootprint } from '../civ/economy/civTrees.js';
 import {
   WILDERNESS_MAP_CONFIG,
@@ -18,6 +18,31 @@ import {
 import { allocId, manhattan } from '../core/state.js';
 import { consumeSettlementDeliveries } from '../industry/campaignIndustries.js';
 import { creditGood, installHistory10kViews } from '../company/campaignEconomy.js';
+import { campaignMatch } from '../progression/campaignMatch.js';
+
+const BRONZE_METALLURGY_TECH = 'bronze_metallurgy';
+const AGRICULTURE_TECH = 'domestication_and_plow';
+/** First year outside the Stone Age (canonical Bronze Age start, -3000). */
+const STONE_ERA_END_YEAR = CANONICAL_ERAS[0].endYear;
+
+function hasCampaignTech(h10, techId) {
+  return !!(h10 && Array.isArray(h10.unlockedTechs) && h10.unlockedTechs.includes(techId));
+}
+
+/** True for campaign matches whose Civ-RTS layer is present (the player's civilization). */
+function campaignPlayerCivActive(state) {
+  if (!campaignMatch(state)) return false;
+  const factions = state && Array.isArray(state.civFactions) ? state.civFactions : null;
+  return !!(factions && factions.length > 0);
+}
+
+/** Legacy saves already past the Stone Age keep their progression (no tech migration required). */
+function beyondStoneAge(h10) {
+  if (!h10) return false;
+  const year = Number(h10.historicalYear);
+  if (Number.isFinite(year) && year >= STONE_ERA_END_YEAR) return true;
+  return typeof h10.eraId === 'string' && h10.eraId.length > 0 && h10.eraId !== 'neolithic_wilderness';
+}
 
 /** Deterministic integer hash in [0, 0xffffffff]. */
 function hash3(x, y, seed) {
@@ -351,6 +376,9 @@ export function convertClearedToFarm(state, x, y) {
     return { ok: false, error: 'Must clear jungle before converting land to agriculture' };
   }
   if (tile.farmland) return { ok: false, error: 'Already cultivated farmland' };
+  if (campaignPlayerCivActive(state) && !beyondStoneAge(state.history10k) && !hasCampaignTech(state.history10k, AGRICULTURE_TECH)) {
+    return { ok: false, error: 'Research Agriculture & Oxen (domestication_and_plow) before converting cleared land into farmland' };
+  }
 
   const fertility = Number.isFinite(tile.fertility) ? tile.fertility : 70;
   const outputFoodPerMonth = Math.round(12 * (fertility / 70));
@@ -441,14 +469,31 @@ export function canIndustrialize(state) {
 
 /**
  * Advance the 10,000-year historical clock by 1 game year (paced by the active epoch).
+ * In the campaign the clock stops at the end of the Stone Age until Bronze Metallurgy is
+ * researched. Saves already beyond the Stone Age keep advancing normally, and manual calls
+ * on non-campaign fixtures (history10k disabled/absent) stay unrestricted.
  */
 export function advanceHistoryYear(state) {
+  // Capture campaign status before ensureHistory10kState lazily enables history state, so a
+  // plain fixture without history mode / a Civ-RTS faction is not treated as a campaign.
+  const isCampaign = campaignPlayerCivActive(state);
   const h10 = ensureHistory10kState(state);
   const era = historyEraForYear(h10.historicalYear);
   // Never step over the start of a canonical era (eraTable.js): coarse 200-yr steps would skip Maritime.
   let nextYear = h10.historicalYear + era.yearsPerGameYear;
   for (const start of ERA_START_YEAR) {
     if (start > h10.historicalYear && start < nextYear) { nextYear = start; break; }
+  }
+  if (isCampaign && !hasCampaignTech(h10, BRONZE_METALLURGY_TECH) && !beyondStoneAge(h10)
+      && nextYear >= STONE_ERA_END_YEAR) {
+    const currentEra = historyEraForYear(h10.historicalYear);
+    h10.eraId = currentEra.id;
+    return {
+      year: h10.historicalYear,
+      label: formatHistoryYear(h10.historicalYear),
+      era: currentEra,
+      gated: true,
+    };
   }
   h10.historicalYear = nextYear;
   const nextEra = historyEraForYear(h10.historicalYear);
@@ -457,5 +502,6 @@ export function advanceHistoryYear(state) {
     year: h10.historicalYear,
     label: formatHistoryYear(h10.historicalYear),
     era: nextEra,
+    gated: false,
   };
 }

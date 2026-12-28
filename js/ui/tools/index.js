@@ -5,7 +5,8 @@
  */
 import { createTramTool } from './transport/tram.js';
 import { createRailTool } from './transport/rail.js';
-import { createRoadTool } from './transport/road.js';
+import { createFootpathTool, createRoadTool } from './transport/road.js';
+import { createPalisadeWallTool } from './city/palisadeWall.js';
 import { createStationTool } from './transport/station.js';
 import { createBusStopTool } from './transport/busStop.js';
 import { createTramStopTool } from './transport/tramStop.js';
@@ -56,6 +57,8 @@ export function createTools(app) {
   return {
     rail: createRailTool(app),
     road: createRoadTool(app),
+    footpath: createFootpathTool(app),
+    palisade_wall: createPalisadeWallTool(app),
     viaduct: createViaductTool(app),
     oneWay: createOneWayTool(app),
     blueprint: createBlueprintTool(app),

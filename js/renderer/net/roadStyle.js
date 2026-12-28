@@ -45,6 +45,10 @@ export function roadSurfaceOf(tile) {
   return 'asphalt';
 }
 
+export function isFootpath(tile) {
+  return periodThemeActive() && periodEra() === 0 && tile.terrain !== 'water' && roadSurfaceOf(tile) === 'dirt';
+}
+
 /** Small integer hash -> [-1, 1) grain, stable per pixel. */
 function grain(px, py) {
   let h = Math.imul(px | 0, 374761393) ^ Math.imul(py | 0, 668265263);
@@ -79,6 +83,18 @@ const col = [0, 0, 0];
 export function shadeRoad(out, o, d, t, p) {
   const ad = Math.abs(d);
   const aa = p.aa;
+  if (p.surface === 'footpath') {
+    const n = grain(p.px, p.py);
+    const dist = Math.abs(d - 0.018 * Math.sin(t * 12.56637)) + n * 0.014;
+    if (dist >= 0.15) return false;
+    const wear = ramp(dist, 0, 0.145);
+    out[o] = 190 - 64 * wear + n * 12;
+    out[o + 1] = 155 - 55 * wear + n * 10;
+    out[o + 2] = 105 - 41 * wear + n * 7;
+    const f = ramp(dist, 0.048, 0.15);
+    out[o + 3] = 255 * (1 - f * f * (3 - 2 * f));
+    return true;
+  }
   const surf = p.surface === 'dirt' || p.surface === 'gravel' || p.surface === 'cobble' ? p.surface : 'asphalt';
   const unsurfaced = surf !== 'asphalt';
   const g = surf === 'dirt'
@@ -241,7 +257,7 @@ const junctionCache = new Map();
 export function junctionSprite(mask, paved, cls, makeSprite, lanes, surface) {
   const ln = lanes | 0;
   // asphalt (or missing surface) keeps the original key; dirt/cobble get their own high key range
-  const surf = surface === 'dirt' ? 1 : surface === 'cobble' ? 2 : surface === 'gravel' ? 3 : 0;
+  const surf = surface === 'footpath' ? 4 : surface === 'dirt' ? 1 : surface === 'cobble' ? 2 : surface === 'gravel' ? 3 : 0;
   const key = (mask * 8 + (paved ? 4 : 0) + Math.min(3, cls | 0)) * 8 + Math.min(7, Math.max(0, ln)) + surf * 4096;
   if (junctionCache.has(key)) return junctionCache.get(key);
   const W = 128, H = 64;
@@ -249,7 +265,7 @@ export function junctionSprite(mask, paved, cls, makeSprite, lanes, surface) {
   c.width = W; c.height = H;
   const cx = /** @type {CanvasRenderingContext2D} */ (c.getContext('2d'));
   const img = cx.createImageData(W, H);
-  const any = paintJunction(img.data, W, H, mask, paved, cls | 0, ln || undefined, surf === 1 ? 'dirt' : surf === 2 ? 'cobble' : 'asphalt');
+  const any = paintJunction(img.data, W, H, mask, paved, cls | 0, ln || undefined, surf === 4 ? 'footpath' : surf === 1 ? 'dirt' : surf === 2 ? 'cobble' : 'asphalt');
   let sp = null;
   if (any) {
     cx.putImageData(img, 0, 0);

@@ -8,7 +8,8 @@
  *  - cargo carts deliver to the settlement also fill the civilization's stockpile.
  */
 import { CIV_ERAS } from '../../../config/civ/civRtsEras.js';
-import { eraIndexForYear } from '../../../config/progression/eraTable.js';
+import { CANONICAL_ERAS, eraIndexForYear } from '../../../config/progression/eraTable.js';
+import { historyEraForYear, formatHistoryYear } from '../../../config/progression/history10k.js';
 import { CIV_UNIT_BY_ID } from '../../../config/civ/civUnits.js';
 import { getCivFaction, computeFactionPopStats, spawnCivUnit } from '../units/civUnits.js';
 import { FOOD_VALUE } from '../../industry/campaignIndustries.js';
@@ -26,18 +27,8 @@ export const HISTORY_TO_CIV_ERA = Object.freeze({
 /** Settlement cargo -> Civ stockpile resource. Food cargos use FOOD_VALUE (processed food counts double). */
 const CARGO_TO_STOCK = Object.freeze({ WOOD: 'wood', STON: 'stone', IORE: 'iron', BMAT: 'stone', GOOD: 'gold' });
 
-/** Campaign D5: settlement deliveries of finished GOOD also add a small science trickle (1 science per unit;
- * CIV_SCIENCE_TO_RP turns it into a few campaign research points at the monthly step). */
+/** Finished goods preserve their late-game science bonus for wonders. */
 export const GOOD_SCIENCE_PER_UNIT = 1;
-
-/**
- * Share of the player civilization's science GAINED in a month that becomes campaign research points.
- * A normal Stone Age start runs one civic centre (~7.69 science/day, ~231/month for a 30-day month).
- * The first paid era-0 campaign tech, Agriculture & Oxen, costs 5 RP (Jungle Clearing & Fire is free),
- * so 0.0025 gives ~0.58 RP/month and makes it affordable after roughly 9 game months — inside the
- * 6-12 month window — without having to touch the Civ stockpile (Civ techs still spend science).
- */
-export const CIV_SCIENCE_TO_RP = 0.0025;
 
 /** Food stockpile cost of one campaign-grown villager (the villager unit's own cost in js/config/civ/civUnits.js). */
 export const CAMPAIGN_VILLAGER_FOOD_COST = Math.max(1, Number(CIV_UNIT_BY_ID.villager?.cost?.food) || 50);
@@ -47,41 +38,6 @@ export const CAMPAIGN_VILLAGER_FOOD_COST = Math.max(1, Number(CIV_UNIT_BY_ID.vil
  * The home settlement's campaign population never drops below villagers * this factor (see the sync below).
  */
 export const CAMPAIGN_PEOPLE_PER_VILLAGER = 8;
-
-function round2(n) {
-  return Math.round(n * 100) / 100;
-}
-
-/**
- * Convert the player civilization's science gained since the last monthly tick into campaign research
- * points. Tracks the last-seen science per faction on `state.history10k.civScienceSeen` so spending
- * science (Civ techs) only lowers the baseline and never causes negative research. Does not remove
- * science from the Civ stockpile.
- * @returns {number} campaign research points added this month
- */
-export function feedCampaignResearchFromCivScience(state) {
-  if (!campaignCivActive(state)) return 0;
-  const f = playerFaction(state);
-  const h10 = state.history10k;
-  if (!f || !h10) return 0;
-  if (!h10.civScienceSeen || typeof h10.civScienceSeen !== 'object' || Array.isArray(h10.civScienceSeen)) {
-    h10.civScienceSeen = {};
-  }
-  const key = String(f.id ?? 'player');
-  const science = Math.max(0, Number(f.stockpile?.science) || 0);
-  const seenRaw = Number(h10.civScienceSeen[key]);
-  const seen = Number.isFinite(seenRaw) && seenRaw >= 0 ? seenRaw : 0;
-  const gainedScience = Math.max(0, science - seen);
-  h10.civScienceSeen[key] = science;
-  const gainedRp = round2(gainedScience * CIV_SCIENCE_TO_RP);
-  if (gainedRp > 0) {
-    h10.researchPoints = round2((Number(h10.researchPoints) || 0) + gainedRp);
-    if (h10.campaign && typeof h10.campaign === 'object') {
-      h10.campaign.researchPerMonth = round2((Number(h10.campaign.researchPerMonth) || 0) + gainedRp);
-    }
-  }
-  return gainedRp;
-}
 
 function countPlayerVillagers(state, factionId) {
   let n = 0;
@@ -192,17 +148,6 @@ export function syncCampaignCivEra(state) {
   if (!campaignCivActive(state)) return null;
   const f = playerFaction(state);
   if (!f) return null;
-  const h10 = state.history10k;
-  if (h10) {
-    if (typeof h10.researchPoints !== 'number' || !Number.isFinite(h10.researchPoints)) h10.researchPoints = 0;
-    if (!h10.civScienceSeen || typeof h10.civScienceSeen !== 'object' || Array.isArray(h10.civScienceSeen)) {
-      h10.civScienceSeen = {};
-    }
-    const scienceKey = String(f.id ?? 'player');
-    if (!Number.isFinite(Number(h10.civScienceSeen[scienceKey]))) {
-      h10.civScienceSeen[scienceKey] = Math.max(0, Number(f.stockpile?.science) || 0);
-    }
-  }
   const target = Math.min(campaignCivEraIndex(state), CIV_ERAS.length - 1);
   if ((Number(f.eraIndex) || 0) >= target) return null;
   const era = CIV_ERAS[target];
@@ -236,4 +181,28 @@ export function creditCampaignCivStockpile(state, cargoId, amount) {
   if (cargoId === 'GOOD') {
     f.stockpile.science = (Number(f.stockpile.science) || 0) + amount * GOOD_SCIENCE_PER_UNIT;
   }
+}
+
+/**
+ * Advance the campaign calendar to the start of the Bronze & Iron Age (at least -3000) once Bronze
+ * Metallurgy is completed, and bring the historical era / player civilization era in step.
+ * Never moves a later save backwards.
+ */
+export function advanceCampaignBronze(state) {
+  const h10 = state && state.history10k;
+  if (!h10 || h10.enabled === false) return null;
+  const bronzeStart = CANONICAL_ERAS[1].startYear; // -3000
+  const current = Number(h10.historicalYear);
+  const year = Math.max(Number.isFinite(current) ? current : bronzeStart, bronzeStart);
+  h10.historicalYear = year;
+  const era = historyEraForYear(year);
+  h10.eraId = era.id;
+  const civEra = syncCampaignCivEra(state);
+  return {
+    year: h10.historicalYear,
+    label: formatHistoryYear(h10.historicalYear),
+    era,
+    eraId: h10.eraId,
+    civEra,
+  };
 }

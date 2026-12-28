@@ -1275,15 +1275,15 @@ export function getFinalUnitSpriteForType(typeId, eraIndex = 0, opts = {}) {
   const mapped = DIR8_MAP[d8] || DIR8_MAP[4];
   const pose = normalizeUnitPose(unitSpriteKindForTypeId(normTypeId), action);
   const sel = { srcDir: mapped.src, mirror: mapped.mirror, dir8: d8, pose, frame, carry: null, sub: 0, phase: null };
-  const spr = getFinalUnitSprite({ id: 0, typeId: normTypeId }, sel, teamColor, era, null);
+  const spr = getFinalUnitSprite({ id: opts.variant ?? 0, typeId: normTypeId }, sel, teamColor, era, null);
   if (!spr) return null;
   if (spr.direct) return Object.assign({}, spr, { flip: Boolean(spr.flip) });
   return spriteToPortraitDescriptor(spr, Boolean(mapped.mirror) && !spr.static);
 }
 
 /** Portrait descriptor (idle, facing S) for HUD icons: final SPRITE / offline atlas sprite, or null when not loaded. */
-export function getUnitPortraitSprite(typeId, eraIndex = 0, teamColor = '#2563eb') {
-  return getFinalUnitSpriteForType(typeId, eraIndex, { action: 'idle', dir8: 4, frame: 0, teamColor });
+export function getUnitPortraitSprite(typeId, eraIndex = 0, teamColor = '#2563eb', variant = 0) {
+  return getFinalUnitSpriteForType(typeId, eraIndex, { action: 'idle', dir8: 4, frame: 0, teamColor, variant });
 }
 
 /* -------------------------------------------------------------------------- */

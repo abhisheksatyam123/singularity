@@ -26,7 +26,7 @@ function deepFreeze(value) {
  *   - index (0..7), id, roman ('I'..'VIII'), name, subtitle, hudTheme
  *   - topResources (4-5 resource descriptors matching real civFactions/company keys)
  *   - radarLenses (4 Transport Route Radar lenses)
- *   - buildGrid (12 items for the 4x3 era build grid referencing real tool/civBuilding IDs)
+ *   - buildGrid (up to 12 items for the 4x3 era build grid referencing real tool/civBuilding IDs)
  *   - legacyTechAgeIndex (0..5), singularityStageIndex (0..4)
  */
 export { CANONICAL_ERAS, normalizeEraId, eraIndexForId, eraIndexForYear };
@@ -48,23 +48,20 @@ export const ERA_REGISTRY = deepFreeze([
       { key: 'science', label: 'Ideas', icon: 'science' },
     ],
     radarLenses: [
-      { id: 'trails', label: 'Dirt Trails', icon: 'road', routeKind: 'road', color: '#d97706' },
       { id: 'rivers', label: 'River Fords', icon: 'water', routeKind: 'water', color: '#38bdf8' },
       { id: 'gather', label: 'Gather Routes', icon: 'supply', routeKind: 'supply', color: '#84cc16' },
       { id: 'patrol', label: 'Perimeter', icon: 'defense', routeKind: 'defense', color: '#ef4444' },
     ],
     buildGrid: [
-      { id: 'stone_road', label: 'Dirt Trail', icon: 'road', actionType: 'tool', targetId: 'road' },
       { id: 'stone_hut', label: 'Mud Hut', icon: 'housing', actionType: 'civBuilding', targetId: 'mud_hut' },
       { id: 'stone_lumber', label: 'Lumber Camp', icon: 'wood', actionType: 'civBuilding', targetId: 'lumber_camp' },
       { id: 'stone_granary', label: 'Granary', icon: 'food', actionType: 'civBuilding', targetId: 'granary' },
       { id: 'stone_storage', label: 'Storage Pit', icon: 'depot', actionType: 'civBuilding', targetId: 'storage_pit' },
+      { id: 'stone_workshop', label: 'Workshop', icon: 'industry', actionType: 'civBuilding', targetId: 'armory_workshop' },
       { id: 'stone_barracks', label: 'Barracks', icon: 'military', actionType: 'civBuilding', targetId: 'barracks' },
       { id: 'stone_wall', label: 'Palisade Wall', icon: 'wall', actionType: 'civBuilding', targetId: 'palisade_wall' },
       { id: 'stone_gate', label: 'Palisade Gate', icon: 'gate', actionType: 'civBuilding', targetId: 'palisade_gate' },
       { id: 'stone_tower', label: 'Watch Tower', icon: 'tower', actionType: 'civBuilding', targetId: 'watch_tower' },
-      { id: 'stone_road_depot', label: 'Cart Depot', icon: 'depot', actionType: 'tool', targetId: 'roadDepot' },
-      { id: 'stone_truck_stop', label: 'Trading Post', icon: 'station', actionType: 'tool', targetId: 'truckStop' },
       { id: 'stone_demolish', label: 'Demolish', icon: 'demolish', actionType: 'tool', targetId: 'demolish' },
     ],
   },
@@ -529,7 +526,7 @@ export function getEraRadarLenses(idOrIndex) {
 }
 
 /**
- * Return the 12 items (4x3 grid) for the given era ID or index.
+ * Return the available items (4x3 grid) for the given era ID or index.
  * @param {string|number|{id?:string,index?:number}|null|undefined} idOrIndex
  */
 export function getEraBuildGrid(idOrIndex) {

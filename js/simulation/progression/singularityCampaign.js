@@ -17,6 +17,7 @@ import {
   SELF_IMPROVEMENT_RATE,
   SINGULARITY_CAPABILITY,
 } from '../../config/progression/singularityCampaign.js';
+import { campaignMatch } from './campaignMatch.js';
 import { HISTORY_10K_ERAS } from '../../config/progression/history10k.js';
 import { ensureHistoryTechState, getHistoryTechBonuses } from './history10kProgression.js';
 import { addFunds, getFunds } from '../company/companyFunds.js';
@@ -119,7 +120,9 @@ export function tickSingularityCampaignMonthly(state) {
   const farmWorkers = Math.min(workers, farmDemand);
   const freeWorkers = workers - farmWorkers;
   const share = SCHOLAR_SHARE_BY_ERA[eraIndexOf(h10)] ?? SCHOLAR_SHARE_BY_ERA[0];
-  const scholars = Math.floor(freeWorkers * share);
+  // The unified campaign tree uses timed projects. Do not reserve workers for unused RP.
+  const unified = campaignMatch(state) && state.civFactions?.some(f => f?.id === 1);
+  const scholars = unified ? 0 : Math.floor(freeWorkers * share);
   const producers = freeWorkers - scholars;
 
   // 2. Economy: producers (crafts, trade, industry) generate wealth; machines multiply output.
@@ -151,7 +154,7 @@ export function tickSingularityCampaignMonthly(state) {
 
   // 4. Research: scholars (and, later, the AI) produce research points.
   const research = scholars * RP_PER_SCHOLAR_MONTH * bonuses.researchMult * aiResearchMultiplier(c);
-  h10.researchPoints = round2((h10.researchPoints || 0) + research);
+  if (!unified) h10.researchPoints = round2((h10.researchPoints || 0) + research);
 
   Object.assign(c, {
     population,

@@ -3,6 +3,7 @@
  * "Continue" resumes the autosave.
  */
 import { el } from '../../core/dom.js';
+import { confirmDiscardGame } from '../../core/save/discardGuard.js';
 import { readSlot, slotMeta } from '../../core/save/storage.js';
 import { date, money } from '../../core/format.js';
 import { SINGULARITY_SCENARIO_ID } from '../../prefs/newGamePrefs.js';
@@ -20,15 +21,16 @@ export function field(label, input) {
 /**
  * @param {import('../../core/app.js').App} app
  */
-export function openNewGame(app) {
+export function openNewGame(app, { fromTitle = false, fresh = false } = {}) {
   // wm.open returns an already-open window as is (its DOM), so rebuild it on every open.
   if (app.wm.windows.has('newGame')) app.wm.close('newGame');
   return app.wm.open('newGame', {
     title: 'New Game',
-    width: 440,
+    width: 510,
+    className: 'ng-setup',
     build(body, win) {
       const seed = /** @type {HTMLInputElement} */ (el('input.input.mono', { type: 'number', value: String(Math.floor(Math.random() * 1e6)) }));
-      const dice = el('button.btn.sm', { type: 'button', text: '🎲', title: 'Random seed', onclick: () => { seed.value = String(Math.floor(Math.random() * 1e6)); } });
+      const dice = el('button.btn.sm.ng-roll', { type: 'button', 'aria-label': 'Random seed', title: 'Random seed', onclick: () => { seed.value = String(Math.floor(Math.random() * 1e6)); } });
       const size = /** @type {HTMLSelectElement} */ (el('select.input', null,
         el('option', { value: '64', text: '64 × 64 (small)' }),
         el('option', { value: '96', text: '96 × 96 (medium)' }),
@@ -37,16 +39,16 @@ export function openNewGame(app) {
         el('option', { value: '160', text: '160 × 160 (huge)' }),
         el('option', { value: '192', text: '192 × 192 (huge)' })));
       size.value = '112';
-      const desc = el('div.scenario-desc.ng-scenario-desc', { text: 'Stone Age: start with a small settlement and grow.' });
+      const desc = el('div.scenario-desc.ng-scenario-desc', { text: 'Start a Stone Age settlement in 8000 BCE.' });
 
       const launchGame = async () => {
+        if (fromTitle && !fresh && !(await confirmDiscardGame(app.game))) return;
         const s = Number(size.value);
-        win.close();
         await app.newGame({
           scenario: SINGULARITY_SCENARIO_ID,
           seed: Number(seed.value) || 1,
           width: s, height: s,
-        });
+        }, { openTech: !fromTitle });
       };
 
       body.append(
@@ -56,7 +58,7 @@ export function openNewGame(app) {
       const start = el('button.btn.primary', { type: 'button', text: 'Start new game' });
       start.addEventListener('click', () => launchGame());
       const row = el('div.btn-row', null, start);
-      const meta = slotMeta('autosave');
+      const meta = !fromTitle && slotMeta('autosave');
       if (meta) {
         row.appendChild(el('button.btn', { type: 'button', text: `Continue (${date(meta.date)}, ${money(meta.money)})`, onclick: async () => {
           const status = readSlot('autosave');

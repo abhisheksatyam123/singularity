@@ -45,9 +45,9 @@ export function setupInput(app, canvas, shortcuts) {
   let lastPingAt = 0;
   /** @type {Map<number,{x:number,y:number}>} active touches for pinch zoom */
   const touches = new Map();
-  let pinchDist = 0;
-  // W14c: a touch that moves more than TAP_PX (summed) is a pan, never a tap; a multi-finger gesture never ends in a tap.
-  const TAP_PX = 8;
+  let pinchDist = 0, pinchFrame = 0;
+  // Hold the camera still inside tap slop. Once a drag starts it can never become a tap.
+  const TAP_PX = 14;
   const ZOOM_MIN = 0.5, ZOOM_MAX = 2.6;
   let gestureMulti = false;
   let zoomSum = 0, zoomAt = 0, zoomStepAt = 0;
@@ -138,19 +138,28 @@ export function setupInput(app, canvas, shortcuts) {
 
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
+  /** Give up the line being drawn. Tools that keep a plan lose only that line, the others start over. */
+  const dropStroke = () => {
+    if (!app.tool?.cancelStroke) app.tool?.cancel();
+    else if (app.tool.cancelStroke()) app.toast?.('Line dropped', 'info');
+  };
+
   canvas.addEventListener('pointerdown', (e) => {
+    if (touches.size && e.pointerType !== 'touch') return;
     canvas.focus();
     const p = local(e);
     if (e.pointerType === 'touch') {
       try { canvas.setPointerCapture?.(e.pointerId); } catch { /* ignore */ }
       touches.set(e.pointerId, p);
       if (touches.size >= 2) gestureMulti = true;
+      if (touches.size > 2) return;
       if (touches.size === 2) {
         const [a, b] = Array.from(touches.values());
+        zoomSum = 0;
         pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
-        if (selTouch) { selTouch = null; app.rtsController?.cancel?.(); }
+        if (selTouch) { selTouch = null; app.rtsController?.cancelGesture?.(); }
         if (rtsDrag) { rtsDrag = false; rtsDownAt = null; app.rtsController?.cancel?.(); }
-        if (app.tool && leftDown) app.tool.cancel();
+        if (leftDown) dropStroke();
         leftDown = false;
         panning = true; rightPan = false; panX = (a.x + b.x) / 2; panY = (a.y + b.y) / 2; panMoved = 0;
         return;
@@ -176,7 +185,8 @@ export function setupInput(app, canvas, shortcuts) {
     // Right button: drag pans seamlessly even with an active tool; a stationary right-click (panMoved < 4) cancels the tool on pointerup.
     if (e.button === 2 && leftDown) {
       leftDown = false;
-      if (app.tool) app.tool.cancel();
+      dropStroke();
+      return;
     }
     // W14c Select mode (HUD toggle, touch only): one finger drags a selection box instead of panning.
     if (e.pointerType === 'touch' && !app.tool && touches.size === 1 && app.rtsController?.isActive?.()
@@ -201,11 +211,11 @@ export function setupInput(app, canvas, shortcuts) {
       return;
     }
     if (!app.tool && app.rtsController?.isActive?.()) {
+      const pre = app.rtsController.getSelection?.();
       if (app.rtsController.handlePointerDown(p, e)) {
         rtsDrag = true;
-        const pre = app.rtsController.getSelection?.();
         // a pending build placement or armed attack-move consumes this click; never open a transit window for it
-        rtsDownAt = { x: p.x, y: p.y, shift: !!e.shiftKey, consumed: !!(pre?.pendingBuildTypeId || pre?.attackMoveArmed) };
+        rtsDownAt = { x: p.x, y: p.y, shift: !!e.shiftKey, consumed: !!(pre?.pendingBuildTypeId || pre?.attackMoveArmed || pre?.moveArmed || pre?.gatherArmed || pre?.rallyArmed) };
         return;
       }
     }
@@ -218,17 +228,26 @@ export function setupInput(app, canvas, shortcuts) {
 
   canvas.addEventListener('pointermove', (e) => {
     const p = local(e);
+    if (touches.size && e.pointerType !== 'touch') return;
     if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
       touches.set(e.pointerId, p);
+      if (touches.size > 2) return;
       if (touches.size === 2) {
         const [a, b] = Array.from(touches.values());
-        const d = Math.hypot(a.x - b.x, a.y - b.y);
         const cx = (a.x + b.x) / 2, cy = (a.y + b.y) / 2;
-        const prevDist = pinchDist;
-        if (pinchDist > 0) zoomBy(d / pinchDist, cx, cy);
-        pinchDist = d;
+        // Both fingers report separately. Measure their net spread once per frame,
+        // not the transient stretch halfway through a parallel swipe.
+        if (!pinchFrame) pinchFrame = requestAnimationFrame(() => {
+          pinchFrame = 0;
+          if (touches.size !== 2 || !pinchDist) return;
+          const [u, v] = Array.from(touches.values());
+          const span = Math.hypot(u.x - v.x, u.y - v.y);
+          if (span < 12 || Math.abs(span - pinchDist) < Math.max(10, pinchDist * 0.08)) return;
+          zoomBy(span / pinchDist, (u.x + v.x) / 2, (u.y + v.y) / 2);
+          pinchDist = span;
+        });
         app.renderer.camera.pan(panX - cx, panY - cy);
-        panMoved += Math.abs(panX - cx) + Math.abs(panY - cy) + Math.abs(d - prevDist);
+        panMoved += Math.abs(panX - cx) + Math.abs(panY - cy);
         app.follow(null);
         panX = cx; panY = cy;
         return;
@@ -243,6 +262,8 @@ export function setupInput(app, canvas, shortcuts) {
       return;
     }
     if (panning) {
+      const threshold = e.pointerType === 'touch' ? TAP_PX : 4;
+      if (!panMoved && Math.hypot(panX - p.x, panY - p.y) < threshold) return;
       app.renderer.camera.pan(panX - p.x, panY - p.y);
       panMoved += Math.abs(panX - p.x) + Math.abs(panY - p.y);
       panX = p.x; panY = p.y;
@@ -274,17 +295,29 @@ export function setupInput(app, canvas, shortcuts) {
   };
 
   const release = (e) => {
+    if (touches.size && e.pointerType !== 'touch') return;
+    if (e.pointerType === 'touch' && !touches.has(e.pointerId)) return;
     releaseCapture(e.pointerId);
     touches.delete(e.pointerId);
+    if (touches.size >= 2) {
+      const [a, b] = Array.from(touches.values());
+      panX = (a.x + b.x) / 2; panY = (a.y + b.y) / 2;
+      pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+      return;
+    }
     if (touches.size < 2) pinchDist = 0;
     if (selTouch && selTouch.id === e.pointerId) {
       const st = selTouch; selTouch = null;
       const q = local(e);
-      if (st.started) app.rtsController.handlePointerUp(q, e);
-      else {
-        if (rtsSelectionEmpty()) tryPetAtScreen(q);
-        app.wm?.close?.('tileInfo');
-        if (app.rtsController.handleTap?.(q, e) && rtsSelectionEmpty() && transitHit(q)) click(q);
+      // Box mode is selection-only. A tap is Shift-click, so adding a unit never needs a drag.
+      if (st.started) {
+        app.rtsController.handlePointerUp(q, e);
+        if (app.rtsController.selectedUnitIds?.length > 0) {
+          app.rtsController.setTouchSelectMode?.(false);
+        }
+      } else if (Math.hypot(q.x - st.x, q.y - st.y) < TAP_PX) {
+        const toggle = { pointerType: 'touch', shiftKey: true };
+        if (app.rtsController.handlePointerDown(q, toggle)) app.rtsController.handlePointerUp(q, toggle);
       }
       return;
     }
@@ -298,6 +331,8 @@ export function setupInput(app, canvas, shortcuts) {
     try {
       const p = local(e);
       if (panning) {
+        // A fast flick can deliver only down/up, without an intermediate move.
+        panMoved = Math.max(panMoved, Math.hypot(p.x - panX, p.y - panY));
         const wasRightClickSpline = rightPan && panMoved < 4 && !!app.splineBuildTool?.isArmed?.();
         const wasRightClickCancel = rightPan && panMoved < 4 && !!app.tool;
         const wasRightClickRts = rightPan && panMoved < 4 && !app.tool && !!app.rtsController?.isActive?.();
@@ -374,13 +409,13 @@ export function setupInput(app, canvas, shortcuts) {
     if (e.pointerType === 'touch' && touches.size === 0 && app.renderer?.overlay) {
       app.renderer.overlay.hover = null;
     }
-    if (app.tool) app.tool.cancel();
+    dropStroke();
   });
   canvas.addEventListener('pointerleave', () => { if (!leftDown && !panning) { app.renderer.overlay.hover = null; app.rtsController?.handlePointerMove?.(null); } });
 
   const rtsSelectionEmpty = () => {
     const sel = app.rtsController?.getSelection?.();
-    return !sel || (!sel.selectedUnitIds?.length && sel.selectedBuildingId == null && sel.selectedTreeTile == null && sel.selectedResourceId == null);
+    return !sel || (!sel.selectedUnitIds?.length && sel.selectedBuildingId == null && sel.selectedTreeTile == null && sel.selectedResourceId == null && sel.selectedAnimalId == null);
   };
 
   /** True when the point is over a label, a visible vehicle, or a station/depot tile (not hq/industry/empty ground). */
@@ -421,7 +456,13 @@ export function setupInput(app, canvas, shortcuts) {
   canvas.addEventListener('wheel', (e) => {
     e.preventDefault();
     const p = local(e);
-    // proportional + clamped so trackpads / smooth wheels glide instead of jumping; ctrl+wheel (trackpad pinch) is faster
+    // Pixel scroll streams from trackpads pan; preserve notched wheels and Ctrl/pinch.
+    if (!e.ctrlKey && !e.metaKey && e.deltaMode === 0 &&
+        (e.deltaX || Math.abs(e.deltaY) < 80 || !Number.isInteger(e.deltaY))) {
+      app.follow(null);
+      app.renderer.camera.pan(e.deltaX, e.deltaY);
+      return;
+    }
     const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 100 : e.deltaY;
     const k = e.ctrlKey ? 0.01 : 0.0018;
     zoomBy(Math.max(0.8, Math.min(1.25, Math.exp(-dy * k))), p.x, p.y);
@@ -480,10 +521,9 @@ export function setupInput(app, canvas, shortcuts) {
         app.ui?.refreshToolbar?.();
       } else if (app.tool) {
         app.setTool(null);
-      } else if (app.rtsController?.isActive?.() && app.rtsController.cancel()) {
-        // Cancelled pending Civ+RTS build placement
       } else if (!app.wm.closeTop()) {
-        app.selectStation(null);
+        const rts = app.rtsController;
+        if (!rts?.isActive?.() || !rts.handleKeyDown?.(e)) app.selectStation(null);
       }
       e.preventDefault();
       return;
@@ -534,7 +574,8 @@ export function setupInput(app, canvas, shortcuts) {
     panning = false; rightPan = false; panMoved = 0;
     leftDown = false; rtsDrag = false; downWithTool = false;
     app.rtsController?.cancel?.();
-    touches.clear(); pinchDist = 0;
+    touches.clear(); pinchDist = 0; gestureMulti = false;
+    selTouch = null; rtsDownAt = null;
     app.tool?.cancel?.();
   });
 

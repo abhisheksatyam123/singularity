@@ -80,7 +80,8 @@ export function createCivRtsHud({ game, renderer, rtsController, splineBuildTool
   const orders = createCampaignOrders(ctx);
   const { el: armCatcher } = orders;
 
-  const techModal = ctx.modals.add('tech', createTechTreeModal(ctx)).el;
+  const techModalController = createTechTreeModal(ctx);
+  const techModal = ctx.modals.add('tech', techModalController).el;
   const diploModal = ctx.modals.add('diplomacy', createDiplomacyModal(ctx)).el;
   const warStatsModal = ctx.modals.add('warStats', createWarStatsModal(ctx)).el;
   const skirmishModal = ctx.modals.add('skirmish', createSkirmishModal(ctx)).el;
@@ -208,6 +209,7 @@ export function createCivRtsHud({ game, renderer, rtsController, splineBuildTool
   }
 
   function destroy() {
+    techModalController.destroy?.();
     if (typeof document !== 'undefined' && document.body?.classList) {
       document.body.classList.remove('civ-rts-active');
     }

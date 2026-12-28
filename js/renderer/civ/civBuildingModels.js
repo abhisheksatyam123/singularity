@@ -425,35 +425,64 @@ export function skipLegacyPainted(typeId, era) {
   return false;
 }
 
-/** Foundation slab under every construction stage (matches footprint); drawn before the rising building. */
-function drawConstructionSlab(ctx, baseRx, baseRy) {
+/** Era-appropriate foundation under construction: dug earth in Stone/Bronze Age, stone/concrete in later eras. */
+function drawConstructionSlab(ctx, baseRx, baseRy, eraIndex = 0) {
+  if (eraIndex <= 1) {
+    // Stone & Bronze Age: compact dug dirt/earth patch (no bulky slab)
+    drawIsoDiamond(ctx, 0, 2.2, baseRx * 0.62, baseRy * 0.62, 'rgba(101, 74, 44, 0.65)', 'rgba(66, 46, 26, 0.6)', 0.75);
+    return;
+  }
+  if (eraIndex <= 3) {
+    // Classical & Medieval: packed earth & cobble footing
+    drawIsoPrism(ctx, 0, 3, baseRx * 0.94, baseRy * 0.94, 1.8, '#9e927d', '#7d725f', '#5e5546', 'rgba(15,23,42,0.35)');
+    return;
+  }
   drawIsoPrism(ctx, 0, 3, baseRx * 0.96, baseRy * 0.96, 2.4, '#b8b2a4', '#8c8576', '#6b6558', 'rgba(15,23,42,0.4)');
 }
 
-function drawConstructionStage(ctx, baseRx, baseRy, roofH, pct, timeSec, skipBar = false) {
+function drawConstructionStage(ctx, baseRx, baseRy, roofH, pct, timeSec, skipBar = false, eraIndex = 0) {
   const p = clamp(pct, 0, 1);
   const progressBarY = -Math.max(18, roofH * p) - 14;
 
-  // Stage 1 (0–33%): Foundation pad, corner stakes, perimeter rope & material stacks
+  // Stage 1 (0–33%): Era-appropriate ground site, corner stakes & raw timber/stone materials
   if (p < 0.34) {
-    drawIsoDiamond(ctx, 0, 2, baseRx * 0.9, baseRy * 0.9, 'rgba(148,163,184,0.45)', '#a16207', 1.1);
+    if (eraIndex <= 1) {
+      // Dug dirt clods & shallow trench marks
+      ctx.fillStyle = 'rgba(72, 50, 29, 0.65)';
+      ctx.beginPath();
+      ctx.ellipse(-baseRx * 0.25, 2.5, 3.2, 1.6, 0, 0, Math.PI * 2);
+      ctx.ellipse(baseRx * 0.28, 1.2, 2.8, 1.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      drawIsoDiamond(ctx, 0, 2, baseRx * 0.9, baseRy * 0.9, 'rgba(148,163,184,0.45)', '#a16207', 1.1);
+    }
+    const sr = eraIndex <= 1 ? 0.48 : 0.72;
+    const sh = eraIndex <= 1 ? 3.5 : 6;
     const stakes = [
-      [-baseRx * 0.75, 2],
-      [baseRx * 0.75, 2],
-      [0, 2 - baseRy * 0.75],
-      [0, 2 + baseRy * 0.75],
+      [-baseRx * sr, 2],
+      [baseRx * sr, 2],
+      [0, 2 - baseRy * sr],
+      [0, 2 + baseRy * sr],
     ];
-    ctx.strokeStyle = '#78350f';
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = '#6b3e1b';
+    ctx.lineWidth = eraIndex <= 1 ? 1.1 : 1.5;
     for (const [sx, sy] of stakes) {
       ctx.beginPath();
       ctx.moveTo(sx, sy);
-      ctx.lineTo(sx, sy - 7);
+      ctx.lineTo(sx, sy - sh);
       ctx.stroke();
     }
-    // Timber / stone stack on foundation
-    drawIsoPrism(ctx, -4, 3, 5, 3, 2.8, '#d6a36c', '#92400e', '#78350f');
-    drawIsoPrism(ctx, 5, 1, 4, 3, 2.5, '#cbd5e1', '#94a3b8', '#64748b');
+    // Compact timber/stone materials
+    if (eraIndex <= 1) {
+      drawIsoPrism(ctx, -2.0, 2.4, 2.6, 1.4, 1.3, '#b9824a', '#855123', '#613917');
+      ctx.fillStyle = '#7c756b';
+      ctx.beginPath();
+      ctx.ellipse(2.6, 1.8, 1.8, 1.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      drawIsoPrism(ctx, -3.5, 2.8, 4.5, 2.4, 2.2, '#b9824a', '#855123', '#613917');
+      drawIsoPrism(ctx, 5, 1, 4, 3, 2.5, '#cbd5e1', '#94a3b8', '#64748b');
+    }
   } else {
     // Stage 2 (33–66%) & Stage 3 (66–99%): Vertical scaffolding & cross-braces
     const scafH = Math.max(12, roofH * (p < 0.67 ? 0.68 : 0.96));
@@ -1312,7 +1341,6 @@ function drawWatchtowerModel(ctx, eraIndex, nightAlpha, timeSec, teamColor) {
   return 34;
 }
 
-
 function drawGatehouseModel(ctx, eraIndex, nightAlpha, timeSec, teamColor) {
   const isSciFi = eraIndex >= 7;
   const wallL = isSciFi ? '#1e293b' : '#94a3b8';
@@ -1610,7 +1638,7 @@ export function drawCivBuildingModel(ctx, building, opts = {}) {
       ctx.save();
       ctx.translate(x, y);
       ctx.scale(scale, scale);
-      drawConstructionSlab(ctx, baseRx, baseRy);
+      drawConstructionSlab(ctx, baseRx, baseRy, era);
       ctx.restore();
     }
     const roofHeight = scaffoldEntry
@@ -1620,7 +1648,7 @@ export function drawCivBuildingModel(ctx, building, opts = {}) {
       ctx.save();
       ctx.translate(x, y);
       ctx.scale(scale, scale);
-      if (pct < 1) drawConstructionStage(ctx, baseRx, baseRy, roofHeight, pct, timeSec, opts?.skipProgressBar);
+      if (pct < 1) drawConstructionStage(ctx, baseRx, baseRy, roofHeight, pct, timeSec, opts?.skipProgressBar, era);
       if (pct >= 0.34 && hpRatio < 0.75) drawDamageOverlay(ctx, roofHeight, hpRatio, timeSec, opts?.solidSmoke);
       ctx.restore();
     }
@@ -1636,7 +1664,7 @@ export function drawCivBuildingModel(ctx, building, opts = {}) {
   if (!opts?.skipGroundShadow) drawGroundFootprint(ctx, baseRx, baseRy, era, fw, fh, slopeDrop, typeId + ':' + (building.id ?? ''), contactOnly);
 
   let roofHeight = 22;
-  if (pct < 1) drawConstructionSlab(ctx, baseRx, baseRy);
+  if (pct < 1) drawConstructionSlab(ctx, baseRx, baseRy, era);
 
   // Stage 1 construction (< 34%): only foundation + stakes (hide full building silhouette)
   if (pct >= 0.34) {
@@ -1768,7 +1796,7 @@ export function drawCivBuildingModel(ctx, building, opts = {}) {
 
   // 3-Stage Construction Scaffolding when incomplete
   if (pct < 1) {
-    drawConstructionStage(ctx, baseRx, baseRy, roofHeight, pct, timeSec, opts?.skipProgressBar);
+    drawConstructionStage(ctx, baseRx, baseRy, roofHeight, pct, timeSec, opts?.skipProgressBar, era);
   }
 
   // Damage cracks, smoke & fire states when HP < 75%

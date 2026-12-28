@@ -28,7 +28,7 @@ import { logger } from '../../core/logger.js';
 export function openSettings(app) {
   return app.wm.open('settings', {
     title: 'Settings',
-    width: 380,
+    width: 640,
     build(body) {
       const state = () => app.game.state;
       const applySetting = (key, value) => {
@@ -288,7 +288,7 @@ export function openSettings(app) {
           } });
           inner.push(row);
         }
-        const det = /** @type {HTMLDetailsElement} */ (el('details.set-group', { open: true }, el('summary', { text: g.title }), el('p.muted.small', { text: g.help }), ...inner));
+        const det = /** @type {HTMLDetailsElement} */ (el('details.set-group', { open: g.id === 'interface' }, el('summary', { text: g.title }), el('p.muted.small', { text: g.help }), ...inner));
         det.dataset.group = g.id;
         groupEls.push(det);
       }

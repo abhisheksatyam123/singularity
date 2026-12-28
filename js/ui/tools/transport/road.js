@@ -1,4 +1,5 @@
 /** Road building tool (L, diagonal, curve or circle; C cycles shape; X toggles convert road to tram). */
+import { usesFootpaths } from '../../../simulation/transport/road/roadSurface.js';
 import { createLineTool } from '../lineDrag.js';
 import { getSetting } from '../../../simulation/core/settings.js';
 import { campaignActive } from '../../../simulation/industry/campaignIndustries.js';
@@ -62,4 +63,18 @@ export function createRoadTool(app) {
     return inner ? inner(e) : false;
   };
   return tool;
+}
+
+// Keep the line preview and undo, without sharing saved highway/bridge settings.
+export function createFootpathTool(app) {
+  const tool = createLineTool(app, {
+    id: 'footpath', label: 'Footpath', layer: 'road', sound: 'build', tiles: lTiles,
+    hint: 'Drag across dry ground to mark a footpath.', summary: () => 'Footpath',
+    command: (g, x0, y0, x1, y1, opts) => {
+      if (!usesFootpaths(g.state)) return { ok: false, error: 'Choose a road for this era.' };
+      return g.buildRoad(x0, y0, x1, y1, { ...opts, roadSurface: 'dirt', autoBridge: false, staged: false });
+    },
+  });
+  tool.setOption('roadSurface', 'dirt');
+  return { ...tool, hint: tool.hint.main, key: () => false, setOption: () => {} };
 }

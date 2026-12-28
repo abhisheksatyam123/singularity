@@ -32,7 +32,7 @@ export function cleanCampaignShore(map, water) {
     for (let j = 0; j < tail; j++) {
       const tile = tiles[queue[j]];
       tile.terrain = water ? 'grass' : 'water';
-      tile.height = 0;
+      tile.height = water ? 1 : 0;
     }
     changed += tail;
   }

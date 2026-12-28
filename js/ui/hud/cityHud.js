@@ -255,9 +255,9 @@ export function createCityHud(app, hostEl = null) {
   }, el('span.pill-dot'), historyFoodLbl);
   const historyTechBtn = el('button.city-pill.city-pill-history-tech', {
     type: 'button',
-    title: 'Open 10,000-Year History, Wilderness & Tech window',
-    onclick: () => openWin('history10k'),
-  }, el('span.pill-dot'), el('span.mono', { text: 'History & Tech' }));
+    title: 'Open the Tech Tree',
+    onclick: () => document.dispatchEvent(new CustomEvent('campaign-open-tech', { detail: {} })),
+  }, el('span.pill-dot'), el('span.mono', { text: 'Tech Tree' }));
   const singularityBtn = el('button.city-pill.city-pill-singularity', {
     type: 'button',
     title: 'Open The Singularity Core Endgame window',

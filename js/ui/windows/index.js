@@ -1,3 +1,4 @@
+import { usesFootpaths } from '../../simulation/transport/road/roadSurface.js';
 /**
  * Window registry: lazily loads each window module on first open so Vite code-splits
  * UI windows out of the main bundle.
@@ -135,7 +136,18 @@ function loadWindow(name) {
  * @param {any} [arg]
  * @returns {any}
  */
+// Campaign: research, unlocks and history all live in the one Tech Tree.
+const CAMPAIGN_TECH_WINDOWS = new Set(['history10k', 'singularity']);
 export function openWindow(app, name, arg) {
+  if (name === 'roadBuilder' && usesFootpaths(app?.game?.state)) {
+    if (app.tool?.id !== 'footpath') app.setTool?.('road');
+    return null;
+  }
+  const campaign = !!app?.game?.state?.history10k?.enabled;
+  if (campaign && (CAMPAIGN_TECH_WINDOWS.has(name) || (name === 'supplyChain' && arg === 'research'))) {
+    if (typeof document !== 'undefined') document.dispatchEvent(new CustomEvent('campaign-open-tech', { detail: {} }));
+    return null;
+  }
   if (!Object.prototype.hasOwnProperty.call(LOADERS, name)) {
     if (!logger.warn('window', `Unknown window ${name}`)) console.warn('Unknown window', name);
     return null;

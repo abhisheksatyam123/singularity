@@ -38,7 +38,7 @@ export const EXTRA_KEYS = Object.freeze(['towns', 'company', 'news', 'history10k
   'citizenNeeds', 'population', 'workforce', 'customs', 'economy', 'fuelNetwork']);
 
 /** Commands run by the worker only; the mirror gets the outcome with the next snapshot. */
-export const ROUTED_COMMANDS = Object.freeze(['civOrder', 'civSetStance', 'civSetFormation', 'civBuild', 'civTrain',
+export const ROUTED_COMMANDS = Object.freeze(['civOrder', 'civSetStance', 'civSetFormation', 'civBuild', 'civTrain', 'civCraftGear', 'civCancelCraft', 'civClearCraftQueue', 'civSetArmoryTarget', 'civSetCommander', 'civEquipUnits',
   'civResearch', 'civAdvanceEra', 'civSetRally', 'civSetRallyPoint', 'civSetDiplomacy', 'civSendTribute', 'civSpyAction',
   'civToggleTradePact', 'civEmbarkUnit', 'civDisembarkTransport', 'civLaunchMissile', 'civCarrierSortie', 'civShowError']);
 

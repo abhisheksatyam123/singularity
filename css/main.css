@@ -443,85 +443,6 @@ html.hc .tb-fly-h { color: #ffffff; border-color: #ffffff; }
 .tb-menu-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
 .tb-menu-btn:active { transform: translateY(1px); box-shadow: 0 0 0 #0e0d0b; }
 .tb-menu-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.tm-overlay {
-  position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center;
-  padding: max(8px, env(safe-area-inset-top)) 10px max(8px, env(safe-area-inset-bottom));
-  background: rgba(12, 11, 10, 0.72); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
-}
-.tm-panel {
-  width: min(440px, 100%); max-height: 100%; overflow: auto; box-sizing: border-box;
-  background: var(--panel); border: 1px solid var(--border-strong);
-  border-top: 3px solid var(--signal-red); border-radius: var(--radius-md);
-  box-shadow: 0 22px 56px rgba(0, 0, 0, 0.8), var(--edge-highlight);
-  backdrop-filter: var(--panel-blur); -webkit-backdrop-filter: var(--panel-blur);
-  padding: 14px 16px 12px; color: var(--ink);
-}
-.tm-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
-.tm-logo {
-  font: 800 22px var(--mono); color: #fffaf0;
-  background: linear-gradient(180deg, #e05330 0%, #b83618 100%);
-  border: 1px solid #f08a6b;
-  border-radius: var(--radius); padding: 8px 10px; flex-shrink: 0;
-  box-shadow: 0 2px 0 #0e0d0b, inset 0 1px 0 rgba(255, 255, 255, 0.22);
-}
-.tm-title h1 { margin: 0; font-size: 22px; letter-spacing: 0.03em; color: var(--ink); }
-.tm-title p { margin: 2px 0 0; color: var(--ink-muted); }
-.tm-menu { display: grid; grid-template-columns: 1fr; gap: 6px; }
-.tm-btn {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; text-align: left;
-  padding: 8px 12px; min-height: 44px; box-sizing: border-box; min-width: 0; white-space: normal;
-}
-.tm-btn.primary { border-color: var(--accent); }
-.tm-btn-republic {
-  border-color: rgba(217, 72, 38, 0.55);
-  background: linear-gradient(180deg, rgba(184, 74, 57, 0.16), var(--panel-elev));
-  color: var(--ink);
-  border-radius: var(--radius);
-}
-.tm-btn-republic:hover {
-  border-color: rgba(240, 110, 80, 0.80);
-  background: linear-gradient(180deg, rgba(184, 74, 57, 0.26), var(--panel-raise));
-}
-.tm-btn-nation {
-  border-color: var(--accent-border);
-  background: linear-gradient(180deg, rgba(224, 161, 43, 0.16), var(--panel-elev));
-  color: var(--ink);
-  border-radius: var(--radius);
-}
-.tm-btn-nation:hover {
-  border-color: var(--accent);
-  background: linear-gradient(180deg, rgba(224, 161, 43, 0.26), var(--panel-raise));
-}
-.tm-story-scenarios,
-.tm-stress {
-  grid-column: 1 / -1;
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  align-items: center;
-  margin: 2px 0;
-}
-.tm-btn-label { font-weight: 700; font-size: 14px; }
-.tm-btn-label, .tm-btn-hint { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-.tm-btn-hint { font-size: 11px; opacity: 0.78; }
-.tm-foot { margin-top: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-.tm-foot p { margin: 0; line-height: 1.35; }
-/* wide (landscape phone, laptop): two columns so the panel stays short */
-@media (min-width: 620px) and (min-height: 500px) {
-  .tm-panel { width: min(600px, 100%); }
-  .tm-menu { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-}
-/* short landscape phones: hide hints, tighten the head */
-@media (max-height: 460px) {
-  .tm-head { margin-bottom: 6px; }
-  .tm-logo { font-size: 16px; padding: 5px 7px; }
-  .tm-title h1 { font-size: 17px; }
-  .tm-title p, .tm-btn-hint { display: none; }
-  .tm-btn { min-height: 36px; padding: 6px 10px; }
-  .tm-panel { padding: 10px 12px 8px; }
-  .tm-foot { margin-top: 6px; }
-}
-
 /* ---- accessibility (js/ui/prefs/a11yPrefs.js: <html> gets --ui-scale, .hc, .reduce-motion) ---- */
 /* UI scale: CSS zoom on the chrome only (toolbar, status bar, flyouts, windows). The map canvas is not zoomed.
    At the default 1 these are identity, so nothing changes unless the user picks another scale. */
@@ -541,9 +462,6 @@ html.hc #toolbar, html.hc #statusbar, html.hc .tb-flyout, html.hc .win, html.hc 
 html.hc .tb-btn, html.hc .tb-fly-item, html.hc .win-header { border-color: #ffffff; }
 html.hc #minimap-wrap { background: #000000; border-color: #ffffff; border-top-color: #ffd447; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
 html.hc #minimap { background: #000000; border-color: #ffffff; box-shadow: none; }
-html.hc .tm-panel { background: #000000; border: 2px solid #ffffff; border-top: 3px solid #ffd447; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
-html.hc .tm-btn-republic, html.hc .tm-btn-nation { background: #000000; border-color: #ffffff; color: #ffffff; }
-html.hc .tm-btn-republic:hover, html.hc .tm-btn-nation:hover { background: #1e1e1e; border-color: #ffd447; }
 html.hc .muted, html.hc .win-h, html.hc .set-help { color: #e2e8f0 !important; }
 html.hc button:focus-visible, html.hc select:focus-visible, html.hc input:focus-visible, html.hc textarea:focus-visible, html.hc summary:focus-visible, html.hc .tb-btn:focus-visible { outline: 3px solid #ffff00; outline-offset: 2px; }
 html.hc .cmd-palette {

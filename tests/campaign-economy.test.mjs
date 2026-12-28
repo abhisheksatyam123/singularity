@@ -34,9 +34,19 @@ const villagers = (g) => g.state.civUnits.filter((u) => u.typeId === 'villager' 
 const money = (g) => g.state.company.money;
 const stock = (g, k) => g.state.civFactions[0].stockpile[k] || 0;
 
-// 1. Direct payment when queued in every era (road 60,50 -> 55,50: 6 tiles; 5 wood in eras 0-1, 5 stone in 2-5).
+// Stone Age trails go straight onto the map, with or without selected villagers.
+for (const selected of [false, true]) {
+  const g = campaign(0);
+  const before = stock(g, 'wood');
+  const r = g.buildRoad(60, 50, 55, 50, selected ? { builderIds: villagers(g), roadSurface: 'dirt' } : { builderIds: [] });
+  const tiles = g.state.map.tiles.slice(50 * g.state.map.width + 55, 50 * g.state.map.width + 61);
+  check(r.ok && !r.staged && !g.state.construction?.jobs?.length && stock(g, 'wood') === before - 6
+    && tiles.every(t => t.road && t.roadSurface === 'dirt'), 'instant dirt trail, villagers selected: ' + selected);
+}
+
+// 1. Direct payment when queued in later eras.
 const expectedGoods = [6, 6, 6, 6, 6, 6];
-for (let era = 0; era <= 5; era++) {
+for (let era = 1; era <= 5; era++) {
   const g = campaign(era);
   const resKey = era <= 1 ? 'wood' : 'stone';
   const m0 = money(g), q0 = stock(g, resKey);
@@ -53,7 +63,7 @@ for (let era = 0; era <= 5; era++) {
 
 // 2. Undo of a queued road returns money, goods and removes the job.
 {
-  const g = campaign(0);
+  const g = campaign(1);
   const m0 = money(g), w0 = stock(g, 'wood');
   const r = g.buildRoad(60, 50, 55, 50, { builderIds: villagers(g) });
   const u = g.undo();

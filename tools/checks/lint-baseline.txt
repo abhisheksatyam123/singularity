@@ -84,7 +84,6 @@
 1 js/simulation/transport/signals/pathSignals.js no-unused-vars _
 1 js/simulation/transport/signals/pathSignals.js no-unused-vars k
 1 js/simulation/transport/signals/signals.js no-unused-vars _
-1 js/ui/hud/singularityHud.js no-unused-vars inspActs
 1 js/ui/hud/singularityHud.js no-unused-vars mine
 1 js/ui/hud/singularityHud.js no-unused-vars ordTitle
 1 js/ui/windows/civ/civModelViewer.js no-unused-vars buildFallbackPose

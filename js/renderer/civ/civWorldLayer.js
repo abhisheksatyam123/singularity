@@ -17,6 +17,8 @@ import {
 } from './civSprites.js';
 import { drawCivBuildingModel, skipLegacyPainted } from './civBuildingModels.js';
 import { gpuAddBuildingState } from './pixelBuildingStates.js';
+import { isPalisade, wallLinks } from '../../config/civ/palisade.js';
+import { drawPalisade, gateItems } from './palisadeSprites.js';
 import { getPaintedBuilding } from '../core/paintedSprites.js';
 import { getStaticSprite, statics as spriteStaticStats } from '../core/staticSprites.js';
 import { personFlip, personFrameKey, personHeadHeight, personKindFor, personSlot } from './pixelPeople.js';
@@ -70,7 +72,8 @@ import { PIXEL_UNITS, drawPixelSprite, pixelDrawnSlot, pixelImage, pixelSlot, pi
 import { createPixelOverlay, buildAuraCanvas } from './pixelOverlay.js';
 import { drawGroundFloraPass } from './civGroundFlora.js';
 import { getTerritoryBorderSegments } from '../../simulation/civ/world/civTerritory.js';
-import { getDayHour } from '../../simulation/world/dayCycle.js';
+import { collectSettlementLight } from './settlementLights.js';
+import { isReduceMotion } from '../transport/vehicleFx.js';
 import { isUnitStealthedTo } from '../../simulation/civ/combat/civNaval.js';
 import { tileToScreen, screenToTileFloat, TILE_W, HALF_W, HALF_H, HEIGHT_STEP } from '../core/iso.js';
 import { GENERAL_AURA_RADIUS, SHAMAN_HEALING_PULSE } from '../../config/civ/civUnits.js';
@@ -111,17 +114,6 @@ function resolveFactionColor(factionId, factionColorById) {
 
 function clamp(v, min, max) {
   return v < min ? min : v > max ? max : v;
-}
-
-/**
- * Derive smooth 0..1 night lighting alpha from 24-hour `dayHour`.
- */
-function computeNightAlpha(dayHour) {
-  const h = ((Number(dayHour) || 0) % 24 + 24) % 24;
-  if (h >= 20.5 || h <= 4.5) return 1;
-  if (h >= 7.5 && h <= 17.5) return 0;
-  if (h > 17.5 && h < 20.5) return (h - 17.5) / 3.0;
-  return (7.5 - h) / 3.0;
 }
 
 /**
@@ -1383,7 +1375,7 @@ function getOccLayer(w, h) {
 export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayState = null) {
   if (!ctx || !state?.settings?.civRtsMode || !camera) return;
 
-  const dayHour = getDayHour(state);
+  const nightAlpha = viewport?.nightAlpha ?? 0;
   const tick = Number.isFinite(state.tick) ? state.tick : 0;
   const frameNow = performance.now();
   civMotionFrame(state, frameNow);
@@ -1496,6 +1488,7 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
   // -------------------------------------------------------------------------
   // Pass 3 — Depth-Sorted Buildings & Units
   // -------------------------------------------------------------------------
+  const fireTick = nightAlpha > 0 && !isReduceMotion() ? tick : null;
   const buildings = Array.isArray(state.civBuildings) ? state.civBuildings : [];
   const units = Array.isArray(state.civUnits) ? state.civUnits : [];
 
@@ -1562,6 +1555,7 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
   }
   const selectedBuildingsForRally = [];
   const bMargin = 110 * zoom;
+  const links = wallLinks(buildings.filter((b) => b && !(b.hp <= 0)));
 
   for (let i = 0; i < buildings.length; i++) {
     const b = buildings[i];
@@ -1631,7 +1625,7 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
     const hD = sampleElevation(state, heights, b.x + bw - 1, b.y + bh - 1);
     const slopeDrop = Math.max(0, (Math.max(hA, hB, hC, hD) - Math.min(hA, hB, hC, hD)) * HEIGHT_STEP * zoom);
 
-    drawList.push({
+    const item = {
       kind: 'building',
       depth: cx + cy,
       x0: b.x, y0: b.y, x1: b.x + bw - 1, y1: b.y + bh - 1,
@@ -1647,7 +1641,11 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
       eraIndex: era,
       constructionPct,
       hpPct,
-    });
+    };
+    if (nightAlpha > 0 && gi?.lights) collectSettlementLight(gi.lights, item, zoom, fireTick);
+    if (b.typeId === 'palisade_wall') item.wallMask = links.get(Math.floor(b.x) + ',' + Math.floor(b.y)) || 0;
+    if (b.typeId === 'palisade_gate') drawList.push(...gateItems(item, units));
+    else drawList.push(item);
   }
 
   const uMargin = 64 * zoom;
@@ -1730,7 +1728,7 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
           viewH,
           zoom,
           timeSec: wildlifeTimeSec,
-          nightAlpha: computeNightAlpha(dayHour),
+          nightAlpha,
           units,
           buildings,
           project: (tx, ty) => projectTile(state, camera, heights, tx, ty),
@@ -1762,7 +1760,6 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
     }
   }
   drawList = sortDrawList(drawList);
-  const nightAlpha = computeNightAlpha(dayHour);
   const timeSec = tick / 60;
   const windT = treeWindTime(); // one wind clock per frame for every tree (GPU and Canvas paths agree)
 
@@ -1853,6 +1850,10 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
       continue;
     }
     if (item.kind === 'wildlife') {
+      if (overlayState?.selectedAnimalId != null && item.animal?.id === overlayState.selectedAnimalId) {
+        if (pxOverlay) pxOverlay.selectionRing(item.sx, item.sy, zoom, wildlifeTimeSec);
+        else drawSelectedUnitGroundEllipse(ctx, item.sx, item.sy, zoom, wildlifeTimeSec);
+      }
       drawCivWildlife(ctx, item.sx, item.sy, zoom, item.animal, gi);
       continue;
     }
@@ -1897,7 +1898,8 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
         if (pxOverlay) pxOverlay.sonarSweep(item.sx, item.sy + 2 * zoom, 46 * zoom, timeSec);
         else drawSonarSweep(ctx, item.sx, item.sy + 2 * zoom, 46 * zoom, timeSec);
       }
-      if (!(gi && (gpuAddBuilding(gi, { ...item, zoom }) || gpuAddProceduralBuilding(gi, { ...item, zoom }, factionColor)
+      if (isPalisade(item.entity)) drawPalisade(gi, ctx, item, zoom, factionColor);
+      else if (!(gi && (gpuAddBuilding(gi, { ...item, zoom }) || gpuAddProceduralBuilding(gi, { ...item, zoom }, factionColor)
         || gpuAddBuildingState(gi, { ...item, zoom }, factionColor, timeSec, BUILDING_VISUAL_SCALE)))) drawCivBuildingModel(ctx, item.entity, {
         x: item.sx,
         y: item.sy,
@@ -1915,7 +1917,7 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
       if (gi) recordXrayOccluder(gi, xrayOccs, i, spBefore);
       feedback: {
       const b = item.entity;
-      if (!markersEnabled || !b) break feedback;
+      if (!markersEnabled || !b || item.silent) break feedback;
       const hpFinite = Number.isFinite(b.hp) && Number.isFinite(b.maxHp) && b.maxHp > 0;
       const damaged = hpFinite && b.hp < b.maxHp;
       const showHp = hpFinite && (damaged || item.isSelected);
@@ -1937,32 +1939,29 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
         constructionPct = clamp(b.buildProgress / b.buildWork, 0, 1);
       }
 
+      const showHpBar = showHp && !showConstruction;
+      const showBuildBar = showConstruction && constructionPct > 0.005;
       const bfOpts = {
         roofHeight,
-        showHp,
+        showHp: showHpBar,
         hpRatio,
-        showConstruction,
+        showConstruction: showBuildBar,
         constructionPct,
         hpLabel: item.footprint ? formatBuildingHpLabel(b) : null,
         minTopY: campaign ? 72 : 12,
       };
       if (pxOverlay) {
-        let baseTopY = item.sy - (Math.max(0, roofHeight) + 10) * zoom;
-        const labelRoom = showHp && bfOpts.hpLabel && !showConstruction ? Math.max(9, 10 * zoom) + 10 : 0;
+        let baseTopY = item.sy - (Math.max(0, roofHeight) + 8) * zoom;
+        const labelRoom = showHpBar && bfOpts.hpLabel ? Math.max(9, 10 * zoom) + 10 : 0;
         baseTopY = Math.max(baseTopY, bfOpts.minTopY + labelRoom);
-        const hpH = Math.max(3, 3.4 * zoom);
-        const hpB = Math.max(1, 0.9 * zoom);
-        if (showHp) pxOverlay.bar(item.sx, baseTopY, Math.max(24, 28 * zoom), hpH, hpRatio);
-        if (showConstruction) {
-          const fontPx = Math.round(clamp(11 * Math.pow(clamp(zoom, 0.55, 2), 0.28), 11, 15));
-          const lbl = 'Constructing ' + Math.round(clamp(constructionPct, 0, 1) * 100) + '%';
-          const tw = typeof mainCtx.measureText === 'function' ? mainCtx.measureText(lbl).width : lbl.length * fontPx * 0.6;
-          const barW = Math.max(60, Math.ceil(tw) + 16);
-          const barH = Math.max(4, 4 * clamp(zoom, 0.8, 1.3));
-          const bottomY = baseTopY - (showHp ? hpH + hpB * 2 + 6 : 4);
-          pxOverlay.bar(item.sx, bottomY - barH, barW, barH, constructionPct, '#4ade80');
+        const hpH = Math.max(2.5, 3 * zoom);
+        if (showHpBar) pxOverlay.bar(item.sx, baseTopY, Math.max(20, 24 * zoom), hpH, hpRatio);
+        if (showBuildBar) {
+          const barW = Math.max(14, 16 * clamp(zoom, 0.7, 1.3));
+          const barH = Math.max(2, 2.2 * clamp(zoom, 0.8, 1.2));
+          pxOverlay.bar(item.sx, baseTopY - barH, barW, barH, constructionPct, '#4ade80');
         }
-        if ((showHp && bfOpts.hpLabel && !showConstruction) || showConstruction) {
+        if (showHpBar && bfOpts.hpLabel) {
           const bsx = item.sx, bsy = item.sy;
           deferredLabels.push(() => drawBuildingFeedback(mainCtx, bsx, bsy, zoom, { ...bfOpts, skipBars: true }));
         }

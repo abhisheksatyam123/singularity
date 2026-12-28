@@ -21,7 +21,7 @@ import { gradeSepSprite } from '../sprites/gradeSep.js';
 import { metroPlazaGround } from '../sprites/metroPlaza.js';
 import '../sprites/metro.js';
 import { makeSprite } from '../sprites/canvas.js';
-import { modernRoads, junctionSprite, roadSurfaceOf } from '../net/roadStyle.js';
+import { modernRoads, junctionSprite, roadSurfaceOf, isFootpath } from '../net/roadStyle.js';
 import { junctionSprite as canvasJunctionSprite, crossingRoadArt, deckRoadArt, roadCanvasReady } from '../canvasArt/infrastructure/roadArt.js';
 import { vectorPlatformSprite, stationVectorActive } from '../canvasArt/infrastructure/stationArt.js';
 import { HALF_W, HALF_H, HEIGHT_STEP } from '../core/iso.js';
@@ -223,6 +223,10 @@ function drawTransportBase(ctx, tile, sx, sy, c, map = null, x = 0, y = 0, state
   if (map && netDrawsSurface(map, tile, x, y)) return;
   const b = tile.building;
   const r = tile.road | 0;
+  if (r && !b && !tile.rail && !tile.tunnel && isFootpath(tile)) {
+    const sp = junctionSprite(r, false, 0, makeSprite, undefined, 'footpath');
+    if (sp) { drawSloped(ctx, sp, sx, sy, c); return; }
+  }
   const diag = !!map && !tile.rail && CORNER[r] !== undefined && isStaircaseCorner(map, x, y, r);
   if (b && b.type === 'station' && b.kind === 'rail' && b.metro && tile.tunnel) {
     // metro entrance: paved plaza, no rail; the pavilion is drawn by layers/objects.js

@@ -1,133 +1,48 @@
-/**
- * Marco Bucci / Aladdin-Inspired Time-of-Day Color Grading Engine.
- *
- * Artistic & color-theory foundations:
- *  1. Color Harmony via Neutrals — every time of day rests on a low-chroma
- *     neutral foundation so selective pops of color (brass, vermilion,
- *     furnaces, lanterns, signals) stand out cleanly without chaotic saturation.
- *  2. Light Source & Temperature Split — opposing warm key light vs. cool
- *     ambient/cast shadow temperatures separate lit faces from shadows across
- *     the 24-hour cycle.
- *  3. Contextual Color — muted warm cream-ochre tones read as luminous white
- *     and gold against a deep Prussian-indigo night base, avoiding harsh pure
- *     #ffffff or crushed #000000.
- *  4. Managing High Saturation — high-chroma warm accents are reserved for
- *     localized key light sources (campfires, furnaces, flares, windows,
- *     drafting lamps) as `emissiveStrength` rises toward dusk and night.
- *
- * Design guarantees:
- *  - 100% pure deterministic math (ZERO DOM, ZERO Math.random, ZERO external imports).
- */
-
+/** Shared simulation-clock lighting, sampled once per frame. Day keeps local
+ * colour; twilight and moonlight progressively restrict the hue range. */
 import { getDayHour } from '../../simulation/world/dayCycle.js';
 
 const HOURS_PER_DAY = 24;
 const DEFAULT_TICKS_PER_DAY = 240;
 const TWO_PI = Math.PI * 2;
 
-/**
- * Ordered 24-hour color-grading keyframes across `hour: 0..24`.
- * Each entry defines cool shadow/ambient tones, warm key-light tones,
- * low-chroma neutral foundation, contextual white, emissive strength,
- * vignette alpha, and directional key-light angle in radians.
- */
+// The weights blend complete lighting models, not a screen tint. At midnight
+// the key and contextual white describe local flames only, never sky fill.
+function frame(id, label, hour, dusk, night, lamps, angle, sky, shadow, bounce, key, white) {
+  return Object.freeze({
+    id, label, hour, dusk, night, emissiveStrength: lamps, keyAngleRad: angle,
+    ambientRgb: Object.freeze(sky), shadowRgb: Object.freeze(shadow),
+    neutralWashRgb: Object.freeze(bounce), keyLightRgb: Object.freeze(key),
+    contextualWhite: Object.freeze(white),
+    ambientAlpha: 0.03 + 0.15 * dusk + 0.53 * night,
+    keyAlpha: 0.16 + 0.12 * dusk - 0.16 * night,
+    neutralWashAlpha: 0.01 + 0.04 * dusk, vignetteAlpha: 0.04 + 0.05 * dusk + 0.10 * night,
+  });
+}
+
+const midnight = frame('deep_night', 'Deep Night', 0, 0, 1, 1, 3.14,
+  [55, 82, 178], [10, 12, 45], [125, 68, 165], [255, 113, 48], [255, 213, 157]);
+
 export const TIME_OF_DAY_KEYFRAMES = Object.freeze([
-  Object.freeze({
-    id: 'deep_night',
-    hour: 0,
-    label: 'Deep Night',
-    ambientRgb: Object.freeze([16, 28, 56]),
-    ambientAlpha: 0.56,
-    keyLightRgb: Object.freeze([232, 186, 112]),
-    keyAlpha: 0.04,
-    shadowRgb: Object.freeze([10, 20, 42]),
-    neutralWashRgb: Object.freeze([24, 38, 66]),
-    neutralWashAlpha: 0.04,
-    contextualWhite: Object.freeze([224, 198, 146]),
-    emissiveStrength: 1.0,
-    vignetteAlpha: 0.34,
-    keyAngleRad: -2.4,
-  }),
-  Object.freeze({
-    id: 'dawn',
-    hour: 5.5,
-    label: 'Dawn',
-    ambientRgb: Object.freeze([62, 86, 122]),
-    ambientAlpha: 0.16,
-    keyLightRgb: Object.freeze([255, 204, 118]),
-    keyAlpha: 0.24,
-    shadowRgb: Object.freeze([38, 56, 86]),
-    neutralWashRgb: Object.freeze([244, 214, 162]),
-    neutralWashAlpha: 0.05,
-    contextualWhite: Object.freeze([252, 234, 198]),
-    emissiveStrength: 0.45,
-    vignetteAlpha: 0.14,
-    keyAngleRad: -0.45,
-  }),
-  Object.freeze({
-    id: 'morning',
-    hour: 9.0,
-    label: 'Morning',
-    ambientRgb: Object.freeze([78, 108, 148]),
-    ambientAlpha: 0.06,
-    keyLightRgb: Object.freeze([254, 232, 174]),
-    keyAlpha: 0.22,
-    shadowRgb: Object.freeze([54, 76, 106]),
-    neutralWashRgb: Object.freeze([236, 228, 208]),
-    neutralWashAlpha: 0.03,
-    contextualWhite: Object.freeze([250, 244, 230]),
-    emissiveStrength: 0.05,
-    vignetteAlpha: 0.09,
-    keyAngleRad: 0.55,
-  }),
-  Object.freeze({
-    id: 'midday',
-    hour: 13.0,
-    label: 'Midday',
-    ambientRgb: Object.freeze([104, 130, 166]),
-    ambientAlpha: 0.03,
-    keyLightRgb: Object.freeze([254, 242, 206]),
-    keyAlpha: 0.16,
-    shadowRgb: Object.freeze([66, 84, 110]),
-    neutralWashRgb: Object.freeze([224, 222, 216]),
-    neutralWashAlpha: 0.01,
-    contextualWhite: Object.freeze([252, 249, 242]),
-    emissiveStrength: 0.0,
-    vignetteAlpha: 0.08,
-    keyAngleRad: 1.35,
-  }),
-  Object.freeze({
-    id: 'golden_hour',
-    hour: 17.5,
-    label: 'Golden Hour',
-    ambientRgb: Object.freeze([52, 74, 112]),
-    ambientAlpha: 0.16,
-    keyLightRgb: Object.freeze([255, 184, 72]),
-    keyAlpha: 0.28,
-    shadowRgb: Object.freeze([32, 48, 78]),
-    neutralWashRgb: Object.freeze([242, 190, 104]),
-    neutralWashAlpha: 0.06,
-    contextualWhite: Object.freeze([252, 228, 178]),
-    emissiveStrength: 0.52,
-    vignetteAlpha: 0.16,
-    keyAngleRad: 2.55,
-  }),
-  Object.freeze({
-    id: 'blue_hour',
-    hour: 20.0,
-    label: 'Blue Hour',
-    ambientRgb: Object.freeze([24, 42, 82]),
-    ambientAlpha: 0.38,
-    keyLightRgb: Object.freeze([244, 176, 84]),
-    keyAlpha: 0.10,
-    shadowRgb: Object.freeze([16, 28, 58]),
-    neutralWashRgb: Object.freeze([36, 56, 92]),
-    neutralWashAlpha: 0.05,
-    contextualWhite: Object.freeze([232, 206, 158]),
-    emissiveStrength: 0.85,
-    vignetteAlpha: 0.24,
-    keyAngleRad: 2.95,
-  }),
+  midnight,
+  Object.freeze({ ...midnight, hour: 4.5, keyAngleRad: 0.12 }),
+  frame('dawn', 'Dawn', 5.5, 0.58, 0.42, 0.72, 0.12,
+    [92, 100, 164], [35, 35, 84], [147, 92, 144], [255, 148, 105], [255, 217, 183]),
+  frame('sunrise', 'Sunrise', 6.6, 0.68, 0, 0.12, 0.25,
+    [121, 147, 196], [51, 51, 98], [177, 109, 129], [255, 183, 107], [255, 235, 199]),
+  frame('morning', 'Morning', 9, 0.05, 0, 0, 0.81,
+    [134, 173, 218], [53, 73, 110], [221, 187, 160], [255, 227, 166], [255, 244, 222]),
+  frame('midday', 'Midday', 13, 0, 0, 0, Math.PI / 2,
+    [141, 184, 225], [61, 84, 116], [212, 202, 184], [255, 241, 202], [255, 250, 233]),
+  frame('afternoon', 'Afternoon', 15.5, 0.12, 0, 0, 2.17,
+    [127, 163, 210], [58, 70, 112], [219, 173, 146], [255, 215, 143], [255, 240, 214]),
+  frame('golden_hour', 'Golden Hour', 17.5, 0.86, 0, 0, 2.75,
+    [102, 106, 173], [44, 40, 92], [181, 94, 113], [255, 161, 61], [255, 226, 175]),
+  frame('sunset', 'Sunset', 18.75, 0.86, 0.14, 0.46, 3.03,
+    [81, 86, 161], [32, 27, 79], [163, 76, 121], [255, 119, 68], [255, 203, 152]),
+  frame('blue_hour', 'Blue Hour', 20, 0.21, 0.79, 1, 3.12,
+    [64, 85, 168], [18, 17, 58], [122, 65, 142], [255, 109, 50], [255, 208, 150]),
+  Object.freeze({ ...midnight, hour: 21.5 }),
 ]);
 
 /** Named time-of-day preset hours (`auto: null` delegates to simulation tick). */
@@ -529,6 +444,8 @@ export function rgbToHex(rgb) {
  * @param {number} hour hour of day (any finite number; wraps modulo 24)
  * @returns {{
  *   hour: number,
+ *   dusk: number,
+ *   night: number,
  *   phaseId: string,
  *   phaseLabel: string,
  *   ambientRgb: [number, number, number],
@@ -572,6 +489,8 @@ export function sampleTimeOfDayGrade(hour) {
 
   return {
     hour: h,
+    dusk: lerp(kfA.dusk, kfB.dusk, t),
+    night: lerp(kfA.night, kfB.night, t),
     phaseId: dominant.id,
     phaseLabel: dominant.label,
     ambientRgb: lerpRgb(kfA.ambientRgb, kfB.ambientRgb, t),

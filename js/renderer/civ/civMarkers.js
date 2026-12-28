@@ -6,6 +6,7 @@
  * function only paints using values passed in by `civWorldLayer.js`.
  */
 
+import { palisadeTop } from './palisadeSprites.js';
 import { AOE_BUILDING_MODEL_TYPES } from '../models/aoeBuildingModels.js';
 import { CORE_BUILDING_MODEL_TYPES } from '../models/coreBuildingModels.js';
 import { RON_BUILDING_MODEL_TYPES } from '../models/ronWonderModels.js';
@@ -276,7 +277,7 @@ export function estimateBuildingRoofHeight(typeId, eraIndex = 0, constructionPct
   const id = typeof typeId === 'string' && typeId ? typeId : 'mud_hut';
   const era = clamp(Number.isFinite(eraIndex) ? eraIndex : 0, 0, 7);
   const pct = clamp(Number.isFinite(constructionPct) ? constructionPct : 1, 0, 1);
-  if (pct < 0.34) return 22;
+  if (pct < 0.34 && !id.startsWith('palisade_')) return 22;
 
   const isGrand =
     id === 'civic_center' ||
@@ -343,9 +344,8 @@ export function estimateBuildingRoofHeight(typeId, eraIndex = 0, constructionPct
     case 'watch_tower':
       return 48;
     case 'palisade_gate':
-      return 20;
     case 'palisade_wall':
-      return 18;
+      return palisadeTop(id) - 10;
     case 'storage_pit':
       return 14;
     case 'gatehouse':
@@ -364,56 +364,17 @@ export function estimateBuildingRoofHeight(typeId, eraIndex = 0, constructionPct
 }
 
 function drawConstructionLabel(ctx, cx, bottomY, zoom, progress, skipBar = false) {
+  if (skipBar) return;
   const pct = clamp(Number.isFinite(progress) ? progress : 0, 0, 1);
-  const label = `Constructing ${Math.round(pct * 100)}%`;
-  const fontPx = Math.round(clamp(11 * Math.pow(clamp(zoom, 0.55, 2), 0.28), 11, 15));
-
-  ctx.save();
-  ctx.font = `700 ${fontPx}px sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-
-  const textW =
-    typeof ctx.measureText === 'function' ? ctx.measureText(label).width : label.length * fontPx * 0.6;
-  const barW = Math.max(60, Math.ceil(textW) + 16);
-  const pillH = fontPx + 9;
-  const barH = Math.max(4, 4 * clamp(zoom, 0.8, 1.3));
-  const gap = 3;
-
-  const barY = bottomY - barH;
-  const pillBottom = barY - gap;
-  const pillTop = pillBottom - pillH;
+  const barW = Math.max(14, Math.round(16 * clamp(zoom, 0.7, 1.3)));
+  const barH = Math.max(2, Math.round(2.2 * clamp(zoom, 0.8, 1.2)));
   const left = cx - barW * 0.5;
-
-  // Rounded dark label pill
-  traceRoundedRect(ctx, left, pillTop, barW, pillH, pillH * 0.5);
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(248, 250, 252, 0.26)';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillText(label, cx, pillTop + pillH * 0.5 + 0.5);
-
-  if (!skipBar) {
-    // Thin progress bar directly underneath the pill
-    traceRoundedRect(ctx, left, barY, barW, barH, barH * 0.5);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
-    ctx.fill();
-
-    ctx.save();
-    traceRoundedRect(ctx, left, barY, barW, barH, barH * 0.5);
-    ctx.clip();
-    ctx.fillStyle = '#4ade80';
-    ctx.fillRect(left, barY, barW * pct, barH);
-    ctx.restore();
-
-    traceRoundedRect(ctx, left, barY, barW, barH, barH * 0.5);
-    ctx.strokeStyle = 'rgba(2, 6, 23, 0.88)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-  }
+  const barY = bottomY - barH;
+  ctx.save();
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+  ctx.fillRect(left - 1, barY - 1, barW + 2, barH + 2);
+  ctx.fillStyle = '#4ade80';
+  ctx.fillRect(left, barY, Math.round(barW * pct), barH);
   ctx.restore();
 }
 

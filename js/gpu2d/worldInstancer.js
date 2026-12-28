@@ -23,7 +23,7 @@ export const MAX_INSTANCE_SHEAR = 0.25;
 export const WORLD_SPRITE_WGSL = /* wgsl */ `
 struct U {
   view: vec4<f32>,   // viewW, viewH (css px), offset added to screen anchors (css px)
-  grade: vec4<f32>,  // gradeTint rgb, gradeMix
+  sun: vec4<f32>,    // shadow skew, length, opacity, cool fill
   snap: vec4<f32>,   // drawn pixels per art pixel (1 = the target has one pixel per art pixel), css px per art pixel
 };
 @group(0) @binding(0) var<uniform> u: U;
@@ -75,7 +75,7 @@ fn vs_main(in: VIn) -> VOut {
   }
   if (mode > 0.5 && mode < 1.5) {
     // sheared + compressed silhouette lying on the ground plane (follows the sprite's own sway)
-    p = vec2<f32>(lx + up * in.tint.x + up * shear, up * in.tint.y);
+    p = vec2<f32>(lx + up * in.tint.x * u.sun.x + up * shear, up * in.tint.y * u.sun.y);
   }
   let s = vec2<f32>(in.a.x, in.a.y) + u.view.zw + p;
   var o: VOut;
@@ -107,15 +107,14 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
     return vec4<f32>(mix(t.rgb, in.tint.xyz, 0.4) * a, a);
   }
   if (in.shadow > 0.5) {
-    let a = t.a * in.tint.w;
-    return vec4<f32>(vec3<f32>(0.08, 0.10, 0.05) * a, a);
+    let a = t.a * in.tint.w * u.sun.z;
+    let shade = mix(vec3f(0.08, 0.10, 0.05), vec3f(0.10, 0.14, 0.32), u.sun.w);
+    return vec4f(shade * a, a);
   }
   // Crisp pixel-art sprite cutout & subtle 24-step palette quantization (preserves premultiplied RGB/alpha)
   if (t.a < 0.36) { discard; }
   var col = t.rgb / max(t.a, 0.001);
   col = col * in.tint.xyz;
-  let gm = clamp(u.grade.w, 0.0, 1.0);
-  col = mix(col, col * u.grade.xyz, gm);
   col = floor(clamp(col, vec3<f32>(0.0), vec3<f32>(1.0)) * 20.0 + 0.5) / 20.0;
   let a = in.tint.w;
   return vec4<f32>(col * a, a);
@@ -353,6 +352,7 @@ export class WorldInstancer {
     this.sh = new Float32Array(this.cap * FLOATS_PER_INSTANCE);
     this.xr = new Float32Array(256 * FLOATS_PER_INSTANCE);
     this.spCount = 0; this.shCount = 0; this.xrCount = 0;
+    this.lights = []; // visible settlement emitters packed as x, y, radius, power
     this.lastRect = { x: 0, y: 0, w: 0, h: 0 }; // screen quad of the most recent successful push() (for occlusion tests)
     this.active = false;
     this._frameGen = 0;
@@ -422,6 +422,7 @@ export class WorldInstancer {
   beginFrame() {
     if (this._unloading) return;
     this.atlas.frame++;
+    this.lights.length = 0;
     this.spCount = 0; this.shCount = 0; this.xrCount = 0;
     this._frameGen = this.atlas.generation;
     this._invalid = false;
@@ -528,11 +529,18 @@ export class WorldInstancer {
     if (this.xrCount) q.writeBuffer(this.buffer, (this.shCount + this.spCount) * BYTES_PER_INSTANCE, this.xr.buffer, 0, this.xrCount * BYTES_PER_INSTANCE);
   }
 
-  setView(viewW, viewH, gradeTint = null, gradeMix = 0, offX = 0, offY = 0, artPx = 1) {
+  setView(viewW, viewH, lighting = null, offX = 0, offY = 0, artPx = 1) {
     if (this._unloading || !this.device || !this.uniformBuffer) return;
     const u = this.uniforms;
     u[0] = viewW; u[1] = viewH; u[2] = offX; u[3] = offY;
-    u[4] = gradeTint ? gradeTint[0] : 1; u[5] = gradeTint ? gradeTint[1] : 1; u[6] = gradeTint ? gradeTint[2] : 1; u[7] = gradeMix || 0;
+    // Sunrise and sunset cast in opposite directions. Keep a short stable
+    // moon shadow overnight instead of swinging across the map at midnight.
+    const sun = lighting ? Math.cos(lighting.keyAngleRad) : 0;
+    const moon = lighting?.night || 0;
+    u[4] = lighting ? 1.85 * sun * (1 - moon) + 0.42 * moon : 1;
+    u[5] = lighting ? 0.58 + 0.66 * Math.abs(sun) * (1 - moon) : 1;
+    u[6] = lighting ? 0.86 + 0.31 * lighting.dusk - 0.28 * moon : 1;
+    u[7] = lighting ? 1 : 0;
     u[8] = this.fineScale; u[9] = artPx;
     this.device?.queue.writeBuffer(this.uniformBuffer, 0, u);
   }

@@ -13,11 +13,11 @@
  * nodes (trk >= 2) or tram stay in the Canvas2D chunk path (see Gpu2DRenderer NativeTerrainGroundCache).
  */
 
-export const ROAD_STYLE = Object.freeze({ DIRT: 0, COBBLE: 1, ASPHALT: 2 });
+export const ROAD_STYLE = Object.freeze({ DIRT: 0, COBBLE: 1, ASPHALT: 2, FOOTPATH: 6 });
 export const RAIL_STYLE = Object.freeze({ STEAM: 3, MODERN: 4, MAGLEV: 5 });
 export const NET_FLOATS_PER_VERTEX = 7; // tx, ty, h, u(-1..1 across), v(tile units along arm), style, seed
 const ARMS = [[1, 0, -1], [2, 1, 0], [4, 0, 1], [8, -1, 0]];
-const HALF_WIDTH = { 0: 0.17, 1: 0.19, 2: 0.21, 3: 0.15, 4: 0.15, 5: 0.15 };
+const HALF_WIDTH = { 0: 0.17, 1: 0.19, 2: 0.21, 3: 0.15, 4: 0.15, 5: 0.15, 6: 0.17 };
 
 /** Road style code for a tile: explicit roadSurface wins; else era-aware (<=1 dirt, 2-4 cobble, >=5 asphalt); no era -> asphalt. */
 export function roadStyleOf(tile, era) {
@@ -66,7 +66,9 @@ export function buildNetworkMeshData(state, opts = {}) {
     const isRoad = road !== 0;
     const mask = isRoad ? road : rail;
     if (!mask) continue;
-    const style = isRoad ? roadStyleOf(t, era) : railStyleOf(t, era);
+    const trail = isRoad && era === 0 && state.history10k?.enabled === true &&
+      (t.roadSurface === 'dirt' || t.roadSurface === undefined);
+    const style = trail ? ROAD_STYLE.FOOTPATH : isRoad ? roadStyleOf(t, era) : railStyleOf(t, era);
     styles.add(style);
     const hw = HALF_WIDTH[style];
     const hc = hAt(x, y, t);
@@ -146,7 +148,14 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
   let st = i32(in.style + 0.5);
   var rgb = vec3<f32>(0.5);
   var alpha = edge;
-  if (st == 0) {
+  if (st == 6) {
+    // Ease the wander to zero at arm joins. Round the free ends into the grass.
+    let drift = 0.12 * sin(6.283185 * max(v, 0.0)) * sin(12.0 * v + 17.0 * in.seed);
+    let d = length(vec2<f32>(in.uv.x - drift, min(v, 0.0) / 0.17)) + (n - 0.5) * 0.16;
+    rgb = mix(hexc(190.0, 155.0, 105.0), hexc(126.0, 100.0, 64.0), smoothstep(0.0, 0.85, d));
+    rgb = rgb * (0.93 + 0.14 * n);
+    alpha = 1.0 - smoothstep(0.28, 0.88, d);
+  } else if (st == 0) {
     // dirt trail: packed earth, feathered shoulders, wheel ruts
     rgb = hexc(159.0, 133.0, 96.0) * (0.93 + 0.14 * n);
     let rut = 1.0 - smoothstep(0.0, 0.1, abs(au - 0.45));

@@ -303,7 +303,9 @@ async function shoot(browser, base, scene, outDir, query, hour = null, zoomOpt =
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   try {
-    await page.goto(base + '/' + (query ? '?' + query : ''), { waitUntil: 'load' });
+    const params = new URLSearchParams(query);
+    if (!params.has('title')) params.set('notitle', '1');
+    await page.goto(base + '/?' + params, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__app && window.__renderer, null, { timeout: 30000 });
     const info = await page.evaluate(sceneInPage, scene);
     if (query && query.includes('noveh=1')) await page.evaluate(() => { const r = window.__renderer; if (r.setVehiclesVisible) r.setVehiclesVisible(false); });

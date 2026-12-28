@@ -12,7 +12,7 @@ import {
   loadAutosavePrefs,
   pickAutosaveSlot,
 } from '../../prefs/autosavePrefs.js';
-import { titleMenuOpen } from '../../windows/system/titleMenu.js';
+import { atTitleBoot, titleMenuOpen } from '../../windows/system/titleMenu.js';
 import { isEraDispatchModalOpen } from '../../windows/civ/eraDispatchModal.js';
 
 const SLOW_SAVE_MS = 50; // longest slice above this = a save that was not sliced (sync fallback): clamp to yearly
@@ -167,6 +167,7 @@ export class AutosaveController {
 
   /** Synchronous Continue-slot save on page unload. */
   saveOnUnload() {
+    if (atTitleBoot()) return; // no game entered: do not create or overwrite Continue
     const app = this.app;
     if (
       this._disposed ||

@@ -24,7 +24,10 @@ import {
   researchHistoryTech,
   getHistoryTechBonuses,
   getPlayerNextGuidance,
+  campaignTechIdForHistoryTech,
 } from '../../../simulation/progression/history10kProgression.js';
+import { campaignMatch } from '../../../simulation/progression/campaignMatch.js';
+import { campaignTechById } from '../../../config/civ/campaignResearch.js';
 import {
   canIndustrialize,
   queueJungleClear,
@@ -315,7 +318,8 @@ export function openHistory10k(app) {
         const indGate = canIndustrialize(st);
         const gateCfg = WILDERNESS_MAP_CONFIG.industrializationGate;
         const bonuses = getHistoryTechBonuses(st);
-        const available = availableHistoryTechs(st);
+        const campaignMode = campaignMatch(st);
+        const available = campaignMode ? [] : availableHistoryTechs(st);
 
         const yearLabel = formatHistoryYear(h10 ? h10.historicalYear : -8000);
         const blockersHtml = guidance.blockers.length
@@ -387,14 +391,78 @@ export function openHistory10k(app) {
           `<div class="small muted" style="margin-top:4px;">Industrialization Gate: <span style="color:${gateColor};">${escSvg(gateText)}</span></div>`;
 
         const unlockedIds = Array.isArray(h10?.unlockedTechs) ? h10.unlockedTechs : [];
-        const totalRp = (Number(h10?.researchPoints) || 0) + (Number(st?.singularity?.researchPoints) || 0);
-        techSummary.textContent =
-          `Unlocked ${unlockedIds.length}/${HISTORY_10K_TECHS.length} · RP: ${num(Math.floor(totalRp))} · ` +
+        const bonusesText =
           `Bonuses: Food ×${bonuses.foodMult.toFixed(2)} · Clear ×${bonuses.clearSpeedMult.toFixed(2)} · ` +
           `Factory ×${bonuses.factoryMult.toFixed(2)} · R&D ×${bonuses.researchMult.toFixed(2)}`;
+        if (campaignMode) {
+          techSummary.textContent =
+            `Unlocked ${unlockedIds.length}/${HISTORY_10K_TECHS.length} · ${bonusesText}`;
+        } else {
+          const totalRp = (Number(h10?.researchPoints) || 0) + (Number(st?.singularity?.researchPoints) || 0);
+          techSummary.textContent =
+            `Unlocked ${unlockedIds.length}/${HISTORY_10K_TECHS.length} · RP: ${num(Math.floor(totalRp))} · ` +
+            bonusesText;
+        }
 
         clear(availTechBox);
-        if (!available.length) {
+        if (campaignMode) {
+          availTechBox.appendChild(
+            el('div.small.muted', {
+              text: 'Select a discovery to see its requirements in the Tech Tree.',
+            }),
+          );
+          const pending = HISTORY_10K_TECHS.filter((t) => !unlockedIds.includes(t.id));
+          if (!pending.length) {
+            availTechBox.appendChild(
+              el('div.small.muted', { text: 'All 15 historical discoveries recorded!' }),
+            );
+          } else {
+            for (const tech of pending) {
+              const campaignTechId = campaignTechIdForHistoryTech(tech.id);
+              const campaignTech = campaignTechId ? campaignTechById.get(campaignTechId) : null;
+              const row = el('div', {
+                style: {
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '8px',
+                  padding: '5px 7px',
+                  border: '1px solid rgba(148,163,184,0.25)',
+                  borderRadius: '4px',
+                },
+              });
+              const info = el('div', { style: { flex: '1' } },
+                el('div.small', {},
+                  el('b', { text: tech.name }),
+                  ` (${formatHistoryYear(tech.approxYear)})`,
+                ),
+                el('div.small.muted', {
+                  text: `Campaign tech: ${campaignTech ? campaignTech.name : (campaignTechId || 'unmapped')}`,
+                }),
+              );
+              const openBtn = el('button.btn', {
+                type: 'button',
+                text: 'Open Tech Tree',
+                dataset: { techId: campaignTechId || '', historyTechId: tech.id },
+                onclick: () => {
+                  if (!campaignTechId) {
+                    statusMsg.textContent = 'No campaign technology is mapped to this discovery.';
+                    return;
+                  }
+                  if (typeof document !== 'undefined') {
+                    document.dispatchEvent(new CustomEvent('campaign-open-tech', {
+                      detail: { techId: campaignTechId },
+                    }));
+                  }
+                  statusMsg.textContent =
+                    `Opened ${campaignTech ? campaignTech.name : campaignTechId} in the Campaign Tech Tree.`;
+                },
+              });
+              row.append(info, openBtn);
+              availTechBox.appendChild(row);
+            }
+          }
+        } else if (!available.length) {
           availTechBox.appendChild(
             el('div.small.muted', {
               text: unlockedIds.length >= HISTORY_10K_TECHS.length

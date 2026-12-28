@@ -7,7 +7,6 @@ import {
   BUILDING_BY_ID,
   ERA_BY_ID,
   EXTRA_TRAIN_UNITS_BY_BUILDING,
-  EXTRA_UNIT_IDS,
   TECH_BY_ID,
   UNIT_BY_ID,
 } from '../data.js';
@@ -281,15 +280,27 @@ export function renderBuilding(ctx, view) {
       trainGrid.className = isCampaignSel ? 'civ-cmd-grid campaign-train-grid' : 'civ-cmd-grid';
       trainGrid.style.marginTop = isCampaignSel ? '5px' : '6px';
       const bldFactionColor = faction?.color || getFactionBadgeMeta(bld.factionId).color;
-      for (let i = 0; i < trainable.length; i++) {
-        const uid = trainable[i];
+      const orderedTrainable = trainable
+        .filter((uid) => {
+          const u = UNIT_BY_ID[uid];
+          if (!u || u.battleLabOnly) return false;
+          const uEra = Number.isFinite(u.eraMin) ? u.eraMin : (ERA_BY_ID[u.eraId]?.index ?? 0);
+          return uEra <= eraIdx;
+        })
+        .sort((a, b) => {
+          const ua = UNIT_BY_ID[a], ub = UNIT_BY_ID[b];
+          const ea = Number.isFinite(ua?.eraMin) ? ua.eraMin : (ERA_BY_ID[ua?.eraId]?.index ?? 0);
+          const eb = Number.isFinite(ub?.eraMin) ? ub.eraMin : (ERA_BY_ID[ub?.eraId]?.index ?? 0);
+          return eb - ea;
+        });
+      for (let i = 0; i < orderedTrainable.length; i++) {
+        const uid = orderedTrainable[i];
         const uDef = UNIT_BY_ID[uid];
         if (!uDef) continue;
-        const reqEra = ERA_BY_ID[uDef.eraId]?.index ?? 0;
+        const reqEra = Number.isFinite(uDef.eraMin) ? uDef.eraMin : (ERA_BY_ID[uDef.eraId]?.index ?? 0);
         const eraOk = eraIdx >= reqEra;
         const techOk = !uDef.techReq || unlockedSet.has(uDef.techReq);
-        // Hide future Naval/Air units until their era/tech unlocks, keeping palette clean
-        if (EXTRA_UNIT_IDS.has(uid) && !(eraOk && techOk)) continue;
+        if (reqEra < eraIdx && !techOk) continue;
         const affordOk = canAfford(stockpile, uDef.cost);
 
         const tBtn = document.createElement('button');

@@ -25,7 +25,6 @@ import { drawBubbles, spawnGeneratorBubbles, liveBubbles } from '../effects/bubb
 import { toylandState } from '../pack/toyland.js';
 import { drawSplineNetLayer } from '../transport/splineNetLayer.js';
 import { drawCivRtsWorld, drawStandardMapTrees } from '../civ/civWorldLayer.js';
-import { nightEmissiveFactor } from '../effects/colorGradePass.js';
 import { getWeatherState } from '../../simulation/world/atmosphere.js';
 import { drawMetroOverlay, invalidateMetro } from '../transport/metro.js';
 import { drawPreviewGhost } from '../overlays/buildGhost.js';
@@ -119,6 +118,7 @@ export class BaseOverlayRenderer {
     this.packOn = false;
     /** Time-of-day grade computed by the last render(). */
     this.colorGrade = null;
+    this.worldLighting = null; // null when grading or the day/night cycle is disabled
     /** Per-frame perf record for telemetry. */
     this.perfFrame = null;
     /** @type {Map<number, any>} */
@@ -577,7 +577,7 @@ export class BaseOverlayRenderer {
       const _t = performance.now(), _a = this._ovOps;
       const _pxScale = (this.gpuInstancer && !this.fixedView && typeof this._drawPixelScale === 'function') ? this._drawPixelScale(cam) : 1;
       const _pxView = (_pxScale > 1 && typeof this._worldView === 'function') ? this._worldView(cam) : null;
-      drawCivRtsWorld(ctx, this.game.state, cam, { width: cam.viewW, height: cam.viewH, heights: this.heights, resourceLabels: this.resourceLabels, transparency: tr, gpuInstancer: this.gpuInstancer || null, groundDecalCtx: this.groundDecalCtx || null, groundDecalView: this._decalCam || null, occluderAt: typeof this.civOccluderAt === 'function' ? (x, y) => this.civOccluderAt(x, y) : null, pixelScale: _pxScale, pixelView: _pxView, dpr: this.dpr }, this.overlay);
+      drawCivRtsWorld(ctx, this.game.state, cam, { width: cam.viewW, height: cam.viewH, heights: this.heights, resourceLabels: this.resourceLabels, transparency: tr, nightAlpha: this.worldLighting?.emissiveStrength ?? 0, gpuInstancer: this.gpuInstancer || null, groundDecalCtx: this.groundDecalCtx || null, groundDecalView: this._decalCam || null, occluderAt: typeof this.civOccluderAt === 'function' ? (x, y) => this.civOccluderAt(x, y) : null, pixelScale: _pxScale, pixelView: _pxView, dpr: this.dpr }, this.overlay);
       this._ovAnimOps += this._ovOps - _a;
       ovp('civRtsWorld', _t);
     } else if (this.game?.state?.map) {
@@ -631,8 +631,9 @@ export class BaseOverlayRenderer {
       : getActiveLightingHour(state, 4800, 8.5);
     const todGrade = sampleTimeOfDayGrade(todHour);
     this.colorGrade = todGrade;
-    const colorGradeOn = this.overlay.colorGradeEnabled !== false;
-    const segEmissiveStrength = colorGradeOn ? ((todGrade.emissiveStrength || 0) * nightEmissiveFactor(todHour)) : 0;
+    const colorGradeOn = this.overlay.colorGradeEnabled !== false && this.overlay.dayNight !== false;
+    this.worldLighting = colorGradeOn ? todGrade : null;
+    const segEmissiveStrength = this.worldLighting?.emissiveStrength ?? 0;
     // effect emitters run every frame, also when the lazy overlay keeps its pixels
     if (!paused && !reduceMotion && toylandState.on && toylandState.pack) spawnGeneratorBubbles(state, cam.visibleTileRange(), animFrame, this.heights);
     const lazy = this.overlayOnly && this.overlayLazy;

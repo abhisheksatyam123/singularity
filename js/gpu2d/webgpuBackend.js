@@ -3,6 +3,7 @@
  * Uses WGSL shaders, a dynamic per-frame ring-offset instance buffer (safe for multiple
  * drawBatch calls per render pass), cached bind groups per texture, and alpha blending.
  */
+import { createWorldLighting } from './worldLighting.js';
 import { WGSL_QUAD_SHADER } from './shaders.js';
 import { BYTES_PER_QUAD } from './quadBatch.js';
 import { isPixelArtEnabled } from './pixelArt.js';
@@ -219,6 +220,7 @@ export async function createWebGpu2DBackend(canvas, opts = {}) {
   // Sprites may be drawn at twice the art resolution (beginFinePass); the ground is drawn once per art pixel before that.
   const blitModule = device.createShaderModule({ code: WGSL_BLIT_SHADER });
   let blitPipeline = null, groundTarget = null, canvasView = null;
+  let lighting = null, outputView = null;
   const groundTargetFor = (w, h) => {
     if (groundTarget?.w === w && groundTarget.h === h) return groundTarget;
     groundTarget?.tex.destroy();
@@ -375,7 +377,11 @@ export async function createWebGpu2DBackend(canvas, opts = {}) {
       device.queue.writeBuffer(uniformBuffer, 0, uniformData);
 
       const cc = frame.clearColor || [0.11, 0.16, 0.23, 1];
-      canvasView = currentTex.createView();
+      outputView = currentTex.createView();
+      if (frame.lighting) {
+        lighting ||= createWorldLighting(device, format);
+        canvasView = lighting.prepare(canvas.width, canvas.height, frame);
+      } else canvasView = outputView;
       const fine = frame.fineScale > 1;
       const texView = fine ? groundTargetFor(Math.max(1, Math.round(canvas.width / frame.fineScale)), Math.max(1, Math.round(canvas.height / frame.fineScale))).view : canvasView;
       encoder = device.createCommandEncoder();
@@ -440,6 +446,7 @@ export async function createWebGpu2DBackend(canvas, opts = {}) {
         return;
       }
       pass.end();
+      if (canvasView !== outputView) lighting.render(encoder, outputView);
       device.queue.submit([encoder.finish()]);
       pass = null;
       encoder = null;
@@ -463,6 +470,7 @@ export async function createWebGpu2DBackend(canvas, opts = {}) {
       if (!deviceLost) {
         uniformBuffer.destroy?.();
         groundTarget?.tex.destroy?.();
+        lighting?.destroy();
         instanceBuffer.destroy?.();
         for (const b of deferredBuffers) b?.destroy?.();
       }

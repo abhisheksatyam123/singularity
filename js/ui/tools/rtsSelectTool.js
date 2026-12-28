@@ -16,21 +16,22 @@ import { getTreeGrove } from '../../simulation/civ/economy/civTrees.js';
 import { CIV_BUILDINGS } from '../../config/civ/civUnits.js';
 import { isHuntable } from '../../config/civ/wildlife.js';
 import { applicableUnitIds } from './transport/groupOrders.js';
+import { gateFootprint } from '../../config/civ/palisade.js';
+import { inferGateOrientation } from '../../simulation/civ/units/civUnits.js';
 
 import { siteAtTile, siteOrderPayload, selectedBuilderIds, readSites, workerOrderOpts } from './city/siteOrders.js';
 import { campaignActive } from '../../simulation/industry/campaignIndustries.js';
 import { getUnitHpBarLayout, estimateBuildingRoofHeight } from '../../renderer/civ/civMarkers.js';
 export const PLAYER_FACTION_ID = 1;
 
-/** Living huntable animal whose drawn body is under canvas point `p`, or null. */
-export function huntableAtPoint(state, renderer, p, tile = null) {
+function pickAnimalAtPoint(state, renderer, p, tile, accept) {
   const list = state?.civGame;
   const cam = renderer?.camera;
   if (!Array.isArray(list) || !p) return null;
   const zoom = cam?.zoom || 1;
   let best = null, bestD = Infinity;
   for (const a of list) {
-    if (!isHuntable(a)) continue;
+    if (!accept(a)) continue;
     const wp = renderer?.tileCenterScreen?.(a.x, a.y);
     const sp = wp && cam?.worldToScreen?.(wp.x, wp.y);
     let d;
@@ -45,6 +46,16 @@ export function huntableAtPoint(state, renderer, p, tile = null) {
     if (d < bestD) { bestD = d; best = a; }
   }
   return best;
+}
+
+/** Any living animal whose drawn body is under canvas point `p`, or null (left-click inspection). */
+export function animalAtPoint(state, renderer, p, tile = null) {
+  return pickAnimalAtPoint(state, renderer, p, tile, (a) => !!a && a.state !== 'dead' && a.hp > 0);
+}
+
+/** Living huntable animal whose drawn body is under canvas point `p`, or null (right-click hunt). */
+export function huntableAtPoint(state, renderer, p, tile = null) {
+  return pickAnimalAtPoint(state, renderer, p, tile, isHuntable);
 }
 
 export const SELECTABLE_PRODUCTION_BUILDINGS = Object.freeze([
@@ -199,6 +210,7 @@ function isEditableEl(target) {
  *     selectedBuildingId: number | null,
  *     pendingBuildTypeId: string | null,
  *     attackMoveArmed: boolean,
+ *     moveArmed: boolean, gatherArmed: boolean, rallyArmed: boolean, touchSelectMode: boolean,
  *     activeFormation: 'line'|'wedge'|'box'|'scattered',
  *     marquee: { x0: number, y0: number, x1: number, y1: number } | null
  *   }) => void,
@@ -214,22 +226,36 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
   let selectedTreeTile = null;
   /** Selected resource node (berry bush, stone, ore...) id, inspected in the HUD. */
   let selectedResourceId = null;
+  /** Selected living wild animal id (state.civGame), inspected in the HUD. */
+  let selectedAnimalId = null;
   /** @type {string | null} */
   let hoveredTreeKey = null;
   /** @type {string | null} */
   let pendingBuildTypeId = null;
-  /** @type {boolean} */
-  let attackMoveArmed = false;
-  /** W14c: next tap issues a move order (touch has no right button). */
-  let moveArmed = false;
-  /** W14c: next tap sets the selected production building's rally point. */
-  let rallyArmed = false;
+  /** @type {'move'|'attack'|'gather'|'rally'|null} */
+  let targetMode = null;
   /** W14c: touch Select mode - one-finger drag box-selects instead of panning. */
   let touchSelectMode = false;
   /** W14c: top-left tile of the placement ghost (touch: set by the first tap, confirmed by the second / Confirm). */
   let pendingAnchor = null;
   /** W14c: last hovered tile (mouse) used to position the ghost before any click. */
   let hoverTile = null;
+  /** Short-lived ground move-order animations: { x, y, t0, duration }. */
+  const moveMarkers = [];
+  const pushMoveMarker = (x, y) => {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    moveMarkers.push({ x, y, t0: now, duration: 950 });
+    if (moveMarkers.length > 8) moveMarkers.shift();
+  };
+  const getMoveMarkers = () => {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    for (let i = moveMarkers.length - 1; i >= 0; i--) {
+      if (now - moveMarkers[i].t0 > moveMarkers[i].duration) moveMarkers.splice(i, 1);
+    }
+    return moveMarkers;
+  };
+  /** Manual orientation override ('x'|'y'|null=auto) for palisade_gate placement. */
+  let pendingOrientation = null;
   /** @type {'line'|'wedge'|'box'|'scattered'} */
   let activeFormation = 'line';
   /** @type {{ x0: number, y0: number, x1: number, y1: number } | null} */
@@ -253,18 +279,28 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
     selectedBuildingId,
     selectedTreeTile: selectedTreeTile ? { ...selectedTreeTile } : null,
     selectedResourceId,
+    selectedAnimalId,
     pendingBuildTypeId,
-    attackMoveArmed,
-    moveArmed,
-    rallyArmed,
+    pendingOrientation,
+    attackMoveArmed: targetMode === 'attack',
+    gatherArmed: targetMode === 'gather',
+    moveArmed: targetMode === 'move',
+    rallyArmed: targetMode === 'rally',
     touchSelectMode,
     pendingAnchor: pendingAnchor ? { ...pendingAnchor } : null,
     activeFormation,
     marquee: marquee ? { ...marquee } : null,
   });
 
-  const footprintOf = (typeId) => {
+  const gateAxisAt = (t) => pendingOrientation || inferGateOrientation(getState(), t.x, t.y, PLAYER_FACTION_ID);
+  /** Top-left tile of the pending building when tile `t` is tapped; `cx, cy` is that tile, about which a gate turns. */
+  const anchorAt = (t) => {
+    const cx = Math.floor(t.x), cy = Math.floor(t.y), { w, h } = footprintOf(pendingBuildTypeId, { x: cx, y: cy });
+    return { x: cx - Math.floor((w - 1) / 2), y: cy - Math.floor((h - 1) / 2), cx, cy };
+  };
+  const footprintOf = (typeId, tile = null) => {
     const def = CIV_BUILDINGS.find((b) => b && b.id === typeId);
+    if (typeId === 'palisade_gate' && tile) return { def, ...gateFootprint(gateAxisAt(tile)) };
     return {
       def,
       w: Math.max(1, Math.floor(Number(def?.footprint?.w ?? def?.w) || 1)),
@@ -275,31 +311,39 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
   /** Ghost footprint + validity for the pending placement (null when none). */
   const getPlacement = () => {
     if (!pendingBuildTypeId) return null;
-    const anchor = pendingAnchor || hoverTile;
-    if (!anchor) return null;
-    const { def, w, h } = footprintOf(pendingBuildTypeId);
     const st = getState();
     const map = st?.map;
     const blds = Array.isArray(st?.civBuildings) ? st.civBuildings : [];
+    const at = pendingAnchor || hoverTile;
+    if (!at) return null;
+    const anchor = anchorAt({ x: at.cx, y: at.cy });
+    const { def, w, h } = footprintOf(pendingBuildTypeId, { x: at.cx, y: at.cy });
+    const tileOk = (x, y) => {
+      let ok = Boolean(map) && x >= 0 && y >= 0 && x < map.width && y < map.height;
+      if (ok && !def?.waterOnly && map.tiles?.[y * map.width + x]?.terrain === 'water') ok = false;
+      if (ok) {
+        for (let i = 0; i < blds.length; i++) {
+          const b = blds[i];
+          if (!b || (Number(b.hp) || 0) <= 0) continue;
+          if (x >= b.x && x < b.x + Math.max(1, b.w | 0) && y >= b.y && y < b.y + Math.max(1, b.h | 0)) {
+            if (pendingBuildTypeId === 'palisade_gate' && b.typeId === 'palisade_wall' && b.factionId === PLAYER_FACTION_ID) continue;
+            ok = false; break;
+          }
+        }
+      }
+      return ok;
+    };
     const tiles = [];
     for (let dy = 0; dy < h; dy++) {
       for (let dx = 0; dx < w; dx++) {
         const x = anchor.x + dx, y = anchor.y + dy;
-        let ok = Boolean(map) && x >= 0 && y >= 0 && x < map.width && y < map.height;
-        if (ok && !def?.waterOnly && map.tiles?.[y * map.width + x]?.terrain === 'water') ok = false;
-        if (ok) {
-          for (let i = 0; i < blds.length; i++) {
-            const b = blds[i];
-            if (!b || (Number(b.hp) || 0) <= 0) continue;
-            if (x >= b.x && x < b.x + Math.max(1, b.w | 0) && y >= b.y && y < b.y + Math.max(1, b.h | 0)) { ok = false; break; }
-          }
-        }
-        tiles.push({ x, y, ok });
+        tiles.push({ x, y, ok: tileOk(x, y) });
       }
     }
-    const dry = currentGame?.civBuild?.(pendingBuildTypeId, anchor.x, anchor.y, { dryRun: true });
+    const orientation = pendingBuildTypeId === 'palisade_gate' ? gateAxisAt({ x: at.cx, y: at.cy }) : null;
+    const dry = currentGame?.civBuild?.(pendingBuildTypeId, anchor.x, anchor.y, { dryRun: true, orientation });
     const ok = Boolean(dry && dry.ok !== false) && tiles.every((t) => t.ok);
-    return { typeId: pendingBuildTypeId, name: def?.name || pendingBuildTypeId, x: anchor.x, y: anchor.y, w, h, tiles, ok, reason: ok ? null : (dry?.reason || 'invalid_terrain'), placed: Boolean(pendingAnchor), cost: def?.cost || null };
+    return { typeId: pendingBuildTypeId, name: def?.name || pendingBuildTypeId, x: anchor.x, y: anchor.y, w, h, tiles, ok, reason: ok ? null : (dry?.reason || 'invalid_terrain'), placed: Boolean(pendingAnchor), cost: def?.cost || null, orientation };
   };
 
   /** U3b: visible floating text at a tile (same event shape placePending already uses). */
@@ -311,17 +355,20 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
   };
 
   /** Commit the ghost placement: spends resources, sends the SELECTED villagers (or nearest idle) to build. */
-  const placePending = (anchor, keepPending = false) => {
-    if (!pendingBuildTypeId || !anchor || !currentGame?.civBuild) return { ok: false, reason: 'nothing_pending' };
+  const placePending = (at, keepPending = false) => {
+    const anchor = pendingBuildTypeId && at ? anchorAt({ x: at.cx, y: at.cy }) : null;
+    if (!anchor || !currentGame?.civBuild) return { ok: false, reason: 'nothing_pending' };
     syncOverlayAndUnits();
     const st0 = getState();
     const wopts = workerOrderOpts(st0, PLAYER_FACTION_ID);
-    const res = currentGame.civBuild(pendingBuildTypeId, anchor.x, anchor.y, wopts);
+    const buildOpts = pendingBuildTypeId === 'palisade_gate'
+      ? { ...wopts, orientation: gateAxisAt({ x: at.cx, y: at.cy }) }
+      : wopts;
+    const res = currentGame.civBuild(pendingBuildTypeId, anchor.x, anchor.y, buildOpts);
     if (res?.reason === 'no_builders') {
       // Campaign: one instruction, then drop the ghost so the player can select villagers and place again.
       pushNoWorkersFeedback(anchor, 'Select villagers first, then place');
-      pendingBuildTypeId = null;
-      pendingAnchor = null;
+      clearTarget();
       notify();
       return res;
     }
@@ -329,7 +376,7 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
       playCivSfx('order', { orderType: 'gather' });
       if (res.building?.id != null && selectedUnitIds.length === 0) selectedBuildingId = res.building.id;
       pendingAnchor = null;
-      if (!keepPending) pendingBuildTypeId = null;
+      if (!keepPending) clearTarget();
       notify();
       return res;
     }
@@ -342,13 +389,55 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
   };
 
   const confirmPlacement = () => (pendingAnchor ? placePending(pendingAnchor) : { ok: false, reason: 'no_ghost' });
-  const cancelPlacement = () => { pendingBuildTypeId = null; pendingAnchor = null; if (renderer?.overlay) renderer.overlay.toolActive = false; notify(); };
-  const armMove = (armed = true) => { syncOverlayAndUnits(); moveArmed = Boolean(armed) && selectedUnitIds.length > 0; if (moveArmed) { rallyArmed = false; attackMoveArmed = false; pendingBuildTypeId = null; pendingAnchor = null; } notify(); return moveArmed; };
-  const armRally = (armed = true) => { rallyArmed = Boolean(armed) && selectedBuildingId != null; if (rallyArmed) { moveArmed = false; pendingBuildTypeId = null; pendingAnchor = null; } notify(); return rallyArmed; };
-  const setTouchSelectMode = (on) => { touchSelectMode = Boolean(on); if (touchSelectMode) { moveArmed = false; } notify(); return touchSelectMode; };
+  const cancelGesture = () => {
+    marquee = null;
+    dragging = dragMoved = false;
+    if (renderer?.overlay) renderer.overlay.rtsMarquee = null;
+  };
+
+  /** Toggle manual orientation ('x' <-> 'y') for palisade_gate placement. */
+  const rotatePendingBuild = () => {
+    if (pendingBuildTypeId !== 'palisade_gate') return null;
+    const at = pendingAnchor || hoverTile;
+    pendingOrientation = (at ? gateAxisAt({ x: at.cx, y: at.cy }) : 'x') === 'x' ? 'y' : 'x';
+    notify();
+    return pendingOrientation;
+  };
+
+  const clearTarget = () => {
+    cancelGesture();
+    targetMode = null;
+    if (pendingBuildTypeId && renderer?.overlay) renderer.overlay.toolActive = false;
+    pendingBuildTypeId = pendingAnchor = hoverTile = pendingOrientation = null;
+  };
+  const cancelPlacement = () => { if (pendingBuildTypeId) { clearTarget(); notify(); } };
+  const arm = (mode, armed) => {
+    syncOverlayAndUnits();
+    if (armed) {
+      const eligible = mode === 'rally' ? selectedBuildingId != null
+        : applicableUnitIds(getState(), selectedUnitIds, mode).length > 0;
+      if (!eligible) return false;
+      clearTarget();
+      touchSelectMode = false;
+      targetMode = mode;
+    } else if (targetMode === mode) clearTarget();
+    notify();
+    return targetMode === mode;
+  };
+  const armMove = (armed = true) => arm('move', armed);
+  const armGather = (armed = true) => arm('gather', armed);
+  const armRally = (armed = true) => arm('rally', armed);
+  const setAttackMoveArmed = (armed = true) => arm('attack', armed);
+  const setTouchSelectMode = (on) => {
+    if (on) clearTarget();
+    else if (touchSelectMode) cancelGesture();
+    touchSelectMode = Boolean(on);
+    notify();
+    return touchSelectMode;
+  };
   const orderRally = (tx, ty) => {
     const ok = currentGame?.civSetRallyPoint?.(selectedBuildingId, tx + 0.5, ty + 0.5);
-    rallyArmed = false;
+    clearTarget();
     if (ok) playCivSfx('order', { orderType: 'move' });
     notify();
     return Boolean(ok);
@@ -369,15 +458,20 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
       currentGame.civSetSelection?.(aliveSelected, PLAYER_FACTION_ID);
     }
 
-    if (selectedUnitIds.length === 0 && attackMoveArmed) {
-      attackMoveArmed = false;
-    }
-
     if (selectedBuildingId !== null && state && Array.isArray(state.civBuildings)) {
       const exists = state.civBuildings.some(
         (b) => b && b.id === selectedBuildingId && b.factionId === PLAYER_FACTION_ID && (b.hp === undefined || b.hp > 0),
       );
       if (!exists) selectedBuildingId = null;
+    }
+
+    if (targetMode && (targetMode === 'rally' ? selectedBuildingId == null
+      : !applicableUnitIds(state, selectedUnitIds, targetMode).length)) clearTarget();
+
+    if (selectedAnimalId !== null) {
+      const animals = Array.isArray(state?.civGame) ? state.civGame : [];
+      const exists = animals.some((a) => a && a.id === selectedAnimalId && a.state !== 'dead' && a.hp > 0);
+      if (!exists) selectedAnimalId = null;
     }
 
     if (renderer && renderer.overlay) {
@@ -387,6 +481,7 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
       renderer.overlay.rtsMarquee = marquee ? { ...marquee } : null;
       renderer.overlay.selectedBuildingId = selectedBuildingId;
       renderer.overlay.selectedTreeTile = selectedTreeTile ? { ...selectedTreeTile } : null;
+      renderer.overlay.selectedAnimalId = selectedAnimalId;
     }
   };
 
@@ -420,19 +515,20 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
     if (!g) return null;
     selectedTreeTile = { tx: g.tx, ty: g.ty };
     selectedResourceId = null;
+    selectedAnimalId = null;
     selectedUnitIds = [];
     selectedBuildingId = null;
-    attackMoveArmed = false;
+    clearTarget();
     if (!opts.silent) playCivSfx('select');
     notify();
     return { ...selectedTreeTile };
   };
 
   /** Nearest live resource node (berry bush, stone, ore...) within tap range of a picked map tile. */
-  const pickResourceNode = (state, tile) => {
+  const pickResourceNode = (state, tile, radius = 1.2) => {
     const res = Array.isArray(state?.civResources) ? state.civResources : [];
     let best = null;
-    let bd = 1.2;
+    let bd = radius;
     for (let i = 0; i < res.length; i++) {
       const r = res[i];
       if (!r || (Number.isFinite(r.amount) && r.amount <= 0)) continue;
@@ -448,12 +544,31 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
     if (!r) return null;
     selectedResourceId = r.id;
     selectedUnitIds = [];
+    selectedAnimalId = null;
     selectedBuildingId = null;
     selectedTreeTile = null;
-    attackMoveArmed = false;
+    clearTarget();
     if (!opts.silent) playCivSfx('select');
     notify();
     return r.id;
+  };
+
+  /** Select a living wild animal for HUD inspection; clears units/buildings/tree/resource. */
+  const selectAnimal = (animalId, opts = {}) => {
+    const state = getState();
+    const list = Array.isArray(state?.civGame) ? state.civGame : [];
+    const hit = list.find((a) => a && a.id === animalId && a.state !== 'dead' && a.hp > 0) || null;
+    selectedAnimalId = hit ? hit.id : null;
+    if (selectedAnimalId !== null) {
+      selectedUnitIds = [];
+      selectedBuildingId = null;
+      selectedTreeTile = null;
+      selectedResourceId = null;
+      clearTarget();
+    }
+    if (!opts.silent && selectedAnimalId !== null) playCivSfx('select');
+    notify();
+    return selectedAnimalId;
   };
 
   const notify = () => {
@@ -469,12 +584,10 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
     selectedBuildingId = null;
     selectedTreeTile = null;
     selectedResourceId = null;
+    selectedAnimalId = null;
     setHoveredTree(null);
-    pendingBuildTypeId = null;
-    attackMoveArmed = false;
-    marquee = null;
-    dragging = false;
-    dragMoved = false;
+    clearTarget();
+    touchSelectMode = false;
     idleCycleIndex = 0;
     controlGroups.clear();
     lastUnitClick = { unitId: null, typeId: null, atMs: 0 };
@@ -492,8 +605,9 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
         valid.push(u.id);
       }
     }
+    clearTarget();
     selectedUnitIds = valid;
-    if (valid.length > 0) { selectedBuildingId = null; selectedTreeTile = null; }
+    if (valid.length > 0) { selectedResourceId = null; selectedBuildingId = null; selectedTreeTile = null; selectedAnimalId = null; }
     if (!opts.silent && valid.length > 0) playCivSfx('select');
     notify();
     return valid;
@@ -510,7 +624,8 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
       selectedUnitIds = [];
       selectedTreeTile = null;
       selectedResourceId = null;
-      attackMoveArmed = false;
+      selectedAnimalId = null;
+      clearTarget();
     }
     if (!opts.silent && selectedBuildingId !== null) playCivSfx('select');
     notify();
@@ -518,24 +633,12 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
   };
 
   const setPendingBuild = (typeId) => {
+    clearTarget();
+    if (typeId) touchSelectMode = false;
     pendingBuildTypeId = typeof typeId === 'string' && typeId.length > 0 ? typeId : null;
+    pendingOrientation = null;
     if (renderer?.overlay) renderer.overlay.toolActive = Boolean(pendingBuildTypeId);
-    pendingAnchor = null;
-    moveArmed = false;
-    rallyArmed = false;
-    attackMoveArmed = false;
-    marquee = null;
-    dragging = false;
-    dragMoved = false;
     notify();
-  };
-
-  const setAttackMoveArmed = (armed) => {
-    syncOverlayAndUnits();
-    attackMoveArmed = Boolean(armed) && selectedUnitIds.length > 0;
-    if (attackMoveArmed) pendingBuildTypeId = null;
-    notify();
-    return attackMoveArmed;
   };
 
   const setFormation = (formation) => {
@@ -607,8 +710,8 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
 
   const issueStopOrder = () => {
     syncOverlayAndUnits();
-    if (selectedUnitIds.length === 0) return false;
-    attackMoveArmed = false;
+    clearTarget();
+    if (selectedUnitIds.length === 0) { notify(); return false; }
     const n = currentGame?.civOrder?.(selectedUnitIds, { type: 'stop' });
     playCivSfx('order', { orderType: 'move' });
     notify();
@@ -620,28 +723,17 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
     selectedBuildingId = null;
     selectedTreeTile = null;
     selectedResourceId = null;
+    selectedAnimalId = null;
     setHoveredTree(null);
-    pendingBuildTypeId = null;
-    attackMoveArmed = false;
-    moveArmed = false;
-    rallyArmed = false;
-    pendingAnchor = null;
-    marquee = null;
-    dragging = false;
-    dragMoved = false;
+    clearTarget();
+    touchSelectMode = false;
     notify();
   };
 
   const cancel = () => {
-    const hadPending = pendingBuildTypeId !== null || attackMoveArmed || moveArmed || rallyArmed || marquee !== null || dragging;
-    pendingBuildTypeId = null;
-    pendingAnchor = null;
-    moveArmed = false;
-    rallyArmed = false;
-    attackMoveArmed = false;
-    marquee = null;
-    dragging = false;
-    dragMoved = false;
+    const hadPending = Boolean(pendingBuildTypeId || targetMode || touchSelectMode || dragging);
+    clearTarget();
+    touchSelectMode = false;
     if (hadPending) notify();
     return hadPending;
   };
@@ -758,6 +850,11 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
    * @returns {boolean}
    */
   const handleKeyDown = (e) => {
+    if (pendingBuildTypeId === 'palisade_gate' && e && (e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault?.();
+      rotatePendingBuild();
+      return true;
+    }
     if (!isActive() || !e) return false;
     if (isEditableEl(e.target)) return false;
 
@@ -788,8 +885,7 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
 
     if (key === 'Escape') {
       if (cancel()) return true;
-      if (touchSelectMode) { setTouchSelectMode(false); return true; } // Esc returns one-finger drag to pan
-      if (selectedUnitIds.length > 0 || selectedBuildingId !== null || selectedTreeTile || selectedResourceId != null) {
+      if (selectedUnitIds.length > 0 || selectedBuildingId !== null || selectedTreeTile || selectedResourceId != null || selectedAnimalId != null) {
         clearSelection();
         return true;
       }
@@ -803,15 +899,9 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
 
     const lower = key.toLowerCase();
     if (lower === 'q' || (lower === 'a' && e.shiftKey)) {
-      syncOverlayAndUnits();
-      if (selectedUnitIds.length > 0) {
-        attackMoveArmed = true;
-        pendingBuildTypeId = null;
-        playCivSfx('select');
-        notify();
-        return true;
-      }
-      return false;
+      if (!setAttackMoveArmed(true)) return false;
+      playCivSfx('select');
+      return true;
     }
 
     if (lower === 'x') {
@@ -832,41 +922,6 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
   const handlePointerDown = (p, e = null) => {
     if (!isActive() || !p) return false;
 
-    if (attackMoveArmed && selectedUnitIds.length > 0) {
-      const t = pickMapTile(renderer, p.x, p.y);
-      attackMoveArmed = false;
-      if (t) {
-        currentGame?.civOrder?.(applicableUnitIds(getState(), selectedUnitIds, 'attack'), {
-          type: 'attack_move',
-          x: t.x,
-          y: t.y,
-          formation: activeFormation,
-          queue: Boolean(e?.shiftKey),
-        });
-        playCivSfx('order', { orderType: 'attack' });
-      }
-      notify();
-      return true;
-    }
-
-    if (pendingBuildTypeId) {
-      const t = pickMapTile(renderer, p.x, p.y);
-      if (t) {
-        const fp = footprintOf(pendingBuildTypeId);
-        const anchor = { x: Math.floor(t.x) - Math.floor((fp.w - 1) / 2), y: Math.floor(t.y) - Math.floor((fp.h - 1) / 2) };
-        const touch = e && e.pointerType === 'touch';
-        if (touch && !(pendingAnchor && pendingAnchor.x === anchor.x && pendingAnchor.y === anchor.y)) {
-          // touch: first tap only positions the ghost (no hover on iPad); tapping the same spot / Confirm places it
-          pendingAnchor = anchor;
-          notify();
-          return true;
-        }
-        placePending(anchor, Boolean(e?.shiftKey));
-        return true;
-      }
-      return true;
-    }
-
     dragging = true;
     dragMoved = false;
     marquee = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
@@ -883,12 +938,9 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
     if (!dragging || !marquee) {
       if (pendingBuildTypeId && !pendingAnchor) {
         const ht = pickMapTile(renderer, p.x, p.y);
-        if (ht) {
-          const fp = footprintOf(pendingBuildTypeId);
-          hoverTile = { x: Math.floor(ht.x) - Math.floor((fp.w - 1) / 2), y: Math.floor(ht.y) - Math.floor((fp.h - 1) / 2) };
-        }
+        if (ht) hoverTile = anchorAt(ht);
       }
-      if (!isActive() || pendingBuildTypeId || attackMoveArmed) { setHoveredTree(null); return false; }
+      if (!isActive() || pendingBuildTypeId || (targetMode && targetMode !== 'gather')) { setHoveredTree(null); return false; }
       setHoveredTree(treeAtPoint(p, pickMapTile(renderer, p.x, p.y)));
       return false;
     }
@@ -898,7 +950,7 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
     const dist = Math.hypot(marquee.x1 - marquee.x0, marquee.y1 - marquee.y0);
     if (dist >= MARQUEE_DRAG_THRESHOLD_PX) {
       dragMoved = true;
-      if (renderer && renderer.overlay) {
+      if (!targetMode && !pendingBuildTypeId && renderer?.overlay) {
         renderer.overlay.rtsMarquee = { ...marquee };
       }
     }
@@ -924,8 +976,14 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
     const state = getState();
     const additive = Boolean(e?.shiftKey);
 
-    if (dragMoved && box) {
-      dragMoved = false;
+    const moved = dragMoved || (box && Math.hypot(box.x1 - box.x0, box.y1 - box.y0) >= MARQUEE_DRAG_THRESHOLD_PX);
+    dragMoved = false;
+    if (!p || !isActive()) return true;
+    if (targetMode || pendingBuildTypeId) {
+      if (!moved) handleTarget(p, e);
+      return true;
+    }
+    if (moved && box) {
       const minX = Math.min(box.x0, box.x1);
       const maxX = Math.max(box.x0, box.x1);
       const minY = Math.min(box.y0, box.y1);
@@ -944,21 +1002,12 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
         }
       }
 
-      selectedUnitIds = Array.from(picked);
-      selectedBuildingId = null;
-      if (selectedUnitIds.length > 0) selectedTreeTile = null;
-      if (selectedUnitIds.length > 0) playCivSfx('select');
-      notify();
+      selectedTreeTile = selectedResourceId = selectedAnimalId = selectedBuildingId = null;
+      selectUnits(Array.from(picked));
       return true;
     }
 
-    dragMoved = false;
-    const pt = p || (box ? { x: box.x0, y: box.y0 } : null);
-    if (!pt) {
-      notify();
-      return true;
-    }
-
+    const pt = p;
     const tile = pickMapTile(renderer, pt.x, pt.y);
     const unitHit = pickPlayerUnit(pt, tile);
     if (unitHit) {
@@ -968,7 +1017,7 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
         (lastUnitClick.typeId === unitHit.typeId && now - lastUnitClick.atMs <= DOUBLE_CLICK_MS);
       lastUnitClick = { unitId: unitHit.id, typeId: unitHit.typeId, atMs: now };
 
-      if (isDoubleClick) {
+      if (!additive && isDoubleClick) {
         const units = Array.isArray(state?.civUnits) ? state.civUnits : [];
         const picked = additive ? new Set(selectedUnitIds) : new Set();
         for (let i = 0; i < units.length; i++) {
@@ -995,20 +1044,24 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
       selectedBuildingId = null;
       selectedTreeTile = null;
       selectedResourceId = null;
+      selectedAnimalId = null;
       playCivSfx('select');
       notify();
       return true;
     }
 
+    if (touchSelectMode && additive) return true;
     const bldHit = pickFriendlyBuilding(tile, pt);
     if (bldHit) {
-      selectedUnitIds = [];
-      selectedBuildingId = bldHit.id;
-      selectedTreeTile = null;
-      selectedResourceId = null;
-      attackMoveArmed = false;
-      playCivSfx('select');
-      notify();
+      selectBuilding(bldHit.id);
+      return true;
+    }
+
+    // Living wild animal -> inspect it (never conflicts with right-click / touch hunting,
+    // which still resolves through huntableAtPoint).
+    const animalHit = animalAtPoint(state, renderer, pt, tile);
+    if (animalHit) {
+      selectAnimal(animalHit.id);
       return true;
     }
 
@@ -1021,13 +1074,7 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
         (typeof currentGame?.tile === 'function' && ((currentGame.tile(gx, gy) || {}).building != null))
       );
       if (grove && !occupied) {
-        selectedUnitIds = [];
-        selectedBuildingId = null;
-        selectedTreeTile = { tx: grove.tx, ty: grove.ty };
-        selectedResourceId = null;
-        attackMoveArmed = false;
-        playCivSfx('select');
-        notify();
+        selectTree(grove.tx, grove.ty);
         return true;
       }
     }
@@ -1035,13 +1082,7 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
     if (!additive && tile && state) {
       const res = pickResourceNode(state, tile);
       if (res) {
-        selectedUnitIds = [];
-        selectedBuildingId = null;
-        selectedTreeTile = null;
-        selectedResourceId = res.id;
-        attackMoveArmed = false;
-        playCivSfx('select');
-        notify();
+        selectResource(res.id);
         return true;
       }
     }
@@ -1051,10 +1092,87 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
       selectedBuildingId = null;
       selectedTreeTile = null;
       selectedResourceId = null;
-      attackMoveArmed = false;
+      selectedAnimalId = null;
+      clearTarget();
     }
     notify();
     return true;
+  };
+
+  const issueGather = (tile, queue) => {
+    const state = getState();
+    const workers = applicableUnitIds(state, selectedUnitIds, 'gather');
+    if (!workers.length) return false;
+    const { x: tx, y: ty } = tile;
+    const bestRes = pickResourceNode(state, tile, RESOURCE_ORDER_RADIUS);
+    if (!bestRes && state) {
+      let bestGrove = null;
+      let bestD = Infinity;
+      const cx = Math.floor(tx), cy = Math.floor(ty);
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const g = getTreeGrove(state, cx + dx, cy + dy);
+          if (!g || !(g.amount > 0)) continue;
+          const d = (dx === 0 && dy === 0) ? -1 : Math.hypot(g.tx + 0.5 - tx, g.ty + 0.5 - ty);
+          if (d < bestD) { bestD = d; bestGrove = g; }
+        }
+      }
+      if (bestGrove) {
+        clearTarget();
+        currentGame?.civOrder?.(workers, { type: 'gather', treeTileX: bestGrove.tx, treeTileY: bestGrove.ty, queue });
+        playCivSfx('order', { orderType: 'gather' });
+        notify();
+        return true;
+      }
+    }
+    if (bestRes) {
+      clearTarget();
+      currentGame?.civOrder?.(workers, { type: 'gather', resourceId: bestRes.id, queue });
+      playCivSfx('order', { orderType: 'gather' });
+      notify();
+      return true;
+    }
+
+    return false;
+  };
+
+  // Explicit orders never fall through to contextual orders or change selection on a miss.
+  const handleTarget = (p, e) => {
+    syncOverlayAndUnits();
+    if (pendingBuildTypeId) {
+      const t = pickMapTile(renderer, p.x, p.y);
+      if (t) {
+        const anchor = anchorAt(t);
+        const touch = e && e.pointerType === 'touch';
+        const ghost = touch && pendingAnchor && getPlacement();
+        if (ghost && ghost.tiles.some((q) => q.x === anchor.cx && q.y === anchor.cy)) { placePending(pendingAnchor); return true; }
+        if (touch && !(pendingAnchor && pendingAnchor.cx === anchor.cx && pendingAnchor.cy === anchor.cy)) {
+          // touch: first tap only positions the ghost (no hover on iPad); tapping the same spot / Confirm places it
+          pendingAnchor = anchor;
+          notify();
+          return true;
+        }
+        placePending(anchor, Boolean(e?.shiftKey));
+        return true;
+      }
+      return true;
+    }
+
+    const tile = pickMapTile(renderer, p.x, p.y);
+    if (!tile || !targetMode) return;
+    const queue = Boolean(e?.shiftKey);
+    if (targetMode === 'rally') return orderRally(Math.floor(tile.x), Math.floor(tile.y));
+    if (targetMode === 'gather') {
+      if (!issueGather(tile, queue)) currentGame?.civShowError?.(tile.x, tile.y, 'Choose a resource or tree');
+      return;
+    }
+    const ids = applicableUnitIds(getState(), selectedUnitIds, targetMode);
+    const type = targetMode === 'attack' ? 'attack_move' : 'move';
+    clearTarget();
+    currentGame?.civOrder?.(ids, { type, x: tile.x, y: tile.y, formation: activeFormation, queue });
+    pushMoveMarker(tile.x, tile.y);
+    playCivSfx('order', { orderType: type === 'move' ? 'move' : 'attack' });
+    notify();
   };
 
   /**
@@ -1065,12 +1183,15 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
    * @param {PointerEvent | { shiftKey?: boolean }} [e]
    * @returns {boolean}
    */
-  const handleRightClick = (p, e = null) => {
+  const handleRightClick = (p, e = null, allowGroundMove = true) => {
     if (!isActive() || !p) return false;
 
     if (pendingBuildTypeId) {
-      pendingBuildTypeId = null;
-      notify();
+      cancelPlacement();
+      return true;
+    }
+    if (targetMode) {
+      handleTarget(p, e);
       return true;
     }
 
@@ -1144,44 +1265,7 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
       }
     }
 
-    // 1. Resource node -> gather
-    const resources = Array.isArray(state?.civResources) ? state.civResources : [];
-    let bestRes = null;
-    let bestResDist = RESOURCE_ORDER_RADIUS;
-    for (let i = 0; i < resources.length; i++) {
-      const r = resources[i];
-      if (!r || (Number.isFinite(r.amount) && r.amount <= 0)) continue;
-      const d = Math.hypot(r.x - tx, r.y - ty);
-      if (d <= bestResDist) {
-        bestResDist = d;
-        bestRes = r;
-      }
-    }
-    if (!bestRes && state) {
-      let bestGrove = null;
-      let bestD = Infinity;
-      const cx = Math.floor(tx), cy = Math.floor(ty);
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          const g = getTreeGrove(state, cx + dx, cy + dy);
-          if (!g || !(g.amount > 0)) continue;
-          const d = (dx === 0 && dy === 0) ? -1 : Math.hypot(g.tx + 0.5 - tx, g.ty + 0.5 - ty);
-          if (d < bestD) { bestD = d; bestGrove = g; }
-        }
-      }
-      if (bestGrove) {
-        currentGame?.civOrder?.(applicableUnitIds(state, selectedUnitIds, 'gather'), { type: 'gather', treeTileX: bestGrove.tx, treeTileY: bestGrove.ty, queue });
-        playCivSfx('order', { orderType: 'gather' });
-        notify();
-        return true;
-      }
-    }
-    if (bestRes) {
-      currentGame?.civOrder?.(applicableUnitIds(state, selectedUnitIds, 'gather'), { type: 'gather', resourceId: bestRes.id, queue });
-      playCivSfx('order', { orderType: 'gather' });
-      notify();
-      return true;
-    }
+    if (issueGather(tile, queue)) return true;
 
     // 2. Incomplete friendly building -> build
     const buildings = Array.isArray(state?.civBuildings) ? state.civBuildings : [];
@@ -1253,6 +1337,8 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
       return true;
     }
 
+    // Touch shares contextual orders, but open ground is a safe deselect.
+    if (!allowGroundMove) return false;
     // 5. Ground -> move (with active formation)
     currentGame?.civOrder?.(selectedUnitIds, {
       type: 'move',
@@ -1261,6 +1347,7 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
       formation: activeFormation,
       queue,
     });
+    pushMoveMarker(tx, ty);
     playCivSfx('order', { orderType: 'move' });
     notify();
     return true;
@@ -1276,25 +1363,17 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
    */
   const handleTap = (p, e = null) => {
     if (!isActive() || !p) return false;
-    if (pendingBuildTypeId) { // placement: touch tap positions / confirms the ghost
-      if (!handlePointerDown(p, e)) return false;
+    if (pendingBuildTypeId || targetMode) {
+      handleTarget(p, { pointerType: 'touch', shiftKey: e?.shiftKey });
       return true;
     }
     const tile = pickMapTile(renderer, p.x, p.y);
-    if (rallyArmed && selectedBuildingId != null && tile) { orderRally(Math.floor(tile.x), Math.floor(tile.y)); return true; }
-    if (moveArmed && selectedUnitIds.length > 0 && tile) {
-      moveArmed = false;
-      currentGame?.civOrder?.(selectedUnitIds, { type: 'move', x: tile.x, y: tile.y, formation: activeFormation, queue: false });
-      playCivSfx('order', { orderType: 'move' });
-      notify();
-      return true;
-    }
-    if (selectedUnitIds.length > 0 && !attackMoveArmed && tile) {
-      // tapping one of your own units / a finished building re-selects; everything else is a command
+    if (!touchSelectMode && selectedUnitIds.length > 0 && tile) {
+      // tapping one of your own units / a finished building re-selects; only concrete targets issue orders
       const unitHit = pickPlayerUnit(p, tile);
       const bld = pickFriendlyBuilding(tile, p);
       const selectsInstead = unitHit || (bld && bld.completed !== false);
-      if (!selectsInstead && handleRightClick(p, e)) return true;
+      if (!selectsInstead && handleRightClick(p, e, true)) return true;
     }
     if (!handlePointerDown(p, e)) return false;
     return handlePointerUp(p, e);
@@ -1305,17 +1384,19 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
     get selectedBuildingId() { return selectedBuildingId; },
     get selectedTreeTile() { return selectedTreeTile; },
     get pendingBuildTypeId() { return pendingBuildTypeId; },
-    get attackMoveArmed() { return attackMoveArmed; },
+    get attackMoveArmed() { return targetMode === 'attack'; },
     get activeFormation() { return activeFormation; },
     get marquee() { return marquee; },
     isActive,
     getSelection,
     selectResource,
     get selectedResourceId() { return selectedResourceId; },
+    get selectedAnimalId() { return selectedAnimalId; },
     setGame,
     selectUnits,
     selectBuilding,
     selectTree,
+    selectAnimal,
     setPendingBuild,
     setAttackMoveArmed,
     setFormation,
@@ -1334,15 +1415,20 @@ export function createRtsSelectController({ game, renderer, onSelectionChange } 
     handleRightClick,
     handleTap,
     getPlacement,
+    getMoveMarkers,
+    rotatePendingBuild,
     confirmPlacement,
     cancelPlacement,
     armMove,
+    armGather,
+    get gatherArmed() { return targetMode === 'gather'; },
+    cancelGesture,
     armRally,
     setTouchSelectMode,
     get touchSelectMode() { return touchSelectMode; },
     get pendingAnchor() { return pendingAnchor; },
-    get moveArmed() { return moveArmed; },
-    get rallyArmed() { return rallyArmed; },
+    get moveArmed() { return targetMode === 'move'; },
+    get rallyArmed() { return targetMode === 'rally'; },
     cancel,
   };
 }

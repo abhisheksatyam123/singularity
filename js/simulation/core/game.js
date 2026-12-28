@@ -100,7 +100,7 @@ import { buyImportsForSite as buyImportsForSiteCmd } from '../city/constructionS
 import { generateDeposits, getDepositStats as getDepositStatsOf } from '../industry/deposits.js';
 import { isCivRtsMode, tickCivRts } from '../civ/world/civTick.js';
 import { bootstrapCivRtsWorld } from '../civ/world/civBootstrap.js';
-import { campaignCivBootstrapOpts, syncCampaignCivEra, campaignCivEraBlock, feedCampaignResearchFromCivScience, tickCampaignVillagerGrowth } from '../civ/economy/campaignCiv.js';
+import { campaignCivBootstrapOpts, syncCampaignCivEra, campaignCivEraBlock, tickCampaignVillagerGrowth } from '../civ/economy/campaignCiv.js';
 import { createMassBattleScenario } from '../civ/battle/civWarScenario.js';
 import { createBattleLabScenario } from '../civ/battle/civBattleLab.js';
 import { embarkUnitIntoTransport, disembarkTransport } from '../civ/combat/civNaval.js';
@@ -109,7 +109,10 @@ import { launchSiloMissile, launchCarrierSortie } from '../civ/combat/civAirMiss
 import { rebuildCivTerritory } from '../civ/world/civTerritory.js';
 import { isPlayerVillager, presentJobBuilders, isGatedJobOpen, PLAYER_FACTION_ID } from '../civ/economy/campaignBuilders.js';
 import { campaignActive } from '../industry/campaignIndustries.js';
-import { getCivFaction, canAffordCost, spendCost, placeCivBuilding, trainCivUnit, issueUnitOrder, setUnitStance, setUnitFormation, startCivResearch, advanceCivEra, setBuildingRally, setBuildingRallyPoint, computeFactionPopStats } from '../civ/units/civUnits.js';
+import { gateFootprint } from '../../config/civ/palisade.js';
+import { queueArmoryCraft, setArmoryTarget, orderUnitsToEquip, cancelArmoryCraft, cancelArmoryCraftItem, clearArmoryQueue } from '../civ/economy/civArmory.js';
+import { setFactionCommanderMode } from '../civ/ai/civCommanders.js';
+import { getCivFaction, canAffordCost, spendCost, placeCivBuilding, inferGateOrientation, trainCivUnit, issueUnitOrder, setUnitStance, setUnitFormation, startCivResearch, advanceCivEra, setBuildingRally, setBuildingRallyPoint, computeFactionPopStats } from '../civ/units/civUnits.js';
 import { initCivDiplomacy, setDiplomacyState, setCivDiplomaticStance, sendCivTribute, executeSpyAction, toggleTradePact } from '../civ/ai/civDiplomacy.js';
 import { evaluateCivVictory } from '../civ/ai/civVictory.js';
 import { isWonderAlreadyBuilt } from '../civ/economy/civWonders.js';
@@ -431,7 +434,6 @@ export class Game {
           tickAgricultureAndPopulation(this.state);
           const camp = tickSingularityCampaignMonthly(this.state);
           const civEra = syncCampaignCivEra(this.state);
-          feedCampaignResearchFromCivScience(this.state);
           const villagerGrowth = tickCampaignVillagerGrowth(this.state);
           if (civEra) notify(this.ctx, 'Your civilization enters the ' + civEra + '.', 'good', undefined, undefined, 'general');
           if (villagerGrowth && villagerGrowth.capEvent) notify(this.ctx, 'Build more huts to grow your people.', 'info', undefined, undefined, 'general');
@@ -1068,8 +1070,12 @@ export class Game {
     }
     const bx = Math.floor(x);
     const by = Math.floor(y);
-    const bw = Math.max(1, Math.floor(Number(def.footprint?.w ?? def.w) || 1));
-    const bh = Math.max(1, Math.floor(Number(def.footprint?.h ?? def.h) || 1));
+    const gate = typeId === 'palisade_gate';
+    const orientation = opts.orientation === 'x' || opts.orientation === 'y' ? opts.orientation
+      : gate ? inferGateOrientation(this.state, bx, by, factionId) : null;
+    const fp = gate ? gateFootprint(orientation) : null;
+    const bw = fp ? fp.w : Math.max(1, Math.floor(Number(def.footprint?.w ?? def.w) || 1));
+    const bh = fp ? fp.h : Math.max(1, Math.floor(Number(def.footprint?.h ?? def.h) || 1));
     const map = this.state.map;
     if (map && Number.isInteger(map.width) && Number.isInteger(map.height)) {
       if (bx < 0 || by < 0 || bx + bw > map.width || by + bh > map.height) {
@@ -1117,12 +1123,14 @@ export class Game {
       }
     }
     const existingBuildings = Array.isArray(this.state.civBuildings) ? this.state.civBuildings : [];
+    const replaced = new Set(); // own walls a gate takes the place of
     for (let i = 0; i < existingBuildings.length; i++) {
       const eb = existingBuildings[i];
       if (!eb || (Number(eb.hp) || 0) <= 0) continue;
       const ebw = Math.max(1, Math.floor(Number(eb.w) || 1));
       const ebh = Math.max(1, Math.floor(Number(eb.h) || 1));
       if (bx < eb.x + ebw && bx + bw > eb.x && by < eb.y + ebh && by + bh > eb.y) {
+        if (gate && eb.typeId === 'palisade_wall' && eb.factionId === factionId) { replaced.add(eb); continue; }
         return { ok: false, reason: 'overlap' };
       }
     }
@@ -1143,7 +1151,8 @@ export class Game {
     }
     spendCost(faction.stockpile, def.cost);
     clearTreesInFootprint(this.state, bx, by, bw, bh);
-    const b = placeCivBuilding(this.state, { factionId, typeId, x, y, completed: false });
+    if (replaced.size) this.state.civBuildings = existingBuildings.filter((eb) => !replaced.has(eb));
+    const b = placeCivBuilding(this.state, { factionId, typeId, x, y, completed: false, orientation });
     if (builders.length) {
       issueUnitOrder(this.state, builders.map((u) => u.id), { type: 'build', buildingId: b.id });
       this.state.civTerritoryDirty = true;
@@ -1168,6 +1177,12 @@ export class Game {
     return { ok: true, building: b };
   }
   civTrain(buildingId, typeId) { return trainCivUnit(this.state, buildingId, typeId); }
+  civCraftGear(buildingId, itemId, count = 1) { return queueArmoryCraft(this.state, buildingId, itemId, count); }
+  civCancelCraft(buildingId, itemId) { return itemId ? cancelArmoryCraftItem(this.state, buildingId, itemId) : cancelArmoryCraft(this.state, buildingId); }
+  civClearCraftQueue(buildingId) { return clearArmoryQueue(this.state, buildingId); }
+  civSetArmoryTarget(itemId, count, factionId = 1) { return setArmoryTarget(this.state, factionId, itemId, count); }
+  civSetCommander(role, mode, factionId = 1) { return setFactionCommanderMode(this.state, factionId, role, mode); }
+  civEquipUnits(unitIds) { return orderUnitsToEquip(this.state, unitIds); }
   civOrder(unitIds, order) { return issueUnitOrder(this.state, unitIds, order); }
   /**
    * U1a/U1b contract: unfinished player construction jobs for siteOrders.js. Ids: siteId 'job:<id>', rawId job.id.

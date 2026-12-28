@@ -1,108 +1,130 @@
-/**
- * Title screen / main menu (UI only). A centred panel over the running map: the current or random world
- * keeps rendering behind a dim overlay while the simulation is paused. Opened on a plain boot (see main.js)
- * and from the "S" toolbar button. Escape or Resume closes it and restores the previous speed.
- */
+/** Full-screen campaign title and in-game pause menu. The restored game is already in memory. */
 import { el } from '../../core/dom.js';
 import { nextFocusIndex } from '../../core/modal.js';
-import { loadSlotData } from '../../core/save/storage.js';
-import { confirmDiscardGame } from '../../core/save/discardGuard.js';
-import { titleHeroSvg, svgBox } from '../../core/illustrations.js';
+import { isMuted, setMuted, play } from '../../../audio/sfx.js';
 
-const TITLE_VERSION = '0.1.0';
-
-/** @type {null | { close: () => void }} */
+/** @type {null | { close: () => void, atBoot: boolean }} */
 let current = null;
-
-/** True while the title menu is on screen. */
 export function titleMenuOpen() { return !!current; }
+export function closeTitleMenu() { current?.close(); }
+export function atTitleBoot() { return !!current?.atBoot; }
 
-/**
- * Open the main menu over the app. Returns the existing handle if it is already open.
- * @param {import('../../core/app.js').App} app
- * @param {{loaded?: boolean}} [opts] loaded: the autosave is already the running game (restored at boot),
- *   so Continue only closes the menu instead of loading it again
- * @returns {{close: () => void}}
- */
+function icon(index) {
+  return el('span.tm-icon', { 'aria-hidden': 'true', style: { backgroundPosition: (index * 100 / 9) + '% 0' } });
+}
+
+/** @param {import('../../core/app.js').App} app
+ *  @param {{boot?: 'new'|'autosave', loadError?: boolean}} [opts] */
 export function openTitleMenu(app, opts = {}) {
   if (current) return current;
   const prevFocus = /** @type {HTMLElement|null} */ (document.activeElement);
-  // The speed as the menu finds it (0 when the player had paused): Resume/Esc restore exactly that.
   const wasSpeed = app.speed;
-  const hadAutosave = !!loadSlotData('autosave');
-  app.setSpeed(0); // simulation paused while the menu is up
+  const overlay = el('div.tm-overlay', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Singularity main menu' });
+  const panel = el('div.tm-panel');
+  const menu = el('div.tm-menu');
+  const notice = el('div.tm-notice', { role: 'status', text: opts.loadError ? 'Autosave could not be loaded. Your save has been preserved.' : '' });
+  const host = el('div.tm-windows');
+  const gameUI = document.getElementById('app');
+  const previousHost = app.wm.container;
+  const toasts = app.toasts.container;
+  const toastParent = toasts.parentElement;
+  let trigger = null;
+  let pending = false;
 
-  let closed = false;
-  let overlay = null;
-  /** Capture-phase key handler: while the menu is up, keys never reach the map/app shortcuts. */
-  const onKey = (e) => {
-    e.stopPropagation();
-    if (e.key === 'Escape') { e.preventDefault(); close(true); return; }
-    if (e.key === 'Tab' && overlay) {
-      e.preventDefault();
-      const focusables = typeof overlay.querySelectorAll === 'function'
-        ? Array.from(overlay.querySelectorAll('button:not([disabled]), [tabindex]:not([tabindex="-1"])'))
-        : [];
-      const curIdx = focusables.indexOf(/** @type {any} */ (document.activeElement));
-      const next = focusables[nextFocusIndex(focusables.length, curIdx, !!e.shiftKey)];
-      if (next && typeof next.focus === 'function') next.focus({ preventScroll: true });
+  function close() {
+    if (current?.close !== close) return;
+    current = null;
+    observer.disconnect();
+    unsubscribe();
+    for (const win of app.wm.windows.values()) {
+      if (host.contains(win.root)) win.close();
     }
-  };
-  /**
-   * @param {boolean} resume restore the previous simulation speed
-   */
-  const close = (resume) => {
-    if (closed) return;
-    closed = true;
+    app.wm.container = previousHost;
+    toastParent.appendChild(toasts);
     window.removeEventListener('keydown', onKey, true);
-    if (overlay) overlay.remove();
-    if (current === handle) current = null;
-    if (resume) app.setSpeed(wasSpeed);
-    if (prevFocus && prevFocus.isConnected && typeof prevFocus.focus === 'function') prevFocus.focus({ preventScroll: true });
-  };
-  /** Close the menu (resuming the game), then run the action: a window or new game must not sit under the menu. */
-  const then = (fn) => () => { close(true); fn(); };
-  /** Like then(), but replacing a running game asks first; Cancel keeps the menu open. */
-  const replacing = (fn) => () => { if (confirmDiscardGame(app.game)) then(fn)(); };
-
-  const btn = (label, hint, onclick, cls = '') =>
-    el(`button.btn.tm-btn${cls}`, { type: 'button', title: hint, onclick },
-      el('span.tm-btn-label', { text: label }), el('span.tm-btn-hint', { text: hint }));
-
-  const rows = [];
-  if (hadAutosave) {
-    rows.push(btn('Continue', 'Return to your active network and pick up right where you left off', opts.loaded ? then(() => {}) : replacing(async () => {
-      const d = loadSlotData('autosave');
-      if (!(d && await app.loadFromString(d))) app.toast('Autosave could not be loaded', 'error');
-    }), ' primary'));
+    overlay.remove();
+    gameUI.inert = false;
+    if (!app.mp?.isActiveGame?.()) app.setSpeed(wasSpeed);
+    if (prevFocus?.isConnected) prevFocus.focus({ preventScroll: true });
   }
-  rows.push(btn('New game', 'Stone Age: start with a small settlement and grow', replacing(() => app.open('newGame')), hadAutosave ? '' : ' primary'));
-  // One game: Singularity. No separate Civ-RTS / Republic / Nation / scenario / stress-test entries.
-  rows.push(btn('Play with Friends', 'Compete or cooperate in a live multiplayer world to dominate the region', then(() => app.open('mpLobby')), ' tm-btn-mp'));
-  rows.push(btn('Load game', 'Load a saved game', then(() => app.open('load'))));
-  rows.push(btn('Hall of fame', 'Top 10 finished games (this browser)', then(() => app.open('hallOfFame'))));
-  rows.push(btn('Settings', 'Game options and interface', then(() => app.open('settings'))));
-  rows.push(btn('Keyboard shortcuts', 'View and change the keys', then(() => app.open('hotkeys'))));
-  rows.push(btn('How to play', 'Controls and a short tutorial', then(() => app.open('help'))));
 
-  const hero = svgBox('tm-hero', titleHeroSvg());
-  const panel = el('div.tm-panel', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Singularity main menu' },
-    el('div.tm-head', null,
-      el('span.tm-logo', { text: 'S' }),
-      el('div.tm-title', null, el('h1', { text: 'Singularity' }), el('p.muted.small', { text: 'From the Stone Age to the Singularity.' }))),
-    ...(hero ? [hero] : []),
-    el('div.tm-menu', null, rows),
-    el('div.tm-foot', null,
-      el('button.btn.sm', { type: 'button', text: 'Resume', onclick: () => close(true) }),
-      el('p.muted.small', { text: `v${TITLE_VERSION} · Original code inspired by OpenTTD; rules ported from OpenLoco (MIT). Classic graphics: OpenGFX (GPL-2.0).` })));
-  overlay = el('div.tm-overlay', null, panel);
-  overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(true); });
+  // Use the real settings, saves and multiplayer windows, including their nested dialogs.
+  // Keep any windows already on the map behind the title, and return here on cancel.
+  const observer = new MutationObserver(() => {
+    overlay.classList.toggle('tm-sub', !!host.childElementCount);
+    if (!host.childElementCount) {
+      trigger?.focus({ preventScroll: true });
+      syncSound();
+    }
+  });
+  observer.observe(host, { childList: true });
+  const unsubscribe = app.onGameChanged(close);
+  async function open(name, button) {
+    if (pending) return;
+    pending = true;
+    trigger = button;
+    try {
+      const setup = name === 'newGame' || name === 'load';
+      const win = await app.open(name, setup ? { fromTitle: true, fresh: opts.boot === 'new' } : undefined);
+      if (!win) { notice.textContent = 'Could not open this menu. Please try again.'; return; }
+      if (!host.contains(win.root)) host.appendChild(win.root);
+      win.root.focus({ preventScroll: true });
+    } catch (err) {
+      console.error('Title menu action failed', err);
+      notice.textContent = 'Could not open this menu. Please try again.';
+    } finally { pending = false; }
+  }
+  function onKey(e) {
+    // Let dialog controls (including shortcut rebinding) process their own keys first.
+    if (e.target.closest?.('.prompt-backdrop') || (host.childElementCount && host.contains(e.target))) return;
+    e.stopPropagation();
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (!credits.hidden && !host.childElementCount) version.click();
+      else if (host.childElementCount) app.wm.closeTop();
+      else if (!opts.boot && !pending) close();
+    } else if (e.key === 'Tab' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const buttons = [...overlay.querySelectorAll('button:not(:disabled)')].filter(b => b.offsetWidth);
+      const i = nextFocusIndex(buttons.length, buttons.indexOf(document.activeElement), e.shiftKey || e.key === 'ArrowUp');
+      buttons[i]?.focus();
+    }
+  }
+  host.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); app.wm.closeTop(); }
+  });
+  function action(label, index, name, cls = '') {
+    const button = el('button.tm-btn', { type: 'button', class: cls, onclick: () => {
+      if (!credits.hidden) version.click();
+      if (name) open(name, button);
+      else if (!pending) { play('click'); close(); }
+    } }, icon(index), el('span', { text: label }));
+    return button;
+  }
+  if (opts.boot !== 'new') menu.append(action(opts.boot ? 'Continue' : 'Resume', 8, null));
+  menu.append(action('New Game', 0, 'newGame'), action('Load Game', 1, 'load'), action('Multiplayer', 2, 'mpLobby'),
+    el('div.tm-pair', null, action('Settings', 3, 'settings'), action('How to Play', 4, 'help')));
+  const sound = el('button.tm-sound', { type: 'button', onclick: () => { setMuted(!isMuted()); syncSound(); play('click'); } });
+  function syncSound() {
+    sound.title = isMuted() ? 'Enable sound' : 'Mute sound';
+    sound.setAttribute('aria-label', sound.title);
+    sound.replaceChildren(icon(isMuted() ? 7 : 6));
+  }
+  syncSound();
+  const credits = el('div.tm-credits', { hidden: true, text: 'Inspired by OpenTTD · Rules adapted from OpenLoco (MIT) · Classic graphics: OpenGFX (GPL-2.0)' });
+  const version = el('button.tm-version', { type: 'button', text: 'v0.1.0  ·  Credits', 'aria-expanded': 'false', onclick: () => {
+    credits.hidden = !credits.hidden;
+    version.setAttribute('aria-expanded', String(!credits.hidden));
+  } });
+  panel.append(el('h1.tm-mark', { text: 'Singularity' }), menu, notice);
+  overlay.append(el('div.tm-scene', { 'aria-hidden': 'true' }), panel, sound, action('Hall of Fame', 5, 'hallOfFame', 'tm-fame'), version, credits, host, toasts);
+  current = { close, atBoot: !!opts.boot };
+  if (!app.mp?.isActiveGame?.()) app.setSpeed(0);
+  app.wm.container = host;
+  gameUI.inert = true;
   document.body.appendChild(overlay);
   window.addEventListener('keydown', onKey, true);
-  const first = /** @type {HTMLElement|null} */ (overlay.querySelector('button.tm-btn'));
-  if (first) first.focus({ preventScroll: true });
-
-  const handle = { close: () => close(true) };
-  current = handle;
-  return handle;
+  menu.querySelector('button')?.focus({ preventScroll: true });
+  return current;
 }

@@ -1,0 +1,307 @@
+/* Chisel is drawn on a ten-unit grid; prefer 20px where space permits. */
+@font-face {
+  font-family: Chisel;
+  src: url('../assets/fonts/chisel.woff2') format('woff2');
+  font-display: swap;
+}
+:root { --pixel: Chisel, monospace; }
+:root {
+  --font: var(--pixel); --mono: var(--pixel);
+  --grain: url('../assets/sprites/hud/walnut.png');
+  --carved: url('../assets/sprites/title/frame.png') 16 stretch;
+  --stamps: url('../assets/sprites/title/icons.png');
+  --groove: inset 0 2px #0e0b19, 0 1px #844028;
+  --plank: linear-gradient(#a9582e75, #91452740 48%, #42182731 50%, #461b1d80), var(--grain) center / 192px 64px, #693723;
+  --bevel: inset 0 2px #d18750, inset 2px 0 #fdac6940, inset -2px -3px #391921, 0 0 0 2px #140e19;
+}
+/* Keep the illustrated wordmark; the smaller lettering is set in the same face as the game. */
+.tm-overlay, .tm-overlay :is(.tm-btn,.tm-sound,.tm-version,.tm-busy) {
+  font-family: var(--pixel); font-weight: 400; letter-spacing: 0;
+}
+.tm-overlay .tm-menu > .tm-btn { font-size: clamp(20px, 2.85vh, 28px); }
+.tm-overlay .tm-menu > .tm-btn:first-child { font-size: clamp(21px, 3.2vh, 30px); }
+.tm-overlay .tm-pair .tm-btn { font-size: clamp(14px, 1.95vh, 19px); }
+.tm-overlay .tm-btn, .tm-overlay .tm-busy { text-shadow: 0 2px #220f19, 1px 0 #220f19; }
+.tm-overlay .tm-menu > .tm-btn:first-child { text-shadow: 0 1px #ffea8b; }
+.tm-overlay .tm-notice, .tm-overlay .tm-credits { font: 16px/1.45 var(--pixel); }
+.tm-overlay .tm-version { color: #ffe6b2; text-shadow: 1px 2px #080b17; }
+/* Brass corner fittings, recessed wells and the same strip of carved wood throughout. */
+body :is(.win.hud-surface,.prompt,.cmd-palette,.civ-obj-dialog,.civ-war-dialog,.civ-diplo-dialog,.civ-summary-dialog,.civ-skirmish-dialog),
+#loading-overlay .loading-card {
+  --ink: #ffebc5; --ink-muted: #dcc5aa; --muted: #dac3af; --accent: #ffbf55; --border: #814931;
+  --panel: #291a24; --panel-elev: #44232b; --panel-raise: #643323; --surface-well: #181421;
+  --border-strong: #935038; --radius: 0px; --radius-md: 0px; --radius-sm: 0px;
+  border: 13px solid #603320; border-image: var(--carved); border-radius: 0;
+  color: var(--ink); background: linear-gradient(#221722f5,#291722f5), var(--grain);
+  box-shadow: 0 6px #0f0916bb, 0 16px 25px #0b071864; backdrop-filter: none;
+  font: 16px/1.36 var(--pixel); text-shadow: 0 2px #110b1b;
+}
+body :is(.win,.prompt,.cmd-palette,.civ-obj-dialog,.civ-war-dialog,.civ-diplo-dialog,.civ-summary-dialog,.civ-skirmish-dialog) * {
+  font-family: var(--pixel); font-weight: 400; letter-spacing: normal;
+  scrollbar-color: #ae6438 #1a101b; scrollbar-width: thin;
+}
+body :is(.win.hud-surface,.prompt) .win-header, .cmd-palette .cmd-palette-header,
+:is(.civ-obj-dialog,.civ-diplo-dialog,.civ-summary-dialog,.civ-skirmish-dialog,.civ-war-dialog) .civ-tech-header {
+  flex: none; background: var(--plank); padding: 6px 8px 8px 12px;
+  border: 0; border-bottom: 2px solid #dc9144; box-shadow: inset 0 2px #a05e3a, inset 0 -3px #301521, 0 2px #130c16;
+}
+body :is(.win,.prompt) .win-title, body :is(.civ-obj-dialog,.civ-diplo-dialog,.civ-summary-dialog,.civ-skirmish-dialog,.civ-war-dialog) .civ-tech-title {
+  font: 20px/1.25 var(--pixel); text-transform: none; color: #ffda80; text-shadow: 2px 2px #210f1d;
+}
+.win-title::before, .slot-row::before, .ng-roll::before, .set-group summary::before, .cmd-palette-header::before,
+:is(.civ-obj-dialog,.civ-diplo-dialog,.civ-summary-dialog,.civ-skirmish-dialog,.civ-war-dialog) .civ-tech-title::before {
+  content: ''; flex: none; display: inline-block; vertical-align: middle; margin-right: 10px;
+  width: 30px; height: 30px; background: var(--stamps) no-repeat var(--stamp, 44.444%) 0 / 1000% 100%; image-rendering: pixelated;
+}
+[data-window='newGame'], .civ-obj-dialog, .civ-skirmish-dialog { --stamp: 0%; }
+:is([data-window='load'],[data-window='save'],.slot-row) { --stamp: 11.111%; }
+[data-window='mpLobby'], .civ-diplo-dialog { --stamp: 22.222%; }
+[data-window='settings'], .cmd-palette-header, [data-window='hotkeys'] { --stamp: 33.333%; }
+[data-window='hallOfFame'], .civ-summary-dialog, .civ-war-dialog { --stamp: 55.556%; }
+.prompt { --stamp: 100%; }
+body .win .win-btn { width: 34px; height: 34px; font-size: 20px; border-radius: 0; color: #ffedbd;
+  background: var(--plank); border: 1px solid #b56c41; box-shadow: var(--bevel); }
+body .win .win-ctrls { gap: 6px; }
+body .win .win-close, body .prompt .btn.danger, body .win .btn.danger {
+  background: linear-gradient(#af4930 48%, #973629 50%); border-color: #ee9653;
+  box-shadow: inset 0 2px #fdac6b, inset 0 -3px #671e22, 0 0 0 2px #1e0b13;
+}
+body .win .win-btn[aria-pressed=true] { background: #864126; color: #ffd355; box-shadow: var(--groove); }
+body .win .win-body, body .prompt .prompt-body { font: 16px/1.38 var(--pixel); gap: 10px; padding: 14px; }
+body .win .win-body > * { flex-shrink: 0; }
+body :is(.win,.prompt) :is(.field-label,.set-label,.prompt-label,.hk-key,.mp-card-title,.win-h,.mp-section-title,.input,.ng-scenario-desc) { font-size: 16px; }
+body :is(.win,.prompt) :is(.muted,.small,.set-help,.prompt-error,.hk-row) { font-size: 14px; line-height: 1.4; }
+body .win .muted { color: var(--ink-muted); }
+body :is(.win.hud-surface,.prompt) .btn, body .civ-rts-hud :is(.civ-rts-btn,.civ-campaign-build-tab,.civ-mini-btn),
+body :is(.civ-obj-dialog,.civ-war-dialog,.civ-diplo-dialog,.civ-summary-dialog,.civ-skirmish-dialog) button {
+  background: var(--plank); box-shadow: var(--bevel); border: 1px solid #ac6335; border-radius: 0;
+  color: #ffecbe; text-shadow: 0 2px #240f1b; min-height: 38px; padding: 6px 10px; cursor: pointer;
+  font: 16px/1.24 var(--pixel); text-transform: none; touch-action: manipulation;
+}
+body .win.hud-surface .btn.primary, body .win.ng-setup .btn.primary, body .civ-rts-hud .civ-campaign-build-tab.is-active {
+  border-color: #ffcf71; color: #40191b; text-shadow: 0 1px #ffe68f;
+  background: linear-gradient(#ffd373,#ffba46 47%,#f8a02e 49%,#dc7420);
+  box-shadow: inset 0 2px #ffef9d,inset 2px 0 #ffe392,inset -2px -4px #98441c,0 0 0 2px #321320;
+}
+body :is(.win,.prompt) .btn:disabled { cursor: default; filter: saturate(.42); opacity: .68; }
+body :is(.win,.prompt) .btn-row { flex-wrap: wrap; gap: 9px; }
+body :is(.win,.prompt) .btn-row .btn { flex: 1 1 auto; }
+body :is(.win.hud-surface,.prompt) :is(select,input.input,textarea,.prompt-input), .cmd-palette .cmd-palette-input {
+  border: 2px solid #8d5037; border-radius: 0; box-shadow: var(--groove); padding: 6px 9px;
+  color: #ffe8b7; background: #171421; min-height: 38px; min-width: 0; max-width: 100%; font: 16px/1.3 var(--pixel);
+}
+body :is(.win.hud-surface,.prompt) select {
+  appearance: none; padding-right: 29px; cursor: pointer;
+  background: #171421 url('../assets/sprites/hud/kit/arrow.png') no-repeat right 6px center / 16px; image-rendering: pixelated;
+}
+body :is(.win,.prompt) input::placeholder, .cmd-palette-input::placeholder { color: #bf9c90; }
+body :is(.win,.prompt) input:is([type=checkbox],[type=radio]) {
+  appearance: none; width: 24px; height: 24px; margin: 0; border: 2px solid #ba7444;
+  box-shadow: var(--groove); background: #161222; cursor: pointer; image-rendering: pixelated;
+}
+body :is(.win,.prompt) input:is([type=checkbox],[type=radio]):checked { background: #325341 url('../assets/sprites/hud/kit/check.png') center / 18px no-repeat; }
+body .win.hud-surface .set-line input[type=range] {
+  appearance: none; height: 32px; min-height: 32px; padding: 0; cursor: pointer; border: 0; box-shadow: none;
+  background: linear-gradient(#100a13 0 2px,#a96639 2px 6px,#e9a950 6px) center / 100% 8px no-repeat;
+}
+.win .set-line input[type=range]::-webkit-slider-thumb { appearance: none; width: 16px; height: 24px; background: #ffc55e; border: 2px solid #402122; box-shadow: inset 2px 2px #ffe89f,inset -2px -3px #c16524; }
+.win .set-line input[type=range]::-moz-range-thumb { width: 16px; height: 24px; background: #ffc55e; border: 2px solid #402122; border-radius: 0; }
+body :is(.win,.prompt,.shud,.cmd-palette) :is(input,select,button,summary):focus-visible { outline: 2px solid #ffdf80; outline-offset: 2px; }
+@media (hover:hover) {
+  body :is(.win,.prompt,.shud) button:enabled:hover { filter: brightness(1.22); }
+}
+body :is(.win,.prompt,.shud) button:enabled:active { transform: translateY(2px); filter: brightness(.88); }
+/* Illustrated settlement setup and field manual. */
+body .win.ng-setup .ng-scenario-desc { background: none; padding: 0; border: 0; text-align: center; color: #ffda93; font-size: 16px; }
+.ng-scenario-desc::before { content: ''; display: block; aspect-ratio: 228/66; margin-bottom: 10px; border: 2px solid #985633; box-shadow: 0 0 0 2px #130d18; background: url('../assets/sprites/hud/kit/village.png') center/cover; image-rendering: pixelated; }
+body .win.ng-setup .field { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; }
+body .win.ng-setup .field :is(.inline,input,select) { min-width: 0; width: 100%; }
+body .win.ng-setup .btn.primary { font: 20px var(--pixel); min-height: 46px; }
+.ng-roll::before { background: url('../assets/sprites/hud/kit/dice.png') center/contain no-repeat; width: 24px; height: 24px; margin: 0; }
+body .campaign-guide .win-body section { position: relative; padding: 8px 10px 8px 88px; min-height: 92px; }
+.campaign-guide section::before {
+  content: ''; position: absolute; top: 10px; left: 8px; width: 68px; height: 68px; box-shadow: 0 0 0 2px #82472e;
+  background: url('../assets/sprites/hud/kit/guide.png') var(--step,0%) center / 500% 100%, url('../assets/sprites/hud/kit/dawn.png') center / cover; image-rendering: pixelated;
+}
+.campaign-guide section:nth-child(2) { --step:25%; } .campaign-guide section:nth-child(3) { --step:50%; }
+.campaign-guide section:nth-child(4) { --step:75%; } .campaign-guide section:nth-child(5) { --step:100%; }
+body .campaign-guide section strong { font: 18px/1.25 var(--pixel); color: #ffca6e; }
+body .campaign-guide section p { margin: 5px 0 0; font-size: 16px; line-height: 1.4; }
+/* Save ledgers, lobby and settings. */
+body .win :is(.set-group,.slot-row,.mp-card,.mp-section), body .campaign-guide section {
+  border: 2px solid #643536; border-radius: 0; background: #191625; box-shadow: var(--groove); padding: 10px;
+}
+body .win .slot-row { padding: 8px; gap: 8px; }
+.slot-row::before { margin-right: 0; }
+.slot-row:not(:has(.btn:enabled))::before { filter: grayscale(1) brightness(.72); }
+body .win .slot-row > .muted { flex-basis: 105px; }
+body .win .mp-entry-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+body .win .mp-swatch { border-radius: 0; box-shadow: inset 2px 2px #ffffff48, inset -2px -3px #210e224f; }
+body .win .mp-swatch.is-selected { outline: 2px solid #ffc162; }
+body .win .mp-swatches { grid-template-columns: repeat(8,minmax(0,1fr)); }
+body .win .set-group { margin: 0; padding: 0; }
+body .win .set-group > summary { list-style: none; padding: 6px 10px; background: var(--plank); box-shadow: var(--bevel); color: #ffd581; font: 18px/1.3 var(--pixel); }
+.set-group > summary::-webkit-details-marker { display: none; }
+body .win .set-group > summary::before { background: url('../assets/sprites/hud/kit/arrow.png') center/contain no-repeat; width: 18px; height: 18px; transform: rotate(-90deg); }
+body .win .set-group[open] > summary::before { transform: none; }
+body .win .set-group > .small { margin: 12px; color: #ffce87; }
+body .win .set-row { padding: 9px 12px; grid-template-columns: minmax(0,1fr); border-top: 1px solid #57323a; gap: 4px; }
+body .win .set-row:nth-child(even) { background: #291c2b; }
+body .win .set-line { display: flex; gap: 9px; flex-wrap: wrap; min-width: 0; padding: 0; }
+body .win .set-line .set-label { flex: 1 1 110px; order: -1; }
+body .win .set-line .input { width: auto; max-width: 100%; }
+body .win .set-line input[type=number] { max-width: 130px; }
+body .win .set-label.set-changed { color: #9ce695; }
+body .win .set-help { color: #cbb7ab; }
+body .win .set-foot { flex-wrap: wrap; gap: 8px; }
+body .win .set-group .btn { justify-self: start; }
+@media (max-width: 550px) {
+  body .win.hud-surface { border-width: 9px; }
+  body .win .win-body { padding: 10px; gap: 8px; }
+  body .win .win-title { font-size: 17px; }
+  body .win.ng-setup .field { grid-template-columns: 1fr; gap: 4px; }
+  body .win .mp-entry-grid { grid-template-columns: minmax(0,1fr); }
+  body .win .slot-row > .muted { flex-basis: 78px; }
+  body .win .slot-row::before { width: 22px; height: 22px; }
+  body .win .set-line select.input { width: 100%; }
+  body .campaign-guide .win-body section { padding: 10px; }
+  .campaign-guide section::before { position: static; float: left; width: 46px; height: 46px; margin: 0 10px 5px 0; }
+}
+@media (max-height: 490px) {
+  .ng-scenario-desc::before { display: none; }
+  body .win .win-body { gap: 7px; padding-block: 8px; }
+}
+/* In-game HUD: the same face, with the sizes that the campaign panels need. */
+#singularity-hud, #singularity-hud :is(button,span,b,strong,div,p,label,small,i) {
+  font-family: var(--pixel); font-weight: 400; letter-spacing: 0;
+}
+#singularity-hud { font-size: 16px; line-height: 1.22; }
+#singularity-hud .shud-logo { font-size: 20px; }
+#singularity-hud :is(.shud-pill span,.shud-role,.shud-panel-title,.shud-era) { font-size: 14px; letter-spacing: 0; }
+#singularity-hud .shud-pill b, #singularity-hud .shud-clock { font-size: 20px; }
+#singularity-hud .shud-options .shud-command, #singularity-hud .shud-build-label,
+#singularity-hud .shud-order-btn, #singularity-hud .shud-selbtn { font-size: 14px; line-height: 1.15; }
+#singularity-hud .shud-name { font-size: 20px; }
+#singularity-hud .shud-task, #singularity-hud .shud-stat, #singularity-hud .shud-carried { font-size: 15px; }
+#singularity-hud .shud-build-lock { font-size: 12px; line-height: 12px; padding: 0 3px; }
+#singularity-hud .shud-selhint:not(:empty) { font-size: 15px; }
+@media (max-width: 900px) {
+  #singularity-hud { font-size: 14px; }
+  #singularity-hud :is(.shud-pill span,.shud-role,.shud-panel-title,.shud-era) { font-size: 12px; }
+  #singularity-hud .shud-options .shud-command, #singularity-hud .shud-build-label,
+  #singularity-hud .shud-order-btn, #singularity-hud .shud-selbtn { font-size: 12px; }
+}
+#singularity-hud .shud-clock[data-phase]:not([data-phase=""])::before {
+  content: ""; display: inline-block; width: 16px; height: 16px; margin-right: 4px;
+  vertical-align: -2px; image-rendering: pixelated;
+  background: url('../assets/sprites/hud/sky-clock.png') var(--sky, 0%) center / 400% 100% no-repeat;
+}
+#singularity-hud .shud-clock[data-phase="day"] { --sky: 33.333%; color: #ffedbd; }
+#singularity-hud .shud-clock[data-phase="dusk"] { --sky: 66.667%; color: #ffb080; }
+#singularity-hud .shud-clock[data-phase="night"] { --sky: 100%; color: #c3ccff; }
+@media (max-width: 1000px) {
+  #singularity-hud .shud-clock[data-phase]:not([data-phase=""]) { display: block; padding: 2px 5px; font-size: 16px; }
+}
+@media (max-width: 740px) {
+  #singularity-hud .shud-clock[data-phase]:not([data-phase=""]) { font-size: 14px; padding: 0 3px; text-align: center; }
+  #singularity-hud .shud-clock[data-phase]:not([data-phase=""])::before { display: block; margin: 0 auto 1px; }
+}
+@media (max-width: 420px) {
+  #singularity-hud .shud-clock[data-phase]:not([data-phase=""]) { font-size: 12px; padding: 0 2px; }
+  #singularity-hud .shud-clock[data-phase]:not([data-phase=""])::before { display: none; }
+}
+/* 320px phones: the clock would push the resources off the bar; the world already shows the time of day. */
+@media (max-width: 340px) {
+  #singularity-hud .shud-clock[data-phase]:not([data-phase=""]) { display: none; }
+}
+@media (min-width: 1151px) and (max-width: 1220px) {
+  #singularity-hud .shud-pill { gap: 2px 5px; padding-inline: 7px; }
+}
+/* Phone dock: full width, and the selection row sits above the inspector, not on top of it. */
+@media (max-width: 740px) {
+  #singularity-hud#singularity-hud > .shud-build-grid { width: auto; }
+  #singularity-hud#singularity-hud > .shud-selbar { bottom: 376px; }
+}
+@media (pointer: coarse) and (max-height: 500px) {
+  #singularity-hud#singularity-hud > .shud-build-grid { width: auto; }
+}
+/* Landscape phone: six commands in two compact rows, fully above the build deck. */
+@media (pointer: coarse) and (max-height: 500px) {
+  #singularity-hud#singularity-hud > .shud-overview { top: auto; bottom: 132px; height: 88px; min-height: 0; padding: 4px 8px; }
+  #singularity-hud#singularity-hud > .shud-selbar { bottom: 226px; }
+  #singularity-hud .shud-options { grid-template-rows: repeat(2, 38px); gap: 4px; }
+  #singularity-hud .shud-options .shud-command { flex-direction: row; height: 38px; min-height: 0; gap: 5px; font-size: 13px; }
+}
+/* Top bar: the pixel face is larger than the old system font, so tighten the resource row below 1350px. */
+@media (max-width: 1350px) and (min-width: 741px) {
+  #singularity-hud .shud-pill span { font-size: 12px; }
+  #singularity-hud .shud-pill b, #singularity-hud .shud-clock { font-size: 17px; }
+  #singularity-hud .shud-logo { width: 116px; font-size: 16px; background-size: auto 16px; }
+  #singularity-hud .shud-top-left { padding-left: 40px; }
+  #singularity-hud .shud-era { font-size: 12px; }
+}
+/* Confirmation boxes have no icon: the sprite sheet has no matching glyph. */
+.prompt .win-title::before { display: none; }
+
+
+/* ---- 3-Panel RTS Inspector: Live Building Production, Multi-Unit Portrait Roster & Era-Gated Training ---- */
+#singularity-hud .shud-build-lock {
+  padding: 2px 4px !important; font-size: 11px !important; letter-spacing: 0 !important;
+  right: 2px; top: 2px; width: auto; max-width: none; overflow: visible;
+}
+/* Multi-unit box-select portrait tiles with bold count badges */
+#singularity-hud .shud-profile.is-group {
+  grid-template-columns: minmax(0, 1fr); gap: 4px;
+}
+#singularity-hud .shud-group-roster {
+  display: flex; flex-wrap: wrap; gap: 5px; align-items: stretch; max-height: 68px; overflow-y: auto;
+}
+#singularity-hud .shud-group-tile {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-width: 56px; padding: 4px 6px 3px; gap: 2px; cursor: pointer;
+  background: #221922; border: 2px solid #8a5e35; box-shadow: inset 0 1px #ffdf8533;
+  color: #ffedbd; font: 12px/1 var(--pixel, monospace);
+}
+#singularity-hud .shud-group-tile:hover { border-color: #ffdf85; background: #362528; }
+#singularity-hud .shud-group-tile img { width: 28px; height: 28px; object-fit: contain; image-rendering: pixelated; }
+#singularity-hud .shud-group-count {
+  position: absolute; top: 1px; right: 2px; padding: 1px 4px;
+  background: #140d18; border: 1px solid #e4a948; color: #ffe586;
+  font: 13px/1 var(--pixel, monospace); text-shadow: 1px 1px #090611;
+}
+#singularity-hud .shud-group-label {
+  font: 11px/1 var(--pixel, monospace); color: #f1dab1; max-width: 64px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* ---- Factorio Armory Crafting, Unit Equipment Slots & Delegated Commander Bar ---- */
+#singularity-hud .shud-overview:not(.is-inspecting) .shud-hint {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+}
+#singularity-hud .shud-cmd-bar {
+  display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px;
+}
+#singularity-hud .shud-cmd-pill {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 5px; cursor: pointer;
+  background: #231823; border: 1px solid #6b4e38; color: #d8c2a0;
+  font: 11px/1 var(--pixel, monospace); text-shadow: 1px 1px #0d0812; white-space: nowrap;
+}
+#singularity-hud .shud-cmd-pill b { color: #ffdf85; font-weight: normal; }
+#singularity-hud .shud-cmd-pill.is-active {
+  background: #1d3538; border-color: #7cc98b; color: #aef5b8;
+}
+#singularity-hud .shud-cmd-pill:hover { filter: brightness(1.16); border-color: #ffe08a; }
+
+#singularity-hud .shud-equip-row {
+  display: flex; flex-wrap: nowrap; gap: 4px; grid-column: 1 / -1; min-width: 0;
+}
+#singularity-hud .shud-eq-chip {
+  display: inline-flex; align-items: center; gap: 3px; padding: 2px 5px; min-width: 0; flex: 0 1 auto;
+  background: #1c1624; border: 1px solid #6b5238; color: #f3e3bf;
+  font: 11px/1 var(--pixel, monospace); white-space: nowrap; overflow: hidden;
+}
+#singularity-hud .shud-eq-chip span { overflow: hidden; text-overflow: ellipsis; max-width: 96px; }
+#singularity-hud .shud-eq-chip b { color: #d8b473; font-weight: normal; }
+#singularity-hud .shud-eq-chip.is-ok { border-color: #5ea86b; background: #172b26; color: #b9f5a8; }
+#singularity-hud .shud-eq-chip.is-warn { border-color: #e07642; background: #3b1c1c; color: #ffb48a; }
+#singularity-hud .shud-eq-chip.is-muted { border-color: #54465a; color: #a899ad; }

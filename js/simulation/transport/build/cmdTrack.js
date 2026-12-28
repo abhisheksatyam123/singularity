@@ -17,7 +17,7 @@ import { isStationPort } from '../rail/stationLinks.js';
 import { constructionTotal } from '../../company/prices.js';
 import { getRoadLaneCount, LANE_ADD_COST } from '../road/laneControl.js';
 import { MIN_ROAD_LANES, MAX_ROAD_LANES, roadType as roadTypeById } from '../../../config/transport/roadTypes.js';
-import { defaultRoadSurfaceFor, ROAD_SURFACES } from '../road/roadSurface.js';
+import { defaultRoadSurfaceFor, ROAD_SURFACES, usesFootpaths } from '../road/roadSurface.js';
 const ROAD_SURFACE_IDS = ROAD_SURFACES.map((r) => r.id);
 import { upgradeRoadLine, oneWayDirs, roadTypeLanes } from '../road/roadTypeBuild.js';
 import { COSTS } from '../../../config/transport/costs.js';
@@ -330,7 +330,7 @@ export function tunnelCells(map, x, y) {
  * @returns {{ok:true,cost:number,tiles:number}|{ok:false,error:string}}
  */
 /**
- * U1b: campaign manual road/tunnel/bridge lines carry opts.builderIds (possibly empty) and must stage as builder-gated jobs.
+ * U1b: campaign manual infrastructure lines (except Stone Age footpaths) carry opts.builderIds (possibly empty) and must stage as builder-gated jobs.
  * Sandbox, NPC and dry-run callers never pass builderIds, so they keep the old paths.
  */
 function campaignBuilderGate(state, opts) {
@@ -752,8 +752,12 @@ export function buildLine(ctx, layer, x0, y0, x1, y1, opts = {}) {
     || (typed && (typed.highway === true || typed.id === 'avenue' || typed.id === 'boulevard'))
     || lanesReq >= 4
     || opts.paved === true;
+  // Selecting villagers must not turn a simple Stone Age footpath into a work site.
+  const footpath = layer === 'road' && !plan.deck.size && !isPavedOrHeavyRoad
+    && (opts.roadSurface == null || opts.roadSurface === 'dirt')
+    && usesFootpaths(state);
   const shouldStage = !opts.instant && isHumanOwner(state, caller) && (
-    opts.staged === true || campaignBuilderGate(state, opts) ||
+    opts.staged === true || (!footpath && campaignBuilderGate(state, opts)) ||
     (realisticOn && (layer === 'rail' || plan.deck.size > 0 || isPavedOrHeavyRoad))
   );
   if (shouldStage) {

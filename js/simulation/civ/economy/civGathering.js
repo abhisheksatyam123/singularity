@@ -1,3 +1,5 @@
+import { depositResources } from './civStorage.js';
+import { resolveEquippedUnitStats } from '../../../config/civ/civWeapons.js';
 /**
  * Pure Civ+RTS villager gathering, hauling, construction, and daytime auto-gather simulation module.
  *
@@ -5,6 +7,7 @@
  */
 
 import { CIV_UNIT_BY_ID, CIV_BUILDING_BY_ID } from '../../../config/civ/civUnits.js';
+import { isPalisade } from '../../../config/civ/palisade.js';
 import { getFactionTechModifiers } from '../../../config/civ/civRtsEras.js';
 import {
   initCivState,
@@ -32,6 +35,7 @@ const NON_GATHERING_CIVILIANS = new Set([
 
 const MAX_FLOATING_EVENTS = 40;
 const BUILD_RANGE = 2.0;
+const PALISADE_REACH = 1.1;
 const DROPOFF_RANGE = 2.2;
 const WOOD_CHOP_RATE_MULT = 0.125; // 0.4/tick*0.125 = 0.05/tick -> 10 wood in ~200 ticks (~5s at 40 ticks/s)
 const GATHER_RANGE = 0.95; // stand right next to the bush / tree (was 1.8: villagers idled ~2 tiles away)
@@ -299,6 +303,50 @@ export function findNearestResource(state, x, y, resourceType = null, maxDist = 
   return best;
 }
 
+/** The unfinished site a free builder goes to: near, and with few others on it, so a crew spreads along a wall. */
+function findNextSite(state, u, maxDist = 14) {
+  let best = null, bestScore = Infinity;
+  for (const b of state.civBuildings || []) {
+    if (!b || b.factionId !== u.factionId || b.completed || !(b.hp > 0)) continue;
+    const dist = Math.hypot(b.x + ((b.w || 1) - 1) * 0.5 + 0.5 - u.x, b.y + ((b.h || 1) - 1) * 0.5 + 0.5 - u.y);
+    if (dist > maxDist) continue;
+    let crew = 0;
+    for (const o of state.civUnits) if (o && o !== u && o.targetBuildingId === b.id && o.action !== 'dead') crew += 1;
+    const score = dist + crew * 3;
+    if (score < bestScore) { bestScore = score; best = b; }
+  }
+  return best;
+}
+
+/** Done with a site: on to the next one near, else wait here for orders. Earlier jobs are not resumed. */
+function moveOnFromSite(state, u) {
+  const next = findNextSite(state, u);
+  u.targetBuildingId = next ? next.id : null;
+  u.targetResourceId = null;
+  u.action = next ? 'walk' : 'idle';
+  u.playerOrdered = true;
+  u.holdSpot = !next;
+  return next;
+}
+
+/** Palisades are worked on from right beside them, other sites from up to BUILD_RANGE of their middle. */
+function inBuildReach(u, b, dist) {
+  if (!isPalisade(b)) return dist <= BUILD_RANGE;
+  const dx = Math.max(b.x - u.x, 0, u.x - b.x - (b.w || 1)), dy = Math.max(b.y - u.y, 0, u.y - b.y - (b.h || 1));
+  return Math.hypot(dx, dy) <= PALISADE_REACH;
+}
+
+/** Nobody is left standing in a finished wall: step out on the side of the town. */
+function stepOutOf(state, u, b) {
+  if (u.x < b.x - 0.15 || u.x > b.x + (b.w || 1) + 0.15 || u.y < b.y - 0.15 || u.y > b.y + (b.h || 1) + 0.15) return;
+  const cc = (state.civBuildings || []).find((o) => o && o.typeId === 'civic_center' && o.factionId === b.factionId);
+  const cx = b.x + (b.w || 1) * 0.5, cy = b.y + (b.h || 1) * 0.5, tx = cc ? cc.x + 1.5 : cx, ty = cc ? cc.y + 1.5 : cy + 1;
+  const spots = [[cx, b.y + (b.h || 1) + 0.45], [cx, b.y - 0.45], [b.x + (b.w || 1) + 0.45, cy], [b.x - 0.45, cy]]
+    .filter(([x, y]) => hasLineOfSight(state, x, y, x, y, 'land') && !(state.civBuildings || []).some((o) => o !== b && o.hp > 0 && x >= o.x && x < o.x + (o.w || 1) && y >= o.y && y < o.y + (o.h || 1)))
+    .sort((p, q) => Math.hypot(p[0] - tx, p[1] - ty) - Math.hypot(q[0] - tx, q[1] - ty));
+  if (spots.length) [u.x, u.y] = spots[0];
+}
+
 /**
  * Advance villager construction, hauling/drop-off, resource gathering, and lively
  * daytime auto-gather for one simulation tick.
@@ -429,6 +477,8 @@ function tickCivGatheringInner(state) {
       u.action === 'riding' ||
       u.action === 'wait_transit' ||
       u.action === 'sleep' ||
+      u.action === 'enlist' ||
+      u.action === 'equip' ||
       u.insideBuildingId != null ||
       u.embarkedIn != null ||
       // Fighting (retaliation or a player Attack order; simulation/civ/combat/civCombat.js): the job resumes when the fight ends.
@@ -450,8 +500,9 @@ function tickCivGatheringInner(state) {
 
     const uDef = CIV_UNIT_BY_ID[u.typeId];
     const mult = getMults(u.factionId);
-    const carryCap = Number(uDef?.carryCap) || 10;
-    const gatherRate = Number(uDef?.gatherRate) || 0.4;
+    const eqStats = resolveEquippedUnitStats(u, uDef);
+    const carryCap = (Number(uDef?.carryCap) || 10) + (eqStats.carryCapBonus || 0);
+    const gatherRate = (Number(uDef?.gatherRate) || 0.4) * (eqStats.gatherMult || 1);
     const speed = (Number(uDef?.speed) || 0.055) * mult.moveSpeedMult;
 
     // 0. Campaign job (U1a): a player villager walks to the nearest reachable job tile and builds there only
@@ -496,15 +547,16 @@ function tickCivGatheringInner(state) {
       if (b && !b.completed && b.hp > 0) {
         const { cx, cy } = buildingCenter(b);
         const dist = Math.hypot(cx - u.x, cy - u.y);
-        if (dist <= BUILD_RANGE) {
+        if (inBuildReach(u, b, dist)) {
           u.action = 'build';
           u.vx = 0;
           u.vy = 0;
           u.targetX = null;
           u.targetY = null;
+          u.dir = ((Math.round(Math.atan2(cy - u.y, cx - u.x) / (Math.PI / 4)) % 8) + 8) % 8; // face the work
 
           const work = Math.max(1, Number(b.buildWork) || 60);
-          b.buildProgress = (Number(b.buildProgress) || 0) + 1 * mult.buildSpeedMult;
+          b.buildProgress = (Number(b.buildProgress) || 0) + 0.45 * mult.buildSpeedMult;
           if (b.maxHp > 0) {
             const frac = Math.min(1, b.buildProgress / work);
             b.hp = Math.max(b.hp, Math.round(b.maxHp * (0.15 + 0.85 * frac)));
@@ -517,17 +569,11 @@ function tickCivGatheringInner(state) {
             state.civTerritoryDirty = true;
             invalidateCivPathCache(state);
             computeFactionPopStats(state, b.factionId);
-            const def = CIV_BUILDING_BY_ID[b.typeId];
-            pushFloatingEvent(state, {
-              kind: 'build',
-              text: 'Built ' + (def?.name || b.typeId),
-              x: b.x,
-              y: b.y,
-              tick,
-            });
-            u.targetBuildingId = null;
-            u.playerOrdered = false;
-            u.action = 'idle';
+            stepOutOf(state, u, b);
+            const next = moveOnFromSite(state, u);
+            if (!(isPalisade(b) && next && isPalisade(next))) { // a wall line is announced once, not post by post
+              pushFloatingEvent(state, { kind: 'build', text: 'Built ' + (CIV_BUILDING_BY_ID[b.typeId]?.name || b.typeId), x: b.x, y: b.y, tick });
+            }
           }
         } else {
           stepUnitToward(state, u, cx, cy, speed, 'walk');
@@ -547,8 +593,7 @@ function tickCivGatheringInner(state) {
           u.vx = 0;
           u.vy = 0;
           u.gatherPath = null;
-          u.action = 'idle';
-          u.playerOrdered = false;
+          moveOnFromSite(state, u);
         }
       }
     }
@@ -560,7 +605,13 @@ function tickCivGatheringInner(state) {
     // 2. Hauling & Drop-off
     if (u.carryAmt >= carryCap || (u.action === 'haul' && u.carryAmt > 0)) {
       const resType = u.carryType || 'wood';
-      const dropoff = findNearestDropoff(state, u.factionId, u.x, u.y, resType);
+      let dropoff = null;
+      if (u.supplyWorkshopId != null) {
+        const ws = getCivBuilding(state, u.supplyWorkshopId);
+        if (ws && ws.factionId === u.factionId && ws.completed && ws.hp > 0) dropoff = ws;
+        else u.supplyWorkshopId = null;
+      }
+      if (!dropoff) dropoff = findNearestDropoff(state, u.factionId, u.x, u.y, resType);
       if (dropoff) {
         const { cx, cy } = buildingCenter(dropoff);
         const dist = Math.hypot(cx - u.x, cy - u.y);
@@ -587,7 +638,27 @@ function tickCivGatheringInner(state) {
                 compute: 0,
               };
             }
-            faction.stockpile[resType] = (Number(faction.stockpile[resType]) || 0) + deposited;
+            if (dropoff.typeId === 'armory_workshop') {
+              dropoff.workshopInput ??= { wood: 0, stone: 0, food: 0, iron: 0 };
+              dropoff.workshopInput[resType] = (Number(dropoff.workshopInput[resType]) || 0) + deposited;
+            }
+            // Imperial storage caps: only deposit what physically fits (rest stays carried).
+            const accepted = depositResources(state, u.factionId, resType, deposited);
+            if (accepted < deposited) {
+              if (dropoff.typeId === 'armory_workshop' && dropoff.workshopInput?.[resType] != null) {
+                dropoff.workshopInput[resType] = Math.max(0, dropoff.workshopInput[resType] - (deposited - accepted));
+              }
+              u.carryAmt = Math.max(0, u.carryAmt - accepted);
+              u.vx = 0; u.vy = 0;
+              const capHint = resType === 'food' ? 'Build a Granary' : 'Build a Storage Pit / Storage Depot';
+              u.storageBlocked = true;
+              u.storageBlockedHint = capHint + ' — ' + resType + ' storage full';
+              // Keep hauling so he returns with the rest once capacity frees up.
+              u.action = 'haul';
+              continue;
+            }
+            u.storageBlocked = false;
+            u.storageBlockedHint = null;
           }
           if (state.civStats && typeof state.civStats === 'object') {
             state.civStats.resourcesGathered =

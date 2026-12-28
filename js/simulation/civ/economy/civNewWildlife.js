@@ -159,7 +159,7 @@ export function tickNewAnimal(state, d) {
     if (pest) {
       setState(d, 'chase', 40);
       stepTowards(map, d, pest.x, pest.y, 0.068);
-      if (distance(d, pest) < 2.2) fleeFrom(map, pest, d.x, d.y, 0.072);
+      if (!pest.raid && distance(d, pest) < 2.2) fleeFrom(map, pest, d.x, d.y, 0.072);
       return true;
     }
     const person = nearestPerson(d.x, d.y, 8);

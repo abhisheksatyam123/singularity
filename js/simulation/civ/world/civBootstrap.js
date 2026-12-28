@@ -61,6 +61,16 @@ function clampToMap(map, x, y, margin = 2) {
  * @param {number} y
  * @returns {boolean}
  */
+const elevatedMapCache = new WeakMap();
+function mapHasElevation(map) {
+  if (!map || !Array.isArray(map.tiles)) return false;
+  let cached = elevatedMapCache.get(map);
+  if (cached !== undefined) return cached;
+  cached = map.tiles.some((t) => t && Number(t.height) > 0);
+  elevatedMapCache.set(map, cached);
+  return cached;
+}
+
 function isLandTile(map, x, y) {
   if (!map || !Number.isInteger(map.width) || !Number.isInteger(map.height)) {
     return true;
@@ -71,6 +81,7 @@ function isLandTile(map, x, y) {
   if (!tile) return false;
   if (tile.isWater) return false;
   if (typeof tile.terrain === 'string' && WATER_TERRAINS.has(tile.terrain)) return false;
+  if (Number.isFinite(tile.height) && tile.height <= 0 && mapHasElevation(map)) return false;
   return true;
 }
 
@@ -113,6 +124,9 @@ function isFlatLandArea(map, cx, cy, radius = 2) {
  * @returns {{ x: number, y: number }}
  */
 function findAnchorTile(map, startX, startY, maxRadius = 32, dryYard = false) {
+  const searchRadius = map && Number.isInteger(map.width) && Number.isInteger(map.height)
+    ? Math.max(maxRadius, map.width, map.height)
+    : maxRadius;
   const origin = clampToMap(map, startX, startY, 3);
   // The CC anchor is its upper corner. The courtyard and initial spawn ring
   // extend beyond the flat 5x5 core, especially to the south and east.
@@ -129,7 +143,7 @@ function findAnchorTile(map, startX, startY, maxRadius = 32, dryYard = false) {
   if (suitable(origin.x, origin.y)) return origin;
 
   let firstLand = isLandTile(map, origin.x, origin.y) ? origin : null;
-  for (let r = 1; r <= maxRadius; r++) {
+  for (let r = 1; r <= searchRadius; r++) {
     for (let dy = -r; dy <= r; dy++) {
       for (let dx = -r; dx <= r; dx++) {
         if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;

@@ -1,3 +1,4 @@
+import { usesFootpaths } from '../../simulation/transport/road/roadSurface.js';
 /**
  * App: the UI controller that ties a Game to the renderer, windows, tools and sounds.
  * Owns the active tool, simulation speed and game event subscriptions. Never mutates
@@ -192,7 +193,7 @@ export class App {
    * Start a fresh game.
    * @param {{seed?:number,width?:number,height?:number,townCount?:number,startYear?:number,industryCount?:number}} opts
    */
-  async newGame(opts) {
+  async newGame(opts, { openTech = true } = {}) {
     const companyColour = opts && opts.companyColour; // New Game colour choice: applied after creation, never passed to the generator
     if (companyColour) { opts = { ...opts }; delete opts.companyColour; }
     // OpenTTD new-game settings: remembered Settings-window choices apply to every new game (not editor)
@@ -202,7 +203,7 @@ export class App {
     this.setGame(game);
     if (loadGamePrefs().pauseOnNewGame) this.setSpeed(0); // OpenTTD pause_on_newgame (browser pref)
     this.toast(`New game started (seed ${game.state.seed})`, 'good');
-    if (game.state.history10k && game.state.history10k.enabled) this.open('history10k'); // Singularity campaign guide
+    if (openTech && game.state.history10k?.enabled) document.dispatchEvent(new CustomEvent('campaign-open-tech', { detail: {} })); // Singularity campaign opens the Tech Tree
   }
 
   /** True when connected to a multiplayer room as a non-host guest (skips local autosave). */
@@ -266,6 +267,11 @@ export class App {
    * @param {string|import('../tools/index.js').Tool|null} t
    */
   setTool(t) {
+    const id = typeof t === 'string' ? t : t?.id;
+    if (usesFootpaths(this.game?.state)) {
+      if (id === 'roadDepot' || id === 'truckStop' || id === 'oneWay') return;
+      if (id === 'road') t = 'footpath';
+    } else if (id === 'footpath') return;
     const next = typeof t === 'string' ? this.tools[t] : t;
     if (this.tool) this.tool.cancel();
     this.tool = next && next !== this.tool ? next : null;

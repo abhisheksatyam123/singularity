@@ -1,11 +1,17 @@
+import { createSelectionCard } from './selectionCard.js';
+import { wildlifeInspectorModel } from './wildlifeInspector.js';
+import { palisadeIcon } from '../../renderer/civ/palisadeSprites.js';
 import { getPaintedBuilding, getPaintedBuildingSrc } from '../../renderer/core/paintedSprites.js';
 import { hudIcon } from './hudIcons.js';
+import { buildingPanelModel, createBuildingPanel } from './buildingPanel.js';
 import { roadSurfaceForButton } from './roadSurfaceButton.js';
 import { ERA_START_YEAR } from '../../config/progression/eraTable.js';
+import { CIV_WEAPON_BY_ID, resolveEquippedUnitStats } from '../../config/civ/civWeapons.js';
+import { COMMANDER_MODES } from '../../simulation/civ/ai/civCommanders.js';
 import { CIV_BUILDINGS, CIV_UNIT_TYPES, CIV_UNIT_BY_ID, GENERAL_AURA_RADIUS, GENERAL_DAMAGE_DEALT_MULT, GENERAL_DAMAGE_TAKEN_MULT, SHAMAN_HEALING_PULSE, getUnitDamageType } from '../../config/civ/civUnits.js';
 import { BASE_TPS } from '../core/loop.js';
 import { getTreeGrove } from '../../simulation/civ/economy/civTrees.js';
-import { groupOrderCounts, groupOrderBlockReason, applicableUnitIds } from '../tools/transport/groupOrders.js';
+import { isGatherer, isCombatUnit } from '../tools/transport/groupOrders.js';
 // Unified era-themed Singularity HUD shell. Pure DOM; consumes a plain snapshot.
 // Earliest plausible calendar year per era index; the displayed year never precedes it.
 export { ERA_START_YEAR };
@@ -173,6 +179,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
   const resBox = h('div', 'shud-pills', null, right);
   function metric(parent, key, label) {
     const cell = h('div', 'shud-pill shud-' + key, null, parent);
+    cell.dataset.metric = key;
     cell.append(hudIcon(key));
     h('span', null, label, cell);
     return h('b', null, '', cell);
@@ -202,40 +209,93 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
   const date = h('div', 'shud-panel-title', '', desc);
   const summary = h('strong', null, '', desc);
   const hint = h('div', 'shud-hint', '', desc);
+  const cmdBar = h('div', 'shud-cmd-bar', null, desc);
+  const cmdBtns = {};
+  for (const [role, label, tip] of [
+    ['steward', 'Steward', 'Economy & Builders Commander — click to cycle Manual / Balanced / Economy / War'],
+    ['quartermaster', 'Armory', 'Quartermaster — auto-crafts Weapons, Clothes & Armor from extracted materials'],
+    ['marshal', 'Marshal', 'Military Commander — click to cycle Defend / Guard / Rally / Manual'],
+  ]) {
+    const b = h('button', 'shud-cmd-pill', null, cmdBar);
+    b.type = 'button';
+    b.dataset.commander = role;
+    b.title = tip;
+    h('b', null, label, b);
+    const val = h('span', null, '', b);
+    cmdBtns[role] = { btn: b, val };
+  }
+  cmdBar.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-commander]');
+    if (!btn) return;
+    const role = btn.dataset.commander;
+    const modes = COMMANDER_MODES[role];
+    const game = getGame?.();
+    const faction = (game?.state?.civFactions || []).find((f) => f && f.id === 1);
+    if (!modes || !game?.civSetCommander) return;
+    const cur = faction?.commanders?.[role]?.mode || modes[0];
+    const next = modes[(modes.indexOf(cur) + 1) % modes.length];
+    game.civSetCommander(role, next);
+    setHint(cap(role) + ' directive: ' + cap(next) + '.');
+  });
   const options = h('div', 'shud-options', null, overview);
   const utilIcons = [];
-  for (const [id,label,key] of [['home','Capital','housing'],['tech','Research','science'],['goals','Objectives','military'],['build','Buildings','city'],['guide','History','radar'],['tools','Commands','depot']]) {
+  for (const [id,label,key] of [['home','Capital','housing'],['tech','Tech Tree','science'],['goals','Objectives','military'],['build','Buildings','city'],['guide','Guide','radar'],['tools','Commands','depot']]) {
     const btn = command(options, id, label, label);
+    btn.dataset.act = id;
     btn.prepend(hudIcon(key));
     utilIcons.push([btn, key]);
   }
 
   // ---- Contextual object inspector (unit / building / tree grove / resource node) ----
   const inspInfo = h('div', 'shud-info shud-inspect-info', null, overview); inspInfo.hidden = true;
+  const updateProfile = createSelectionCard(inspInfo, {
+    onSelectType(typeId) {
+      const state = getGame?.()?.state;
+      const rts = getRts?.();
+      if (!state || !rts?.selectUnits || !inspModel?.ids?.length) return;
+      const idSet = new Set(inspModel.ids);
+      const matching = (state.civUnits || [])
+        .filter((u) => u && idSet.has(u.id) && u.typeId === typeId && u.action !== 'dead')
+        .map((u) => u.id);
+      if (matching.length) rts.selectUnits(matching);
+    },
+  });
   const inspTitle = h('div', 'shud-panel-title', '', inspInfo);
   const inspName = h('strong', 'shud-inspect-name', '', inspInfo);
   const inspL1 = h('div', 'shud-hint shud-inspect-l1', '', inspInfo);
   const inspL2 = h('div', 'shud-hint shud-inspect-l2', '', inspInfo);
   const inspL3 = h('div', 'shud-hint shud-inspect-l3', '', inspInfo);
-  const inspOpts = h('div', 'shud-options shud-inspect-options', null, overview); inspOpts.hidden = true;
-  let inspKey = '', inspActs = [];
-  inspOpts.addEventListener('click', (e) => {
-    const b = e.target.closest('button');
-    if (b && !b.disabled) runInspectorAction(b.dataset.act);
-  });
   const BLD = new Map((CIV_BUILDINGS || []).map((b) => [b.id, b]));
   const UNT = new Map([...(CIV_UNIT_TYPES||[]), ...Object.values(CIV_UNIT_BY_ID||{})].map((u) => [u.id, u]));
   const cap = (v) => String(v || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
   const RES_NAMES = { food: 'Berry Bush', berry: 'Berry Bush', berries: 'Berry Bush', wood: 'Timber', stone: 'Stone Outcrop', gold: 'Gold Vein', iron: 'Iron Vein', coal: 'Coal Seam', oil: 'Oil Well' };
   const TASKS = { idle: 'Idle', walk: 'Walking', move: 'Walking', build: 'Building', building: 'Building', attack: 'Fighting', gather: 'Gathering' };
+  const CARRY_LABELS = { wood: 'Wood', food: 'Food', berry: 'Berries', berries: 'Berries', stone: 'Stone', gold: 'Gold', iron: 'Iron', coal: 'Coal', oil: 'Oil' };
+  const carryLabel = (t) => CARRY_LABELS[String(t || '').toLowerCase()] || cap(t || 'Resources');
+  // Live task from real simulation unit fields (action + target/carry), used by single and group views.
   function unitTask(u) {
-    const carry = Number(u.carryAmt) > 0 ? cap(u.carryType || 'Resources') : '';
-    if (u.action === 'walk' && carry) return 'Hauling ' + carry;
-    if (u.action === 'gather' || u.action === 'harvest' || u.action === 'chop') {
-      const t = String(u.carryType || u.gatherType || '').toLowerCase();
-      return t === 'wood' ? 'Chopping Wood' : t === 'food' ? 'Foraging Berries' : t ? 'Mining ' + cap(t) : 'Gathering';
+    if (!u) return 'Idle';
+    const carry = Number(u.carryAmt) > 0 ? carryLabel(u.carryType) : '';
+    if (u.targetDeerId != null) return 'Hunting';
+    switch (u.action) {
+      case 'chop': return 'Chopping Wood';
+      case 'forage': return 'Foraging Berries';
+      case 'mine': {
+        const t = String(u.carryType || '').toLowerCase();
+        return 'Mining ' + (t && t !== 'food' ? carryLabel(t) : 'Stone');
+      }
+      case 'haul': return carry ? 'Hauling ' + carry : 'Hauling';
+      case 'build': return 'Building';
+      case 'attack': return 'Fighting';
+      case 'sleep': return 'Sleeping';
+      case 'wait_transit': return 'Waiting at Stop';
+      case 'riding': return 'Riding Vehicle';
+      case 'enlist': return u.insideBuildingId != null ? 'Training at Barracks' : 'Heading to Barracks';
+      case 'equip': return 'Collecting Gear';
+      case 'walk': return carry ? 'Hauling ' + carry : 'Walking';
+      case 'dead': return 'Fallen';
+      default: return TASKS[u.action] || cap(u.action || 'idle');
     }
-    return TASKS[u.action] || cap(u.action || 'idle');
   }
   const mine = (o) => o && (o.factionId == null || o.factionId === 1);
   /** Group summary helpers: "3 Villagers, 2 Spearmen" and "Chopping Wood 3 · Idle 2" (never one unit's task). */
@@ -272,6 +332,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
       const perSec = Math.round((SHAMAN_HEALING_PULSE.healAmountPerInterval * BASE_TPS / SHAMAN_HEALING_PULSE.healIntervalTicks) * 10) / 10;
       return 'Heal: +' + perSec + ' HP/s (r ' + SHAMAN_HEALING_PULSE.healRadius + ')';
     }
+    if (id === 'monk') return 'Heal: +6 HP/s (r 4.5)';
     if (id === 'chieftain' || id === 'general') {
       const dealt = Math.round((GENERAL_DAMAGE_DEALT_MULT - 1) * 100);
       const taken = Math.round((1 - GENERAL_DAMAGE_TAKEN_MULT) * 100);
@@ -279,72 +340,154 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
     }
     return '';
   }
-  function buildingDetailLine(b, def, done) {
-    const parts = [];
-    const pop = Number(def?.popCap ?? def?.residents);
-    if (pop > 0) parts.push('Housing +' + pop);
-    if (done && Number(def?.attack) > 0) parts.push('Atk ' + def.attack + ' \u00b7 Range\u00a0' + (def.attackRange || '\u2014'));
-    if (done && Number(def?.sciencePerDay) > 0) parts.push('Science +' + def.sciencePerDay + '/day');
-    if (done && Number(def?.computePerDay) > 0) parts.push('Compute +' + def.computePerDay + '/day');
-    if (Array.isArray(def?.dropoffResources) && def.dropoffResources.length) {
-      parts.push('Drop-off: ' + (def.dropoffResources.includes('all') ? 'all' : def.dropoffResources.join(', ')));
-    }
-    return parts.join(' \u00b7 ');
+  // Role/leader label from real config+schema fields (the simulation has no XP/rank progression).
+  function unitRoleLabel(u, def) {
+    const id = String(u?.typeId ?? def?.id ?? '');
+    if (id === 'general' || id === 'chieftain') return 'Leader';
+    if (id === 'shaman' || id === 'monk') return 'Healer';
+    const role = String(u?.role || def?.role || '').toLowerCase();
+    const cls = String(def?.unitClass || '').toLowerCase();
+    if (role === 'infantry') return 'Infantry';
+    if (role === 'ranged') return cls === 'firearms' ? 'Firearms' : 'Ranged';
+    if (role === 'cavalry') return 'Cavalry';
+    if (role === 'siege') return 'Siege';
+    if (role === 'armor') return 'Armor';
+    if (role === 'air_ai') return cls === 'drone' ? 'Drone' : cls === 'mech' ? 'Mech' : 'Air';
+    if (role === 'naval') return 'Naval';
+    if (cls === 'support') return 'Support';
+    if (role === 'civilian' || cls === 'civilian') return 'Civilian';
+    return cap(role || cls || 'Unit');
   }
-  // Short trains summary: first two era-available examples + '+N more' (never full roster).
-  function trainsSummary(b, def, trains, done) {
-    if (!done || !trains.length) return '';
-    const eraIdx = Number(b?.factionId != null ? (getGame?.()?.state?.civFactions || []).find((f) => f.id === b.factionId)?.eraIndex : 0) || 0;
-    const avail = trains.filter((t) => { const d = UNT.get(t); return !d || (Number(d.eraMin ?? 0) <= eraIdx && d.battleLabOnly !== true); });
-    const list = (avail.length ? avail : trains).map((t) => UNT.get(t)?.name || cap(t));
-    const head = list.slice(0, 2).join(', ');
-    return 'Trains: ' + head + (list.length > 2 ? ' +' + (list.length - 2) + ' more' : '');
+  // At most three compact stat pairs from real unit/def values (base stats, as stored on the unit or its config).
+  function unitStats(u, def) {
+    const out = [];
+    const eq = resolveEquippedUnitStats(u, def);
+    const atk = eq.usesEquipment ? eq.attack : Number(u?.attack ?? def?.attack);
+    if (!(atk > 0)) return out;
+    const dtype = eq.usesEquipment && !eq.armed ? 'Unarmed' : cap(getUnitDamageType(def) || '');
+    out.push(['Attack', fmtStat(atk) + (dtype ? ' ' + dtype : '')]);
+    const arm = eq.usesEquipment ? eq.armor : Number(u?.armor ?? def?.armor);
+    if (Number.isFinite(arm)) out.push(['Armor', fmtStat(arm)]);
+    const rng = eq.usesEquipment ? eq.range : Number(u?.range ?? def?.range);
+    if (Number.isFinite(rng) && rng > 0) out.push(['Range', fmtStat(rng)]);
+    return out.slice(0, 3);
+  }
+  function unitEquipChips(u, def) {
+    if (!u?.equipment) return [];
+    const eq = resolveEquippedUnitStats(u, def);
+    const chips = [];
+    if (def?.role !== 'civilian') {
+      chips.push(eq.weapon
+        ? { slot: 'Wpn', label: eq.weapon.name, tone: 'ok', title: 'Weapon: ' + eq.weapon.name }
+        : { slot: 'Wpn', label: 'Unarmed', tone: 'warn', title: 'Walks to Armory/Barracks once a weapon is manufactured' });
+    }
+    if (def?.id === 'villager') {
+      chips.push(eq.tool
+        ? { slot: 'Tool', label: eq.tool.name, tone: 'ok', title: 'Tool: ' + eq.tool.name }
+        : { slot: 'Tool', label: 'Hands', tone: 'muted' });
+      chips.push(eq.basket
+        ? { slot: 'Basket', label: eq.basket.name, tone: 'ok', title: 'Basket: ' + eq.basket.name }
+        : { slot: 'Basket', label: 'None', tone: 'muted' });
+    }
+    chips.push(eq.clothes
+      ? { slot: 'Cloth', label: eq.clothes.name, tone: 'ok', title: 'Clothes: ' + eq.clothes.name }
+      : { slot: 'Cloth', label: 'None', tone: 'muted' });
+    if (def?.role !== 'civilian') {
+      chips.push(eq.armorItem
+        ? { slot: 'Arm', label: eq.armorItem.name, tone: 'ok', title: 'Armor: ' + eq.armorItem.name }
+        : { slot: 'Arm', label: 'None', tone: 'muted' });
+    }
+    return chips;
+  }
+  function unitCarryText(u, def) {
+    const capAmt = Number(u?.carryCap ?? def?.carryCap ?? u?.carryCapacity) || 0;
+    const amt = Math.max(0, Math.round(Number(u?.carryAmt) || 0));
+    if (!(capAmt > 0) && !(amt > 0)) return '';
+    if (amt > 0) return carryLabel(u.carryType) + ' ' + amt + '/' + (capAmt || 10);
+    return u?.typeId === 'villager' ? 'Basket empty' : 'Cargo empty';
+  }
+  function groupCarry(units) {
+    const byType = new Map();
+    let hasCapacity = false;
+    for (let i = 0; i < units.length; i++) {
+      const x = units[i], d = UNT.get(x.typeId);
+      if ((Number(x.carryCap ?? d?.carryCap ?? x.carryCapacity) || 0) > 0) hasCapacity = true;
+      const amt = Math.round(Number(x.carryAmt) || 0);
+      if (amt > 0) {
+        const k = String(x.carryType || 'resources').toLowerCase();
+        byType.set(k, (byType.get(k) || 0) + amt);
+      }
+    }
+    if (byType.size) return [...byType.entries()].map(([k, a]) => carryLabel(k) + ' ' + a).join(', ');
+    if (!hasCapacity) return '';
+    return units.every((x) => x.typeId === 'villager') ? 'Basket empty' : 'Cargo empty';
+  }
+  function groupRoleLabel(units) {
+    const parts = tally(units, (x) => unitRoleLabel(x, UNT.get(x.typeId)));
+    const shown = parts.slice(0, 2).map(([label, n]) => (n > 1 ? label + ' ×' + n : label));
+    return shown.join(', ') + (parts.length > 2 ? ' +' + (parts.length - 2) : '');
   }
   function inspectorModel() {
     const game = getGame?.(); const state = game?.state; const sel = getRts?.()?.getSelection?.();
     if (!state || !sel) return null;
+    if (sel.selectedAnimalId != null) return wildlifeInspectorModel(state, sel);
     const ids = new Set(sel.selectedUnitIds || sel.unitIds || []);
     const units = ids.size && Array.isArray(state.civUnits) ? state.civUnits.filter((u) => u && ids.has(u.id) && u.action !== 'dead') : [];
     if (units.length) {
       const u = units[0], def = UNT.get(u.typeId);
       const nm = def?.name || cap(u.typeId || 'unit');
-      const hp = units.reduce((a, x) => a + Math.max(0, Math.round(Number(x.hp ?? x.maxHp ?? def?.hp) || 0)), 0);
-      const mx = units.reduce((a, x) => a + (Number(x.maxHp ?? def?.hp) || 0), 0);
-      const villagers = units.every((x) => x.typeId === 'villager');
-      const carry = Number(u.carryAmt) > 0 ? cap(u.carryType || 'Resources') + ' ' + Math.round(u.carryAmt) + '/' + (Number(u.carryCap ?? u.carryCapacity) || 10) : 'Basket empty';
+      const hp = units.reduce((a, x) => { const xd = UNT.get(x.typeId); return a + Math.max(0, Math.round(Number(x.hp ?? x.maxHp ?? xd?.hp) || 0)); }, 0);
+      const mx = units.reduce((a, x) => a + (Number(x.maxHp ?? UNT.get(x.typeId)?.hp) || 0), 0);
+      const hasGatherer = units.some(isGatherer);
+      const hasCombat = units.some(isCombatUnit);
+      const allVillagers = units.every((x) => x.typeId === 'villager');
       const group = units.length > 1;
       const combat = group ? '' : unitCombatLine(u, def);
       const aura = group ? '' : unitAuraLine(u, def);
+      const oldCarry = Number(u.carryAmt) > 0 ? cap(u.carryType || 'Resources') + ' ' + Math.round(u.carryAmt) + '/' + (Number(u.carryCap ?? u.carryCapacity) || 10) : 'Basket empty';
+      // Named model fields for the DOM: real unit/hp/role/stats/task/carry (+ group portrait tiles).
+      const carryText = group ? groupCarry(units) : unitCarryText(u, def);
+      const carry = carryText || aura; // last line: carried resources, else support aura detail
+      const stats = group ? [] : unitStats(u, def);
+      const roleLabel = group ? groupRoleLabel(units) : unitRoleLabel(u, def);
+      const task = group ? groupTasks(units) : unitTask(u);
+      let groupInfo = null;
+      if (group) {
+        const typeMap = new Map();
+        for (const x of units) {
+          let row = typeMap.get(x.typeId);
+          if (!row) {
+            row = { typeId: x.typeId, name: UNT.get(x.typeId)?.name || cap(x.typeId), count: 0, sampleId: x.id };
+            typeMap.set(x.typeId, row);
+          }
+          row.count++;
+        }
+        const types = [...typeMap.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+        groupInfo = {
+          count: units.length,
+          types,
+          composition: types.map((g) => [g.name, g.count]),
+          roles: tally(units, (x) => unitRoleLabel(x, UNT.get(x.typeId))),
+          tasks: tally(units, unitTask),
+          hp, maxHp: mx,
+        };
+      }
+      const equipChips = group ? [] : unitEquipChips(u, def);
+      const anyNeedsGear = units.some((x) => x.equipment && (!x.equipment.weapon || !x.equipment.clothes || (x.role !== 'civilian' && !x.equipment.armor)));
       return { kind: 'unit', title: group ? 'SELECTED ' + units.length + ' UNITS' : 'SELECTED UNIT', name: group ? groupName(units) : nm,
-        l1: mx ? hp + '/' + mx + ' HP' : '', l2: group ? groupTasks(units) : ['Task: ' + unitTask(u), combat].filter(Boolean).join(' · '), l3: !group && villagers ? carry : aura,
+        l1: mx ? hp + '/' + mx + ' HP' : '', l2: group ? groupTasks(units) : ['Task: ' + unitTask(u), combat].filter(Boolean).join(' · '), l3: !group && allVillagers ? oldCarry : aura,
+        hp, maxHp: mx, portraitUnit: u, roleLabel, stats, equipChips, task, carry, aura, group: groupInfo,
         ids: units.map((x) => x.id),
-        acts: villagers
-          ? [['construct', 'Construct'], ['mud_hut', 'Mud Hut'], ['lumber_camp', 'Lumber Camp'], ['gather', 'Gather Nearest'], ['stop', 'Stop'], ['deselect', 'Deselect']]
-          : [['stop', 'Stop'], ['deselect', 'Deselect']] };
+        // Mixed box selections show ALL actions from ALL selected unit types; only capable units perform each action.
+        canBuild: hasGatherer,
+        acts: [['move', 'Move'],
+          ...(hasGatherer ? [['gather', 'Gather']] : []),
+          ...(hasCombat ? [['attack', 'Attack-move']] : []),
+          ...(anyNeedsGear ? [['equip', 'Equip']] : []),
+          ['stop', 'Stop'], ['deselect', 'Deselect']] };
     }
     const b = sel.selectedBuildingId != null && Array.isArray(state.civBuildings) ? state.civBuildings.find((x) => x && x.id === sel.selectedBuildingId) : null;
-    if (b) {
-      const def = BLD.get(b.typeId);
-      const maxHp = Number(b.maxHp ?? def?.hp) || 0;
-      const done = b.completed !== false;
-      const prog = Math.round(Math.max(0, Math.min(1, Number(b.buildProgress) / Math.max(1, Number(def?.buildWork ?? def?.work) || 1))) * 100);
-      const q = Array.isArray(b.queue) ? b.queue.length : Array.isArray(b.trainQueue) ? b.trainQueue.length : 0;
-      const trains = Array.isArray(def?.trainsUnits) ? def.trainsUnits : [];
-      const acts = [];
-      if (done && trains.length) {
-        const t0 = trains.find((t) => t === 'villager') || trains[0];
-        acts.push(['train:' + t0, 'Train ' + (UNT.get(t0)?.name || cap(t0))]);
-        if (trains.length > 1 && t0 !== trains[1]) acts.push(['train:' + trains[1], 'Train ' + (UNT.get(trains[1])?.name || cap(trains[1]))]);
-        acts.push(['rally', 'Rally']);
-      }
-      if (b.typeId === 'civic_center' || b.typeId === 'town_center') acts.push(['research', 'Research'], ['construct', 'Buildings'], ['home', 'Select Capital']);
-      else { if (!done) acts.push(['help_build', 'Send Builder']); acts.push(['villagers', 'Select Villagers']); acts.push(['construct', 'Construct']); }
-      acts.push(['deselect', 'Deselect']);
-      return { kind: 'building', title: 'SELECTED BUILDING', name: def?.name || cap(b.typeId), id: b.id,
-        l1: maxHp ? Math.round(Number(b.hp ?? maxHp)) + '/' + maxHp + ' HP' : '',
-        l2: done ? (buildingDetailLine(b, def, done) || 'Operational') : 'Building ' + prog + '%',
-        l3: [q ? 'Training queue: ' + q : '', trainsSummary(b, def, trains, done)].filter(Boolean).join(' · '), bid: b.id, acts: acts.slice(0, 6) };
-    }
+    if (b) return buildingPanelModel(state, b, utilEra);
     const tt = sel.selectedTreeTile;
     const grove = tt ? getTreeGrove(state, tt.tx, tt.ty) : null;
     if (grove) {
@@ -389,37 +532,55 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
   btnToolDone.title = 'Finish drawing (segments already placed are kept)';
   const btnToolCancel = h('button', 'shud-selbtn shud-sel-tool-cancel', 'Cancel', selToolBar); btnToolCancel.type = 'button'; btnToolCancel.dataset.sel = 'tool-cancel';
   btnToolCancel.title = 'Stop drawing and drop the unfinished start point';
-  const btnMove = h('button', 'shud-selbtn shud-sel-move', 'Move', selRow); btnMove.type = 'button'; btnMove.dataset.sel = 'move';
-  // Group orders (groupOrders.js): each button only reaches the units it applies to.
-  const btnAttack = h('button', 'shud-selbtn shud-sel-attack', 'Attack-move', selRow); btnAttack.type = 'button'; btnAttack.dataset.sel = 'group-attack';
-  btnAttack.title = 'Attack-move: soldiers only. Then tap the ground.';
-  const btnStop = h('button', 'shud-selbtn shud-sel-stop', 'Stop', selRow); btnStop.type = 'button'; btnStop.dataset.sel = 'group-stop';
+  selHint.setAttribute('role', 'status');
+  const count = h('span', 'shud-unit-count', '', selRow);
+  count.setAttribute('role', 'status');
+  const btnRotate = h('button', 'shud-selbtn', 'Rotate', selRow); btnRotate.type = 'button'; btnRotate.dataset.sel = 'rotate-place'; btnRotate.title = 'Rotate gate (R)';
   const btnConfirm = h('button', 'shud-selbtn shud-sel-confirm', 'Confirm', selRow); btnConfirm.type = 'button'; btnConfirm.dataset.sel = 'confirm-place';
   const btnCancel = h('button', 'shud-selbtn shud-sel-cancel', 'Cancel', selRow); btnCancel.type = 'button'; btnCancel.dataset.sel = 'cancel-place';
+  const planButton = (id, text, title) => { const b = h('button', 'shud-selbtn', text, selRow); b.type = 'button'; b.dataset.sel = id; b.title = title; b.hidden = true; return b; };
+  const btnPlanBuild = planButton('plan-build', 'Build', 'Build the drawn wall (Enter)');
+  btnPlanBuild.classList.add('shud-sel-confirm');
+  const btnPlanUndo = planButton('plan-undo', 'Undo', 'Remove the last line (Backspace)');
+  const btnPlanCancel = planButton('plan-cancel', 'Cancel', 'Remove all lines; press again to put the tool away (Esc)');
+  /** Buttons of the wall tool: nothing is built before Build is pressed. */
+  function runPlan(a, tool) {
+    if (a === 'plan-undo') tool.undo();
+    else if (a === 'plan-cancel') { if (tool.plan().tiles.length) tool.clear(); else onLeaveTool?.(); }
+    else {
+      const res = tool.build();
+      if (res.ok) { onLeaveTool?.(); setHint('Building ' + res.count + (res.count > 1 ? ' wall segments.' : ' wall segment.')); } else setHint(res.error + '.');
+    }
+    updateSelbar();
+  }
+  function planHint(p) {
+    if (p.drawing) return 'Lift your finger to keep this line. Touch with a second finger to drop it.';
+    if (!p.tiles.length) return 'Draw the wall on the map. Nothing is built until you press Build.';
+    if (!p.free) return 'No free ground on this line.';
+    return p.missing ? 'Yellow segments need ' + p.missing + ' more wood.' : 'Draw more lines, or press Build.';
+  }
   let hintUntil = 0, hintText = '';
   function setHint(t) { hintText = t || ''; hintUntil = Date.now() + 4000; updateSelbar(); }
-  const LEAVES_TOOL = new Set(['select-mode', 'move', 'group-attack', 'group-stop', 'idle-villagers', 'tool-done', 'tool-cancel']);
+  const LEAVES_TOOL = new Set(['select-mode', 'idle-villagers', 'tool-done', 'tool-cancel']);
   function leaveTool() { if (getTool?.()) onLeaveTool?.(); }
+  // While one finger is on the map the browser sends no click for a second one, so buttons answer to it directly.
+  el.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch' || e.isPrimary) return;
+    const b = e.target.closest?.('button');
+    if (b && !b.disabled) { e.preventDefault(); b.click(); }
+  });
   selbar.addEventListener('click', (e) => {
     const b = e.target.closest('button'); const rts = getRts?.(); if (!b || !rts) return;
     const a = b.dataset.sel;
+    if (a.startsWith('plan-')) { const tool = getTool?.(); if (tool?.plan) runPlan(a, tool); return; }
     if (LEAVES_TOOL.has(a)) leaveTool();
     if (a === 'tool-done') { setHint('Drawing finished. Placed segments kept.'); updateSelbar(); return; }
     if (a === 'tool-cancel') { setHint('Drawing cancelled.'); updateSelbar(); return; }
-    if (a === 'move') setHint(rts.armMove?.(true) ? '' : 'Select units first.');
-    else if (a === 'group-attack' || a === 'group-stop') {
-      const st = getGame?.()?.state; const sel = rts.getSelection?.() || {};
-      const orderType = a === 'group-attack' ? 'attack' : 'stop';
-      const n = applicableUnitIds(st, sel.selectedUnitIds || [], orderType).length;
-      const why = groupOrderBlockReason(orderType, n, (sel.selectedUnitIds || []).length);
-      if (why) setHint(why);
-      else if (orderType === 'stop') { rts.issueStopOrder?.(); setHint('Stopped ' + n + ' unit' + (n === 1 ? '' : 's') + '.'); }
-      else if (orderType === 'attack') { rts.setAttackMoveArmed?.(true); setHint('Tap the ground to attack-move ' + n + ' soldier' + (n === 1 ? '' : 's') + '.'); }
-    }
-    else if (a === 'select-mode') rts.setTouchSelectMode?.(!rts.touchSelectMode);
+    if (a === 'select-mode') { rts.setTouchSelectMode?.(!rts.touchSelectMode); setHint(''); }
     else if (a === 'idle-villagers') { const u = rts.focusNextIdleVillager?.(); setHint(u ? '' : 'No idle villagers.'); }
+    else if (a === 'rotate-place') { rts.rotatePendingBuild?.(); }
     else if (a === 'confirm-place') { const r = rts.confirmPlacement?.(); if (r && r.ok === false) setHint('Cannot build: ' + String(r.reason || 'tap the map to position it').replace(/_/g, ' ')); }
-    else if (a === 'cancel-place') { rts.cancelPlacement?.(); rts.cancel?.(); }
+    else if (a === 'cancel-place') { rts.cancel?.(); rts.setTouchSelectMode?.(false); setHint(''); }
     updateSelbar();
   });
   function updateSelbar() {
@@ -429,26 +590,40 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
     const ids = new Set(sel.selectedUnitIds || []);
     const us = ids.size ? (state.civUnits || []).filter((u) => u && ids.has(u.id) && u.action !== 'dead') : [];
     const place = sel.pendingBuildTypeId ? rts.getPlacement?.() : null;
+    // The path tool already supplies Undo / Done and a placement hint.
     const tool = getTool?.() || null;
-    btnToolDone.hidden = btnToolCancel.hidden = !tool; selToolBar.hidden = !tool;
+    if (tool?.id === 'footpath') { selbar.hidden = true; return; }
+    const plan = tool?.id === 'palisade_wall' ? tool.plan() : null;
+    btnToolDone.hidden = btnToolCancel.hidden = selToolBar.hidden = !tool || !!plan;
     let hint = Date.now() < hintUntil ? hintText : '';
     if (tool && !hint) hint = (tool.label || 'Line tool') + ' is on: tap or drag to lay it. Done/Cancel, or Box select, Move, Attack-move or Stop, leaves it.';
+    if (plan && Date.now() >= hintUntil) hint = planHint(plan);
     if (place) hint = place.placed ? (place.ok ? 'Tap the ghost again or Confirm to build ' + place.name + '.' : 'Cannot build here: ' + String(place.reason).replace(/_/g, ' ') + '. Tap another spot.') : 'Tap the map to position ' + place.name + '.';
-    else if (sel.moveArmed) hint = 'Tap the ground to move there.';
+    else if (sel.moveArmed) hint = 'Move • Choose a destination.';
+    else if (sel.gatherArmed) hint = 'Gather • Choose a tree or resource.';
     else if (sel.rallyArmed) hint = 'Tap the ground to set the rally point.';
-    else if (sel.touchSelectMode) hint = 'Box select on: drag one finger over units. Two fingers pan/zoom. Tap Box select to turn off.';
-    else if (sel.attackMoveArmed) hint = 'Tap the ground to attack-move with soldiers (civilians stay put).';
-    else if (!hint && us.some((u) => u.typeId === 'villager')) hint = 'Tap a resource or tree to gather (villagers only).';
+    else if (sel.touchSelectMode) hint = 'Box select • Drag over units or tap to add/remove.';
+    else if (sel.attackMoveArmed) hint = 'Attack-move • Choose a destination for soldiers.';
     setText(selHint, hint);
     btnSelect.classList.toggle('is-on', !!sel.touchSelectMode); btnSelect.setAttribute('aria-pressed', sel.touchSelectMode ? 'true' : 'false');
-    btnMove.hidden = !us.length;
-    const gc = us.length ? groupOrderCounts(state, sel.selectedUnitIds || []) : null;
-    for (const [btn, key] of [[btnAttack, 'attack'], [btnStop, 'stop']]) {
-      btn.hidden = !us.length;
-      btn.disabled = !!gc && gc[key] === 0;
-      btn.dataset.applicable = gc ? String(gc[key]) : '0';
+    count.hidden = !us.length;
+    setText(count, us.length ? us.length + ' selected' : '');
+    const armed = { move: sel.moveArmed, gather: sel.gatherArmed, attack: sel.attackMoveArmed, rally: sel.rallyArmed };
+    for (const b of grid.querySelectorAll('.shud-order-btn')) {
+      if (Object.hasOwn(armed, b.dataset.act)) b.setAttribute('aria-pressed', String(!!armed[b.dataset.act]));
     }
-    btnConfirm.hidden = !(place && place.placed); btnCancel.hidden = !(sel.pendingBuildTypeId || sel.moveArmed || sel.rallyArmed);
+    btnRotate.hidden = sel.pendingBuildTypeId !== 'palisade_gate';
+    btnConfirm.hidden = !place?.placed;
+    btnCancel.hidden = !(sel.pendingBuildTypeId || sel.touchSelectMode || Object.values(armed).some(Boolean));
+    btnIdle.hidden = !btnCancel.hidden;
+    btnSelect.hidden = !!sel.pendingBuildTypeId || !!plan;
+    if (plan) btnIdle.hidden = btnCancel.hidden = true;
+    btnPlanBuild.hidden = btnPlanUndo.hidden = btnPlanCancel.hidden = !plan;
+    if (plan) {
+      btnPlanBuild.disabled = !plan.count || plan.drawing;
+      btnPlanUndo.disabled = !plan.runs && !plan.drawing;
+      setText(btnPlanBuild, plan.count ? 'Build ' + plan.count + (plan.missing ? ' of ' + plan.free : '') + ' (' + plan.wood + ' wood)' : 'Build');
+    }
     btnConfirm.disabled = !(place && place.ok);
     const idleN = (state.civUnits || []).filter((u) => u && u.factionId === 1 && u.typeId === 'villager' && u.action === 'idle').length;
     setText(btnIdle, 'Idle Villagers' + (idleN ? ' (' + idleN + ')' : ''));
@@ -460,10 +635,13 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
     try {
       if (onInspectorAction?.(act, m) === true) return;
       const state = game?.state;
-      if (act === 'deselect') rts?.clearSelection?.();
+      leaveTool();
+      if (act === 'deselect') { rts?.clearSelection?.(); setHint(''); }
       else if (act === 'stop' && m.ids) { const n = rts?.issueStopOrder ? (rts.issueStopOrder() ? 1 : 0) : game?.civOrder?.(m.ids, { type: 'stop' }); setHint(n ? 'Stopped.' : 'Nothing to stop.'); }
-      else if (act === 'move') { setHint(rts?.armMove?.(true) ? 'Tap the ground to move there.' : ''); }
-      else if (act === 'rally') { setHint(rts?.armRally?.(true) ? 'Tap the ground to set the rally point.' : ''); }
+      else if (act === 'move') { rts?.armMove?.(!rts.moveArmed); setHint(''); }
+      else if (act === 'attack') { rts?.setAttackMoveArmed?.(!rts.attackMoveArmed); setHint(''); }
+      else if (act === 'gather') { rts?.armGather?.(!rts.gatherArmed); setHint(''); }
+      else if (act === 'rally') { rts?.armRally?.(!rts.rallyArmed); setHint(''); }
       else if (act === 'help_build' && m.bid != null) {
         const bb = (state?.civBuildings || []).find((x) => x && x.id === m.bid);
         const v = bb && nearestVillager(state, bb.x, bb.y);
@@ -474,41 +652,63 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
       else if (act === 'construct') onCommand?.('build');
       else if (act === 'research') onCommand?.('tech');
       else if (act === 'home') onCommand?.('home');
+      else if (act === 'equip' && m.ids) {
+        const n = game?.civEquipUnits?.(m.ids) || 0;
+        setHint(n ? 'Sending ' + n + (n > 1 ? ' units' : ' unit') + ' to Armory for gear.' : 'No compatible gear in Armory yet — manufacture Weapons/Clothes first.');
+      }
+      else if (act.startsWith('craft:') && m.id != null) {
+        const itemId = act.slice(6);
+        const r = game?.civCraftGear?.(m.id, itemId, 1);
+        const iName = CIV_WEAPON_BY_ID[itemId]?.name || cap(itemId);
+        setHint(r && r.ok === false ? 'Cannot craft: ' + String(r.reason || 'failed').replace(/_/g, ' ') : 'Queued ' + iName + ' in Armory.');
+      }
+      else if (act === 'craft_cancel_last' && m.id != null) {
+        const r = game?.civCancelCraft?.(m.id);
+        setHint(r && r.ok === false ? 'Nothing to cancel.' : 'Cancelled ' + (CIV_WEAPON_BY_ID[r.removed]?.name || cap(r.removed || 'craft')) + '.');
+      }
+      else if (act.startsWith('craft_cancel:') && m.id != null) {
+        const itemId = act.slice('craft_cancel:'.length);
+        const r = game?.civCancelCraft?.(m.id, itemId);
+        setHint(r && r.ok === false ? 'Nothing queued to cancel.' : 'Cancelled ' + (CIV_WEAPON_BY_ID[itemId]?.name || cap(itemId)) + '.');
+      }
+      else if (act === 'craft_clear' && m.id != null) {
+        const r = game?.civClearCraftQueue?.(m.id);
+        setHint(r && r.removed > 0 ? 'Cleared ' + r.removed + ' queued craft' + (r.removed > 1 ? 's' : '') + '.' : 'Craft queue already empty.');
+      }
       else if (act.startsWith('train:') && m.id != null) {
         const r = game?.civTrain?.(m.id, act.slice(6));
-        setHint(r && r.ok === false ? 'Cannot train: ' + String(r.reason || 'failed').replace(/_/g, ' ') : 'Training ' + cap(act.slice(6)) + '.');
+        if (r && r.ok === false) {
+          setHint(r.reason === 'no_villager_recruit'
+            ? 'No villager available — recruit a Villager from a Mud Hut first.'
+            : 'Cannot train: ' + String(r.reason || 'failed').replace(/_/g, ' '));
+        } else {
+          setHint(r?.recruitUnitId != null ? 'Sending a villager to Barracks to train as ' + cap(act.slice(6)) + '.' : 'Training ' + cap(act.slice(6)) + '.');
+        }
       }
       else if (act === 'villagers') {
         const ids = (state?.civUnits || []).filter((u) => u && u.factionId === 1 && u.typeId === 'villager' && u.action !== 'dead').map((u) => u.id);
         if (ids.length) rts?.selectUnits?.(ids);
-      } else if (act === 'gather' && m.ids) {
-        const u = (state?.civUnits || []).find((x) => x && x.id === m.ids[0]);
-        const r = u && (state.civResources || []).filter((q) => q && q.amount > 0).sort((a, c) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(c.x - u.x, c.y - u.y))[0];
-        if (r) game.civOrder(m.ids, { type: 'gather', resourceId: r.id });
       } else if (act === 'send') {
         const v = nearestVillager(state, m.tx, m.ty);
         if (v) game.civOrder([v.id], m.kind === 'tree' ? { type: 'gather', treeTileX: m.tx, treeTileY: m.ty } : { type: 'gather', resourceId: m.rid });
       }
     } catch (err) { console.warn('[shud] inspector action failed', act, err); }
-    inspKey = '';
+
   }
   function updateInspector() {
     let m = null;
     try { m = inspectorModel(); } catch { m = null; }
     inspModel = m;
-    inspInfo.hidden = !m; inspOpts.hidden = !m;
+    inspInfo.hidden = !m;
     info.hidden = !!m; options.hidden = !!m;
     overview.classList.toggle('is-inspecting', !!m);
-    if (!m) return;
-    setText(inspTitle, m.title); setText(inspName, m.name);
-    setText(inspL1, m.l1); setText(inspL2, m.l2); setText(inspL3, m.l3);
-    const k = m.kind + ':' + m.acts.map((a) => a[0]).join('|');
-    if (k !== inspKey) {
-      inspKey = k; inspOpts.textContent = '';
-      for (const [id, label] of m.acts) {
-        const b = h('button', 'shud-command', label, inspOpts);
-        b.type = 'button'; b.dataset.act = id; b.title = label; b.setAttribute('aria-label', label);
-      }
+    el.classList.toggle('is-inspecting', !!m); // widens the command panel (CSS)
+    if (!m) { delete overview.dataset.kind; return; }
+    updateProfile(m, utilEra);
+    overview.dataset.kind = m.kind;
+    if (m.kind !== 'building') {
+      setText(inspTitle, m.title); setText(inspName, m.name);
+      setText(inspL1, m.l1); setText(inspL2, m.l2); setText(inspL3, m.l3);
     }
   }
 
@@ -523,7 +723,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
   minimapBezel.innerHTML = minimapBezelMarkup('wood');
   minimapFrame.append(minimapBezel);
   const radar = h('div', 'shud-radar', null, bl);
-  const radarHead = h('div', 'shud-panel-title', 'TRANSPORT ROUTE RADAR ', radar);
+  const radarHead = h('div', 'shud-panel-title', 'MAP LAYERS ', radar);
   const lensTag = h('span', 'shud-lens-tag', '[ACTIVE LENS]', radarHead);
   const lensBox = h('div', 'shud-lenses', null, radar);
   const idleEl = h('div', 'shud-idle', '', radar);
@@ -558,9 +758,28 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
 
   // Build grid
   const grid = h('div', 'shud-build-grid', null, el); grid.id = 'shud-build-grid';
+  const updateBuilding = createBuildingPanel(inspInfo, grid);
   grid.addEventListener('click', (e) => {
     const b = e.target.closest('button');
-    if (!b || b.disabled || b.classList.contains('is-locked') || !onBuildAction) return;
+    if (!b || b.disabled) return;
+    if (b.dataset.act) {
+      if (b.dataset.lock === 'tech' && b.dataset.techReq) {
+        document.dispatchEvent(new CustomEvent('campaign-open-tech', { detail: { techId: b.dataset.techReq } }));
+        return;
+      }
+      if (b.classList.contains('is-locked')) {
+        if (b.title) setHint(b.title);
+        return;
+      }
+      runInspectorAction(b.dataset.act);
+      return;
+    }
+    if (b.dataset.lock === 'tech') {
+      const techId = BLD.get(b._item?.targetId)?.techReq;
+      if (techId) document.dispatchEvent(new CustomEvent('campaign-open-tech', { detail: { techId } }));
+      return;
+    }
+    if (b.classList.contains('is-locked') || !onBuildAction) return;
     const it = b._item; if (it) onBuildAction(it);
   });
   lensBox.addEventListener('click', (e) => {
@@ -596,8 +815,8 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
       if (era.id) el.dataset.era = era.id;
       minimapBezel.innerHTML = minimapBezelMarkup(t);
     }
-    setText(eraEl, 'ERA ' + (era.roman ?? '') + ': ' + String(era.name ?? '').toUpperCase() + ' — ' + String(era.subtitle ?? '').toUpperCase());
-    eraEl.title = eraEl.textContent;
+    setText(eraEl, era.name + '  ·  ' + formatEraYear(year, era.index));
+    eraEl.title = era.subtitle || era.name;
 
     const tb = s.topBar || {};
     const res = tb.resources || [];
@@ -616,7 +835,15 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
     setText(speed, (rate || 0) + '×');
     setText(date, Number.isFinite(year) ? formatEraYear(year, era.index) + '  ·  ' + era.name : era.name);
     setText(summary, (p.current - m.current) + ' civilians  ·  ' + m.current + ' military');
-    setText(hint, era.index === 0 ? 'Gather food and timber. Build shelter for your settlement.' : era.subtitle);
+    const pFac = (getGame?.()?.state?.civFactions || []).find((x) => x && x.id === 1);
+    const cmds = pFac?.commanders;
+    const bn = pFac?.armory?.bottlenecks?.[0];
+    setText(hint, bn ? 'Armory: ' + bn : (era.index === 0 ? 'Manufacture Weapons & Clothes for troops.' : era.subtitle));
+    for (const [role, ui] of Object.entries(cmdBtns)) {
+      const mVal = cmds?.[role]?.mode || COMMANDER_MODES[role][0];
+      setText(ui.val, cap(mVal));
+      ui.btn.classList.toggle('is-active', mVal !== 'manual');
+    }
     const art = era.index > 3 ? null : era.index === 3 ? 'medieval' : era.index >= 1 ? 'bronze' : 'stone';
     const capitalSrcPre = art ? getPaintedBuildingSrc('civic_center', era.index) : null;
     capital.hidden = !capitalSrcPre;
@@ -632,6 +859,10 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
       capital.src = capitalSrcPre;
     }
     setText(clockEl, tb.clock);
+    if (clockEl.dataset.phase !== (tb.phase || '')) {
+      clockEl.dataset.phase = tb.phase || '';
+      clockEl.title = tb.phase ? 'Local time · ' + tb.phase : 'Elapsed time';
+    }
 
     const eraIdx = Number(era.index);
     if (eraIdx !== utilEra) {
@@ -647,7 +878,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
     if (lk !== lensKey) {
       lensKey = lk; lensBox.textContent = '';
       lenses.forEach((l) => {
-        const b = h('button', 'shud-lens', null, lensBox); b.type = 'button'; b.dataset.id = l.id;
+        const b = h('button', 'shud-lens', null, lensBox); b.type = 'button'; b.dataset.id = l.id; b.title = l.label; b.setAttribute('aria-label', l.label);
         b.append(hudIcon(l.icon, eraIdx)); h('span', null, l.label, b);
       });
     }
@@ -659,7 +890,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
       if (l.color) b.style.setProperty('--lens', l.color);
       if (l.active) activeLabels.push(l.label);
     });
-    const tagText = !activeLabels.length ? '[NO LENS ACTIVE]'
+    const tagText = !activeLabels.length ? ''
       : activeLabels.length === 1 ? '[' + String(activeLabels[0]).toUpperCase() + ']'
       : '[' + activeLabels.length + ' LENSES ACTIVE]';
     setText(lensTag, tagText);
@@ -669,8 +900,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
     const o = s.orders;
     ord.hidden = !o;
     overview.hidden = !!o;
-    if (o) { inspModel = null; } else updateInspector();
-    updateSelbar();
+    if (o) { inspModel = null; el.classList.remove('is-inspecting'); } else updateInspector();
     if (o) {
       currentOrderId = o.id;
       setText(vTitle, o.title); setText(vSub, [o.subtitle, o.speedText].filter(Boolean).join(' · '));
@@ -695,11 +925,35 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
       actBtns.forEach((b) => { b.disabled = !o.actions?.[b._key]; });
     }
 
-    const items = s.buildGrid || [];
+    el.classList.toggle('has-building', inspModel?.kind === 'building');
+    updateBuilding(inspModel, getRts?.()?.rallyArmed);
+    updateSelbar();
+    if (inspModel?.kind === 'building') {
+      gridKey = '';
+      return;
+    }
+    // Unit/resource commands, then what the selected unit can build.
+    const acts = inspModel ? inspModel.acts : [];
+    const showBuild = !inspModel || !!inspModel.canBuild;
+    const items = showBuild ? (s.buildGrid || []) : [];
     const iconOf = (x) => (x.icon === 'road' && roadSurfaceForButton(x) === 'dirt' ? 'trail' : x.icon);
-    const gk = era.id + ':' + items.map((x) => x.id + x.label + iconOf(x)).join('|');
+    const gk = era.id + ':' + acts.map((a) => a[0]).join('|') + '#' + items.map((x) => x.id + x.label + iconOf(x)).join('|');
     if (gk !== gridKey) {
-      gridKey = gk; grid.textContent = ''; gridBtns.length = 0;
+      gridKey = gk; grid.textContent = ''; gridBtns.length = 0; grid.scrollTop = 0;
+      const orderActs = acts.filter(([id]) => !id.startsWith('train:'));
+      if (orderActs.length) {
+        const strip = h('div', 'shud-cmd-strip', null, grid);
+        const ACT_TILE = { move: 0, gather: 1, attack: 11, stop: 2, deselect: 3, rally: 4, research: 5, help_build: 6, villagers: 7, send: 0 };
+        for (const [id, label] of orderActs) {
+          const b = h('button', 'shud-order-btn', null, strip); b.type = 'button';
+          b.dataset.act = id;
+          b.title = ({ stop: 'Stop current orders and keep units selected', deselect: 'Deselect without stopping orders', attack: 'Attack-move with soldiers only', gather: 'Gather with villagers only' })[id] || label;
+          b.setAttribute('aria-label', b.title);
+          const ic = h('i', 'shud-pix-ico', null, b);
+          ic.style.setProperty('--ot', String(ACT_TILE[id] ?? 0));
+          h('span', null, label, b);
+        }
+      }
       items.forEach((it) => {
         const b = h('button', 'shud-build', null, grid); b.type = 'button';
         b.append(hudIcon(iconOf(it))); b.title = it.label; h('span', 'shud-build-label', it.label, b);
@@ -709,26 +963,35 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
     }
     items.forEach((it, i) => {
       const b = gridBtns[i]; if (!b) return;
-      // Reuse the same ready, era-specific artwork as the map. Keep vector tools as fallbacks.
-      if (it.actionType === 'civBuilding' && b.firstChild.tagName !== 'IMG') {
-        const sprite = getPaintedBuilding(it.targetId, era.index);
-        if (sprite) {
+      // Handcrafted pixel-art sprites for buildings and Stone Age / factory tools (no ugly SVGs).
+      if (b.firstChild.tagName !== 'IMG') {
+        const TOOL_SPRITES = {
+          road: 'assets/sprites/hud/stone_road.png',
+          roadDepot: 'assets/sprites/hud/stone_cart_depot.png',
+          truckStop: 'assets/sprites/hud/stone_trading_post.png',
+          demolish: 'assets/sprites/hud/stone_demolish.png',
+          factory: 'assets/sprites/hud/factory.png',
+        };
+        const sprite = it.actionType === 'civBuilding' ? getPaintedBuilding(it.targetId, era.index) : null;
+        const src = sprite?.src || palisadeIcon(it.targetId) || TOOL_SPRITES[it.targetId] || (String(it.id || '').includes('factory') ? TOOL_SPRITES.factory : null);
+        if (src) {
           const img = document.createElement('img');
           img.alt = '';
-          img.src = sprite.src;
+          img.src = src;
           b.firstChild.replaceWith(img);
         }
       }
       b._item = it;
       const locked = !it.unlocked && !it.cancelable;
       b.classList.toggle('is-locked', locked);
-      b.setAttribute('aria-disabled', locked ? 'true' : 'false');
+
       const lock = b.lastChild;
       const why = String(it.lockHint || '');
       const kind = !locked ? '' : /era/i.test(why) ? 'ERA' : /tech/i.test(why) ? 'TECH' : /short/i.test(why) ? 'NEED' : 'LOCK';
       lock.hidden = !locked;
       if (lock.textContent !== kind) lock.textContent = kind;
       b.dataset.lock = kind.toLowerCase();
+      b.setAttribute('aria-disabled', locked && kind !== 'TECH' ? 'true' : 'false');
       b.title = it.tooltip || it.label;
       b.setAttribute('aria-label', it.label + (locked && why ? ' (locked: ' + why + ')' : '') + (it.costText ? ' — ' + it.costText : ''));
       b.classList.toggle('is-active', !!it.active);
