@@ -12,6 +12,8 @@ import { CHARACTERS } from './people/character.js';
 import { personRows } from './people/people.js';
 import { rigPose, rigRows } from './people/rig.js';
 import { seatOnRow } from './pixelMountedCore.js';
+import { lightBearer } from './people/lights.js';
+import { riderLight } from './mountedLights.js';
 
 export const VIEW_NAMES = ['N', 'NW', 'W', 'SW', 'S'];
 const GREY_HEAD_REMAP = { l: 'v', s: 'V', b: 'N', r: 'n', m: 'i', d: 'I', h: 'I', k: 'S' };
@@ -358,7 +360,8 @@ export function drawVerticalWheelProfile(pic, wx, bottomY, radius, tireC, rimC, 
 export function extractPeopleUpper(kind, clip, frame, dir, outfitSuffix = '', extraBelow = 1, bare = false) {
   const ch = CHARACTERS.get(kind);
   const key = kind + ':' + clip + frame + ':' + dir + (outfitSuffix ? '@' + outfitSuffix : '');
-  const rows = bare ? rigRows(kind, clip, frame, dir, undefined, true, ch) : personRows(key);
+  const light = riderLight();
+  const rows = bare ? rigRows(kind, clip, frame, dir, undefined, true, lightBearer(ch, light)) : personRows(key + (light ? '#' + light : ''));
   if (!rows) return null;
   const beltRow = Math.round(ch.size.originY + ch.build.belt);
   const pose = rigPose(kind, clip, frame, dir, ch);

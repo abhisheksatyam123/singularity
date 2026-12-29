@@ -10,6 +10,7 @@ import { drawTool, TOOLS } from './tools.js';
 import { SINKING } from './clips.js';
 import { CHARACTERS } from './character.js';
 import { LIFT, WALK_SWING, IDLE_BOB } from './sideview.js';
+import { carryLight, LAMP } from './lights.js';
 
 // ---------------------------------------------------------------- Views
 
@@ -150,7 +151,8 @@ export function rigPose(kind, clip, frame, dir, character = CHARACTERS.get(kind)
   const { build, bones } = character;
   const action = character.clips[clip];
   const view = VIEWS[dir];
-  const plan = planFor(character, clip, frame, dir);
+  let plan = planFor(character, clip, frame, dir);
+  if (character.light) plan = carryLight(character, clip, dir, plan, view.outside);
   const { bob = 0, drop = 0, lean = 0, hip = 0, twist = 0, swing = 0, slide = 0 } = plan;
   const low = bob + drop;
   const turns = character.swing[dir];
@@ -272,8 +274,8 @@ export function rigPose(kind, clip, frame, dir, character = CHARACTERS.get(kind)
   for (const other of plan.also ?? []) held.push({ ...other, aim: other.aim ?? [0, 0, 1] });
   for (const item of held) {
     if (item.at?.grip) continue;
-    const along = item.hand === 'right' && item.name === main ? aim : unit(yawed(item.aim, item.hand === 'back' ? 0 : yaw));
-    const from = item.hand === 'left' ? left.space[2] : item.hand === 'back' ? add(item.at, [lean, 0, shoulderHeight]) : right.space[2];
+    const along = item.hand === 'right' && item.name === main ? aim : unit(yawed(item.aim, item.hand === 'back' || item.hand === 'belt' ? 0 : yaw));
+    const from = item.hand === 'left' ? left.space[2] : item.hand === 'back' || item.hand === 'belt' ? add(item.at, [lean, 0, shoulderHeight]) : right.space[2];
     item.at = place(from, along, item.slide);
     item.space = { from, along };
   }
@@ -322,7 +324,7 @@ export function rigRows(kind, clip, frame, dir, load, bare = false, character = 
   const canvas = createCanvas(plan.action ? 'o' : 'm', character.size);
   const { paint, cellsOf, bone, join } = canvas;
   const side = SIDE_VIEWS.includes(dir);
-  const tools = bare ? [] : pose.held;
+  const tools = bare ? pose.held.filter((item) => item.light) : pose.held;
 
   // Where the art of head, chest and waist goes; also what a character's own drawing gets.
   const context = {
@@ -495,14 +497,14 @@ export function rigRows(kind, clip, frame, dir, load, bare = false, character = 
       else drawTool(canvas, tool, item.at);
     }
   }
-  const holds = (hand) => pose.held.some((item) => item.hand === hand);
+  const holds = (hand) => tools.some((item) => item.hand === hand);
   const rightHolds = holds('right');
   const leftHolds = twoHanded || holds('left');
 
   // Back to front.
   const behind = view.near[0] >= 0 && view.near[1] <= 0 && dir !== 'NW' && dir !== 'N';
   const shield = !bare && character.shield && clip !== 'death' && clip !== 'gather';
-  const onBack = character.shieldOnBack ?? (character.weapon === 'spear' || character.weapon === 'bow' || character.weapon === 'pike' || character.weapon === 'halberd' || character.weapon === 'crossbow' || character.weapon === 'handgonne');
+  const onBack = plan.lightPlace === 'left' || (character.shieldOnBack ?? (character.weapon === 'spear' || character.weapon === 'bow' || character.weapon === 'pike' || character.weapon === 'halberd' || character.weapon === 'crossbow' || character.weapon === 'handgonne'));
   if (shield && !onBack && !left.front) drawShield();
   drawLayers('start');
   if (behind) drawTools('back');
@@ -527,7 +529,7 @@ export function rigRows(kind, clip, frame, dir, load, bare = false, character = 
   drawKilt();
   drawLayers('kilt');
   if (shield && onBack && (dir === 'N' || dir === 'NW')) drawShield();
-  if (!behind) drawTools('back');
+  if (!behind) { drawTools('back'); drawTools('belt'); }
   // From behind on the left the load hides the hand that steadies it.
   const hidden = pose.load && dir === 'NW';
   if (hidden) drawArm(left, true);
@@ -549,6 +551,11 @@ export function rigRows(kind, clip, frame, dir, load, bare = false, character = 
     drawFist(left, true);
   }
   drawLayers('arms');
+  if (behind) drawTools('belt');
+  if (plan.lightPlace === 'chest' && dir !== 'N' && dir !== 'NW') {
+    const [x, y] = pose.chest;
+    paint('lamp', cellsOf(x + (dir === 'W' ? -5 : dir === 'SW' ? -4 : 2), y + 3, ['kkkk', 'k' + LAMP + LAMP + 'k', 'k' + LAMP + LAMP + 'k', 'kkkk']));
+  }
   drawTools('ground');
 
   canvas.outline();

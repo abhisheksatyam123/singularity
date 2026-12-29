@@ -87,7 +87,7 @@ function nextScreenFrame() {
   if (units.size > 0 || queue.size > 0 || urgent.size > 0) schedule();
 }
 
-const snapshot = (sel) => ({ pose: sel.pose, frame: sel.frame, phase: sel.phase, dir8: sel.dir8, srcDir: sel.srcDir, mirror: sel.mirror, carry: sel.carry });
+const snapshot = (sel) => ({ pose: sel.pose, frame: sel.frame, phase: sel.phase, dir8: sel.dir8, srcDir: sel.srcDir, mirror: sel.mirror, carry: sel.carry, light: sel.light });
 /** Steps of 45 degrees between two facings. */
 const turn = (a, b) => Math.min((a - b) & 7, (b - a) & 7);
 

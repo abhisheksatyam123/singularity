@@ -1,6 +1,7 @@
 // Bronze transport and war rigs. Same fine grid, team inks and ground pivot as
 // pixelPeople. The world mirrors the three east views after packing the frame.
 import { INK, art } from './people/art.js';
+import { mountLight } from './mountedLights.js';
 
 const types = ['war_chariot', 'bullock_cart', 'galley', 'transport_ship'];
 export const isBronzeVehicle = type => types.includes(type);
@@ -189,6 +190,14 @@ function boat(pic, war, armed, pose, f) {
 }
 
 export function vehicleRows(key) {
+  const [rig, light] = key.split('#'), rows = plainRows(rig);
+  if (!rows || !light) return rows;
+  const [, type, pose, frame, view, armed] = rig.split(':');
+  // Every view shows the rig from its side.
+  return mountLight(rows, pose === 'idle' && frame === '0' ? rows : plainRows(['vehicle', type, 'idle', 0, view, armed].join(':')), 2, light, type === 'war_chariot' ? 0.93 : undefined);
+}
+
+function plainRows(key) {
   const [, type, pose, frame, view, armed] = key.split(':');
   if (!isBronzeVehicle(type) || !/^[0-7]$/.test(frame) || !/^[0-4]$/.test(view)) return null;
   const pic = picture(), f = Number(frame);

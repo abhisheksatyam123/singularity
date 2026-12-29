@@ -2,7 +2,7 @@ import { test, expect } from 'bun:test';
 import { Game } from '../js/simulation/core/game.js';
 import { BASE_TPS } from '../js/ui/core/loop.js';
 import { WorldInstancer } from '../js/gpu2d/worldInstancer.js';
-import { collectSettlementLight } from '../js/renderer/civ/settlementLights.js';
+import { FLOATS_PER_LIGHT, collectSettlementLight } from '../js/renderer/civ/settlementLights.js';
 import { getActiveLightingHour, sampleTimeOfDayGrade as grade } from '../js/renderer/effects/timeOfDayGrade.js';
 import { selectHudSnapshot } from '../js/ui/hud/hudViewModel.js';
 import { formatClockTime, getDayHour, getDayPhase } from '../js/simulation/world/dayCycle.js';
@@ -54,6 +54,9 @@ test('full day is continuous and periodic with no pre-dawn brightening at midnig
     for (const field of ['shadowRgb', 'ambientRgb', 'neutralWashRgb', 'keyLightRgb', 'contextualWhiteRgb']) {
       expect(Math.max(...g[field].map((v,i) => Math.abs(v - prev[field][i])))).toBeLessThanOrEqual(3);
     }
+    for (const field of ['shadeLight', 'sunLight', 'haze', 'water']) {
+      expect(Math.max(...g[field].map((v,i) => Math.abs(v - prev[field][i])))).toBeLessThanOrEqual(0.02);
+    }
     if (min <= 270 || min >= 1290) expect(g.night).toBe(1);
     prev = g;
   }
@@ -69,6 +72,26 @@ test('day has no local glow; dusk splits warm key from violet shadows; night res
   const [r,g,b] = night.neutralWashRgb;
   expect(b > r && r > g).toBe(true);
   expect(night.contextualWhiteRgb[0]).toBeGreaterThan(night.contextualWhiteRgb[2]);
+});
+
+test('materials keep their own colour at every hour: grass stays green, thatch stays tan, only cooler at night', () => {
+  const seen = (rgb, light) => rgb.map((v, i) => v * light[i]);
+  for (let min = 0; min < 1440; min += 5) {
+    const g = grade(min / 60);
+    expect(g.saturation).toBeGreaterThan(0.8);
+    for (const light of [g.shadeLight, g.sunLight]) {
+      const grass = seen([115, 140, 85], light);
+      expect(grass[1]).toBeGreaterThan(grass[2]);
+    }
+    const thatch = seen([216, 168, 118], g.sunLight); // in moonlit shade it may turn neutral
+    expect(thatch[0]).toBeGreaterThan(thatch[2]);
+  }
+  const [night, dark, day] = [grade(0), grade(21.25), grade(13)];
+  for (const [a, b] of [[dark, night], [night, day]]) expect(a.sunLight[1]).toBeLessThan(b.sunLight[1]);
+  for (const h of [23, 1, 2.5]) expect(grade(h).sunLight).toEqual(night.sunLight); // moonlight lasts
+  expect(grade(4.5).sunLight).toEqual(dark.sunLight);
+  expect(night.sunLight[2]).toBeGreaterThan(night.sunLight[0]);
+  expect(grade(18.75).sunLight[0]).toBeGreaterThan(grade(18.75).sunLight[2]);
 });
 
 test('dawn has cool sky fill and a softer key than the amber evening', () => {
@@ -109,7 +132,13 @@ function lamp(typeId, props = {}, zoom = 1, tick = null, eraIndex = 0) {
 }
 
 test('hearth stays on the sprite across zoom, crafting brightens the workshop, empty sites never glow', () => {
-  expect(lamp('civic_center', {}, 2)).toEqual([302,250,206,1]);
+  const hearth = lamp('civic_center', {}, 2);
+  expect(hearth.length).toBe(FLOATS_PER_LIGHT);
+  expect(hearth.slice(0, 4)).toEqual([302, 250, 280, 0]);
+  expect(hearth[4] > hearth[5] && hearth[5] > hearth[6]).toBe(true);
+  expect(hearth[7]).toBe(0); // open fire shines all round
+  expect(lamp('mud_hut')[7]).toBe(-1); // a doorway only forwards
+  expect(lamp('storage_pit')).toEqual([]);
   expect(lamp('mud_hut', { hp: 0 })).toEqual([]);
   expect(lamp('armory_workshop', { completed: false })).toEqual([]);
   expect(lamp('palisade_wall')).toEqual([]);
@@ -132,4 +161,11 @@ test('sprite batch clears old emitters, reverses shadow direction and restores u
   expect(sun(grade(18))[1]).toBeGreaterThan(sun(grade(13))[1]);
   expect(sun(grade(23))).toEqual(sun(grade(4)));
   expect(sun(null)).toEqual([1,1,1,0]);
+  let prev = sun(grade(0));
+  for (let min = 1; min <= 1440; min++) { // a shadow only turns while it cannot be seen
+    const next = sun(grade(min / 60));
+    if (Math.abs(next[0] - prev[0]) > 0.1) expect(Math.max(next[2], prev[2])).toBeLessThan(0.06);
+    expect(Math.abs(next[2] - prev[2])).toBeLessThan(0.06);
+    prev = next;
+  }
 });

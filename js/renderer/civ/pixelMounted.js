@@ -18,6 +18,7 @@ import { drawMountedUnit, isRiderType, RIDER_TYPES } from './pixelMountedRiders.
 import { drawCartOrArtillery, isCartType, CART_TYPES } from './pixelMountedCarts.js';
 import { drawShipUnit, isShipType, SHIP_TYPES } from './pixelMountedShips.js';
 import { drawSiegeOrWagon } from './pixelMountedSiege.js';
+import { hasLamp, mountLight, withRiderLight } from './mountedLights.js';
 
 export {
   MOUNTED_CLIP_COUNTS,
@@ -36,6 +37,15 @@ export {
 
 export function mountedRows(key) {
   if (typeof key !== 'string') return null;
+  const [rig, light] = key.split('#');
+  if (!light) return rigRows(rig);
+  const rows = withRiderLight('m' + light, () => rigRows(rig));
+  if (!rows || hasLamp(rows)) return rows;
+  const [, typeId, pose, frame, view] = rig.split(':');
+  return mountLight(rows, pose === 'idle' && frame === '0' ? rows : rigRows(['mounted', typeId, 'idle', 0, view].join(':')), Number(view), light);
+}
+
+function rigRows(key) {
   const parts = key.split(':');
   if (parts[0] !== 'mounted') return null;
   const [, typeId, pose, frameStr, viewStr] = parts;

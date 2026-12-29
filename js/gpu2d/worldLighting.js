@@ -1,108 +1,124 @@
-/** Grade the composited world, not individual layers: shadows, terrain and
- * sprites see the same lights, while HUD and selection art remain ungraded.
- * A two-channel mask stores the strongest incident light and its small core.
- * Instanced quads keep the cost local even in towns with hundreds of lamps. */
+/** Light the composited world: every pixel keeps its own colour and is multiplied by the light that reaches it
+ * (sky in the shaded planes, sun or moon on the bright ones, plus nearby fires and lamps). HUD and selection art stay
+ * ungraded. Lamps add up in a float target, so two fires overlap like real light. Water is marked by scene alpha < 1
+ * (terrainGpu.js) and also mirrors the sky. */
+import { FLOATS_PER_LIGHT } from '../renderer/civ/settlementLights.js';
+
 const LIGHTING_SHADER = /* wgsl */ `
 struct Grade {
-  weights: vec4f, // twilight, moonlight, lamp power, vignette
-  sky: vec4f,
-  shadow: vec4f,
-  bounce: vec4f,
-  key: vec4f,
-  white: vec4f,
-  view: vec4f, // CSS size and snapped camera offset
+  power: vec4f, // lamps, colour kept, vignette
+  shade: vec4f, // light in the shaded planes
+  sun: vec4f,   // light on the planes facing the sun or moon
+  haze: vec4f,  // air light, strongest in the shade
+  water: vec4f, // mirrored sky colour, strength
+  view: vec4f,  // CSS size and snapped camera offset
 };
 @group(0) @binding(0) var<uniform> g: Grade;
 @group(0) @binding(1) var scene: texture_2d<f32>;
 @group(0) @binding(2) var lights: texture_2d<f32>;
-struct Vertex { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location(1) strength: f32 };
 
-@vertex fn vs_lamp(@builtin(vertex_index) i: u32, @location(0) lamp: vec4f) -> Vertex {
-  let uv = vec2f(f32(i & 1u), f32(i >> 1u)) * 2.0 - 1.0;
-  let p = (lamp.xy + g.view.zw + uv * lamp.z * vec2f(1.0, 0.72)) / g.view.xy;
-  return Vertex(vec4f(p * vec2f(2,-2) + vec2f(-1,1), 0, 1), uv, lamp.w);
+struct Lamp {
+  @location(0) at: vec4f,    // source x, y (CSS px), ground reach, height of the flame above the ground
+  @location(1) color: vec4f, // rgb with power, side an opening faces: -1 left, 1 right, 0 open fire, 2..9 a beam in direction 0..7 (0 north, clockwise)
+  @location(2) hole: vec4f,  // lit opening: centre offset x, y and half size
+};
+struct LampOut {
+  @builtin(position) pos: vec4f,
+  @location(0) d: vec2f,
+  @location(1) @interpolate(flat) at: vec4f,
+  @location(2) @interpolate(flat) color: vec4f,
+  @location(3) @interpolate(flat) hole: vec4f,
+};
+@vertex fn vs_lamp(@builtin(vertex_index) i: u32, l: Lamp) -> LampOut {
+  let d = (vec2f(f32(i & 1u), f32(i >> 1u)) * 2.0 - 1.0) * vec2f(l.at.z, l.at.z * 0.72 + l.at.w);
+  let p = (l.at.xy + g.view.zw + d) / g.view.xy;
+  return LampOut(vec4f(p * vec2f(2,-2) + vec2f(-1,1), 0, 1), d, l.at, l.color, l.hole);
 }
-@fragment fn fs_lamp(v: Vertex) -> @location(0) vec4f {
-  let d = length(v.uv);
-  let pool = (1.0 - smoothstep(0.0, 1.0, d)) * v.strength;
-  let core = (1.0 - smoothstep(0.015, 0.075, length(v.uv * vec2f(1.35, 0.8)))) * v.strength;
-  return vec4f(pool, core, 0, 1);
+@fragment fn fs_lamp(v: LampOut) -> @location(0) vec4f {
+  let reach = v.at.z;
+  let side = v.color.w;
+  // The ground is seen at 2:1. Above the foot of the light we mostly see upright faces turned towards it.
+  let ground = v.d - vec2f(0.0, v.at.w);
+  var q = length(vec2f(ground.x, ground.y * select(1.85, 1.45, ground.y < 0.0))) / reach;
+  var aim = 1.0;
+  if (side > 1.5) {
+    let turn = (side - 2.0) * 0.785398;
+    let g2 = vec2f(ground.x, ground.y * 1.85) / reach;
+    let ahead = dot(g2, vec2f(sin(turn), -cos(turn)));
+    let off = abs(dot(g2, vec2f(cos(turn), sin(turn))));
+    aim = smoothstep(-0.03, 0.10, ahead) * (1.0 - smoothstep(0.30, 0.75, off / (max(ahead, 0.0) + 0.16)));
+    q = length(g2) * 0.9;
+  } else if (side != 0.0) {
+    // A door or window throws its light forwards along the tile axis, not back through its own wall.
+    let forward = dot(ground, vec2f(side * 0.894, 0.447)) / reach;
+    aim = smoothstep(-0.10, 0.22, forward);
+    q = q * mix(1.35, 0.92, smoothstep(0.0, 0.5, forward));
+  }
+  let edge = max(0.0, 1.0 - q * q);
+  let pool = edge * edge / (1.0 + 7.0 * q * q) * aim;
+  // Small halo on whatever stands right at the flame.
+  let near = max(0.0, 1.0 - length(v.d) / (reach * 0.30));
+  let fall = clamp(pool + 0.30 * near * near, 0.0, 1.0);
+  // Firelight reddens as it fades: blue is lost first.
+  let light = v.color.rgb * pow(vec3f(fall), vec3f(0.88, 1.0, 1.16));
+  let box = abs(v.d - v.hole.xy) - v.hole.zw;
+  let open = select(0.0, 1.0 - smoothstep(-1.0, 0.6, max(box.x, box.y)), v.hole.z > 0.0);
+  return vec4f(light, open);
 }
 
+struct Vertex { @builtin(position) pos: vec4f, @location(0) uv: vec2f };
 @vertex fn vs_world(@builtin(vertex_index) i: u32) -> Vertex {
   let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
-  return Vertex(vec4f(p * vec2f(2,-2) + vec2f(-1,1), 0, 1), p, 1);
+  return Vertex(vec4f(p * vec2f(2,-2) + vec2f(-1,1), 0, 1), p);
+}
+// Straight up to 0.72, then a soft shoulder instead of a hard clipped disc.
+fn shoulder(c: vec3f) -> vec3f {
+  let over = max(c - 0.72, vec3f(0));
+  return min(c, vec3f(0.72)) + 0.28 * (1.0 - exp(-over / 0.28));
 }
 @fragment fn fs_world(v: Vertex) -> @location(0) vec4f {
   let pixel = vec2i(v.pos.xy);
-  let src = textureLoad(scene, pixel, 0).rgb;
-  let luma = vec3f(0.26, 0.63, 0.11);
-  let y = dot(src, luma);
-  let lit = smoothstep(0.26, 0.72, y);
-  let warm = clamp((src.r - src.b) * 1.7, 0.0, 1.0);
-  // Daylight: soften local chroma, cool the occluded planes, lift sunlit ones.
-  let base = mix(vec3f(y), src, 0.82);
-  let day = base * mix(vec3f(0.91,0.97,1.04), vec3f(1.08,1.04,0.99), lit)
-          + mix(g.sky.rgb, g.white.rgb, lit) * (0.065 - 0.04 * lit);
-  let twilight = g.weights.x;
-  let night = g.weights.y;
-  let daylight = max(0.0, 1.0 - twilight - night);
-  let fill = mix(g.shadow.rgb, g.sky.rgb, y);
-  // Low sun lights the material rather than replacing it with a value ramp.
-  // Sky reaches the shaded planes; the last warm light stays on bright edges.
-  let exposure = smoothstep(0.19, 0.72, y + 0.05 * warm - 0.25 * night);
-  let shade = base * (0.27 + 0.65 * g.sky.rgb) + 0.32 * fill;
-  let directSun = base * (0.32 + 0.88 * g.key.rgb) + 0.075 * g.key.rgb;
-  let lowSun = mix(shade, directSun, exposure);
-  let twilightLight = mix(lowSun, g.white.rgb, smoothstep(0.74, 1.0, y));
-  // Moonlit materials vary in value and blue/violet hue, never in local green.
-  let foliage = max(0.0, src.g - src.r);
-  let water = max(0.0, src.b - src.r);
-  let moon = fill + vec3f(0.38,0.47,0.31) * y*y*y
-           + vec3f(0.19,0.008,0.038) * warm * y
-           + vec3f(-0.22,0.02,0.31) * foliage + vec3f(0.03,0.10,0.48) * water;
-  // When amber and blue overlap, follow the sky hue through the midtones
-  // (cool teal at dawn, rose at sunset) instead of cancelling to grey.
-  let skyTint = g.sky.rgb - vec3f(dot(g.sky.rgb, luma));
-  let reflected = skyTint * (1.0 - exposure) * y * twilight * night;
-  var rgb = day * daylight + twilightLight * twilight + moon * night + reflected;
-  if (g.weights.z > 0.0) {
-    let lamp = textureLoad(lights, pixel, 0).rg;
-    // Fade in the whole pool: scaling the mask turned bright cores into
-    // dark purple shadows while the lamps were coming on.
-    let unlit = rgb;
-    // Reflected light stays purple in the shadows. Only illuminated planes
-    // traverse the red-magenta bridge to orange and a peach relative white.
-    let bounce = mix(g.shadow.rgb, g.bounce.rgb, y * 1.30);
-    let coral = mix(vec3f(0.60,0.13,0.31), g.key.rgb, smoothstep(0.22,0.68,y));
-    let fire = mix(coral, g.white.rgb, smoothstep(0.58,0.96,y));
-    rgb = mix(rgb, bounce, smoothstep(0.0,0.5,lamp.x) * 0.88);
-    let direct = smoothstep(0.15,0.95,lamp.x) * smoothstep(0.12,0.49,y + warm*0.10);
-    let bridge = mix(g.shadow.rgb, vec3f(0.87,0.23,0.40), y);
-    rgb = mix(rgb, bridge, smoothstep(0.0,0.52,direct));
-    rgb = mix(rgb, fire, smoothstep(0.18,1.0,direct));
-    rgb = mix(unlit, mix(rgb, g.white.rgb, lamp.y), g.weights.z);
+  let texel = textureLoad(scene, pixel, 0);
+  let y = dot(texel.rgb, vec3f(0.26, 0.63, 0.11));
+  let facing = smoothstep(0.24, 0.72, y);
+  let base = mix(vec3f(y), texel.rgb, g.power.y);
+  var rgb = base * mix(g.shade.rgb, g.sun.rgb, facing) + g.haze.rgb * (1.0 - 0.6 * facing);
+  let wet = 1.0 - texel.a;
+  let mirror = smoothstep(0.04, 0.40, wet) * g.water.w;
+  let glint = smoothstep(0.42, 0.95, wet) * g.water.w;
+  rgb = mix(rgb, g.water.rgb * (0.62 + 0.75 * y), 0.62 * mirror) + g.water.rgb * 0.85 * glint;
+  if (g.power.x > 0.0) {
+    let lamp = textureLoad(lights, pixel, 0);
+    let light = lamp.rgb * g.power.x;
+    // Next to a fire the eye adapts and the blue of the night steps back.
+    rgb = rgb * (1.0 - 0.38 * min(1.0, light.r)) + mix(vec3f(y), texel.rgb, 0.92) * light;
+    // The painted dark of a doorway shows the lit room; frame and door keep their own colour.
+    let room = lamp.a * g.power.x * (1.0 - smoothstep(0.22, 0.46, y));
+    let hue = light / max(max(light.r, light.g), max(light.b, 0.05));
+    rgb = mix(rgb, hue * (0.72 + 0.9 * y), room * 0.88);
+    rgb = rgb + texel.rgb * hue * lamp.a * g.power.x * smoothstep(0.42, 0.75, y) * 0.45;
   }
   let edge = v.uv * 2.0 - 1.0;
-  return vec4f(rgb * (1.0 - g.weights.w * smoothstep(0.45,2.0,dot(edge,edge))), 1);
+  return vec4f(shoulder(rgb) * (1.0 - g.power.z * smoothstep(0.45,2.0,dot(edge,edge))), 1);
 }
 `;
 
 /** Per-device resources. Reuse both attachments until the drawing buffer changes. */
 export function createWorldLighting(device, format) {
   const module = device.createShaderModule({ code: LIGHTING_SHADER });
-  const max = { operation: 'max', srcFactor: 'one', dstFactor: 'one' };
+  const add = { operation: 'add', srcFactor: 'one', dstFactor: 'one' };
+  const max = { ...add, operation: 'max' };
   const lamps = device.createRenderPipeline({
     layout: 'auto', primitive: { topology: 'triangle-strip' },
-    vertex: { module, entryPoint: 'vs_lamp', buffers: [{ arrayStride: 16, stepMode: 'instance',
-      attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x4' }] }] },
-    fragment: { module, entryPoint: 'fs_lamp', targets: [{ format: 'rg8unorm', blend: { color: max, alpha: max } }] },
+    vertex: { module, entryPoint: 'vs_lamp', buffers: [{ arrayStride: FLOATS_PER_LIGHT * 4, stepMode: 'instance',
+      attributes: [0, 1, 2].map((n) => ({ shaderLocation: n, offset: n * 16, format: 'float32x4' })) }] },
+    fragment: { module, entryPoint: 'fs_lamp', targets: [{ format: 'rgba16float', blend: { color: add, alpha: max } }] },
   });
   const world = device.createRenderPipeline({
     layout: 'auto', vertex: { module, entryPoint: 'vs_world' },
     fragment: { module, entryPoint: 'fs_world', targets: [{ format }] },
   });
-  const data = new Float32Array(28);
+  const data = new Float32Array(24);
   const uniform = device.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   const params = { binding: 0, resource: { buffer: uniform } };
   const lampGroup = device.createBindGroup({ layout: lamps.getBindGroupLayout(0), entries: [params] });
@@ -112,25 +128,23 @@ export function createWorldLighting(device, format) {
       scene?.destroy(); mask?.destroy();
       const opts = { size: [width, height], usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT };
       scene = device.createTexture({ ...opts, format });
-      mask = device.createTexture({ ...opts, format: 'rg8unorm' });
+      mask = device.createTexture({ ...opts, format: 'rgba16float' });
       sceneView = scene.createView(); maskView = mask.createView();
       worldGroup = device.createBindGroup({ layout: world.getBindGroupLayout(0), entries: [params,
         { binding: 1, resource: sceneView }, { binding: 2, resource: maskView }] });
     }
     const g = frame.lighting;
     // Skip the mask pass when unlit, and never sample last frame's lights.
-    count = g.emissiveStrength > 0 && frame.lights ? frame.lights.length / 4 : 0;
-    data.set([g.dusk, g.night, count ? g.emissiveStrength : 0, g.vignetteAlpha]);
+    count = g.emissiveStrength > 0 && frame.lights ? frame.lights.length / FLOATS_PER_LIGHT : 0;
+    data.set([count ? g.emissiveStrength : 0, g.saturation, g.vignetteAlpha]);
     let i = 4;
-    for (const rgb of [g.ambientRgb, g.shadowRgb, g.neutralWashRgb, g.keyLightRgb, g.contextualWhiteRgb]) {
-      data[i++] = rgb[0]/255; data[i++] = rgb[1]/255; data[i++] = rgb[2]/255; i++;
-    }
-    data.set([frame.viewW, frame.viewH, frame.offX, frame.offY], 24);
+    for (const rgba of [g.shadeLight, g.sunLight, g.haze, g.water]) { data.set(rgba, i); i += 4; }
+    data.set([frame.viewW, frame.viewH, frame.offX, frame.offY], i);
     device.queue.writeBuffer(uniform, 0, data);
     if (count) {
-      if (!instances || instances.size < count * 16) {
+      if (!instances || instances.size < frame.lights.length * 4) {
         instances?.destroy();
-        instances = device.createBuffer({ size: Math.max(4096, count * 32), usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+        instances = device.createBuffer({ size: Math.max(4096, frame.lights.length * 8), usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
       }
       device.queue.writeBuffer(instances, 0, new Float32Array(frame.lights));
     }

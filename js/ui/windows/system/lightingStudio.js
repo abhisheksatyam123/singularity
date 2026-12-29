@@ -38,7 +38,7 @@ export const LIGHTING_PRESETS = [
   { id: 'midday', label: 'Midday', hour: 13.0, note: 'Neutral Foundation' },
   { id: 'golden_hour', label: 'Golden Hour', hour: 17.5, note: 'Amber Key / Cool Slate' },
   { id: 'blue_hour', label: 'Blue Hour', hour: 20.0, note: 'Cerulean Fill / Lantern Glow' },
-  { id: 'deep_night', label: 'Deep Night', hour: 0.5, note: 'Indigo Shadow / Warm Firelight' },
+  { id: 'deep_night', label: 'Deep Night', hour: 21.25, note: 'Indigo Shadow / Warm Firelight' },
 ];
 
 /** Built-in fallback split-tone keyframes used when no external sampleGradeFn is wired yet. */

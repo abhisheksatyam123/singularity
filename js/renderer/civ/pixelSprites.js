@@ -15,6 +15,7 @@ import { FAUNA_KINDS, FAUNA_PALETTE, faunaRows } from './pixelFauna.js';
 import { GARDEN_PALETTES, gardenRows } from './pixelGarden.js';
 import { NEW_ANIMAL_KINDS, NEW_ANIMAL_PALETTES, newAnimalRows } from './pixelNewAnimals.js';
 import { HOOFED_KINDS, HOOFED_PALETTE, hoofedRows } from './pixelHoofed.js';
+import { LAMP, LAMP_COLOUR } from './people/lights.js';
 import { PEOPLE_KINDS, PEOPLE_PALETTES, personRows } from './people/people.js';
 import { vehiclePalette, vehicleRows } from './pixelBronzeVehicles.js';
 import { mountedPalette, mountedRows } from './pixelMounted.js';
@@ -123,7 +124,7 @@ export function basePaletteFor(key) {
   return FAUNA_KINDS.includes(kind) ? FAUNA_PALETTE : PALETTE;
 }
 
-export function paletteColour(ch, key = '') { return paletteFor(key)[ch] || null; }
+export function paletteColour(ch, key = '') { return paletteFor(key)[ch] || (ch === LAMP ? LAMP_COLOUR : null); }
 
 /** Characters a sprite key may use, for the pixel editor. */
 export function paletteChars(key = '') { return Object.keys(paletteFor(key)); }

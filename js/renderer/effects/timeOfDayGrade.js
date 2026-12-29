@@ -1,5 +1,5 @@
-/** Shared simulation-clock lighting, sampled once per frame. Day keeps local
- * colour; twilight and moonlight progressively restrict the hue range. */
+/** Shared simulation-clock lighting, sampled once per frame. Materials keep their colour at every hour; only the
+ * light on them changes. */
 import { getDayHour } from '../../simulation/world/dayCycle.js';
 
 const HOURS_PER_DAY = 24;
@@ -20,12 +20,16 @@ function frame(id, label, hour, dusk, night, lamps, angle, sky, shadow, bounce, 
   });
 }
 
-const midnight = frame('deep_night', 'Deep Night', 0, 0, 1, 1, 3.14,
+const midnight = frame('moonlight', 'Moonlight', 0, 0, 1, 1, 3.14,
   [55, 82, 178], [10, 12, 45], [125, 68, 165], [255, 113, 48], [255, 213, 157]);
+
+/** The dark hours before the moon is up and after it has set. */
+const DEEP_NIGHT = { id: 'deep_night', label: 'Deep Night' };
 
 export const TIME_OF_DAY_KEYFRAMES = Object.freeze([
   midnight,
-  Object.freeze({ ...midnight, hour: 4.5, keyAngleRad: 0.12 }),
+  Object.freeze({ ...midnight, hour: 2.5 }),
+  Object.freeze({ ...midnight, ...DEEP_NIGHT, hour: 4.5, keyAngleRad: 0.12 }),
   frame('dawn', 'Dawn', 5.5, 0.48, 0.52, 0.64, 0.12,
     [78, 140, 202], [23, 42, 81], [130, 101, 176], [255, 174, 119], [255, 224, 185]),
   frame('sunrise', 'Sunrise', 6.6, 1, 0, 0, 0.25,
@@ -42,8 +46,30 @@ export const TIME_OF_DAY_KEYFRAMES = Object.freeze([
     [118, 90, 182], [39, 23, 73], [141, 73, 161], [255, 137, 69], [255, 203, 152]),
   frame('blue_hour', 'Blue Hour', 20, 0.21, 0.79, 1, 3.12,
     [69, 88, 183], [16, 17, 58], [126, 68, 165], [255, 109, 50], [255, 208, 150]),
-  Object.freeze({ ...midnight, hour: 21.5 }),
+  Object.freeze({ ...midnight, ...DEEP_NIGHT, hour: 21.25 }),
+  Object.freeze({ ...midnight, hour: 23 }),
 ]);
+
+/**
+ * Light on the campaign world (worldLighting.js), as multipliers of the painted colours: shade = sky light in the
+ * shaded planes, sun = sun or moon on the bright planes, haze = air light, water = mirrored sky and its strength,
+ * keep = how much local colour the eye still sees. After the blue hour it gets dark, then the moon rises
+ * and lights the middle of the night, and it is dark once more before dawn.
+ */
+const light = (shade, sun, haze, water, keep) => ({ shade, sun, haze, water, keep });
+const DAY = light([0.93, 0.99, 1.06], [1.08, 1.04, 0.99], [0.034, 0.044, 0.054], [0.60, 0.80, 0.95, 0], 0.84);
+const NIGHT = light([0.27, 0.35, 0.47], [0.42, 0.50, 0.62], [0.004, 0.016, 0.044], [0.07, 0.14, 0.31, 0.85], 0.84);
+const WORLD_LIGHT = {
+  moonlight: light([0.36, 0.49, 0.66], [0.55, 0.70, 0.87], [0.006, 0.028, 0.066], [0.11, 0.28, 0.52, 0.85], 0.85),
+  deep_night: NIGHT,
+  dawn: light([0.50, 0.62, 0.78], [0.80, 0.80, 0.82], [0.020, 0.030, 0.045], [0.42, 0.52, 0.68, 0.75], 0.84),
+  sunrise: light([0.74, 0.80, 0.93], [1.12, 0.99, 0.84], [0.040, 0.034, 0.036], [0.90, 0.72, 0.62, 0.60], 0.90),
+  morning: DAY, midday: DAY,
+  afternoon: light([0.92, 0.95, 1.02], [1.11, 1.04, 0.93], [0.036, 0.040, 0.046], [0.75, 0.80, 0.86, 0.1], 0.87),
+  golden_hour: light([0.78, 0.73, 0.82], [1.17, 1.00, 0.72], [0.040, 0.026, 0.038], [0.96, 0.70, 0.52, 0.65], 0.94),
+  sunset: light([0.62, 0.55, 0.70], [1.08, 0.82, 0.72], [0.038, 0.020, 0.056], [0.84, 0.48, 0.52, 0.80], 0.94),
+  blue_hour: light([0.40, 0.55, 0.74], [0.60, 0.76, 0.92], [0.006, 0.030, 0.072], [0.13, 0.32, 0.58, 0.85], 0.84),
+};
 
 /** Named time-of-day preset hours (`auto: null` delegates to simulation tick). */
 export const TIME_OF_DAY_PRESETS = Object.freeze({
@@ -53,7 +79,7 @@ export const TIME_OF_DAY_PRESETS = Object.freeze({
   midday: 13.0,
   golden_hour: 17.5,
   blue_hour: 20.0,
-  deep_night: 0.5,
+  deep_night: 21.25,
 });
 
 /**
@@ -459,6 +485,7 @@ export function rgbToHex(rgb) {
  *   emissiveStrength: number,
  *   vignetteAlpha: number,
  *   keyAngleRad: number,
+ *   shadeLight: number[], sunLight: number[], haze: number[], water: number[], saturation: number,
  * }}
  */
 export function sampleTimeOfDayGrade(hour) {
@@ -486,6 +513,8 @@ export function sampleTimeOfDayGrade(hour) {
   const rawT = span > 0 ? clamp(offset / span, 0, 1) : 0;
   const t = smoothstep(rawT);
   const dominant = rawT < 0.5 ? kfA : kfB;
+  const from = WORLD_LIGHT[kfA.id], to = WORLD_LIGHT[kfB.id];
+  const blend = (field) => from[field].map((v, n) => lerp(v, to[field][n], t));
 
   return {
     hour: h,
@@ -504,6 +533,11 @@ export function sampleTimeOfDayGrade(hour) {
     emissiveStrength: lerp(kfA.emissiveStrength, kfB.emissiveStrength, t),
     vignetteAlpha: lerp(kfA.vignetteAlpha, kfB.vignetteAlpha, t),
     keyAngleRad: lerpAngle(kfA.keyAngleRad, kfB.keyAngleRad, t),
+    shadeLight: blend('shade'),
+    sunLight: blend('sun'),
+    haze: blend('haze'),
+    water: blend('water'),
+    saturation: lerp(from.keep, to.keep, t),
   };
 }
 

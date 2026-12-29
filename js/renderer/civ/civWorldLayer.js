@@ -26,13 +26,13 @@ import { facingFor, gateAxisOf } from './gateFacing.js';
 import { isFacedGate } from '../../config/civ/palisade.js';
 import { getPaintedBuilding } from '../core/paintedSprites.js';
 import { getStaticSprite, statics as spriteStaticStats } from '../core/staticSprites.js';
-import { drawPersonCanvas, personFlip, personFrameKey, personHeadHeight, personKindFor, personSlot } from './pixelPeople.js';
+import { drawPersonCanvas, personFlip, personFrame, personFrameKey, personHeadHeight, personKindFor, personSlot, UNIT_PIXEL_UNITS } from './pixelPeople.js';
 import { heldPose, notePaintTime } from './unitFrameBudget.js';
 import { spriteVariantKey, spriteFrameKey, spriteUnitSheetFrame } from '../core/spriteAtlases.js';
 import {
   unitSpriteKindForTypeId, unitPoseFor, unitSpriteLayout, normalizeUnitSpriteEra,
   SPRITE_CELL_W, SPRITE_CELL_H, UNIT_SPRITE_SCALE, getUnitDrawSprite, realUnitEra, noteSpriteTypeDraw, framesForUnitPose,
-  DEATH_FRAMES, recordDeadUnitCorpse, deleteDeadUnitCorpse, collectDetachedCorpses, setGpuCorpseFlushActive,
+  DEATH_FRAMES, recordDeadUnitCorpse, deleteDeadUnitCorpse, collectDetachedCorpses, resolveUnitDir8, setGpuCorpseFlushActive,
 } from './civUnitSprites.js';
 import {
   drawBattleVfxEvent,
@@ -78,7 +78,8 @@ import { PIXEL_UNITS, drawPixelSprite, pixelDrawnSlot, pixelImage, pixelSlot, pi
 import { createPixelOverlay, buildAuraCanvas } from './pixelOverlay.js';
 import { drawGroundFloraPass } from './civGroundFlora.js';
 import { getTerritoryBorderSegments } from '../../simulation/civ/world/civTerritory.js';
-import { collectSettlementLight } from './settlementLights.js';
+import { collectSettlementLight, drawNightFlames } from './settlementLights.js';
+import { carriesLight, flushUnitLights, headlights, lightBeside, lightStyleFor, lightUnit, machineLift } from './unitLights.js';
 import { isReduceMotion } from '../transport/vehicleFx.js';
 import { isUnitStealthedTo } from '../../simulation/civ/combat/civNaval.js';
 import { tileToScreen, screenToTileFloat, TILE_W, HALF_W, HALF_H, HEIGHT_STEP } from '../core/iso.js';
@@ -1276,6 +1277,15 @@ function pushPerson(gi, unit, sel, eraIndex, sx, sy, zoom, team, alpha = 1, xray
   const flip = personFlip(sel.dir8), opts = { flip, fine: art.fine, alpha, shadow: sel.pose !== 'death' };
   return pushUnitFrame(gi, art.slot, sx, sy, art.w * zoom, art.h * zoom, art.px, art.py, flip, xrayOut, opts);
 }
+/** Flame and light of a unit just drawn; `drawn` is the pose on the screen. */
+function shineUnit(gi, night, unit, drawn, era, sx, sy, zoom, tick) {
+  const kind = personKindFor(unit.typeId, unit.id, era), unitPx = UNIT_PIXEL_UNITS * zoom;
+  const at = { id: unit.id, x: sx, y: sy, flip: personFlip(drawn.dir8), dir8: drawn.dir8, unitPx, zoom, tick };
+  if (kind.startsWith('machine:')) {
+    const lamps = headlights(unit.typeId, Math.min(drawn.dir8, 8 - drawn.dir8));
+    lightUnit(gi, null, night.lamps, { ...at, style: 'headlight', lamps, lift: machineLift(unit.typeId, unitPx) });
+  } else if (drawn.light) lightUnit(gi, null, night.lamps, { ...at, style: drawn.light, lamps: personFrame(personFrameKey(kind, drawn, unit, era))?.lamps });
+}
 /** A dead unit that has only a painted sheet: its death frame if the sheet has one, else its figure tipped over. */
 function pushPaintedCorpse(gi, unit, sel, realEra, sx, sy, zoom, team, alpha, body) {
   const spr = getUnitDrawSprite(unit, sel, team, realEra, zoom * body);
@@ -1302,7 +1312,18 @@ function placeAboveGround(gi, ctx, unit, sel, sx, sy, zoom, state, tick) {
   }
   return { gi, sy };
 }
-function gpuAddUnit(gi, unit, sx, sy, zoom, factionColor, tick, eraIndex, xrayOut = null, now = performance.now(), lodStep = 1, body = 1, state = null) {
+function gpuAddUnit(gi, unit, sx, sy, zoom, factionColor, tick, eraIndex, xrayOut = null, now = performance.now(), lodStep = 1, body = 1, state = null, night = null) {
+  const before = night?.lamps.length;
+  if (!gpuPushUnit(gi, unit, sx, sy, zoom, factionColor, tick, eraIndex, xrayOut, now, lodStep, body, state, night)) return false;
+  // A unit ahead of its people's age is drawn from a painted sheet, which holds no torch: it gets one beside it.
+  if (night && night.lamps.length === before && unit.action !== 'dead' && !(unit.hp <= 0) && carriesLight(unit.id, night.strength)) {
+    const dir8 = resolveUnitDir8(unit), unitPx = UNIT_PIXEL_UNITS * zoom;
+    lightBeside(gi, night.lamps, { id: unit.id, style: lightStyleFor(realUnitEra(unit, eraIndex)), x: sx, y: sy - flightLift(unit.typeId) * zoom,
+      flip: personFlip(dir8), dir8, unitPx, zoom, tick, lift: flightLift(unit.typeId) * zoom });
+  }
+  return true;
+}
+function gpuPushUnit(gi, unit, sx, sy, zoom, factionColor, tick, eraIndex, xrayOut, now, lodStep, body, state, night) {
   // body: a bigger figure is sampled with more art pixels, never drawn with bigger ones.
   if (!gi || !unit || !(zoom > 0)) return false;
   try {
@@ -1311,6 +1332,7 @@ function gpuAddUnit(gi, unit, sx, sy, zoom, factionColor, tick, eraIndex, xrayOu
     const sel = unitPoseFor(unit, tick, now, realEra, kind, { lodStep });
     if (!sel) return false;
     const isDeath = sel.pose === 'death';
+    if (night && carriesLight(unit.id, night.strength)) sel.light = lightStyleFor(realEra);
     // The pose really drawn (an earlier one while the new picture waits its turn); death bookkeeping follows `sel`.
     let drawn = sel;
     if (!(isDeath && (sel.deathDone || sel.deathAlpha <= 0.01))) {
@@ -1327,7 +1349,10 @@ function gpuAddUnit(gi, unit, sx, sy, zoom, factionColor, tick, eraIndex, xrayOu
       if (sheet) return pushUnitSheetFrame(gi, sheet, sx, sy, zoom, body, { alpha: sel.deathAlpha, shadow: false }, null);
       return pushPaintedCorpse(gi, unit, sel, realEra, sx, sy, zoom, factionColor, sel.deathAlpha, body); // false: picture not ready
     }
-    if (pushPerson(gi, unit, drawn, realEra, sx, sy, zoom, factionColor, 1, xrayOut)) return true;
+    if (pushPerson(gi, unit, drawn, realEra, sx, sy, zoom, factionColor, 1, xrayOut)) {
+      if (sel.light) shineUnit(gi, night, unit, drawn, realEra, sx, sy, zoom, tick);
+      return true;
+    }
     const poseFrames = framesForUnitPose(sel.pose);
     const sheet = kind && spriteUnitSheetFrame(unit, sel, realEra, poseFrames);
     if (sheet) {
@@ -1724,9 +1749,9 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
       constructionPct,
       hpPct,
     };
-    if (nightAlpha > 0 && gi?.lights) collectSettlementLight(gi.lights, item, zoom, fireTick);
     if (b.typeId === 'palisade_wall') item.wallMask = links.get(Math.floor(b.x) + ',' + Math.floor(b.y)) || 0;
     if (isFacedGate(b.typeId)) item.gateAxis = gateAxisOf(b, state.civBuildings);
+    if (nightAlpha > 0 && gi?.lights) collectSettlementLight(gi.lights, item, zoom, fireTick);
     if (b.typeId === 'palisade_gate') drawList.push(...gateItems(item, units));
     else drawList.push(item);
   }
@@ -1902,6 +1927,7 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
       if (sp.x < -cMargin || sp.x > viewW + cMargin || sp.y < -cMargin || sp.y > viewH + cMargin) continue;
       const air = placeAboveGround(gi, null, c, entry.sel, sp.x, sp.y, zoom, state, tick);
       sp.y = air.sy;
+      if (carriesLight(c.id, nightAlpha)) entry.sel.light = lightStyleFor(c.realEra); // it lies beside him, out
       if (pushPerson(air.gi, c, entry.sel, c.realEra, sp.x, sp.y, zoom, c.factionColor, entry.alpha)) continue;
       if (!unitSpriteKindForTypeId(c.typeId) && pushPaintedCorpse(air.gi, c, entry.sel, c.realEra ?? null, sp.x, sp.y, zoom, c.factionColor, entry.alpha, unitBodyScale(c.typeId))) continue;
       const sheet = spriteUnitSheetFrame(c, entry.sel, c.realEra, DEATH_FRAMES);
@@ -1921,6 +1947,7 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
     }
   }
   const xrayUnits = [], xrayOccs = [];
+  const unitNight = nightAlpha > 0.3 && gi?.lights ? { strength: nightAlpha, lamps: [] } : null;
   const served = servedBuildings(state.civUnits || []);
   const factionById = new Map(factions.map((f) => [f?.id, f]));
   if (gi) setGpuCorpseFlushActive(true);
@@ -2008,6 +2035,7 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
       if (gi) recordXrayOccluder(gi, xrayOccs, i, spBefore);
       if (item.entity.craftJob) pushWorkshopArtisan(gi, ctx, item, zoom, factionColor);
       if (!isPalisade(item.entity)) drawBuildingActivity(gi, ctx, item, zoom, factionColor, factionById.get(item.factionId), served, tick);
+      if (nightAlpha > 0.3) drawNightFlames(gi, ctx, item, zoom, tick);
       feedback: {
       const b = item.entity;
       if (!markersEnabled || !b || item.silent) break feedback;
@@ -2084,7 +2112,7 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
       const body = unitBodyScale(item.entity.typeId), bodyZoom = zoom * body;
       const unitLodStep = civUnitLodStep(bodyZoom, unitThreshold, item.entity);
       const bodyY = item.sy - (item.entity.action === 'dead' ? 0 : flightLift(item.entity.typeId) * zoom); // overlays follow a flyer
-      if (!(gi && gpuAddUnit(gi, item.entity, item.sx, item.sy, zoom, factionColor, tick, unitEraIndex, item.factionId === PLAYER_FACTION_ID ? xrayUnits : null, frameNow, unitLodStep, body, state))) {
+      if (!(gi && gpuAddUnit(gi, item.entity, item.sx, item.sy, zoom, factionColor, tick, unitEraIndex, item.factionId === PLAYER_FACTION_ID ? xrayUnits : null, frameNow, unitLodStep, body, state, unitNight))) {
         if (!gi && isFlyer(item.entity.typeId)) drawFlightShadow(null, ctx, item.entity.typeId, item.sx, item.sy, zoom);
         drawCivUnitLod(ctx, item.sx, bodyY, bodyZoom, item.entity, factionColor, tick, unitThreshold, unitEraIndex);
       }
@@ -2121,6 +2149,7 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
   }
 
   } finally { if (gi) setGpuCorpseFlushActive(false); }
+  if (unitNight) flushUnitLights(gi.lights, unitNight.lamps);
   if (gi && xrayUnits.length && xrayOccs.length) pushUnitXrays(gi, xrayUnits, xrayOccs);
   if (wildlifeBirds.length > 0) {
     drawCivWildlifeBirds(ctx, wildlifeBirds, zoom, gi);

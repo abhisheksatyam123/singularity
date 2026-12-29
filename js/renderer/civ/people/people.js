@@ -2,13 +2,14 @@
 //
 // personRows('<kind>:<clip><frame>:<dir>') returns rows of palette characters, for
 // example personRows('villager:walk3:SW'). Hauling takes an optional load:
-// 'villager:haul3:SW:wood'. Unknown keys return null.
+// 'villager:haul3:SW:wood', then '@<outfit>' and '#<light>' (lights.js). Unknown keys return null.
 import { dressed } from './equipment.js';
 import { LOAD_NAMES } from './views.js';
 import { GROUND } from './geometry.js';
 import { CHARACTERS } from './character.js';
 import { sidePose, sideRows } from './sideview.js';
 import { rigPose, rigRows } from './rig.js';
+import { lightBearer } from './lights.js';
 import { fallenPose, fallenRows } from './fallen.js';
 
 // One line per character, in the order in which lists and sheets show them.
@@ -75,14 +76,16 @@ export function parseKey(key) {
 }
 
 export function personRows(key) {
-  const [body, outfit] = key.split('@');
+  const [figure, light] = key.split('#');
+  const [body, outfit] = figure.split('@');
   const parts = parseKey(body);
   if (!parts) return null;
   const { kind, clip, frame, dir, load, source } = parts;
   // The approved side drawings have fixed tools. For inventory variants the
-  // jointed view draws the same outfit in every direction, including falls.
-  if (outfit) {
-    const character = dressed(CHARACTERS.get(kind), outfit);
+  // jointed view draws the same outfit in every direction, including falls. So it does for a light.
+  if (outfit || light) {
+    const plain = CHARACTERS.get(kind);
+    const character = lightBearer(outfit ? dressed(plain, outfit) : plain, light);
     if (source === 'fallen') return fallenRows(kind, clip === 'dead' ? 5 : frame, dir, false, character);
     return rigRows(kind, clip, frame, dir, load, false, character);
   }

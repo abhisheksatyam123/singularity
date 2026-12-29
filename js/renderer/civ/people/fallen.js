@@ -7,7 +7,8 @@ import { polar } from './geometry.js';
 import { createCanvas, awayFrom } from './canvas.js';
 import { drawTool } from './tools.js';
 import { CHARACTERS } from './character.js';
-import { droppedWeapon, toolNamed } from './rig.js';
+import { droppedWeapon, toolNamed, VIEWS } from './rig.js';
+import { droppedLight } from './lights.js';
 
 const LAYOUT = {
   S: { head: -1, prone: false, tilt: -5 },
@@ -188,6 +189,8 @@ export function fallenRows(kind, frame, dir, bare = false, character = CHARACTER
     if (tool.draw) tool.draw({ ...context, item });
     else drawTool(canvas, tool, item.at);
   }
+  const out = droppedLight(character, VIEWS[dir].outside);
+  if (out) drawTool(canvas, toolNamed(character, out.name), out.at);
   canvas.outline();
   if (still) canvas.burst(chest[0] - 4 - head * 2, 34 - character.fallenLift, BLOOD);
   return canvas.finish();

@@ -1200,7 +1200,7 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
       this._gpuBackend.runInPass((pass) => tg.draw(pass, {
         camX: wv.x, camY: wv.y, zoom: wv.zoom, dpr: this.dpr, viewW: wv.viewW, viewH: wv.viewH,
         time: (performance.now() / 1000) % 4096, eraIndex: campaignCivEraIndex(state) || 0,
-        winter: getWinterBlend(), ditherX: wv.ditherX, ditherY: wv.ditherY,
+        winter: getWinterBlend(), ditherX: wv.ditherX, ditherY: wv.ditherY, markWater: Boolean(lighting),
       }));
     }
     if (this._networkGpu) { // W8: native crisp road/rail ribbons: after terrain, before canvas overlay chunks / decal / sprites

@@ -9,6 +9,7 @@ import { isBronzeVehicle, vehicleKey } from './pixelBronzeVehicles.js';
 import { isMountedArtForEra, mountedKey } from './pixelMounted.js';
 import { isMachineArtForEra, machineKey } from './pixelMachines.js';
 import { outfitKey } from './people/equipment.js';
+import { LAMP } from './people/lights.js';
 import { bareRows, PEOPLE_CLIPS, PEOPLE_KINDS } from './people/people.js';
 import { paletteColour, pixelImage, pixelRows, snapColour } from './pixelSprites.js';
 
@@ -104,8 +105,16 @@ export function personHeadHeight(typeId, id, eraIndex) {
   return heads.get(kind);
 }
 
-/** Sprite key of the frame that shows a pose chosen by unitPoseFor (or of a corpse), or null. */
+/**
+ * Sprite key of the frame that shows a pose chosen by unitPoseFor (or of a corpse), or null. sel.light: 'torch',
+ * 'lantern' or 'lamp' (people/lights.js). Machines have their own headlights, and a wreck burns without a torch.
+ */
 export function personFrameKey(kind, sel, unit = null, era = 0) {
+  const key = plainFrameKey(kind, sel, unit, era);
+  return key && sel.light && !isMachineKind(kind) && !(sel.pose === 'death' && isRig(kind)) ? key + '#' + sel.light : key;
+}
+
+function plainFrameKey(kind, sel, unit, era) {
   if (isMachineKind(kind)) return machineKey(unit || { typeId: kind.slice(MACHINE.length) }, sel, era);
   if (isMountedKind(kind)) return mountedKey(unit || { typeId: kind.slice(MOUNTED.length) }, sel, era);
   if (isBronzeVehicle(kind)) return vehicleKey(unit || { typeId: kind }, sel);
@@ -136,7 +145,19 @@ export function teamRamp(colour) {
 }
 
 const frames = new Map(); // key -> trimmed rows and the ground point inside them
-/** Frame without its empty border: { rows, w, h, px, py }; px, py = ground point as a share of the size. */
+/** Burning lights drawn in a frame, as middles of their pixels from the ground point; crew members may each have one. */
+function lampsOf(rows, groundX, groundY) {
+  const lamps = [];
+  rows.forEach((row, y) => {
+    for (let x = row.indexOf(LAMP); x >= 0; x = row.indexOf(LAMP, x + 1)) {
+      const near = lamps.find((l) => Math.abs(l.sx / l.n - x) < 6 && Math.abs(l.sy / l.n - y) < 7);
+      if (near) { near.sx += x; near.sy += y; near.n++; } else lamps.push({ sx: x, sy: y, n: 1 });
+    }
+  });
+  return lamps.map((l) => ({ x: l.sx / l.n + 0.5 - groundX, y: l.sy / l.n + 0.5 - groundY }));
+}
+
+/** Frame without its empty border: { rows, w, h, px, py, lamps }; px, py = ground point as a share of the size. */
 export function personFrame(key) {
   if (frames.has(key)) return frames.get(key);
   const rows = pixelRows(key);
@@ -151,6 +172,7 @@ export function personFrame(key) {
     out = {
       rows: rows.slice(top).map((r) => r.slice(left, left + w).padEnd(w, '.')), w, h,
       px: (fullW / 2 - left) / w, py: (fullH - 1 - top) / h,
+      lamps: key.includes('#') ? lampsOf(rows, fullW / 2, fullH - 1) : [],
     };
   }
   frames.set(key, out);

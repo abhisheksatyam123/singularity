@@ -188,7 +188,7 @@ struct Uniforms {
   mapi: vec4<f32>,  // mapW, mapH, winterBlend, textured (0/1)
   grade: vec4<f32>, // gradeTint rgb, gradeMix
   mean: array<vec4<f32>, 7>, // mean colour of each texture layer
-  dither: vec4<f32>, // x,y: Bayer phase that keeps the dither fixed to the world while panning
+  dither: vec4<f32>, // x,y: Bayer phase that keeps the dither fixed to the world while panning; z: 1 = mark water in alpha
 };
 @group(0) @binding(0) var<uniform> u: Uniforms;
 @group(0) @binding(1) var mapTex: texture_2d<f32>;
@@ -489,7 +489,15 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
   let dither = (bayer[bIdx] / 16.0 - 0.5) * 0.045;
   let q = clamp(rgb + vec3<f32>(dither), vec3<f32>(0.0), vec3<f32>(1.0));
   rgb = floor(q * 16.0 + 0.5) / 16.0;
-  return vec4<f32>(rgb, 1.0);
+  // For worldLighting.js: water leaves alpha below 1, lowest on the drifting glints. Anything drawn over it restores 1.
+  var wet = 0.0;
+  if (waterPix) {
+    let flat = vec2<f32>(p.x - p.y, p.x + p.y); // screen axes: glints are thin level streaks
+    let streak = vnoise(vec2<f32>(flat.x * 3.2 + time * 0.10, flat.y * 15.0 - time * 0.55));
+    let patch0 = vnoise(flat * vec2<f32>(0.55, 0.8) + 5.0);
+    wet = 0.42 + 0.55 * smoothstep(0.74, 0.86, streak) * smoothstep(0.42, 0.72, patch0);
+  }
+  return vec4<f32>(rgb, 1.0 - wet * u.dither.z);
 }
 `;
 
@@ -623,7 +631,7 @@ export class TerrainGpuPass {
     u[12] = f.gradeTint ? f.gradeTint[0] : 1; u[13] = f.gradeTint ? f.gradeTint[1] : 1; u[14] = f.gradeTint ? f.gradeTint[2] : 1;
     u[15] = f.gradeMix || 0;
     const d = 16 + TERRAIN_LAYERS.length * 4;
-    u[d] = f.ditherX || 0; u[d + 1] = f.ditherY || 0;
+    u[d] = f.ditherX || 0; u[d + 1] = f.ditherY || 0; u[d + 2] = f.markWater ? 1 : 0;
     this.device.queue.writeBuffer(this.uniformBuffer, 0, u);
     pass.setPipeline(this.pipeline);
     pass.setBindGroup(0, this.bindGroup);

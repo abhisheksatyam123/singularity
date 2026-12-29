@@ -533,13 +533,14 @@ export class WorldInstancer {
     if (this._unloading || !this.device || !this.uniformBuffer) return;
     const u = this.uniforms;
     u[0] = viewW; u[1] = viewH; u[2] = offX; u[3] = offY;
-    // Sunrise and sunset cast in opposite directions. Keep a short stable
-    // moon shadow overnight instead of swinging across the map at midnight.
+    // Sunrise and sunset cast in opposite directions; the moon shadow is short and stable. Between sun and moon the
+    // light has no direction: one shadow fades out before the other fades in, so none swings across the ground.
     const sun = lighting ? Math.cos(lighting.keyAngleRad) : 0;
-    const moon = lighting?.night || 0;
-    u[4] = lighting ? 1.85 * sun * (1 - moon) + 0.42 * moon : 1;
-    u[5] = lighting ? 0.58 + 0.66 * Math.abs(sun) * (1 - moon) : 1;
-    u[6] = lighting ? 0.86 + 0.31 * lighting.dusk - 0.28 * moon : 1;
+    const night = lighting?.night || 0, moonlit = night > 0.5;
+    const cast = Math.abs(1 - 2 * night);
+    u[4] = !lighting ? 1 : moonlit ? 0.6 : 1.85 * sun;
+    u[5] = !lighting ? 1 : moonlit ? 0.66 : 0.58 + 0.66 * Math.abs(sun);
+    u[6] = lighting ? (moonlit ? 0.72 : 0.86 + 0.31 * lighting.dusk) * cast : 1;
     u[7] = lighting ? 1 : 0;
     u[8] = this.fineScale; u[9] = artPx;
     this.device?.queue.writeBuffer(this.uniformBuffer, 0, u);

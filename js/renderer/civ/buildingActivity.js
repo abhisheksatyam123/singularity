@@ -38,6 +38,12 @@ const WHEELS = [
   ['..ddd..', '.d.w.d.', 'd..w..d', 'dwwwwwd', 'd..w..d', '.d.w.d.', '..ddd..'],
   ['..ddd..', '.w...d.', 'd.w.w.d', 'd..w..d', 'd.w.w.d', '.d...w.', '..ddd..'],
 ];
+/** One flame with its foot at x, y. */
+export function drawFlame(gi, ctx, x, y, zoom, t) {
+  const f = Math.floor(t / 4) % FLAMES.length;
+  drawFx(gi, ctx, 'flame' + f, fxRows('flame' + f, FLAMES[f], FIRE), x, y, zoom, { py: 1 });
+}
+
 /** Animals are drawn smaller than in the wild, so they fit inside a pen. */
 const ANIMAL_POSE = { dog: ['idle0', 'idle1'], ox: ['graze0', 'graze1'], horse: ['graze0', 'graze1'] };
 
@@ -46,7 +52,18 @@ function fallback(typeId, era) {
   return [{ fx: 'smoke', at: [6, -top] }, { fx: 'worker', at: [10, 12], dir: 5, pose: 'build' }];
 }
 
-/** Points of a building as offsets from its ground anchor in world px. */
+/** Points of a table keyed by building picture, as offsets from the ground anchor in world px; null without an entry. */
+export function picturePoints(typeId, era, table) {
+  const entry = getPaintedBuilding(typeId, era);
+  const list = entry && table[entry.src.replace(/^.*assets\/sprites\/buildings\//, '')];
+  if (!list) return null;
+  const k = entry.scale * 1.2, w = entry.img.naturalWidth, h = entry.img.naturalHeight; // 1.2 = BUILDING_VISUAL_SCALE
+  return list.map((p) => ({ ...p, at: [(p.x - w * entry.anchorX) * k, (p.y - h * entry.anchorY) * k], size: [(p.w || 0) * k, (p.h || 0) * k] }));
+}
+
+/** Points of a mirrored picture. */
+export const mirrored = (points) => points.map((p) => ({ ...p, at: [-p.at[0] - (p.size?.[0] || 0), p.at[1]], dir: p.dir == null ? p.dir : (8 - p.dir) % 8 }));
+
 const placed = new Map();
 function pointsFor(typeId, era) {
   const entry = getPaintedBuilding(typeId, era);
@@ -55,10 +72,7 @@ function pointsFor(typeId, era) {
   const key = typeId + ':' + era + ':' + (name || '') + (list ? ':set' : '');
   let out = placed.get(key);
   if (out) return out;
-  if (list) {
-    const k = entry.scale * 1.2, w = entry.img.naturalWidth, h = entry.img.naturalHeight; // 1.2 = BUILDING_VISUAL_SCALE
-    out = list.map((p) => ({ ...p, at: [(p.x - w * entry.anchorX) * k, (p.y - h * entry.anchorY) * k], size: [(p.w || 0) * k, (p.h || 0) * k] }));
-  } else out = fallback(typeId, era);
+  out = picturePoints(typeId, era, BUILDING_ACTIVITY) || fallback(typeId, era);
   placed.set(key, out);
   return out;
 }
@@ -104,8 +118,7 @@ export function drawBuildingActivity(gi, ctx, item, zoom, team, faction, served,
   const era = item.eraIndex, id = Number(b.id) || 0, t = tick + id * 7;
   // A turned town gate shows another picture or the mirrored one: its points go with it.
   const facing = facingFor(b.typeId, era, item.gateAxis);
-  const points = facing.mirror ? pointsFor(facing.typeId, era).map((p) => ({ ...p, at: [-p.at[0] - (p.size?.[0] || 0), p.at[1]], dir: p.dir == null ? p.dir : (8 - p.dir) % 8 }))
-    : pointsFor(facing.typeId, era);
+  const points = facing.mirror ? mirrored(pointsFor(facing.typeId, era)) : pointsFor(facing.typeId, era);
   if (pen) {
     const at = points.find((p) => p.fx === 'animals')?.at || [0, 6];
     drawAnimals(gi, ctx, b, faction, item.sx + at[0] * zoom, item.sy + at[1] * zoom, zoom, tick);
@@ -119,8 +132,7 @@ export function drawBuildingActivity(gi, ctx, item, zoom, team, faction, served,
         drawFx(gi, ctx, 'puff' + size, fxRows('puff' + size, PUFFS[size], SMOKE), x + age * 9 * zoom, y - age * 24 * zoom, zoom, { alpha: 0.95 - age * 0.7 });
       }
     } else if (p.fx === 'fire') {
-      const f = Math.floor(t / 4) % FLAMES.length;
-      drawFx(gi, ctx, 'flame' + f, fxRows('flame' + f, FLAMES[f], FIRE), x, y, zoom, { py: 1 });
+      drawFlame(gi, ctx, x, y, zoom, t);
     } else if (p.fx === 'window') {
       const alpha = 0.55 + 0.15 * (Math.floor(t / 5) % 3);
       const w = Math.max(1, Math.round((p.size?.[0] || 3) / PIXEL_UNITS)), h = Math.max(1, Math.round((p.size?.[1] || 3) / PIXEL_UNITS));
