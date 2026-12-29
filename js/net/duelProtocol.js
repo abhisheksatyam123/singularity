@@ -42,3 +42,21 @@ export function validateDuelOrder(state, side, ids, order) {
   }
   return null;
 }
+
+/** Extract a 4-6 char duel room code from a raw code or short invite URL (`/?d=AB3K`, `/d/AB3K`, `/?duel=AB3K`). */
+export function parseDuelRoomCode(raw) {
+  const txt = String(raw || '').trim();
+  if (!txt) return null;
+  if (/^[A-Za-z0-9]{4,6}$/.test(txt)) return txt.toUpperCase();
+  let url = null;
+  try {
+    url = new URL(txt, 'https://local.invalid');
+  } catch {
+    return null;
+  }
+  const qp = url.searchParams.get('d') || url.searchParams.get('duel') || '';
+  if (/^[A-Za-z0-9]{4,6}$/.test(qp.trim())) return qp.trim().toUpperCase();
+  const pm = url.pathname.match(/^\/d\/([A-Za-z0-9]{4,6})\/?$/);
+  if (pm) return pm[1].toUpperCase();
+  return null;
+}

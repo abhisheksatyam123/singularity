@@ -192,7 +192,8 @@ async function main() {
   setCargoColors(cargoColorMap());
   installAudioUnlock();
 
-  if (new URLSearchParams(location.search).has('duel')) {
+  const duelParams = new URLSearchParams(location.search);
+  if (duelParams.has('duel') || duelParams.has('d')) {
     const { openDuel } = await import('./ui/duel.js');
     return openDuel(canvas, $('viewport'));
   }

@@ -5,7 +5,7 @@
  * Pairing works 100% serverless (Invite / Reply code or link) and also supports 1-tap 6-char
  * room codes when a stateless /signal-ws relay is reachable on the same origin.
  */
-import { DUEL_BATTLE, DUEL_GAME, DUEL_TPS, validateDuelOrder } from '../net/duelProtocol.js';
+import { DUEL_BATTLE, DUEL_GAME, DUEL_TPS, parseDuelRoomCode, validateDuelOrder } from '../net/duelProtocol.js';
 import { createDuelPeer, unpackSignal } from '../net/webrtcDuel.js';
 import { createSimWorkerClient } from '../simworker/client.js';
 import { createSnapshotApplier, createSnapshotPacker } from '../simworker/snapshot.js';
@@ -90,7 +90,7 @@ function bindMap(canvas, camera, rts, playing) {
 export function openDuel(canvas, viewport) {
   document.body.classList.add('duel');
   const query = new URLSearchParams(location.search);
-  const urlCode = (query.get('duel') || '').trim().toUpperCase();
+  const urlCode = parseDuelRoomCode(query.get('d') || query.get('duel') || '') || '';
   const urlOffer = (query.get('offer') || '').trim();
 
   let side = 0; // 1 = Host (Blue), 2 = Guest (Red)
@@ -116,7 +116,7 @@ export function openDuel(canvas, viewport) {
   let lastAlive = { 1: 10, 2: 10 };
 
   const playing = () => phase === 'playing' && Boolean(peer?.open);
-  const status = el('p', { role: 'status', text: 'Two devices · Blue hosts the battle · No game server needed' });
+  const status = el('p', { role: 'status', text: 'Create a room and send the short link to play.' });
   const title = el('h1', { text: 'Stone Age duel' });
   const entry = el('div.duel-actions');
   const lobby = el('section.duel-panel', null,
@@ -475,7 +475,7 @@ export function openDuel(canvas, viewport) {
     side = 1;
     phase = 'pairing';
     setText(title, 'You are Blue (Host)');
-    setText(status, 'Preparing direct WebRTC invite…');
+    setText(status, 'Creating room…');
     entry.replaceChildren(button('Cancel', home));
     try {
       const p = createPeerInstance();
@@ -508,11 +508,22 @@ export function openDuel(canvas, viewport) {
         ws.onmessage = async (e) => {
           const msg = JSON.parse(e.data);
           if (msg.type === 'created') {
-            const roomUrl = location.origin + location.pathname + '?duel=' + msg.code;
+            const roomUrl = location.origin + '/?d=' + msg.code;
             const roomEl = el('strong.duel-code', { text: msg.code });
-            const copyRoomBtn = button('Copy room link', () => copyOrShare(roomUrl, copyRoomBtn, 'Room link copied', 'Join Singularity Duel'), 'primary');
-            setText(status, 'Share this room code with your partner (your device hosts the battle).');
-            entry.replaceChildren(roomEl, copyRoomBtn, button('Cancel', home));
+            const linkEl = el('div.duel-link', { text: roomUrl });
+            const copyRoomBtn = button('Copy link', () => copyOrShare(roomUrl, copyRoomBtn, 'Link copied!', 'Join Singularity Duel'), 'primary');
+            const actions = [roomEl, linkEl, copyRoomBtn];
+            if (typeof navigator.share === 'function') {
+              const shareBtn = button('Share link', async () => {
+                try { await navigator.share({ title: 'Join Singularity Duel', url: roomUrl }); } catch { /* cancelled */ }
+              });
+              actions.push(shareBtn);
+            }
+            actions.push(button('Cancel', home));
+            setText(status, 'Send this link to your partner. They join automatically when they tap it.');
+            entry.replaceChildren(...actions);
+            // Best-effort auto-copy so the host can paste immediately.
+            try { navigator.clipboard?.writeText?.(roomUrl).then(() => setText(copyRoomBtn, 'Link copied!'), () => {}); } catch { /* ignore */ }
           } else if (msg.type === 'answer') {
             setText(status, 'Partner joined! Connecting directly via WebRTC…');
             try { await p.acceptAnswer(msg.answer); } catch { setText(status, 'Handshake failed. Try again.'); }
@@ -596,25 +607,27 @@ export function openDuel(canvas, viewport) {
 
   function showEntry() {
     const input = /** @type {HTMLInputElement} */ (el('input', {
-      placeholder: 'Room code or Invite link',
-      'aria-label': 'Room code or Invite link',
+      placeholder: 'Code or link',
+      'aria-label': 'Room code or link',
       autocomplete: 'off',
+      autocapitalize: 'characters',
       value: urlCode,
     }));
     const onJoin = async () => {
       const raw = input.value.trim();
-      if (!raw) return setText(status, 'Paste Blue’s invite link/code, or enter a 6-character room code.');
-      if (/^[A-Za-z0-9]{6}$/.test(raw)) return startJoinRoom(raw.toUpperCase());
+      if (!raw) return setText(status, 'Enter the room code or paste the invite link.');
+      const roomCode = parseDuelRoomCode(raw);
+      if (roomCode) return startJoinRoom(roomCode);
       try {
         await unpackSignal(raw);
         return startJoinDirect(raw);
       } catch {
-        return setText(status, 'That does not look like a 6-character room code or an Invite code.');
+        return setText(status, 'Enter a 4-character room code or paste a valid duel link.');
       }
     };
     input.onkeydown = (e) => { if (e.key === 'Enter') onJoin(); };
     entry.replaceChildren(
-      button('Host duel (Blue)', startHost, 'primary'),
+      button('Create room', startHost, 'primary'),
       el('div.duel-row', null, input, button('Join', onJoin)),
     );
   }
@@ -647,6 +660,6 @@ export function openDuel(canvas, viewport) {
   }, 2000);
 
   if (urlOffer) startJoinDirect(urlOffer);
-  else if (/^[A-Z0-9]{6}$/.test(urlCode)) startJoinRoom(urlCode);
+  else if (/^[A-Z0-9]{4,6}$/.test(urlCode)) startJoinRoom(urlCode);
   else showEntry();
 }

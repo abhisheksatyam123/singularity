@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 import { Game } from '../js/simulation/core/game.js';
 import { createSnapshotApplier, createSnapshotPacker } from '../js/simworker/snapshot.js';
-import { DUEL_BATTLE, DUEL_GAME, validateDuelOrder } from '../js/net/duelProtocol.js';
+import { DUEL_BATTLE, DUEL_GAME, parseDuelRoomCode, validateDuelOrder } from '../js/net/duelProtocol.js';
 import { createChunkAssembler, decodeSnapshot, encodeSnapshot, splitChunks } from '../js/net/snapshotWire.js';
 import { createDuelPeer, packSignal, unpackSignal } from '../js/net/webrtcDuel.js';
 import { createSignalHub } from '../server/signal.js';
@@ -116,7 +116,7 @@ test('stateless signaling hub pairs one host and one guest then drops the room',
   const h = mk(), g = mk(), extra = mk();
   hub.message(h, { type: 'create', offer: 'S1O-abc' }, 0);
   const code = h.msgs[0].code;
-  expect(code).toMatch(/^[A-Z0-9]{6}$/);
+  expect(code).toMatch(/^[A-Z0-9]{4}$/);
   hub.message(g, { type: 'join', code }, 10);
   expect(g.msgs[0]).toEqual({ type: 'offer', code, offer: 'S1O-abc' });
   hub.message(extra, { type: 'join', code }, 15);
@@ -135,4 +135,14 @@ test('simworker host supports humanOnly battle and manual stepping without auto 
   host.handle({ type: 'step', n: 220 });
   const dump = (() => { host.handle({ type: 'dump' }); return posted.at(-1).state; })();
   expect(dump.civUnits.every((u) => u.action === 'idle')).toBe(true);
+});
+
+test('parseDuelRoomCode accepts 4-6 char codes and short invite URLs', () => {
+  expect(parseDuelRoomCode('ab3k')).toBe('AB3K');
+  expect(parseDuelRoomCode('https://192.168.1.14:8449/?d=ab3k')).toBe('AB3K');
+  expect(parseDuelRoomCode('https://192.168.1.14:8449/d/ab3k')).toBe('AB3K');
+  expect(parseDuelRoomCode('https://192.168.1.14:8451/?duel=KS8XSS')).toBe('KS8XSS');
+  expect(parseDuelRoomCode('/d/W9P2')).toBe('W9P2');
+  expect(parseDuelRoomCode('S1O-abcdef')).toBeNull();
+  expect(parseDuelRoomCode('')).toBeNull();
 });

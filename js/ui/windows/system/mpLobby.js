@@ -278,12 +278,12 @@ export function openMpLobby(app, arg) {
             : ('https://' + location.hostname + ':8449/?duel');
           const roomHref = 'https://' + location.hostname + ':' + DUEL_PORT + '/?duel';
           root.append(el('div.mp-card', null,
-            el('div.mp-card-title', { text: 'Stone Age · 1 vs 1 (Device-Hosted)' }),
-            el('p', { text: 'Blue’s device runs the battle and streams updates directly over Wi-Fi (WebRTC). No game server needed.' }),
-            el('a.btn.primary', { text: 'Open duel lobby', href, target: '_blank', rel: 'noopener' }),
+            el('div.mp-card-title', { text: 'Stone Age · 1 vs 1' }),
+            el('p', { text: 'Create a room and share one short link. Your device hosts the battle directly over Wi-Fi.' }),
+            el('a.btn.primary', { text: 'Create or join duel', href, target: '_blank', rel: 'noopener' }),
             el('p.muted.small', { style: { marginTop: '8px' } },
-              'Want 6-character room codes? ',
-              el('a', { text: 'Open quick LAN room', href: roomHref, target: '_blank', rel: 'noopener' }))));
+              'Separate duel port: ',
+              el('a', { text: ':' + DUEL_PORT, href: roomHref, target: '_blank', rel: 'noopener' }))));
           return;
         }
         root.appendChild(el('div.mp-section', null,

@@ -14,6 +14,7 @@ import { join, normalize, extname, sep, resolve } from 'node:path';
 import { statSync, readFileSync, appendFileSync, mkdirSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
+import { randomInt } from 'node:crypto';
 
 const { values: opt } = parseArgs({
   options: {
@@ -88,16 +89,88 @@ function statFile(path) {
   } catch { return null; }
 }
 
-async function handle(req) {
+
+/** Tiny stateless WebRTC pairing relay for short single-link 1v1 duels (zero game logic). */
+function createSignalHub() {
+  const CODE = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const TTL_MS = 5 * 60_000;
+  const rooms = new Map();
+  const send = (ws, obj) => { if (ws) ws.send(JSON.stringify(obj)); };
+  const cleanup = (now) => {
+    for (const [code, room] of rooms) {
+      if (now - room.created > TTL_MS) {
+        for (const ws of [room.host, room.guest]) {
+          if (ws) { ws.data.signalCode = null; try { ws.close(1000, 'expired'); } catch { /* ignore */ } }
+        }
+        rooms.delete(code);
+      }
+    }
+  };
+  return {
+    message(ws, msg, now = Date.now()) {
+      if (!msg || typeof msg !== 'object') return;
+      cleanup(now);
+      if (msg.type === 'create') {
+        if (rooms.size >= 32) return send(ws, { type: 'error', reason: 'Too many pairing rooms open.' });
+        if (typeof msg.offer !== 'string' || !msg.offer) return send(ws, { type: 'error', reason: 'Missing offer.' });
+        if (ws.data.signalCode && rooms.get(ws.data.signalCode)?.host === ws) rooms.delete(ws.data.signalCode);
+        let code;
+        do { code = Array.from({ length: 4 }, () => CODE[randomInt(CODE.length)]).join(''); } while (rooms.has(code));
+        rooms.set(code, { code, host: ws, guest: null, offer: msg.offer, created: now });
+        ws.data.signalCode = code;
+        ws.data.signalRole = 'host';
+        send(ws, { type: 'created', code });
+      } else if (msg.type === 'join') {
+        const code = String(msg.code || '').trim().toUpperCase();
+        if (!/^[A-Z0-9]{4,6}$/.test(code)) return send(ws, { type: 'error', reason: 'Invalid room code.' });
+        const room = rooms.get(code);
+        if (!room) return send(ws, { type: 'error', reason: 'Room not found or expired.' });
+        if (room.guest) return send(ws, { type: 'error', reason: 'Room already paired.' });
+        room.guest = ws;
+        ws.data.signalCode = code;
+        ws.data.signalRole = 'guest';
+        send(ws, { type: 'offer', code, offer: room.offer });
+      } else if (msg.type === 'answer') {
+        const room = rooms.get(ws.data.signalCode);
+        if (!room || ws.data.signalRole !== 'guest' || typeof msg.answer !== 'string') return;
+        send(room.host, { type: 'answer', answer: msg.answer });
+        send(ws, { type: 'paired' });
+        rooms.delete(room.code);
+      }
+    },
+    close(ws) {
+      const code = ws?.data?.signalCode;
+      if (!code) return;
+      const room = rooms.get(code);
+      if (!room) return;
+      if (room.host === ws) {
+        if (room.guest) send(room.guest, { type: 'error', reason: 'Host closed pairing.' });
+        rooms.delete(code);
+      } else if (room.guest === ws) {
+        room.guest = null;
+      }
+    },
+  };
+}
+const signalHub = createSignalHub();
+
+async function handle(req, server) {
   const url = new URL(req.url);
   let p;
   try { p = decodeURIComponent(url.pathname); } catch { return new Response('Bad Request', { status: 400 }); }
   if (p === '/healthz') {
     let build = null;
     try { build = JSON.parse(readFileSync(join(ROOT, 'build.json'), 'utf8')); } catch { /* no stamp */ }
-    return Response.json({ ok: true, build, uptimeS: Math.round(process.uptime()) }, { headers: { 'Cache-Control': 'no-store' } });
+    return Response.json({ ok: true, build, uptimeS: Math.round(process.uptime()), signaling: true }, { headers: { 'Cache-Control': 'no-store' } });
   }
-  if (p === '/telemetry' && TELEMETRY !== 'off') return telemetry(req);
+  if (p === '/signal-ws' && server) {
+    if (req.headers.get('origin') !== url.origin) return new Response('Forbidden', { status: 403 });
+    if (server.upgrade(req, { data: { signalCode: null, signalRole: null, since: Date.now(), count: 0 } })) return;
+    return new Response('Bad Request', { status: 400 });
+  }
+  const shortMatch = p.match(/^\/d\/([A-Za-z0-9]{4,6})\/?$/);
+  if (shortMatch) return Response.redirect('/?d=' + shortMatch[1].toUpperCase(), 302);
+  if (p === '/telemetry') return TELEMETRY === 'off' ? new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } }) : telemetry(req);
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     return new Response('Method Not Allowed', { status: 405, headers: { Allow: 'GET, HEAD' } });
   }
@@ -144,9 +217,24 @@ if (httpsPorts.length) {
   }
   tls = { cert: Bun.file(cert), key: Bun.file(key) };
 }
+const signalWs = {
+  perMessageDeflate: true,
+  maxPayloadLength: 16384,
+  backpressureLimit: 128 * 1024,
+  closeOnBackpressureLimit: true,
+  message(ws, data) {
+    const now = Date.now();
+    if (now - ws.data.since >= 1000) { ws.data.since = now; ws.data.count = 0; }
+    if (++ws.data.count > 25 || typeof data !== 'string') return ws.close(1008);
+    let msg;
+    try { msg = JSON.parse(data); } catch { return ws.close(1007); }
+    signalHub.message(ws, msg, now);
+  },
+  close(ws) { signalHub.close(ws); },
+};
 for (const [scheme, ports] of [['http', httpPorts], ['https', httpsPorts]]) {
   for (const port of ports) {
-    Bun.serve({ port, hostname: HOST, tls: scheme === 'https' ? tls : undefined, maxRequestBodySize: TELE_MAX_BODY, fetch: handle });
+    Bun.serve({ port, hostname: HOST, tls: scheme === 'https' ? tls : undefined, maxRequestBodySize: TELE_MAX_BODY, fetch: handle, websocket: signalWs });
     console.log('serving', ROOT, `on ${scheme}://${HOST}:${port}`);
   }
 }

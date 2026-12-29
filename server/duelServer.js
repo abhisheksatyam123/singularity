@@ -23,7 +23,11 @@ Bun.serve({
       if (server.upgrade(req, { data: { kind, player: null, signalCode: null, signalRole: null, since: Date.now(), count: 0 } })) return;
       return new Response(null, { status: 400 });
     }
-    if (url.pathname === '/' && !url.searchParams.has('duel')) return Response.redirect('/?duel');
+    const shortMatch = url.pathname.match(/^\/d\/([A-Za-z0-9]{4,6})\/?$/);
+    if (shortMatch) return Response.redirect('/?d=' + shortMatch[1].toUpperCase(), 302);
+    if (url.pathname === '/' && !url.searchParams.has('duel') && !url.searchParams.has('d') && !url.searchParams.has('offer')) {
+      return Response.redirect('/?duel', 302);
+    }
     if (url.pathname === '/healthz') return Response.json({ ok: true, mode: 'duel-webrtc', signaling: true });
     const path = resolve(root, '.' + (url.pathname === '/' ? '/index.html' : url.pathname));
     if (!path.startsWith(root + sep)) return new Response(null, { status: 403 });
