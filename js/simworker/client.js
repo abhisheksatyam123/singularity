@@ -1,11 +1,12 @@
 import { CIV_UNIT_BY_ID } from '../config/civ/civUnits.js';
 /**
- * Main side of the Battle Lab sim worker (see simworker/mirrorProtocol.js). `game` becomes a mirror: its civ state is overwritten
+ * Main side of the sim worker, for Battle Lab battles and the campaign (see simworker/mirrorProtocol.js). `game` becomes a mirror: its civ state is overwritten
  * by worker snapshots and its state-changing methods are replaced to send commands. `serializeAsync` asks the worker
  * for the save, and `savesElsewhere` tells synchronous savers to use it.
  */
 import { COMMAND_META } from '../simulation/core/commandBus.js';
 import { campaignActive } from '../simulation/industry/campaignIndustries.js';
+import { markTileDirty } from '../simulation/world/map.js';
 import { createSnapshotApplier } from './snapshot.js';
 import { BOTH_COMMANDS, OTHER_MUTATORS, ROUTED_COMMANDS, WORLD_COMMANDS } from './mirrorProtocol.js';
 
@@ -33,14 +34,15 @@ function merge(dst, src) {
 
 /**
  * @param {{
- *   game:any, init:{scenario:string, seed:number, battle:string, swap:boolean, manual?:boolean},
- *   onError:(err:Error)=>void, onNotice?:(text:string)=>void, onFallback?:(reason:string)=>void,
+ *   game:any, init:{scenario:string, seed:number, battle:string, swap:boolean, manual?:boolean}|{save:string, manual?:boolean},
+ *   onCrash?:(err:Error)=>void, onError:(err:Error)=>void, onNotice?:(text:string)=>void, onFallback?:(reason:string)=>void,
  *   createWorker?:()=>Worker, startTimeoutMs?:number, now?:()=>number,
  * }} o
  */
 export function createSimWorkerClient(o) {
   const game = o.game;
   const now = o.now || (() => performance.now());
+  const campaign = typeof o.init.save === 'string';
   const notice = o.onNotice || (() => {});
   const restore = [];
   /** 'starting' | 'ready' | 'dead' (crashed mid-battle) | 'off' (fell back or disposed) */
@@ -59,6 +61,7 @@ export function createSimWorkerClient(o) {
   let startTimer = null;
   /** Commands sent before 'ready': replayed on the mirror if the worker never starts. */
   let early = [];
+  let nested = false;
   const stats = { tps: 0, targetTps: 0, behind: false, behindPct: 100, simMsAvg: 0, lastSimMs: 0, ticksPerFrame: 0, simBudgetCapped: false, droppedTicks: 0, packMs: 0, snapshots: 0 };
   const counters = { commits: 0, commands: 0, rejected: 0 };
   const waiting = new Map();
@@ -101,6 +104,11 @@ export function createSimWorkerClient(o) {
   function die(err) {
     if (status === 'starting') { fallback(err.message); return; }
     if (status !== 'ready') return;
+    if (campaign && o.onCrash) { // the player's game goes on from what the mirror last showed
+      dispose();
+      o.onCrash(err);
+      return;
+    }
     status = 'dead';
     terminate();
     Object.assign(stats, { tps: 0, targetTps: 0, behind: false, lastSimMs: 0, ticksPerFrame: 0 });
@@ -131,8 +139,20 @@ export function createSimWorkerClient(o) {
       }
       case 'stats': Object.assign(stats, m.stats); break;
       case 'extras':
-        for (let i = 0; i < m.values.length; i += 2) game.state[m.values[i]] = merge(game.state[m.values[i]], JSON.parse(m.values[i + 1]));
+        for (let i = 0; i < m.values.length; i += 2) {
+          const key = m.values[i], value = JSON.parse(m.values[i + 1]);
+          game.state[key] = key === 'civTrees' ? value : merge(game.state[key], value); // its index is kept per object
+        }
         break;
+      case 'tiles': {
+        const { map } = game.state;
+        for (let i = 0; i < m.values.length; i += 2) {
+          const at = m.values[i];
+          map.tiles[at] = merge(map.tiles[at], m.values[i + 1]);
+          markTileDirty(map, at % map.width, (at / map.width) | 0);
+        }
+        break;
+      }
       case 'event': game.emit(m.name, m.payload); break;
       case 'saved': {
         const s = saves.get(m.id);
@@ -265,6 +285,22 @@ export function createSimWorkerClient(o) {
     civShowError: () => undefined,
   };
 
+  /** Roads, canals, settings, ...: the tools need the answer at once, so the mirror runs it as well. */
+  const runOnBoth = (name) => (original) => (...args) => {
+    const meta = COMMAND_META[name];
+    if (meta?.supportsDryRun && args.some((a) => a && typeof a === 'object' && a.dryRun === true)) return original(...args);
+    if (nested) return original(...args); // a command that uses another one: the worker's run does the same
+    let r;
+    nested = true;
+    try { r = original(...args); } finally { nested = false; }
+    const failed = (x) => x === false || x?.ok === false;
+    if (failed(r)) return r;
+    try {
+      command(name, args, { both: true }, (theirs) => { if (failed(theirs)) send({ type: 'resync' }); });
+    } catch { send({ type: 'resync' }); } // arguments that cannot be sent: undo it here
+    return r;
+  };
+
   function replace(name, make) {
     if (typeof game[name] !== 'function') return;
     const own = Object.prototype.hasOwnProperty.call(game, name);
@@ -332,7 +368,9 @@ export function createSimWorkerClient(o) {
       });
     }
     const handled = new Set([...ROUTED_COMMANDS, ...BOTH_COMMANDS, ...WORLD_COMMANDS]);
-    const refuse = [...Object.keys(COMMAND_META), ...OTHER_MUTATORS].filter((n) => !handled.has(n));
+    const others = [...Object.keys(COMMAND_META), ...OTHER_MUTATORS].filter((n) => !handled.has(n));
+    const refuse = campaign ? ['step', 'stepDays'] : others;
+    if (campaign) for (const name of others) if (!refuse.includes(name)) replace(name, runOnBoth(name));
     for (const name of refuse) {
       replace(name, (original) => (...args) => {
         const meta = COMMAND_META[name];

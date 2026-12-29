@@ -6,6 +6,7 @@
 
 /** World units per art pixel: one 2 px block of the pixel-scaled world canvas at the default campaign zoom. */
 import { ART_PIXEL_UNITS } from '../../gpu2d/pixelArt.js';
+import { artCodes, artPalette } from '../../gpu2d/spritePainter.js';
 import { FLORA_PALETTE, PIXEL_FLORA } from './pixelFlora.js';
 import { DEPOSIT_PALETTE, PIXEL_DEPOSITS } from './pixelDeposits.js';
 import { TREE_PALETTE, PIXEL_TREES } from './pixelTrees.js';
@@ -98,7 +99,7 @@ export function generatedRows(key) {
 function uprightKey(key) { return key.includes('~') ? key.slice(0, key.indexOf('~')) : key; }
 
 /** Palette for a key with hand-added or recoloured entries from the override file. */
-function paletteFor(key) {
+export function paletteFor(key) {
   const extra = (PIXEL_OVERRIDES[key] || PIXEL_OVERRIDES[uprightKey(key)])?.palette;
   if (!extra) return basePaletteFor(key);
   if (!mergedPalettes.has(key)) mergedPalettes.set(key, { ...basePaletteFor(key), ...extra });
@@ -153,13 +154,26 @@ export function pixelCanvas(key) {
   return entry;
 }
 
+const art = new Map(), artPalettes = new Map();
+/** The sprite as art codes and palette for the GPU painter: { codes, palette, w, h }, or null without such art. */
+export function pixelArt(key) {
+  if (art.has(key)) return art.get(key);
+  const rows = pixelRows(key), w = rows ? Math.max(...rows.map((r) => r.length)) : 0;
+  const colours = paletteFor(key);
+  if (!artPalettes.has(colours)) artPalettes.set(colours, artPalette((ch) => colours[ch]));
+  const codes = rows && artCodes(rows, w), palette = artPalettes.get(colours);
+  const out = codes && palette ? { codes, palette, w, h: rows.length } : null;
+  art.set(key, out);
+  return out;
+}
+
 /** Draw a pixel sprite with its bottom centre at (sx, sy); GPU world layer when available, else crisp Canvas2D. */
 export function drawPixelSprite(gi, ctx, key, sx, sy, zoom, { flip = false, shadow = true, alpha = 1, pivotY = 1, fine = false, shear = 0, angle = 0 } = {}) {
-  const e = pixelCanvas(key);
+  const e = (gi && pixelArt(key)) || pixelCanvas(key);
   if (!e) return false;
   const k = (fine ? PIXEL_UNITS / 2 : PIXEL_UNITS) * zoom, w = e.w * k, h = e.h * k;
   if (gi) {
-    const slot = gi.getSlot('px:' + key, () => ({ source: e.canvas, w: e.w, h: e.h }));
+    const slot = gi.getSlot('px:' + key, () => ({ source: e.codes ? e : e.canvas, w: e.w, h: e.h }));
     return !!slot && gi.push(slot, sx, sy, w, h, 0.5, pivotY, { flip, shadow, alpha, fine, shear, angle });
   }
   if (!ctx) return false;

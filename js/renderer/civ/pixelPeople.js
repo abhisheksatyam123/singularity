@@ -4,6 +4,7 @@
  * ordinary art pixels. Frames come from people/people.js through pixelRows, so edits made in Pixel Studio apply.
  */
 import { ART_PIXEL_UNITS } from '../../gpu2d/pixelArt.js';
+import { artCodes, artPalette } from '../../gpu2d/spritePainter.js';
 import { spriteEraId, spriteVariantNumber, STONE_AGE_ERA } from '../core/spriteAtlases.js';
 import { isBronzeVehicle, vehicleKey } from './pixelBronzeVehicles.js';
 import { isMountedArtForEra, mountedKey } from './pixelMounted.js';
@@ -11,7 +12,7 @@ import { isMachineArtForEra, machineKey } from './pixelMachines.js';
 import { outfitKey } from './people/equipment.js';
 import { LAMP } from './people/lights.js';
 import { bareRows, PEOPLE_CLIPS, PEOPLE_KINDS } from './people/people.js';
-import { paletteColour, pixelImage, pixelRows, snapColour } from './pixelSprites.js';
+import { paletteColour, paletteFor, pixelImage, pixelRows, snapColour } from './pixelSprites.js';
 
 /** World units per pixel of a person: two pixels for every art pixel. */
 export const UNIT_PIXEL_UNITS = ART_PIXEL_UNITS / 2;
@@ -159,7 +160,10 @@ function lampsOf(rows, groundX, groundY) {
 
 /** Frame without its empty border: { rows, w, h, px, py, lamps }; px, py = ground point as a share of the size. */
 export function personFrame(key) {
-  if (frames.has(key)) return frames.get(key);
+  if (!frames.has(key)) frames.set(key, trimmedFrame(key));
+  return frames.get(key);
+}
+function trimmedFrame(key) {
   const rows = pixelRows(key);
   let out = null;
   if (rows) {
@@ -175,8 +179,20 @@ export function personFrame(key) {
       lamps: key.includes('#') ? lampsOf(rows, fullW / 2, fullH - 1) : [],
     };
   }
-  frames.set(key, out);
   return out;
+}
+
+/** The frame's art codes, one byte per pixel; null when only a canvas can show it. */
+export function frameCodes(frame) {
+  if (frame.codes === undefined) frame.codes = artCodes(frame.rows, frame.w);
+  return frame.codes;
+}
+
+/** A frame drawn by a worker (pictureWorkers.js). Its rows are only drawn here if a canvas asks for them. */
+export function acceptFrame(key, frame) {
+  if (frames.has(key)) return;
+  let rows = null;
+  frames.set(key, { ...frame, get rows() { return (rows ??= trimmedFrame(key).rows); } });
 }
 
 function paintFrame(key, frame, team) {
@@ -196,6 +212,22 @@ function paintFrame(key, frame, team) {
     }
   });
   return cv;
+}
+
+const palettes = new Map(); // palette object -> team colour -> packed colours
+/** The frame as art codes and team palette for the GPU painter, or null when it needs a canvas. */
+function frameArt(key, frame, team) {
+  const codes = frameCodes(frame);
+  const own = paletteFor(key);
+  if (!palettes.has(own)) palettes.set(own, new Map());
+  const byTeam = palettes.get(own);
+  if (!byTeam.has(team)) {
+    const ramp = teamRamp(team);
+    // A team colour the owner repainted in Pixel Studio is no longer a team colour.
+    byTeam.set(team, artPalette((ch) => { const c = paletteColour(ch, key); return c && ramp[ch] ? ramp[ch] : c; }));
+  }
+  const palette = byTeam.get(team);
+  return codes && palette ? { codes, palette, w: frame.w, h: frame.h } : null;
 }
 
 // Canvas fallback and portrait cards use exactly the same pixels and faction colours as WebGPU.
@@ -234,6 +266,10 @@ export function personSlot(gi, key, team) {
   const w = frame.w * UNIT_PIXEL_UNITS, h = frame.h * UNIT_PIXEL_UNITS;
   let fine = gi.fineScale > 1, source;
   const make = () => {
+    if (fine) {
+      const art = frameArt(key, frame, team);
+      if (art) return { source: art, w: frame.w, h: frame.h };
+    }
     source ??= paintFrame(key, frame, team);
     if (!source) return null;
     return fine ? { source, w: frame.w, h: frame.h } : pixelImage(source, w, h, { outline: true });

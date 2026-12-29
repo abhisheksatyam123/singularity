@@ -78,6 +78,46 @@ function writeUnit(o, i, c, odd, strings) {
     | bits(o.supplied, i, 'supplied', odd) << 8;
 }
 
+// The mirror's side of writeUnit, spelled out for the same reason. Assigns only changes: most fields are still, and a
+// write of a double can box a new number.
+const real = (x) => (x === x ? x : null);
+const whole = (x) => (x > ABSENT ? x : x === NULL ? null : undefined);
+const flag = (two) => (two === 0 ? undefined : two === 3);
+function readUnit(o, i, c, strings) {
+  let x;
+  if (o.x !== (x = real(c.x[i]))) o.x = x;
+  if (o.y !== (x = real(c.y[i]))) o.y = x;
+  if (o.hp !== (x = real(c.hp[i]))) o.hp = x;
+  if (o.maxHp !== (x = real(c.maxHp[i]))) o.maxHp = x;
+  if (o.vx !== (x = real(c.vx[i]))) o.vx = x;
+  if (o.vy !== (x = real(c.vy[i]))) o.vy = x;
+  if (o.targetX !== (x = real(c.targetX[i]))) o.targetX = x;
+  if (o.targetY !== (x = real(c.targetY[i]))) o.targetY = x;
+  if (o.postX !== (x = real(c.postX[i]))) o.postX = x;
+  if (o.postY !== (x = real(c.postY[i]))) o.postY = x;
+  if (o.animPhase !== (x = real(c.animPhase[i]))) o.animPhase = x;
+  if (o.factionId !== (x = whole(c.factionId[i]))) o.factionId = x;
+  if (o.dir !== (x = whole(c.dir[i]))) o.dir = x;
+  if (o.animTick !== (x = whole(c.animTick[i]))) o.animTick = x;
+  if (o.attackCooldown !== (x = whole(c.attackCooldown[i]))) o.attackCooldown = x;
+  if (o.lastHitTick !== (x = whole(c.lastHitTick[i]))) o.lastHitTick = x;
+  if (o.lastAttackerId !== (x = whole(c.lastAttackerId[i]))) o.lastAttackerId = x;
+  if (o.targetUnitId !== (x = whole(c.targetUnitId[i]))) o.targetUnitId = x;
+  if (o.targetBuildingId !== (x = whole(c.targetBuildingId[i]))) o.targetBuildingId = x;
+  if (o.deadTicks !== (x = whole(c.deadTicks[i]))) o.deadTicks = x;
+  if (o.typeId !== (x = textOf(c.typeId[i], strings))) o.typeId = x;
+  if (o.role !== (x = textOf(c.role[i], strings))) o.role = x;
+  if (o.action !== (x = textOf(c.action[i], strings))) o.action = x;
+  if (o.stance !== (x = textOf(c.stance[i], strings))) o.stance = x;
+  const b = c.bool[i];
+  if (o.forceMove !== (x = flag((b >> 0) & 3))) o.forceMove = x;
+  if (o.retaliating !== (x = flag((b >> 2) & 3))) o.retaliating = x;
+  if (o.playerOrdered !== (x = flag((b >> 4) & 3))) o.playerOrdered = x;
+  if (o.attackMove !== (x = flag((b >> 6) & 3))) o.attackMove = x;
+  if (o.supplied !== (x = flag((b >> 8) & 3))) o.supplied = x;
+}
+const textOf = (code, strings) => (code === 0 ? null : code === 1 ? undefined : strings[code]);
+
 // The change check of the UNIT_SCHEMA.cold fields, spelled out for the same reason as writeUnit: `last` holds the
 // values last sent and has one shape, `o[name]` with a variable name cost 2 ms a pack.
 function diffUnitCold(o, last, id, out) {
@@ -413,7 +453,7 @@ function createTablePacker(schema, skipExtra, strings, write = writeRow(schema),
 }
 
 /** Main side of one typed table: `getArray` returns the mirror array that is updated in place. */
-function createTableApplier(schema, mainOwned, getArray, strings) {
+function createTableApplier(schema, mainOwned, getArray, strings, read = null) {
   const byId = new Map();
   for (const o of getArray()) if (o) byId.set(o.id, { o, gen: 0 });
   const keep = new Set(mainOwned);
@@ -435,6 +475,7 @@ function createTableApplier(schema, mainOwned, getArray, strings) {
   function commit({ buffer, n, cap, odd }) {
     gen++;
     const v = views(schema, buffer, cap);
+    const columns = read && named(schema, v);
     const arr = getArray();
     let live = 0;
     for (let i = 0; i < n; i++) {
@@ -446,6 +487,7 @@ function createTableApplier(schema, mainOwned, getArray, strings) {
       live++;
       const o = e.o;
       if (arr[i] !== o) arr[i] = o;
+      if (read) { read(o, i, columns, strings); continue; }
       // Assign only changes: most fields are still, and a write of a double can box a new number.
       for (let c = 0; c < schema.f64.length; c++) {
         const k = schema.f64[c];
@@ -670,7 +712,7 @@ export function createSnapshotPacker(state, { slowEvery = 1 } = {}) {
 export function createSnapshotApplier(mirror) {
   const strings = [null, undefined];
   const arrayOf = (name) => () => (Array.isArray(mirror[name]) ? mirror[name] : (mirror[name] = []));
-  const units = createTableApplier(UNIT_SCHEMA, MAIN_OWNED_UNIT_FIELDS, arrayOf('civUnits'), strings);
+  const units = createTableApplier(UNIT_SCHEMA, MAIN_OWNED_UNIT_FIELDS, arrayOf('civUnits'), strings, readUnit);
   const projectiles = createTableApplier(PROJECTILE_SCHEMA, [], arrayOf('civProjectiles'), strings);
   const lists = LISTS.map((def) => createListApplier(def, mirror));
   let lastSeq = 0;

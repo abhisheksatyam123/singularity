@@ -269,6 +269,39 @@ export function drawUnitHpBar(ctx, sx, sy, zoom, unit) {
   return true;
 }
 
+/** Many unit HP bars at once, one colour after the other: the same bars as drawUnitHpBar for a fraction of the calls. */
+export function createHpBarBatch() {
+  let n = 0;
+  const bars = []; // x, y, width, height, border, filled width, colour
+  return {
+    add(sx, sy, zoom, unit) {
+      const hp = Number(unit?.hp), maxHp = Number(unit?.maxHp);
+      if (!(zoom > 0) || !Number.isFinite(hp) || !Number.isFinite(maxHp) || maxHp <= 0) return;
+      const l = getUnitHpBarLayout(unit.typeId, zoom), ratio = clamp(hp / maxHp, 0, 1);
+      const b = bars[n] || (bars[n] = { x: 0, y: 0, w: 0, h: 0, border: 0, fill: 0, colour: '' });
+      b.x = sx - l.width * 0.5; b.y = sy + l.topOffset; b.w = l.width; b.h = l.height; b.border = l.border;
+      b.fill = l.width * ratio; b.colour = hpBarColor(ratio);
+      n++;
+    },
+    flush(ctx) {
+      if (!n) return;
+      ctx.save();
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.94)';
+      for (let i = 0; i < n; i++) { const b = bars[i]; ctx.fillRect(b.x - b.border, b.y - b.border, b.w + b.border * 2, b.h + b.border * 2); }
+      ctx.fillStyle = 'rgba(30, 41, 59, 0.94)';
+      for (let i = 0; i < n; i++) { const b = bars[i]; ctx.fillRect(b.x, b.y, b.w, b.h); }
+      for (const colour of ['#22c55e', '#facc15', '#ef4444']) {
+        ctx.fillStyle = colour;
+        for (let i = 0; i < n; i++) { const b = bars[i]; if (b.colour === colour && b.fill > 0) ctx.fillRect(b.x, b.y, b.fill, b.h); }
+      }
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+      for (let i = 0; i < n; i++) { const b = bars[i]; if (b.fill > 0) ctx.fillRect(b.x, b.y, b.fill, Math.max(1, b.h * 0.28)); }
+      ctx.restore();
+      n = 0;
+    },
+  };
+}
+
 /**
  * The local-space roof height used by `drawCivBuildingModel`. Mirrors its
  * dispatch so building HP bars and construction labels sit right above roofs.

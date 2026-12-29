@@ -9,6 +9,7 @@
  */
 
 import { isPixelArtEnabled } from './pixelArt.js';
+import { SpritePainter } from './spritePainter.js';
 
 export const ATLAS_SIZE = 2048;
 export const ATLAS_PAD = 2;
@@ -121,7 +122,7 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
 }
 `;
 
-/** Multi-page shelf packer; GPU upload optional (device === null => pure JS, testable). */
+/** Multi-page shelf packer; pictures given as art codes are painted by the GPU (spritePainter.js). The rest: GPU upload optional (device === null => pure JS, testable). */
 export class ShelfAtlas {
   constructor(device = null, opts = {}) {
     this.device = device;
@@ -135,9 +136,12 @@ export class ShelfAtlas {
     this._deferredTextures = [];
     this.slots = new Map();
     this.generation = 0;
+    this.starved = false;
+    this.epoch = 0; // changes whenever some kept slot may have lost its picture
     this.uploads = 0;
     this._scratch = null;
     this._unloading = false;
+    this.painter = device ? new SpritePainter(device, this.size) : null;
   }
 
   get pageCount() { return this.pages.length; }
@@ -146,8 +150,29 @@ export class ShelfAtlas {
   has(key) { return this.slots.has(key); }
   get(key) {
     const s = this.slots.get(key);
-    if (s) { const pg = this.pages[s.page]; if (pg) pg.used = this.frame; }
+    if (s) { s.used = this.frame; const pg = this.pages[s.page]; if (pg) pg.used = this.frame; }
     return s || null;
+  }
+
+  /** Use a slot kept from an earlier frame without its key: false when its picture is gone. */
+  touch(slot) {
+    if (slot.gen !== this.generation) return false;
+    slot.used = this.pages[slot.page].used = this.frame;
+    return true;
+  }
+
+  /**
+   * Start a frame. If the last one found every page in use, empty the page with the fewest pictures still in use: the
+   * few that are get painted again, instead of every new picture taking the slow way round in every frame from now on.
+   */
+  nextFrame() {
+    this.frame++;
+    if (!this.starved) return;
+    this.starved = false;
+    const live = this.pages.map(() => 0);
+    for (const s of this.slots.values()) if (this.frame - s.used < 60) live[s.page]++;
+    const page = live.indexOf(Math.min(...live));
+    if (page >= 0) { this.pages[page].used = -1; this._evictLru(); }
   }
 
   /** Evict the least-recently-used page not touched this frame so its space can be re-packed. Returns page index or -1. */
@@ -158,7 +183,9 @@ export class ShelfAtlas {
       if (u < this.frame && u < bestUsed) { bestUsed = u; best = p; }
     }
     if (best < 0) return -1;
-    for (const [k, s] of this.slots) if (s.page === best) this.slots.delete(k);
+    for (const [k, s] of this.slots) if (s.page === best) { this.slots.delete(k); s.gen = -1; } // slots kept by callers are void
+    this.painter?.dropPage(best);
+    this.epoch++;
     const pg = this.pages[best];
     pg.shelves = []; pg.nextY = this.pad; pg.used = this.frame;
     return best;
@@ -192,6 +219,7 @@ export class ShelfAtlas {
       if (pIdx < 0) {
         if (this.pages.length >= this.maxPages) {
           pIdx = this._evictLru();
+          if (pIdx < 0) this.starved = true;
           if (pIdx < 0) return null; // every page is in use this frame: caller draws via Canvas 2D fallback
         } else {
           this.pages.push({ shelves: [], nextY: pad, used: this.frame });
@@ -207,7 +235,7 @@ export class ShelfAtlas {
     best.pg.used = this.frame;
     const x = best.sh.x, y = best.sh.y;
     best.sh.x += w + pad;
-    const slot = { key, page: best.p, x, y, w, h, u0: x / S, v0: y / S, u1: (x + w) / S, v1: (y + h) / S, gen: this.generation };
+    const slot = { key, page: best.p, x, y, w, h, u0: x / S, v0: y / S, u1: (x + w) / S, v1: (y + h) / S, gen: this.generation, used: this.frame };
     this.slots.set(key, slot);
     return slot;
   }
@@ -233,7 +261,9 @@ export class ShelfAtlas {
     this.bindGroup = null;
     this.pages = [];
     this.slots.clear();
+    this.painter?.clear();
     this.generation++;
+    this.epoch++;
   }
 
   /** Stop all future WebGPU uploads/destroys without mutating live resources during Firefox teardown. */
@@ -241,6 +271,7 @@ export class ShelfAtlas {
     this._unloading = true;
     this.device = null;
     this.reset();
+    this.painter = null;
     this._deferredTextures.length = 0;
   }
 
@@ -254,6 +285,8 @@ export class ShelfAtlas {
     if (this._unloading) return;
     this.reset();
     this.flushDeferred();
+    this.painter?.destroy();
+    this.painter = null;
     this.device = null;
   }
 
@@ -292,6 +325,11 @@ export class ShelfAtlas {
     if (this._unloading || !this.device) return false;
     const tex = this.pageTexture(slot.page);
     if (!tex) return false;
+    if (source.codes) {
+      this.painter.add(slot, source);
+      this.uploads++;
+      return true;
+    }
     const q = this.device.queue;
     // Apple mobile WebKit silently uploads blank pixels for canvas sources via copyExternalImageToTexture;
     // fall through to the rasterised writeTexture path there (same guard as webgpuBackend.js).
@@ -421,7 +459,7 @@ export class WorldInstancer {
 
   beginFrame() {
     if (this._unloading) return;
-    this.atlas.frame++;
+    this.atlas.nextFrame();
     this.lights.length = 0;
     this.spCount = 0; this.shCount = 0; this.xrCount = 0;
     this._frameGen = this.atlas.generation;
@@ -437,6 +475,28 @@ export class WorldInstancer {
     const nx = new Float32Array(n * FLOATS_PER_INSTANCE);
     nx.set(cur);
     this[arrName] = nx;
+  }
+
+  /** What was pushed since the given counts, to be drawn again unchanged in later frames (see replay). */
+  record(spFrom, shFrom) {
+    const F = FLOATS_PER_INSTANCE, sp = this.sp.slice(spFrom * F, this.spCount * F), sh = this.sh.slice(shFrom * F, this.shCount * F);
+    const pages = new Set();
+    for (const a of [sp, sh]) for (let i = 6; i < a.length; i += F) pages.add(a[i] >> 2);
+    return { sp, sh, pages: [...pages], epoch: this.atlas.epoch, rect: { ...this.lastRect } };
+  }
+  /** False when a picture is gone: draw it anew. */
+  replay(r) {
+    if (!this.active || r.epoch !== this.atlas.epoch) return false;
+    for (const p of r.pages) this.atlas.pages[p].used = this.atlas.frame;
+    const F = FLOATS_PER_INSTANCE, ns = r.sp.length / F, nh = r.sh.length / F;
+    this._grow('sp', this.spCount + ns);
+    this._grow('sh', this.shCount + nh);
+    this.sp.set(r.sp, this.spCount * F);
+    this.sh.set(r.sh, this.shCount * F);
+    this.spCount += ns;
+    this.shCount += nh;
+    Object.assign(this.lastRect, r.rect);
+    return true;
   }
 
   _write(arr, idx, o) { for (let i = 0; i < 16; i++) arr[idx + i] = o[i]; }
@@ -514,6 +574,7 @@ export class WorldInstancer {
   upload() {
     this.stats.draws = 0; // counted per submitted render; unchanged frames re-render without beginFrame()
     if (this._unloading || !this.device) return;
+    this.atlas.painter?.flush(this.atlas.texture);
     const total = (this.shCount + this.spCount + this.xrCount) * BYTES_PER_INSTANCE;
     if (!total) return;
     if (!this.buffer || this.bufBytes < total) {

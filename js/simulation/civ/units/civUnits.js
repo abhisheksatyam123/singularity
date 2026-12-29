@@ -573,6 +573,15 @@ export function getCivUnit(state, unitId) {
   return null;
 }
 
+/** getCivUnit for a command naming `count` units: an army is indexed once instead of searched for every soldier. */
+function unitFinder(state, count) {
+  const list = state?.civUnits;
+  if (count < 8 || !Array.isArray(list)) return (id) => getCivUnit(state, id);
+  const byId = new Map();
+  for (const u of list) if (u && !byId.has(u.id)) byId.set(u.id, u);
+  return (id) => byId.get(id) ?? null;
+}
+
 /**
  * Find a Civ+RTS building by ID.
  * @param {object} state
@@ -1210,8 +1219,9 @@ export function issueUnitOrder(state, unitIds, order) {
   const ids = Array.isArray(unitIds) ? unitIds : Array.from(unitIds);
 
   const validUnits = [];
+  const find = unitFinder(state, ids.length);
   for (let i = 0; i < ids.length; i++) {
-    const unit = getCivUnit(state, ids[i]);
+    const unit = find(ids[i]);
     if (!unit || unit.action === 'dead') continue;
     validUnits.push(unit);
   }
@@ -1280,9 +1290,10 @@ export function setUnitStance(state, unitIds, stance) {
   if (!state || !unitIds || !UNIT_STANCES.includes(stance)) return 0;
   const ids = Array.isArray(unitIds) ? unitIds : Array.from(unitIds);
   let count = 0;
+  const find = unitFinder(state, ids.length);
 
   for (let i = 0; i < ids.length; i++) {
-    const unit = getCivUnit(state, ids[i]);
+    const unit = find(ids[i]);
     if (!unit || unit.action === 'dead') continue;
     unit.stance = stance;
     unit.postX = unit.x;
@@ -1314,8 +1325,9 @@ export function setUnitFormation(state, unitIds, formation) {
   if (!state || !unitIds || !UNIT_FORMATIONS.includes(formation)) return 0;
   const ids = Array.isArray(unitIds) ? unitIds : Array.from(unitIds);
   let count = 0;
+  const find = unitFinder(state, ids.length);
   for (let i = 0; i < ids.length; i++) {
-    const unit = getCivUnit(state, ids[i]);
+    const unit = find(ids[i]);
     if (!unit || unit.action === 'dead') continue;
     unit.formation = formation;
     count++;

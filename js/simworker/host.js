@@ -1,16 +1,25 @@
 /**
- * Worker side of the Battle Lab sim worker: owns the authoritative Game and the clock. Same fixed-step rules as
+ * Worker side of the sim worker (Battle Lab battles and the campaign): owns the authoritative Game and the clock. Same fixed-step rules as
  * js/ui/core/loop.js (speed, catch-up limit, per-batch time budget, dropped ticks, stats window). See simworker/mirrorProtocol.js.
  */
 import { Game } from '../simulation/core/game.js';
 import { serializeState } from '../simulation/core/save/save.js';
 import { BASE_TPS, MAX_STEPS_PER_FRAME, MAX_SIM_DT } from '../ui/core/loop.js';
 import { createSnapshotPacker } from './snapshot.js';
-import { EXTRA_KEYS, SNAPSHOT_WINDOW, WORKER_COMMANDS } from './mirrorProtocol.js';
+import { COMMAND_META } from '../simulation/core/commandBus.js';
+import { campaignExtraKeys, EXTRA_KEYS, OTHER_MUTATORS, SNAPSHOT_WINDOW, WORKER_COMMANDS } from './mirrorProtocol.js';
+import { createTileDiff } from './tileDiff.js';
 
 /** As main.js passes to startLoop. */
 const MAX_SIM_MS = 30;
 const EXTRAS_EVERY_MS = 500;
+/** The campaign keeps more of its world in extras and tiles (felled trees, roads, stock), so they follow sooner. */
+const CAMPAIGN_EXTRAS_EVERY_MS = 100;
+/** When the simulation cannot keep up, snapshots (a third of a tick's cost each) leave this far apart; the page glides units between them. */
+const BUSY_SNAPSHOT_MS = 120;
+
+/** Every other command of the game; the world generator of a multiplayer match and stepping stay out. */
+const CAMPAIGN_COMMANDS = new Set([...Object.keys(COMMAND_META), ...OTHER_MUTATORS.filter((n) => n !== 'step' && n !== 'stepDays')]);
 
 /**
  * @param {{post:(msg:any, transfer?:ArrayBuffer[])=>void, now?:()=>number, setTimer?:Function, clearTimer?:Function}} io
@@ -35,8 +44,11 @@ export function createSimHost(io) {
   let lastAck = 0;
   let stepErrored = false;
   let events = [];
+  let mirrored = false;
+  let packedAt = 0;
   const extras = new Map();
   let extrasAt = 0;
+  let tiles = null; // tile change detector; campaign only
 
   let statT = 0, ticks = 0, simMsTotal = 0, capped = 0, dropped = 0;
   const stats = {
@@ -48,7 +60,7 @@ export function createSimHost(io) {
 
   function diffExtras() {
     const values = [];
-    for (const k of EXTRA_KEYS) {
+    for (const k of tiles ? campaignExtraKeys(game.state) : EXTRA_KEYS) {
       const json = JSON.stringify(game.state[k]);
       if (json === undefined || extras.get(k) === json) continue;
       extras.set(k, json);
@@ -59,8 +71,10 @@ export function createSimHost(io) {
 
   /** Changed non-civ state, then the events that may read it. */
   function flushSide(t) {
-    if (events.length || t - extrasAt >= EXTRAS_EVERY_MS) {
+    if (events.length || t - extrasAt >= (tiles ? CAMPAIGN_EXTRAS_EVERY_MS : EXTRAS_EVERY_MS)) {
       extrasAt = t;
+      const changed = tiles?.changes(game.state.map) || [];
+      if (changed.length) post({ type: 'tiles', values: changed });
       const values = diffExtras();
       if (values.length) post({ type: 'extras', values });
     }
@@ -75,6 +89,7 @@ export function createSimHost(io) {
   function flush(extra = 0) {
     if (!dirty || !packer || lastSent - lastAck >= SNAPSHOT_WINDOW + extra) return;
     const t0 = now();
+    packedAt = t0;
     const { message, transfer } = packer.pack();
     stats.packMs = +(now() - t0).toFixed(2);
     stats.snapshots++;
@@ -145,7 +160,7 @@ export function createSimHost(io) {
         stats.behind = true;
       }
       flushSide(t);
-      flush();
+      if (!stats.behind || now() - packedAt >= BUSY_SNAPSHOT_MS) flush();
     }
     statsWindow(now());
     // Sleep until the next tick is due (0 when behind: queued commands still run first).
@@ -177,29 +192,37 @@ export function createSimHost(io) {
   }
 
   function init(msg) {
-    game = Game.create({ scenario: msg.scenario, seed: msg.seed });
-    const res = game.civSpawnBattleLab({ id: msg.battle, blueLeft: !msg.swap, blueFirst: !msg.swap });
-    if (!res?.ok) throw new Error('battle setup failed: ' + (res?.reason || msg.battle));
+    if (msg.save) {
+      game = Game.deserialize(msg.save);
+      tiles = createTileDiff(game.state.map);
+    } else {
+      game = Game.create({ scenario: msg.scenario, seed: msg.seed });
+      const res = game.civSpawnBattleLab({ id: msg.battle, blueLeft: !msg.swap, blueFirst: !msg.swap });
+      if (!res?.ok) throw new Error('battle setup failed: ' + (res?.reason || msg.battle));
+    }
     const emit = game.events.emit.bind(game.events);
-    game.events.emit = (name, payload) => { events.push([name, payload]); return emit(name, payload); };
+    game.events.emit = (name, payload) => { if (!mirrored) events.push([name, payload]); return emit(name, payload); };
     epoch = msg.epoch || 0;
     manual = !!msg.manual;
     packer = createSnapshotPacker(game.state);
-    diffExtras(); // baseline: the mirror was built the same way
+    if (!tiles) diffExtras(); // baseline: the mirror was built the same way. A loaded save may have been migrated: send all.
     post({ type: 'ready', tick: game.state.tick, units: game.state.civUnits.length, nextCivId: game.state.nextCivId });
     const s = speed;
     speed = 0;
     setSpeed(s);
   }
 
-  function command({ id, name, args, resync, epoch: e }) {
+  /** `both`: the main thread ran it on the mirror too, and has already announced what it caused. */
+  function command({ id, name, args, resync, both, epoch: e }) {
     let result, error;
+    mirrored = !!both;
     try {
-      if (!WORKER_COMMANDS.has(name)) throw new Error('not a worker command: ' + name);
+      if (!WORKER_COMMANDS.has(name) && !(tiles && CAMPAIGN_COMMANDS.has(name))) throw new Error('not a worker command: ' + name);
       result = game[name](...args);
     } catch (err) {
       error = String(err?.message || err);
     }
+    mirrored = false;
     if (resync) {
       epoch = e;
       packer = createSnapshotPacker(game.state);
@@ -209,6 +232,15 @@ export function createSimHost(io) {
     dirty = true;
     flushSide(now());
     flush(1); // the player is waiting: allow one snapshot over the window
+  }
+
+  function resendAll() {
+    extras.clear();
+    tiles?.forget();
+    extrasAt = 0;
+    dirty = true;
+    flushSide(now());
+    flush(1);
   }
 
   /** The save is made here: only the worker has the whole state at one tick. */
@@ -227,6 +259,7 @@ export function createSimHost(io) {
         case 'speed': setSpeed(msg.speed); break;
         case 'cmd': command(msg); break;
         case 'save': save(msg); break;
+        case 'resync': resendAll(); break;
         case 'ack':
           if (msg.epoch === epoch) lastAck = msg.seq;
           packer?.recycle(msg.buffers);

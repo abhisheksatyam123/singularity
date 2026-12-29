@@ -320,31 +320,53 @@ function sameProbes(probes, isPassable, width) {
   return true;
 }
 
+const TESTED = 1, PASSABLE = 2, CLOSED = 4;
+/** Per-tile arrays shared by all searches; an entry counts only while `seen` holds the current search's number. */
+let scratch = null, searchNumber = 0;
+function searchScratch(size) {
+  if (!scratch || scratch.seen.length < size) {
+    scratch = { seen: new Uint32Array(size), gScore: new Float64Array(size), cameFrom: new Int32Array(size), state: new Uint8Array(size) };
+    searchNumber = 0;
+  }
+  return scratch;
+}
+function nextSearch() {
+  if (searchNumber === 0xffffffff) { scratch.seen.fill(0); searchNumber = 0; }
+  return ++searchNumber;
+}
+
 /**
  * Bounded 8-way A* search for the simplified tile-centre waypoint list.
  * `probes`, when given, receives one `tileIndex * 2 + passable` entry per tile test.
  * @returns {{ found: boolean, simplified: Array<{x:number,y:number}> }}
  */
-function searchSimplified(isTilePassable, width, sx, sy, gx, gy, maxNodes, probes = null) {
+function searchSimplified(isTilePassable, width, size, sx, sy, gx, gy, maxNodes, probes = null) {
   const startIdx = sy * width + sx;
   const goalIdx = gy * width + gx;
+  const { seen, gScore, cameFrom, state: tileState } = searchScratch(size);
+  const run = nextSearch();
 
-  let isPassable = isTilePassable;
-  if (probes) {
-    isPassable = (tx, ty) => {
-      const ok = isTilePassable(tx, ty);
-      probes.add((ty * width + tx) * 2 + (ok ? 1 : 0));
-      return ok;
-    };
-  }
+  // A tile is tested once per search: nothing it depends on changes while the search runs.
+  const isPassable = (tx, ty) => {
+    if (tx < 0 || ty < 0 || tx >= width) return false;
+    const idx = ty * width + tx;
+    if (idx >= size) return false;
+    if (seen[idx] !== run) { seen[idx] = run; tileState[idx] = 0; gScore[idx] = Infinity; cameFrom[idx] = -1; }
+    const known = tileState[idx];
+    if (known & TESTED) return (known & PASSABLE) !== 0;
+    const ok = isTilePassable(tx, ty);
+    tileState[idx] = known | TESTED | (ok ? PASSABLE : 0);
+    probes?.add(idx * 2 + (ok ? 1 : 0));
+    return ok;
+  };
 
-  const gScore = new Map();
-  const cameFrom = new Map();
-  const closed = new Set();
   const heapNodes = [];
   const heapF = [];
 
-  gScore.set(startIdx, 0);
+  seen[startIdx] = run;
+  tileState[startIdx] = 0;
+  cameFrom[startIdx] = -1;
+  gScore[startIdx] = 0;
   heapPush(heapNodes, heapF, startIdx, octile(sx, sy, gx, gy));
 
   let expanded = 0;
@@ -352,17 +374,17 @@ function searchSimplified(isTilePassable, width, sx, sy, gx, gy, maxNodes, probe
 
   while (heapNodes.length > 0 && expanded < maxNodes) {
     const current = heapPop(heapNodes, heapF);
-    if (closed.has(current)) continue;
+    if (tileState[current] & CLOSED) continue;
     if (current === goalIdx) {
       found = true;
       break;
     }
-    closed.add(current);
+    tileState[current] |= CLOSED;
     expanded++;
 
     const cx = current % width;
     const cy = (current - cx) / width;
-    const curG = gScore.get(current);
+    const curG = gScore[current];
 
     for (let d = 0; d < 8; d++) {
       const dir = DIRS[d];
@@ -376,13 +398,12 @@ function searchSimplified(isTilePassable, width, sx, sy, gx, gy, maxNodes, probe
       }
 
       const nIdx = ny * width + nx;
-      if (closed.has(nIdx)) continue;
+      if (tileState[nIdx] & CLOSED) continue;
 
       const tentativeG = curG + dir[2];
-      const prevG = gScore.get(nIdx);
-      if (prevG === undefined || tentativeG < prevG) {
-        cameFrom.set(nIdx, current);
-        gScore.set(nIdx, tentativeG);
+      if (tentativeG < gScore[nIdx]) {
+        cameFrom[nIdx] = current;
+        gScore[nIdx] = tentativeG;
         heapPush(heapNodes, heapF, nIdx, tentativeG + octile(nx, ny, gx, gy));
       }
     }
@@ -391,11 +412,11 @@ function searchSimplified(isTilePassable, width, sx, sy, gx, gy, maxNodes, probe
   if (!found) return { found: false, simplified: [{ x: gx + 0.5, y: gy + 0.5 }] };
   const rev = [];
   let cur = goalIdx;
-  while (cur !== undefined && cur !== startIdx) {
+  while (cur >= 0 && cur !== startIdx) {
     const tx = cur % width;
     const ty = (cur - tx) / width;
     rev.push({ x: tx + 0.5, y: ty + 0.5 });
-    cur = cameFrom.get(cur);
+    cur = cameFrom[cur];
   }
   rev.reverse();
   return { found: true, simplified: simplifyWaypoints(rev) };
@@ -477,7 +498,7 @@ export function findCivUnitPath(state, x0, y0, x1, y1, opts = {}) {
     }
     if (!opts.ignoreBudget) budget.used++;
     const isPassable = passabilityTest(state, tiles, width, height, sx, sy, gx, gy, domain, moverFactionId);
-    const { found, simplified } = searchSimplified(isPassable, width, sx, sy, gx, gy, nodeBudget(opts));
+    const { found, simplified } = searchSimplified(isPassable, width, width * height, sx, sy, gx, gy, nodeBudget(opts));
     let templatePath;
     if (found) {
       const smoothed = smoothUnitPath(state, x0, y0, simplified, domain);
@@ -519,7 +540,7 @@ export function findCivUnitPath(state, x0, y0, x1, y1, opts = {}) {
   } else {
     cache.delete(fullKey);
     const probes = new Set();
-    const res = searchSimplified(isPassable, width, sx, sy, gx, gy, maxNodes, probes);
+    const res = searchSimplified(isPassable, width, width * height, sx, sy, gx, gy, maxNodes, probes);
     if (land && !res.found) return [];
     simplified = res.simplified;
     if (res.found) {

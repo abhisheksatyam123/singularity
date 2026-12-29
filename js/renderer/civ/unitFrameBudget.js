@@ -3,13 +3,16 @@
  * are asked for at once, so they are spread over several screen frames: until its new picture is ready a unit keeps
  * the pose it last showed. Render-only. Without requestAnimationFrame (headless, tests) nothing is ever held back.
  */
-import { personFrame, personFrameKey, personKindFor } from './pixelPeople.js';
+import { acceptFrame, personFrame, personFrameKey, personKindFor } from './pixelPeople.js';
+import { createPictureWorkers } from './pictureWorkers.js';
 
 /** New drawing per screen frame; at least one picture is always drawn. */
 export const FRAME_BUDGET_MS = 4;
 /** A unit is at most this many screen frames behind: a death, a turn or a new pose never stays stale longer. */
 export const MAX_DEATH_LAG = 3;
 export const MAX_LAG_FRAMES = MAX_DEATH_LAG;
+/** With worker threads a unit waits a little longer for its picture, because drawing it here would stall everyone. */
+export const MAX_THREAD_LAG = 20;
 /** Screen frames after which a unit that was not drawn (removed, or off screen) is forgotten. */
 const FORGET_AFTER = 120;
 
@@ -22,6 +25,23 @@ let paint = 1;
 const browser = () => (typeof requestAnimationFrame === 'function'
   ? { now: () => performance.now(), schedule: (fn) => requestAnimationFrame(fn) } : null);
 let env = browser();
+let threads = null, threadsTried = false;
+/** Worker threads for new pictures, started with the first battle or town that needs one; null without them. */
+function pictures() {
+  if (!threadsTried) {
+    threadsTried = true;
+    if (typeof Worker === 'function' && typeof document !== 'undefined') {
+      threads = createPictureWorkers({
+        onPicture: (key, frame) => { acceptFrame(key, frame); ready.add(key); },
+        onFail: () => { threads = null; },
+      });
+      if (!threads.active) threads = null;
+    }
+  }
+  return threads;
+}
+/** Tests hand in their own workers (or null for none). */
+export function setPictureWorkers(pool) { threads = pool; threadsTried = true; }
 
 /** Tests give their own clock and screen frames: { now(), schedule(fn) }; no argument restores the default. */
 export function setFrameClock(clock) {
@@ -84,6 +104,7 @@ function nextScreenFrame() {
   for (const [id, unit] of units) {
     if (frame - unit.seen > FORGET_AFTER) { dropPending(unit); units.delete(id); }
   }
+  threads?.feed();
   if (units.size > 0 || queue.size > 0 || urgent.size > 0) schedule();
 }
 
@@ -112,10 +133,11 @@ export function heldPose(unit, sel, era, team) {
 
   // Ready, nothing to hold, a clear turn, or budget left: draw it now.
   const cleared = turn(entry.shown?.dir8 ?? sel.dir8, sel.dir8) > 1;
-  let now = ready.has(key) || !entry.shown || cleared || spent < FRAME_BUDGET_MS;
+  const pool = ready.has(key) ? null : pictures();
+  let now = ready.has(key) || !entry.shown || (!pool && (cleared || spent < FRAME_BUDGET_MS));
   if (!now) {
     if (entry.late === null) entry.late = frame;
-    now = frame - entry.late >= MAX_LAG_FRAMES;
+    now = pool ? frame - entry.late >= MAX_THREAD_LAG && spent < FRAME_BUDGET_MS : frame - entry.late >= MAX_LAG_FRAMES;
   }
   if (!now) {
     if (entry.pending && ready.has(entry.pending.key)) { entry.shown = entry.pending.sel; entry.pending = null; }
@@ -124,7 +146,7 @@ export function heldPose(unit, sel, era, team) {
       dropPending(entry);
       entry.pending = { key, sel: snapshot(sel) };
     }
-    (sel.pose === 'death' ? urgent : queue).add(entry.pending.key);
+    if (!pool?.request(entry.pending.key, sel.pose === 'death')) (sel.pose === 'death' ? urgent : queue).add(entry.pending.key);
     const held = personFrameKey(kind, entry.shown, unit, era);
     if (held && ready.has(held)) return { ...sel, ...entry.shown };
   }

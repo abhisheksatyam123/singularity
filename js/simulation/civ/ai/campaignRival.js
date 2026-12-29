@@ -1363,15 +1363,32 @@ function updateEnemySighting(state, faction, aiState, ownUnits, diff, nowTick) {
     (u) => u && u.action !== 'dead' && (Number(u.hp) || 0) > 0 && u.factionId !== faction.id && areFactionsHostile(state, faction.id, u.factionId),
   );
 
+  // Sorted by x, only the hostiles within the nearest distance found so far need a look; ties go to the earlier unit.
+  const byX = [];
+  for (let j = 0; j < hostileUnits.length; j++) if (hostileUnits[j].x === hostileUnits[j].x) byX.push({ x: hostileUnits[j].x, y: hostileUnits[j].y, j });
+  byX.sort((a, b) => a.x - b.x || a.j - b.j);
+
   for (let i = 0; i < ownUnits.length; i++) {
     const u = ownUnits[i];
-    for (let j = 0; j < hostileUnits.length; j++) {
-      const e = hostileUnits[j];
-      const d2 = (e.x - u.x) ** 2 + (e.y - u.y) ** 2;
-      if (d2 <= r2 && d2 < bestD2) {
-        bestD2 = d2;
-        nearest = { x: e.x, y: e.y, factionId: e.factionId, kind: 'unit', tick: nowTick };
-      }
+    let lo = 0;
+    for (let hi = byX.length; lo < hi;) {
+      const mid = (lo + hi) >> 1;
+      if (byX[mid].x < u.x) lo = mid + 1; else hi = mid;
+    }
+    let found = -1, foundD2 = bestD2;
+    const look = (e) => {
+      const dx2 = (e.x - u.x) ** 2;
+      if (dx2 > r2 || dx2 > foundD2) return false;
+      const d2 = dx2 + (e.y - u.y) ** 2;
+      if (d2 <= r2 && (d2 < foundD2 || (d2 === foundD2 && found >= 0 && e.j < found))) { foundD2 = d2; found = e.j; }
+      return true;
+    };
+    for (let k = lo; k < byX.length && look(byX[k]); k++);
+    for (let k = lo - 1; k >= 0 && look(byX[k]); k--);
+    if (found >= 0) {
+      const e = hostileUnits[found];
+      bestD2 = foundD2;
+      nearest = { x: e.x, y: e.y, factionId: e.factionId, kind: 'unit', tick: nowTick };
     }
     for (let j = 0; j < hostileBuildings.length; j++) {
       const b = hostileBuildings[j];

@@ -245,6 +245,7 @@ export class Minimap {
     // the key misses edits made while paused (tick unchanged): repaint at least every 250 ms
     // bypass repaint skip while mapPings are active so ping pulses animate smoothly (unless reduceMotion is on)
     if ((!hasPings || reduceMotion) && key === this._key && st === this._state && now - this._paintT < 250) return;
+    if (civUnits && civUnits.length > 1000 && st === this._state && now - this._paintT < 250) return; // thousands of dots: four times a second
     this._key = key; this._state = st; this._paintT = now;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);

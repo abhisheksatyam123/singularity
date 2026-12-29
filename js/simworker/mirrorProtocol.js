@@ -1,9 +1,11 @@
 /**
- * Messages between the Battle Lab sim worker (host.js, worker.js) and the main thread (client.js), and which
+ * Messages between the sim worker (Battle Lab battles and the campaign) (host.js, worker.js) and the main thread (client.js), and which
  * Game methods go where. Pure data: imported by both sides.
  *
  * Main -> worker (handled in arrival order, always between two ticks):
  *   init  {type, scenario, seed, battle, swap, epoch, manual?}   build the same game as initialGame.js
+ *         {type, save, epoch, manual?}        or continue this save: the campaign
+ *   resync {type}                           send everything again (a command went differently on the two sides)
  *   speed {type, speed}                     effective speed; 0 = paused / hidden tab / sprite hold / save hold
  *   cmd   {type, id, name, args, resync?, epoch?}   run game[name](...args); resync = it replaced the world
  *   ack   {type, seq, epoch, buffers}       snapshot `seq` was committed; returns its typed buffers
@@ -14,7 +16,8 @@
  *   ready  {type, tick, units, nextCivId}
  *   snap   {type, epoch, msg, stats}        msg = snapshot.js message (buffers transferred)
  *   stats  {type, stats}                    once per second while running (also the heartbeat)
- *   extras {type, values:[key, json, ...]}  non-civ state that changed (EXTRA_KEYS)
+ *   extras {type, values:[key, json, ...]}  non-civ state that changed (EXTRA_KEYS; campaign: campaignExtraKeys)
+ *   tiles  {type, values:[index, tile, ...]} map tiles that changed (campaign)
  *   event  {type, name, payload}            a game event ('day', 'month', 'news', ...)
  *   result {type, id, name, result?, error?}
  *   saved  {type, id, data?, error?}        data = the save string
@@ -36,6 +39,13 @@ export const SNAPSHOT_WINDOW = 2;
  */
 export const EXTRA_KEYS = Object.freeze(['towns', 'company', 'news', 'history10k', 'scenarioTicks', 'monthsInChallenge',
   'citizenNeeds', 'population', 'workforce', 'customs', 'economy', 'fuelNetwork']);
+
+/** State that reaches the mirror in snapshots or as tiles, or that the main thread owns. */
+const SYNCED_KEYS = new Set(['tick', 'map', 'settings', 'civUnits', 'civProjectiles', 'civBuildings', 'civFactions', 'civResources', 'civGame',
+  'civFloatingEvents', 'civRts', 'date', 'dayCounter', 'nextCivId', 'civVictory', 'civDiplomacy', 'civStats', 'civChronicle',
+  'civTerritory', 'civTerritoryDirty', 'civSfxQueue', 'civSelectedUnitIds']);
+/** The campaign runs the whole game, so every other key of its state follows as an extra; `_` keys are caches. */
+export const campaignExtraKeys = (state) => Object.keys(state).filter((k) => !SYNCED_KEYS.has(k) && k[0] !== '_');
 
 /** Commands run by the worker only; the mirror gets the outcome with the next snapshot. */
 export const ROUTED_COMMANDS = Object.freeze(['civOrder', 'civSetStance', 'civSetFormation', 'civBuild', 'civTrain', 'civCancelTrain', 'civTameAnimal', 'civCultivateFarm', 'civBreedLivestock', 'civCancelBreed', 'civCraftGear', 'civCancelCraft', 'civClearCraftQueue', 'civSetArmoryTarget', 'civSetCommander', 'civEquipUnits',

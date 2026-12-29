@@ -318,10 +318,12 @@ export function appendCivWildlife(state, drawList, opts) {
   env.onScreen = (x, y) => { const p = project(x, y); return !!p && p.x > -40 && p.x < view.viewW + 40 && p.y > -40 && p.y < view.viewH + 40; };
   forgetFar(herds, tileBounds, 'anchorX', 'anchorY');
   forgetFar(world.flocks, tileBounds, 'cx', 'cy');
-  settleBlocks(world, game, view);
+  // Among thousands of units, who is near and which grounds are free is looked up every few pictures.
+  const crowd = (opts.units?.length || 0) > 1000, look = !crowd || (world.looks = (world.looks || 0) + 1) % 4 === 1;
+  if (look) settleBlocks(world, game, view);
 
   shown.length = 0;
-  let collected = false;
+  let collected = !look && env.threatLen > 0;
   for (const herd of herds.values()) {
     const step = advanceHerdLod(herd, dt, tileBounds);
     if (step > 0) {

@@ -52,6 +52,7 @@ import { zoomForArtScale } from './gpu2d/pixelArt.js';
 import { createStatusbar } from './ui/hud/statusbar.js';
 import { setupInput } from './input/input.js';
 import { startLoop } from './ui/core/loop.js';
+import { saveHeld } from './simulation/core/save/saveHold.js';
 import { createSimWorkerClient } from './simworker/client.js';
 import { updateCostReadout } from './ui/hud/costReadout.js';
 import { AutosaveController } from './ui/core/save/autosaveController.js';
@@ -679,7 +680,7 @@ async function main() {
     if (!logger.error('simulation', 'Simulation error', err)) console.error('Simulation error', err);
     app.toast('Simulation error: ' + (err && err.message ? err.message : err), 'error');
   };
-  // Battle Lab battles step in a worker (?simworker=0 turns it off); `game` becomes its mirror. Never in campaign or multiplayer.
+  // The simulation steps in a worker (?simworker=0 turns it off); `game` becomes its mirror. Never in multiplayer.
   const query = new URLSearchParams(location.search);
   let simWorker = null;
   if (source === 'battle' && battle && query.get('simworker') !== '0' && !query.has('room')) {
@@ -696,11 +697,37 @@ async function main() {
     app.onGameChanged(() => simWorker.dispose());
   }
 
+  // The campaign moves there when its clock first runs. A worker that crashed twice stays off.
+  let campaignGame = null, crashes = 0;
+  const campaignWorker = () => {
+    const g = app.game;
+    if (g === campaignGame || source === 'battle' || crashes > 1 || !g?.state?.history10k?.enabled || !g.state.settings?.civRtsMode ||
+      query.get('simworker') === '0' || query.has('room') || mp.isActiveGame?.() || typeof Worker !== 'function') return;
+    if (saveHeld()) return; // a sliced save is reading the state
+    campaignGame = g;
+    simWorker = createSimWorkerClient({
+      game: g,
+      init: { save: g.serialize() },
+      onError: reportSimError,
+      onNotice: (text) => app.toast(text, 'error'),
+      onCrash: (err) => {
+        crashes++;
+        reportError(err, 'simulation');
+        console.error('Simulation worker stopped; continuing', err);
+        app.setGame(Game.deserialize(g.serialize())); // a clean copy: no caches of the simulation that never ran here
+      },
+    });
+    window.__simWorker = simWorker;
+  };
+  app.onGameChanged(() => { if (campaignGame) { simWorker?.dispose(); simWorker = null; campaignGame = null; } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) simWorker?.setSpeed(0); }, { signal });
+
   trace('main: starting loop');
   const loop = startLoop({
     getGame: () => app.game,
     getSpeed: () => (unitSpriteHold || !renderer.gpuUsable ? 0 : app.effectiveSpeed()),
     getExternalSim: () => {
+      if (!simWorker && app.effectiveSpeed() > 0 && !unitSpriteHold && !titleMenuOpen()) campaignWorker();
       if (simWorker?.active && mp.isActiveGame?.()) simWorker.dispose(); // multiplayer runs on the main thread
       return simWorker?.active ? simWorker : null;
     },

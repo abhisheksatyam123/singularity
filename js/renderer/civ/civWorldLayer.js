@@ -50,7 +50,7 @@ import {
 } from './civWildlife.js';
 import {
   drawSelectedUnitGroundEllipse,
-  drawUnitHpBar,
+  createHpBarBatch, drawUnitHpBar,
   getUnitHpBarLayout,
   drawBuildingFeedback,
   drawSelectedBuildingFootprint,
@@ -1236,17 +1236,39 @@ function xrayCover(u, o) {
 export function pushUnitXrays(gi, units, occluders) {
   let n = 0;
   if (!gi || !units.length || !occluders.length) return 0;
+  // Occluders by the screen squares they touch, each list still in drawing order.
+  const cells = new Map();
+  for (let k = 0; k < occluders.length; k++) {
+    const o = occluders[k];
+    for (let cx = Math.floor(o.x0 / XRAY_CELL); cx <= Math.floor(o.x1 / XRAY_CELL); cx++) {
+      for (let cy = Math.floor(o.y0 / XRAY_CELL); cy <= Math.floor(o.y1 / XRAY_CELL); cy++) {
+        const at = cx * 65536 + cy, list = cells.get(at);
+        if (list) list.push(k); else cells.set(at, [k]);
+      }
+    }
+  }
   for (let i = 0; i < units.length; i++) {
     const u = units[i];
+    const cx0 = Math.floor(u.x0 / XRAY_CELL), cx1 = Math.floor(u.x1 / XRAY_CELL), cy0 = Math.floor(u.y0 / XRAY_CELL), cy1 = Math.floor(u.y1 / XRAY_CELL);
     let cover = 0;
-    for (let k = occluders.length - 1; k >= 0 && occluders[k].seq > u.seq; k--) {
-      cover += xrayCover(u, occluders[k]);
-      if (cover >= XRAY_MIN_COVER) break;
+    for (let cx = cx0; cx <= cx1 && cover < XRAY_MIN_COVER; cx++) {
+      for (let cy = cy0; cy <= cy1 && cover < XRAY_MIN_COVER; cy++) {
+        const list = cells.get(cx * 65536 + cy);
+        if (!list) continue;
+        for (let k = list.length - 1; k >= 0 && occluders[list[k]].seq > u.seq; k--) {
+          const o = occluders[list[k]];
+          // Counted once, in the first square both touch.
+          if (cx !== Math.max(cx0, Math.floor(o.x0 / XRAY_CELL)) || cy !== Math.max(cy0, Math.floor(o.y0 / XRAY_CELL))) continue;
+          cover += xrayCover(u, o);
+          if (cover >= XRAY_MIN_COVER) break;
+        }
+      }
     }
     if (cover >= XRAY_MIN_COVER && gi.pushXray(u.slot, u.sx, u.sy, u.sw, u.sh, u.px, u.py, { flip: u.flip, fine: u.fine })) n++;
   }
   return n;
 }
+const XRAY_CELL = 64;
 // Shared push options: worldInstancer.push reads opts synchronously (flip only) and never stores it.
 const PUSH_FLIP_OPTS = Object.freeze({ flip: true });
 const worldPixelOverlay = createPixelOverlay();
@@ -1261,6 +1283,8 @@ function pushUnitSheetFrame(gi, sheet, sx, sy, zoom, body, opts = null, xrayOut 
   return gi.push(frame, sx, sy, frame.w * k, frame.h * k, sheet.px, sheet.py, pushOpts);
 }
 /** Draw a unit that has native pixel art (pixelPeople.js). False = use its painted sheet. */
+/** What pushPerson drew last, for the caller that keeps it (drawKept). */
+const lastPerson = { art: null, key: null, opts: null };
 function pushPerson(gi, unit, sel, eraIndex, sx, sy, zoom, team, alpha = 1, xrayOut = null) {
   let key = null, art = null;
   try {
@@ -1275,6 +1299,7 @@ function pushPerson(gi, unit, sel, eraIndex, sx, sy, zoom, team, alpha = 1, xray
   }
   if (!art) return false;
   const flip = personFlip(sel.dir8), opts = { flip, fine: art.fine, alpha, shadow: sel.pose !== 'death' };
+  lastPerson.art = art; lastPerson.key = key; lastPerson.opts = opts;
   return pushUnitFrame(gi, art.slot, sx, sy, art.w * zoom, art.h * zoom, art.px, art.py, flip, xrayOut, opts);
 }
 /** Flame and light of a unit just drawn; `drawn` is the pose on the screen. */
@@ -1312,11 +1337,51 @@ function placeAboveGround(gi, ctx, unit, sel, sx, sy, zoom, state, tick) {
   }
   return { gi, sy };
 }
+/**
+ * In a crowd a unit's picture is chosen anew only every few frames (its animation has far fewer steps than the screen
+ * has frames); in between the kept one is drawn at the unit's new place. Kept on the unit's motion state.
+ */
+const CROWD_STEPS = [[500, 1], [1200, 2], [2500, 3], [Infinity, 5]];
+let crowdStep = 1, crowdFrame = 0;
+/** Thousands on screen: decoration that play does not need is left out (ghosts behind trees, most torch flames, most hit effects). */
+const plainDrawing = () => crowdStep >= 5;
+const PLAIN_VFX = 60;
+/** In a crowd and with a still camera, trees and plants are drawn again as they were for this many frames. */
+const KEEP_SCENERY = 6;
+const hpBars = createHpBarBatch();
+const keptTrees = { key: '', frame: 0, items: [] }, keptFlora = { key: '', frame: 0, pushed: null };
+const worldNumbers = new WeakMap();
+let worlds = 0;
+function stillKey(state, camera, viewW, viewH, gi) {
+  if (!worldNumbers.has(state)) worldNumbers.set(state, ++worlds);
+  return [worldNumbers.get(state), camera.x, camera.y, camera.zoom, viewW, viewH, gi.fineScale].join();
+}
+function setCrowd(visible) {
+  crowdFrame++;
+  crowdStep = CROWD_STEPS.find(([most]) => visible <= most)[1];
+}
+/** True when the unit may be drawn from what was kept: nothing that decides its picture has visibly changed. */
+function keptIsFresh(kept, u, motion, gi, era, team, lit) {
+  return kept !== null && kept !== undefined && crowdStep > 1 && (crowdFrame + u.id) % crowdStep !== 0 && u.action === kept.action &&
+    motion.dir8 === kept.dir8 && kept.era === era && kept.team === team && kept.lit === lit && kept.fine === gi.fineScale && gi.atlas.touch(kept.art.slot);
+}
+function drawKept(gi, kept, u, sx, sy, zoom, tick, xrayOut, night, state) {
+  const { art, opts } = kept;
+  if (kept.lifted) ({ gi, sy } = placeAboveGround(gi, null, u, kept.drawn, sx, sy, zoom, state, tick));
+  if (!pushUnitFrame(gi, art.slot, sx, sy, art.w * zoom, art.h * zoom, art.px, art.py, opts.flip, xrayOut, opts)) return false;
+  if (plainDrawing() && u.id % 4 !== 0) return true;
+  if (kept.machine) { if (kept.drawn.light) shineUnit(gi, night, u, kept.drawn, kept.realEra, sx, sy, zoom, tick); }
+  else if (kept.light) {
+    const unitPx = UNIT_PIXEL_UNITS * zoom;
+    lightUnit(gi, null, night.lamps, { id: u.id, style: kept.light, lamps: kept.lamps, x: sx, y: sy, flip: opts.flip, dir8: kept.drawnDir8, unitPx, zoom, tick });
+  }
+  return true;
+}
 function gpuAddUnit(gi, unit, sx, sy, zoom, factionColor, tick, eraIndex, xrayOut = null, now = performance.now(), lodStep = 1, body = 1, state = null, night = null) {
   const before = night?.lamps.length;
   if (!gpuPushUnit(gi, unit, sx, sy, zoom, factionColor, tick, eraIndex, xrayOut, now, lodStep, body, state, night)) return false;
   // A unit ahead of its people's age is drawn from a painted sheet, which holds no torch: it gets one beside it.
-  if (night && night.lamps.length === before && unit.action !== 'dead' && !(unit.hp <= 0) && carriesLight(unit.id, night.strength)) {
+  if (night && !plainDrawing() && night.lamps.length === before && unit.action !== 'dead' && !(unit.hp <= 0) && carriesLight(unit.id, night.strength)) {
     const dir8 = resolveUnitDir8(unit), unitPx = UNIT_PIXEL_UNITS * zoom;
     lightBeside(gi, night.lamps, { id: unit.id, style: lightStyleFor(realUnitEra(unit, eraIndex)), x: sx, y: sy - flightLift(unit.typeId) * zoom,
       flip: personFlip(dir8), dir8, unitPx, zoom, tick, lift: flightLift(unit.typeId) * zoom });
@@ -1350,7 +1415,9 @@ function gpuPushUnit(gi, unit, sx, sy, zoom, factionColor, tick, eraIndex, xrayO
       return pushPaintedCorpse(gi, unit, sel, realEra, sx, sy, zoom, factionColor, sel.deathAlpha, body); // false: picture not ready
     }
     if (pushPerson(gi, unit, drawn, realEra, sx, sy, zoom, factionColor, 1, xrayOut)) {
-      if (sel.light) shineUnit(gi, night, unit, drawn, realEra, sx, sy, zoom, tick);
+      const motion = crowdStep > 1 && unit.simUnit && civDisplayState(unit);
+      if (motion) keepDrawn(motion, unit.simUnit, drawn, eraIndex, realEra, factionColor, night, gi);
+      if (sel.light && !(plainDrawing() && unit.id % 4 !== 0)) shineUnit(gi, night, unit, drawn, realEra, sx, sy, zoom, tick);
       return true;
     }
     const poseFrames = framesForUnitPose(sel.pose);
@@ -1394,6 +1461,14 @@ function gpuPushUnit(gi, unit, sx, sy, zoom, factionColor, tick, eraIndex, xrayO
     if (ok && !kind) noteSpriteTypeDraw('gpu:' + unit.typeId + ':' + (lay.static ? 'static' : 'anim'));
     return ok;
   } catch { return false; }
+}
+function keepDrawn(motion, u, drawn, era, realEra, team, night, gi) {
+  motion.kept = null;
+  if (drawn.pose === 'death') return;
+  const { art, key, opts } = lastPerson;
+  motion.kept = { art, opts, action: u.action, dir8: motion.dir8, era, team, fine: gi.fineScale, lit: night !== null && carriesLight(u.id, night.strength),
+    light: drawn.light || null, lamps: drawn.light ? personFrame(key)?.lamps : null, drawnDir8: drawn.dir8, realEra,
+    drawn: { pose: drawn.pose, frame: drawn.frame, dir8: drawn.dir8, light: drawn.light }, machine: key.startsWith('machine:'), lifted: isFlyer(u.typeId) || isShip(u.typeId) };
 }
 function pushUnitFrame(gi, slot, sx, sy, qw, qh, px, py, flip, xrayOut, opts = null) {
   const ok = gi.push(slot, sx, sy, qw, qh, px, py, opts || (flip ? PUSH_FLIP_OPTS : null));
@@ -1658,7 +1733,14 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
     });
   }
   if (!viewport?.transparency?.trees) {
-    collectTreeGroves(drawList, state, camera, heights, viewW, viewH, zoom, overlayState);
+    if (gi && crowdStep > 1) {
+      const still = stillKey(state, camera, viewW, viewH, gi) + '|' + JSON.stringify([overlayState?.hoveredTreeTile, overlayState?.selectedTreeTile]);
+      if (keptTrees.key !== still || crowdFrame - keptTrees.frame >= KEEP_SCENERY) {
+        keptTrees.key = still; keptTrees.frame = crowdFrame; keptTrees.items = [];
+        collectTreeGroves(keptTrees.items, state, camera, heights, viewW, viewH, zoom, overlayState);
+      }
+      for (const it of keptTrees.items) drawList.push(it);
+    } else collectTreeGroves(drawList, state, camera, heights, viewW, viewH, zoom, overlayState);
   }
   const selectedBuildingsForRally = [];
   const bMargin = 110 * zoom;
@@ -1757,7 +1839,7 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
   }
 
   const uMargin = 64 * zoom;
-  let visibleUnitCount = 0;
+  let visibleUnitCount = 0, flyers = 0;
   for (let i = 0; i < units.length; i++) {
     const u = units[i];
     if (!u || u.action === 'riding' || u.insideBuildingId != null) continue;
@@ -1766,7 +1848,12 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
     const motion = civDisplayState(u);
     const ux = motion ? motion.px : u.x, uy = motion ? motion.py : u.y;
     if (isTileOutsideBounds(tileBounds, ux, uy)) continue;
-    const sp = projectTile(state, camera, heights, ux, uy);
+    let ground;
+    if (motion) {
+      if (motion.hx !== ux || motion.hy !== uy) { motion.hx = ux; motion.hy = uy; motion.hh = sampleElevation(state, heights, ux, uy); }
+      ground = motion.hh;
+    } else ground = sampleElevation(state, heights, ux, uy);
+    const wp = tileToScreen(ux, uy, ground), sp = camera.worldToScreen(wp.x, wp.y);
     if (
       sp.x < -uMargin ||
       sp.x > viewW + uMargin ||
@@ -1777,6 +1864,9 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
     }
 
     visibleUnitCount++;
+    if (isFlyer(u.typeId)) flyers++;
+    const kept = gi && motion && keptIsFresh(motion.kept, u, motion, gi, factionEraById.get(u.factionId), resolveFactionColor(u.factionId, factionColorById),
+      nightAlpha > 0.3 && Boolean(gi.lights) && carriesLight(u.id, nightAlpha)) ? motion.kept : null;
     drawList.push({
       kind: 'unit',
       depth: ux + uy,
@@ -1784,12 +1874,14 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
       depthY: uy,
       sx: sp.x,
       sy: sp.y,
-      entity: motion ? civDisplayView(u, motion) : u,
+      entity: kept ? u : motion ? civDisplayView(u, motion) : u,
+      kept,
       factionId: u.factionId,
       isSelected: Boolean(u.selected),
     });
   }
 
+  setCrowd(visibleUnitCount);
   const unifiedCrafts = Array.isArray(state?.civRts?.unifiedCrafts) ? state.civRts.unifiedCrafts : [];
   const airborneCrafts = [];
   const craftMargin = 72;
@@ -1869,8 +1961,10 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
   }
   drawList = sortDrawList(drawList);
   // Flyers are drawn over everything that stands on the ground (stable, so their own order stays).
-  const flies = (it) => Number(it.kind === 'unit' && isFlyer(it.entity.typeId));
-  if (drawList.some(flies)) drawList.sort((a, b) => flies(a) - flies(b));
+  if (flyers) {
+    const flies = (it) => it.kind === 'unit' && isFlyer(it.entity.typeId);
+    drawList = [...drawList.filter((it) => !flies(it)), ...drawList.filter(flies)];
+  }
   const timeSec = tick / 60;
   const windT = treeWindTime(); // one wind clock per frame for every tree (GPU and Canvas paths agree)
 
@@ -1912,7 +2006,11 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
           }
         }
       }
-      drawGroundFloraPass(gi, ctx, state, floraBounds, (fx, fy) => projectTile(state, camera, heights, fx, fy), zoom, windT, floraOcc, viewW, viewH, drawList);
+      const still = gi && crowdStep > 1 ? stillKey(state, camera, viewW, viewH, gi) : null;
+      const reuse = still !== null && keptFlora.key === still && crowdFrame - keptFlora.frame < KEEP_SCENERY && gi.replay(keptFlora.pushed);
+      const sp0 = gi ? gi.spCount : 0, sh0 = gi ? gi.shCount : 0;
+      if (!reuse) drawGroundFloraPass(gi, ctx, state, floraBounds, (fx, fy) => projectTile(state, camera, heights, fx, fy), zoom, windT, floraOcc, viewW, viewH, drawList);
+      if (still !== null && !reuse) { keptFlora.key = still; keptFlora.frame = crowdFrame; keptFlora.pushed = gi.record(sp0, sh0); }
     }
   }
   // Detached corpses (units already removed from state.civUnits) pushed once via gi before live units.
@@ -1983,8 +2081,13 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
       if (drawFelling(gi, ctx, cutting, item, zoom, tick)) continue;
     }
     if (item.kind === 'tree') {
+      if (item.pushed && gi.replay(item.pushed)) { recordXrayOccluder(gi, xrayOccs, i, spBefore); continue; }
+      const shBefore = gi ? gi.shCount : 0;
       if (!(gi && gpuAddTree(gi, item.grove, item, zoom, windT))) drawTreeItem(ctx, item, zoom, windT);
-      else recordXrayOccluder(gi, xrayOccs, i, spBefore);
+      else {
+        recordXrayOccluder(gi, xrayOccs, i, spBefore);
+        if (crowdStep > 1) item.pushed = gi.record(spBefore, shBefore);
+      }
     } else if (item.kind === 'resource') {
       if (item.isTree) {
         if (gi && (item.hovered || item.selected)) {
@@ -2112,7 +2215,7 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
       const body = unitBodyScale(item.entity.typeId), bodyZoom = zoom * body;
       const unitLodStep = civUnitLodStep(bodyZoom, unitThreshold, item.entity);
       const bodyY = item.sy - (item.entity.action === 'dead' ? 0 : flightLift(item.entity.typeId) * zoom); // overlays follow a flyer
-      if (!(gi && gpuAddUnit(gi, item.entity, item.sx, item.sy, zoom, factionColor, tick, unitEraIndex, item.factionId === PLAYER_FACTION_ID ? xrayUnits : null, frameNow, unitLodStep, body, state, unitNight))) {
+      if (!(item.kept && drawKept(gi, item.kept, item.entity, item.sx, item.sy, zoom, tick, item.factionId === PLAYER_FACTION_ID ? xrayUnits : null, unitNight, state)) && !(gi && gpuAddUnit(gi, item.entity, item.sx, item.sy, zoom, factionColor, tick, unitEraIndex, item.factionId === PLAYER_FACTION_ID ? xrayUnits : null, frameNow, unitLodStep, body, state, unitNight))) {
         if (!gi && isFlyer(item.entity.typeId)) drawFlightShadow(null, ctx, item.entity.typeId, item.sx, item.sy, zoom);
         drawCivUnitLod(ctx, item.sx, bodyY, bodyZoom, item.entity, factionColor, tick, unitThreshold, unitEraIndex);
       }
@@ -2140,7 +2243,8 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
               const head = personHeadHeight(hu.typeId, hu.id, realUnitEra(hu, unitEraIndex));
               pxOverlay.bar(item.sx, bodyY + (head ? -(head + 5) * zoom : lay.topOffset), lay.width, lay.height, clamp(hu.hp / hu.maxHp, 0, 1));
             } else {
-              drawUnitHpBar(ctx, item.sx, bodyY, zoom, hu);
+              if (gi && crowdStep > 1) hpBars.add(item.sx, bodyY, zoom, hu);
+              else drawUnitHpBar(ctx, item.sx, bodyY, zoom, hu);
             }
           }
         }
@@ -2149,8 +2253,9 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
   }
 
   } finally { if (gi) setGpuCorpseFlushActive(false); }
+  hpBars.flush(ctx);
   if (unitNight) flushUnitLights(gi.lights, unitNight.lamps);
-  if (gi && xrayUnits.length && xrayOccs.length) pushUnitXrays(gi, xrayUnits, xrayOccs);
+  if (gi && xrayUnits.length && xrayOccs.length && !plainDrawing()) pushUnitXrays(gi, xrayUnits, xrayOccs);
   if (wildlifeBirds.length > 0) {
     drawCivWildlifeBirds(ctx, wildlifeBirds, zoom, gi);
   }
@@ -2249,7 +2354,7 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
   const vfxEvents = Array.isArray(state.civRts?.vfxEvents) ? state.civRts.vfxEvents : [];
   if (vfxEvents.length > 0) {
     const vMargin = 140 * zoom;
-    for (let i = 0; i < vfxEvents.length; i++) {
+    for (let i = plainDrawing() ? Math.max(0, vfxEvents.length - PLAIN_VFX) : 0; i < vfxEvents.length; i++) {
       const evt = vfxEvents[i];
       if (!evt || !Number.isFinite(evt.x) || !Number.isFinite(evt.y)) continue;
       if (Number.isFinite(evt.ttl) && evt.ttl <= 0) continue;
