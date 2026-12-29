@@ -189,7 +189,7 @@ function detachUnitFromHome(state, unit) {
  * @param {string|null|undefined} resType
  * @returns {'chop'|'mine'|'forage'}
  */
-function gatherActionForResource(resType) {
+export function gatherActionForResource(resType) {
   if (resType === 'wood' || resType === 'timber' || resType === 'forest' || resType === 'tree') {
     return 'chop';
   }

@@ -150,6 +150,9 @@ export function unlockAudio() {
       limiter = null;
       master.connect(ctx.destination);
     }
+  if (typeof globalThis !== 'undefined' && typeof globalThis.fetch === 'function') {
+    import('./soundEngine.js').then((m) => m.preloadCoreSoundGroups()).catch(() => {});
+  }
     if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
       const p = ctx.resume();
       if (p && typeof p.then === 'function') {

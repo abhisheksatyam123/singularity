@@ -35,6 +35,7 @@ export function createSimHost(io) {
   let packer = null;
   let epoch = 0;
   let manual = false;
+  let minSnapMs = 0;
   let speed = 0;
   let timer = null;
   let acc = 0;
@@ -160,7 +161,9 @@ export function createSimHost(io) {
         stats.behind = true;
       }
       flushSide(t);
-      if (!stats.behind || now() - packedAt >= BUSY_SNAPSHOT_MS) flush();
+      const ended = game?.state?.civRts?.battleLab?.endTick != null;
+      const pace = stats.behind ? Math.max(BUSY_SNAPSHOT_MS, minSnapMs) : minSnapMs;
+      if (ended || !pace || now() - packedAt >= pace) flush();
     }
     statsWindow(now());
     // Sleep until the next tick is due (0 when behind: queued commands still run first).
@@ -196,14 +199,17 @@ export function createSimHost(io) {
       game = Game.deserialize(msg.save);
       tiles = createTileDiff(game.state.map);
     } else {
-      game = Game.create({ scenario: msg.scenario, seed: msg.seed });
-      const res = game.civSpawnBattleLab({ id: msg.battle, blueLeft: !msg.swap, blueFirst: !msg.swap });
+      const opts = { scenario: msg.scenario, seed: msg.seed };
+      if (msg.rivals !== undefined) opts.rivals = msg.rivals;
+      game = Game.create(opts);
+      const res = game.civSpawnBattleLab({ id: msg.battle, blueLeft: !msg.swap, blueFirst: !msg.swap, manual: !!msg.humanOnly });
       if (!res?.ok) throw new Error('battle setup failed: ' + (res?.reason || msg.battle));
     }
     const emit = game.events.emit.bind(game.events);
     game.events.emit = (name, payload) => { if (!mirrored) events.push([name, payload]); return emit(name, payload); };
     epoch = msg.epoch || 0;
     manual = !!msg.manual;
+    minSnapMs = Number.isFinite(msg.minSnapMs) && msg.minSnapMs > 0 ? msg.minSnapMs : 0;
     packer = createSnapshotPacker(game.state);
     if (!tiles) diffExtras(); // baseline: the mirror was built the same way. A loaded save may have been migrated: send all.
     post({ type: 'ready', tick: game.state.tick, units: game.state.civUnits.length, nextCivId: game.state.nextCivId });

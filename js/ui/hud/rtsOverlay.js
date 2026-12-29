@@ -1,5 +1,39 @@
 import { drawPalisadePlan } from '../../renderer/civ/palisadeSprites.js';
 
+const WORK_MARKERS = {
+  chop: ['🪓', '#a3e675'], mine: ['⛏️', '#88d9ff'],
+  build: ['🔨', '#ffbb68'], forage: ['🧺', '#ffe477'],
+};
+
+// Keep the pin on the target while the tool swings twice above it.
+function drawWorkMarker(ctx, q, action, p) {
+  const [icon, color] = WORK_MARKERS[action];
+  const swing = Math.sin(p * Math.PI * 2) ** 2;
+  ctx.save();
+  ctx.translate(q.x, q.y);
+  ctx.globalAlpha = Math.min(1, (1 - p) * 4);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(-6, -15); ctx.lineTo(0, -2); ctx.lineTo(6, -15);
+  ctx.fill();
+  ctx.translate(0, -28);
+  ctx.beginPath();
+  ctx.arc(0, 0, 16, 0, Math.PI * 2);
+  ctx.fillStyle = '#17222e';
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.translate(0, 2 - 4 * swing);
+  if (action !== 'forage') ctx.rotate(0.8 * swing - 0.35);
+  ctx.font = '20px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fff';
+  ctx.fillText(icon, 0, 0);
+  ctx.restore();
+}
+
 // W14c: screen-space overlay for touch-first RTS commands: placement ghost (valid/invalid tiles) and rally flag.
 // Also the wall being drawn and the animals of a raid.
 // Pure 2D canvas on top of the map; pointer-events none so taps reach the map canvas.
@@ -124,6 +158,10 @@ export function createRtsOverlay({ container, getRenderer, getRts, getGame, getT
         const p = Math.min(1, Math.max(0, (now - mk.t0) / mk.duration));
         const alpha = 1 - p;
         const q = proj(r, mk.x, mk.y);
+        if (WORK_MARKERS[mk.action]) {
+          drawWorkMarker(ctx, q, mk.action, p);
+          continue;
+        }
         const rx = 6 + p * 22;
         const ry = rx * 0.5;
         ctx.strokeStyle = 'rgba(74, 222, 128, ' + (alpha * 0.95).toFixed(2) + ')';

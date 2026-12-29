@@ -12,6 +12,8 @@
 
 import { isMuted as isSfxMuted, MASTER_GAIN, getAudioContext, getMasterLimiter, unlockAudio } from '../../audio/sfx.js';
 import { LocalAmbienceMixer, sampleViewportAmbience } from '../../audio/localAmbience.js';
+import { CivAmbienceController } from '../../audio/civAmbience.js';
+import { playSoundGroup, setSampleAmbientLevel } from '../../audio/soundEngine.js';
 
 /** Supported milestone chime identifiers. */
 export const CHIME_KINDS = Object.freeze([
@@ -204,6 +206,9 @@ export class CitySoundscape {
     this._humGain = null;
     this._localMixer = null;
     this._localAmbience = null;
+    this._civAmbience = new CivAmbienceController();
+    this._lastParams = null;
+    this._isCivScene = false;
     this._resumeBound = false;
     this._onVisibilityChange = () => {
       if (typeof document === 'undefined') return;
@@ -471,6 +476,12 @@ export class CitySoundscape {
     }
     if (p.state && p.camera) {
       this._localAmbience = sampleViewportAmbience(p.state, p.camera, this._timeOfDay);
+      this._isCivScene = Boolean(
+        (Array.isArray(p.state.civBuildings) && p.state.civBuildings.length > 0)
+        || (Array.isArray(p.state.civUnits) && p.state.civUnits.length > 0)
+        || (Array.isArray(p.state.civGame) && p.state.civGame.length > 0)
+      );
+      this._lastParams = p;
     }
 
     this._applyTargets();
@@ -482,8 +493,12 @@ export class CitySoundscape {
     const hum = computeHumParams(this._zoom, this._activeCars, this._timeOfDay);
 
     const masterTarget = this._muted ? 0 : this._volume * this._masterGainCap;
-    const weatherTarget = this._muted ? 0 : wx.gain;
-    const humTarget = this._muted ? 0 : hum.gain;
+    // Soften procedural white-noise weather bed when recorded civ ambience (rain/wind/birds) is active
+    // so the player hears real rain & wind without muddy double-layering.
+    const weatherScale = this._isCivScene ? 0.15 : 1;
+    const humScale = this._isCivScene ? 0.12 : 1;
+    const weatherTarget = this._muted ? 0 : wx.gain * weatherScale;
+    const humTarget = this._muted ? 0 : hum.gain * humScale;
 
     this._targets = {
       master: masterTarget,
@@ -519,6 +534,22 @@ export class CitySoundscape {
       }
       if (this._localMixer) {
         this._localMixer.update(this._localAmbience, { muted: this._muted });
+      }
+    }
+    setSampleAmbientLevel(this._muted ? 0 : this._volume, this._ctx);
+    if (this._civAmbience && this._lastParams) {
+      if (this._isCivScene) {
+        this._civAmbience.update({
+          state: this._lastParams.state,
+          camera: this._lastParams.camera,
+          timeOfDay: this._timeOfDay,
+          weather: this._weather,
+          muted: this._muted,
+          paused: Boolean(this._lastParams.paused),
+          audioCtx: this._ctx,
+        });
+      } else {
+        this._civAmbience.silence(this._ctx);
       }
     }
   }
@@ -593,6 +624,16 @@ export class CitySoundscape {
       return false;
     }
 
+    if (kind === 'building_complete' || kind === 'goal_complete') {
+      const sampleRes = playSoundGroup(kind === 'goal_complete' ? 'era_up' : 'building_complete', {
+        audioCtx: this._ctx,
+        volume: Math.max(0.2, this._volume),
+      });
+      if (sampleRes.played) {
+        this._chimesPlayed++;
+        return true;
+      }
+    }
     try {
       switch (kind) {
         case 'tech_unlock':
@@ -709,6 +750,9 @@ export class CitySoundscape {
       }
     };
 
+    if (this._civAmbience) {
+      this._civAmbience.silence(this._ctx);
+    }
     if (this._localMixer) {
       this._localMixer.destroy();
       this._localMixer = null;

@@ -106,9 +106,19 @@ const EXPLOSIVE_PROJECTILE_TYPES = new Set([
  * @param {object} state
  * @param {string} sfx
  */
-function queueSfx(state, sfx) {
+function meleeSfxForUnit(typeId) {
+  const t = String(typeId || '').toLowerCase();
+  if (t.includes('spear') || t.includes('pike') || t.includes('halberd') || t.includes('lancer')) return 'spear';
+  if (t.includes('club')) return 'club';
+  return 'melee';
+}
+
+function queueSfx(state, sfx, x = null, y = null) {
   if (!Array.isArray(state.civSfxQueue)) state.civSfxQueue = [];
-  state.civSfxQueue.push(sfx);
+  const item = (Number.isFinite(x) && Number.isFinite(y))
+    ? { kind: sfx, x, y }
+    : sfx;
+  state.civSfxQueue.push(item);
   if (state.civSfxQueue.length > MAX_SFX_QUEUE) {
     state.civSfxQueue.splice(0, state.civSfxQueue.length - MAX_SFX_QUEUE);
   }
@@ -628,7 +638,7 @@ function applyUnitDamage(
 export function applyAnimalDamage(state, targetUnit, damage) {
   applyUnitDamage(state, targetUnit, damage, null, null, new Map(), new Map((state.civBuildings || []).map((b) => [b?.id, b])));
   pushVfxEvent(state, 'hit_spark', targetUnit.x, targetUnit.y, '#fde047', 0.65, 0.25);
-  queueSfx(state, 'melee');
+  queueSfx(state, 'melee', targetUnit.x, targetUnit.y);
 }
 
 /**
@@ -1645,7 +1655,7 @@ function resolveCombatAttack(ctx, u, tx, ty) {
       targetUnitId: targetUnit ? targetUnit.id : null,
       targetBuildingId: targetBuilding ? targetBuilding.id : null,
     });
-    queueSfx(state, sfxForProjectile(def.projectileType, def.animProfile));
+    queueSfx(state, sfxForProjectile(def.projectileType, def.animProfile), u.x, u.y);
   } else {
     if (targetUnit) {
       applyUnitDamage(
@@ -1685,7 +1695,7 @@ function resolveCombatAttack(ctx, u, tx, ty) {
         pushVfxEvent(state, 'hit_spark', tx, ty, '#fde047', 0.65, 0.25);
       }
     }
-    queueSfx(state, 'melee');
+    queueSfx(state, meleeSfxForUnit(u.typeId), tx, ty);
   }
   if (skillTrig && skillTrig.firedSkillId) {
     applyPostAttackSkillEffects(ctx, u, targetUnit, targetBuilding, damage, skillTrig, {
@@ -1909,6 +1919,6 @@ export function tickDefensiveBuildingVolleys(state, unitGrid, nowTick, opts) {
     }
 
     pushVfxEvent(state, 'arrow', bx, by, '#fde047', 1.2, 0.32);
-    queueSfx(state, 'arrow');
+    queueSfx(state, 'arrow', bx, by);
   }
 }

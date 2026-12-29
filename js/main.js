@@ -192,6 +192,11 @@ async function main() {
   setCargoColors(cargoColorMap());
   installAudioUnlock();
 
+  if (new URLSearchParams(location.search).has('duel')) {
+    const { openDuel } = await import('./ui/duel.js');
+    return openDuel(canvas, $('viewport'));
+  }
+
   trace('main: before initialGame');
   let boot;
   try {
@@ -773,6 +778,7 @@ async function main() {
             muted: isMuted(),
             state: app.game.state,
             camera: renderer.camera,
+            paused: paused || document.hidden,
           });
           const curTechs = app.game.state.research?.unlocked?.length || 0;
           if (curTechs > app.simCache.unlockedTechs) app.soundscape.playChime('tech_unlock');
@@ -780,6 +786,11 @@ async function main() {
           const curBlds = (app.game.state.cityBuildings || []).filter((b) => b.stage === 3).length;
           if (curBlds > app.simCache.completedBlds) app.soundscape.playChime('building_complete');
           app.simCache.completedBlds = curBlds;
+          const curCivBlds = (app.game.state.civBuildings || []).filter((b) => b && b.completed && b.hp > 0).length;
+          if (app.simCache.completedCivBlds !== undefined && curCivBlds > app.simCache.completedCivBlds) {
+            app.soundscape.playChime('building_complete');
+          }
+          app.simCache.completedCivBlds = curCivBlds;
           const curGoals = countCompletedGoals(app.game.state);
           if (curGoals > app.simCache.completedGoals) app.soundscape.playChime('goal_complete');
           app.simCache.completedGoals = curGoals;

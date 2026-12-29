@@ -184,7 +184,39 @@ bun run deploy check URL...    # does each URL serve the live release's build.js
 `--root --http PORT[,PORT] --https PORT[,PORT] --cert-dir --host --telemetry on|write-only|off`.
 Hashed bundles are immutable; unhashed images are cached for a minute; everything else revalidates (ETag);
 text is gzipped; extensionless paths return the app. The service uses `--telemetry off`: `POST /telemetry` gets 405, as on the earlier LAN servers
-(the game ignores it). `server.js` (`tools/host.sh`, below) stays the host for multiplayer on port 8080.
+(the game ignores it). The legacy company lobby on server.js is separate from the LAN army duel.
+
+### Device-hosted WebRTC duel (100% serverless on any HTTPS host)
+
+Open **Multiplayer → Open duel lobby** from the regular game (`https://192.168.1.14:8449/?duel`), or visit `/?duel` on any HTTPS static host.
+
+1. **Player 1 (Blue)** taps **Host duel (Blue)**. Their browser creates a WebRTC DataChannel offer and runs the only simulation in a local Web Worker (`js/simworker/worker.js`), streaming compact binary deltas (`js/net/snapshotWire.js`) at 20 Hz.
+2. Send the **Invite link** (or `S1O-...` code) to **Player 2 (Red)**. Player 2 opens the link (or pastes the code), gets a **Reply code** (`S1A-...`), and sends it back to Player 1.
+3. Player 1 pastes the Reply code and taps **Connect**. Both tap **Ready** and play directly device-to-device over Wi-Fi with zero game server.
+4. When served from a host exposing `/signal-ws` (and `/healthz` with `signaling: true`, such as `server/duelServer.js`), the same screen pairs automatically using a 6-character room code and then closes the signaling socket once WebRTC connects.
+
+### Two-player Stone Age duel (LAN, HTTPS 8451)
+
+1. Keep the host computer awake and both devices on the same trusted Wi-Fi. Open **Multiplayer → Open duel lobby** in the LAN release, or go to https://192.168.1.14:8451/ (replace the IP if hosting elsewhere). Use a WebGPU-capable browser and a trusted TLS certificate.
+2. One player taps **Create room** (Blue). The other opens the invite link or enters the six-character code and taps **Join room** (Red). Keep the code private. Both tap **Ready**.
+3. Each side starts with ten units. Select **All**, **Melee**, **Archers** or one friendly unit. Tap ground to move, tap an enemy to attack, or press **Attack** then tap where to advance while fighting. Drag to pan. **Fit** returns to the starting view. Eliminate the other army within five minutes or draw.
+4. Switching away or losing connection pauses the room once detected. Return in the same browser tab within 60 seconds; a reload uses a private seat token in session storage. **Leave** ends the room for both. Rooms expire after 30 minutes and are not saved. This is a battle, not the campaign.
+
+The LAN host runs the only simulation (target 40 ticks/s). It checks orders against the seat, sends complete battle frames at up to 20/s over a secure WebSocket, and decides the result. Each browser handles selection, camera, sound and rendering. Delayed updates may look choppy but never cause a second simulation to run. Server restarts lose active rooms.
+
+First installation on the LAN machine (after building and validating dist/, with certs/ as above):
+
+```sh
+root=~/.local/share/singularity/duel
+mkdir "$root" && cp -R dist "$root/dist"
+bun build server/duelServer.js --target bun --outfile "$root/duelServer.mjs"
+printf 'TT_HOST=192.168.1.14\nPORT=8451\n' > "$root/lan.env"
+cp tools/deploy/systemd/singularity-duel.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now singularity-duel.service
+```
+
+Check https://192.168.1.14:8451/healthz and test both seats. Keep the duel bundle and its dist/ together. A regular web deploy updates the lobby link, not this separate service. Schedule any duel server update between games. Do not forward this LAN port to the public Internet.
 
 ### Install the service
 

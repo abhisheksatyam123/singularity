@@ -1,0 +1,13 @@
+[Unit]
+Description=Singularity two-player LAN duel (HTTPS + WebSocket)
+
+[Service]
+WorkingDirectory=%h/.local/share/singularity/duel
+EnvironmentFile=%h/.local/share/singularity/duel/lan.env
+ExecStart=%h/.bun/bin/bun duelServer.mjs
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

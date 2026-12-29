@@ -105,3 +105,25 @@ test('placement, box, and order modes are exclusive; stop and selection clear st
   c.selectUnits([2]);
   expect(c.moveArmed).toBe(false);
 });
+
+test('work taps mark the actual target and leave the ground move pulse distinct', () => {
+  const { c, state } = setup();
+  state.map = { width: 64, height: 64, tiles: [] };
+  state.map.tiles[14 * 64 + 14] = { terrain: 'forest' };
+  state.civResources[0].type = 'stone';
+  state.civBuildings[0].completed = false;
+  c.handleTap({ x: 14, y: 14 });
+  c.handleTap({ x: 20.2, y: 20 });
+  c.handleTap({ x: 25, y: 25 });
+  state.civResources[0].type = 'food';
+  c.armGather();
+  c.handleTap(resource);
+  c.handleTap(ground);
+  expect(c.getMoveMarkers().map(({ x, y, action }) => ({ x, y, action }))).toEqual([
+    { x: 14, y: 14, action: 'chop' },
+    { ...resource, action: 'mine' },
+    { x: 25, y: 25, action: 'build' },
+    { ...resource, action: 'forage' },
+    { ...ground, action: 'move' },
+  ]);
+});

@@ -7,6 +7,7 @@
  *   (name, color dot, Host crown badge, Ready checkmark, assigned Company slot), Host Game Settings
  *   (editable for host, read-only summary for guests), Ready toggle, Start Game (host-only), Leave Room.
  */
+import { DUEL_PORT } from '../../../net/duelProtocol.js';
 import { el, clear } from '../../core/dom.js';
 import { COMPANY_COLOURS, DEFAULT_PLAYER_COLOUR } from '../../../simulation/company/companyColour.js';
 import { companyById } from '../../../simulation/core/owner.js';
@@ -270,6 +271,21 @@ export function openMpLobby(app, arg) {
         });
 
         clear(root);
+        // On static LAN ports, launch the device-hosted WebRTC duel directly (no game server required).
+        if (['8088', '8449', '8450'].includes(location.port)) {
+          const href = location.protocol === 'https:'
+            ? (location.pathname + '?duel')
+            : ('https://' + location.hostname + ':8449/?duel');
+          const roomHref = 'https://' + location.hostname + ':' + DUEL_PORT + '/?duel';
+          root.append(el('div.mp-card', null,
+            el('div.mp-card-title', { text: 'Stone Age · 1 vs 1 (Device-Hosted)' }),
+            el('p', { text: 'Blue’s device runs the battle and streams updates directly over Wi-Fi (WebRTC). No game server needed.' }),
+            el('a.btn.primary', { text: 'Open duel lobby', href, target: '_blank', rel: 'noopener' }),
+            el('p.muted.small', { style: { marginTop: '8px' } },
+              'Want 6-character room codes? ',
+              el('a', { text: 'Open quick LAN room', href: roomHref, target: '_blank', rel: 'noopener' }))));
+          return;
+        }
         root.appendChild(el('div.mp-section', null,
           el('div.mp-section-title', { text: 'Player Profile' }),
           el('label.field', null, el('span.field-label', { text: 'Name' }), nameInput),

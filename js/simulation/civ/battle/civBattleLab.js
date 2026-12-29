@@ -215,7 +215,7 @@ function spawnBlock(state, factionId, comp, frontX, dir, midY, ids, axisX) {
 /**
  * Replace the Civ+RTS world with a Battle Lab scenario.
  * @param {object} state
- * @param {{ id: string, blueLeft?: boolean, blueFirst?: boolean }} opts  blueFirst: Blue units are spawned (and so
+ * @param {{ id: string, blueLeft?: boolean, blueFirst?: boolean, manual?: boolean }} opts  blueFirst: Blue units are spawned (and so
  *   processed each tick) before Red's; blueLeft: Blue starts on the west side.
  * @returns {{ ok: boolean, reason?: string, id?: string, blueCount?: number, redCount?: number, centerX?: number, centerY?: number }}
  */
@@ -266,7 +266,7 @@ export function createBattleLabScenario(state, opts = {}) {
   for (const fid of blueFirst ? [1, 2] : [2, 1]) {
     spawnBlock(state, fid, fid === 1 ? def.blue : def.red, isLeft(fid) ? leftFront : rightFront, isLeft(fid) ? 1 : -1, cy, ids[fid], cx);
   }
-  for (const fid of [1, 2]) {
+  if (!opts.manual) for (const fid of [1, 2]) {
     issueUnitOrder(state, ids[fid], { type: 'attack_move', x: isLeft(fid) ? rightFront + 12 : leftFront - 12, y: cy });
   }
   computeFactionPopStats(state, 1);
@@ -281,6 +281,7 @@ export function createBattleLabScenario(state, opts = {}) {
     startTick: tick, endTick: null, winner: null, timedOut: false,
     start: { 1: ids[1].length, 2: ids[2].length }, alive: { 1: ids[1].length, 2: ids[2].length },
   };
+  if (opts.manual) state.civRts.battleLab.manual = true; // human orders only, including after idle periods
   return { ok: true, id: def.id, blueCount: ids[1].length, redCount: ids[2].length, centerX: cx, centerY: cy };
 }
 
@@ -315,7 +316,7 @@ export function tickBattleLab(state) {
     lab.timedOut = true;
     return;
   }
-  if ((tick - lab.startTick) % BATTLE_LAB_REORDER_TICKS !== 0 || tick === lab.startTick) return;
+  if (lab.manual || (tick - lab.startTick) % BATTLE_LAB_REORDER_TICKS !== 0 || tick === lab.startTick) return;
   for (const fid of [1, 2]) {
     const foe = 3 - fid;
     const tx = sum[foe][0] / alive[foe];

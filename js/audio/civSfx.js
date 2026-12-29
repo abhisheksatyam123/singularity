@@ -7,6 +7,8 @@
 
 import { computeSpatial, getAudioCamera } from './spatial.js';
 import { isMuted, getSfxVolume, getAudioContext, getMasterGain, unlockAudio } from './sfx.js';
+import { hasSoundGroup, playSoundGroup } from './soundEngine.js';
+import { BUILDING_SELECT_GROUP, animalSoundGroup } from './soundGroups.js';
 
 /** Global voice cap per AudioContext for civSfx. */
 export const MAX_CIV_VOICES = 24;
@@ -846,10 +848,49 @@ const CIV_SYNTHS = {
  * } | null} [opts]
  * @returns {{ played: boolean, kind: string, nodesCreated: number }}
  */
+const SAMPLE_FALLBACK_SYNTH = Object.freeze({
+  mine_metal: 'mine',
+  forage: 'order',
+  farm: 'order',
+  build_stone: 'build',
+  construct_hammer: 'build',
+  construct_chisel: 'mine',
+  construct_drill: 'mine',
+  building_complete: 'diplomacy_chime',
+  spear: 'melee',
+  club: 'melee',
+  horn: 'era_up',
+  war_cry: 'victory_fanfare',
+  crowd_awe: 'diplomacy_chime',
+  quench: 'dropoff',
+  water_splash: 'dropoff',
+  sel_tree: 'select',
+  sel_stone: 'select',
+  sel_metal: 'select',
+  sel_fruit: 'select',
+  sel_civ_center: 'select',
+  sel_barracks: 'select',
+  sel_corral: 'select',
+  sel_dock: 'select',
+  sel_house: 'select',
+  sel_farmstead: 'select',
+  sel_field: 'select',
+  sel_market: 'select',
+  sel_stable: 'select',
+  sel_storehouse: 'select',
+  sel_temple: 'select',
+  sel_tower: 'select',
+  sel_wonder: 'select',
+});
+
 export function playCivSfx(kind, opts = null) {
   const safeKind = typeof kind === 'string' ? kind : '';
-  const synth = Object.prototype.hasOwnProperty.call(CIV_SYNTHS, safeKind) ? CIV_SYNTHS[safeKind] : null;
-  if (!synth) {
+  const synthKind = Object.prototype.hasOwnProperty.call(CIV_SYNTHS, safeKind)
+    ? safeKind
+    : (SAMPLE_FALLBACK_SYNTH[safeKind] || '');
+  const hasGroup = hasSoundGroup(safeKind);
+  const synth = synthKind && Object.prototype.hasOwnProperty.call(CIV_SYNTHS, synthKind) ? CIV_SYNTHS[synthKind] : null;
+  if (!synth && !hasGroup) {
     return { played: false, kind: safeKind, nodesCreated: 0 };
   }
 
@@ -882,6 +923,28 @@ export function playCivSfx(kind, opts = null) {
 
   const ctx = resolveAudioContext(options.audioCtx ?? null);
   if (!ctx || !isContextRunning(ctx)) {
+    return { played: false, kind: safeKind, nodesCreated: 0 };
+  }
+
+  // Prefer real 0 A.D. / field recording SoundGroup when decoded.
+  // If culled (offscreen / density threshold / group cap), do NOT fall back to synth —
+  // that keeps dense battles and busy villages calm and musical like 0 A.D.
+  if (hasGroup) {
+    const sampleRes = playSoundGroup(safeKind, {
+      audioCtx: ctx,
+      spatial: spatialInput,
+      volume: clampedUserVol,
+      pitch,
+      minIntervalMs: options.minIntervalMs,
+    });
+    if (sampleRes.played) {
+      return { played: true, kind: safeKind, nodesCreated: 1, sampled: true };
+    }
+    if (sampleRes.culled) {
+      return { played: false, kind: safeKind, nodesCreated: 0, culled: true };
+    }
+  }
+  if (!synth) {
     return { played: false, kind: safeKind, nodesCreated: 0 };
   }
 
@@ -1004,3 +1067,16 @@ export function playSonarPingSfx(opts = null) { return playCivSfx('sonar_ping', 
 export function playVictoryFanfareSfx(opts = null) { return playCivSfx('victory_fanfare', opts); }
 /** Play crisp two-note diplomatic treaty chime (A4-E5). */
 export function playDiplomacyChimeSfx(opts = null) { return playCivSfx('diplomacy_chime', opts); }
+
+/** Play a 0 A.D. building-specific selection cue, falling back cleanly to crisp UI select. */
+export function playBuildingSelectSfx(buildingId, opts = null) {
+  const group = (buildingId && BUILDING_SELECT_GROUP[buildingId]) || 'select';
+  return playCivSfx(group, opts);
+}
+
+/** Play a quiet species-appropriate real animal call when the player taps an animal. */
+export function playAnimalTapSfx(species, opts = null) {
+  const group = animalSoundGroup(species, 'call');
+  if (!group) return playCivSfx('select', opts);
+  return playCivSfx(group, { volume: 0.75, minIntervalMs: 350, ...(opts || {}) });
+}

@@ -37,12 +37,13 @@ export function isCombatUnit(u) {
  * Own, living units from `ids`, in state order.
  * @param {any} state
  * @param {number[]} ids
+ * @param {number} [factionId]
  * @returns {any[]}
  */
-export function selectedOwnUnits(state, ids) {
+export function selectedOwnUnits(state, ids, factionId = 1) {
   const want = new Set(Array.isArray(ids) ? ids : []);
   const units = Array.isArray(state?.civUnits) ? state.civUnits : [];
-  return units.filter((u) => u && u.factionId === 1 && u.action !== 'dead' && want.has(u.id));
+  return units.filter((u) => u && u.factionId === factionId && u.action !== 'dead' && want.has(u.id));
 }
 
 /**
@@ -53,10 +54,11 @@ export function selectedOwnUnits(state, ids) {
  * @param {any} state
  * @param {number[]} ids
  * @param {'move'|'attack_move'|'gather'|'stop'|'attack'|'hunt'} orderType
+ * @param {number} [factionId]
  * @returns {number[]}
  */
-export function applicableUnitIds(state, ids, orderType) {
-  const units = selectedOwnUnits(state, ids);
+export function applicableUnitIds(state, ids, orderType, factionId = 1) {
+  const units = selectedOwnUnits(state, ids, factionId);
   if (orderType === 'gather') return units.filter(isGatherer).map((u) => u.id);
   if (orderType === 'attack') return units.filter(isCombatUnit).map((u) => u.id);
   if (orderType === 'hunt') return units.filter(isLandUnit).map((u) => u.id);

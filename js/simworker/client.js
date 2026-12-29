@@ -34,8 +34,8 @@ function merge(dst, src) {
 
 /**
  * @param {{
- *   game:any, init:{scenario:string, seed:number, battle:string, swap:boolean, manual?:boolean}|{save:string, manual?:boolean},
- *   onCrash?:(err:Error)=>void, onError:(err:Error)=>void, onNotice?:(text:string)=>void, onFallback?:(reason:string)=>void,
+ *   game:any, init:{scenario:string, seed:number, rivals?:number, battle:string, swap:boolean, humanOnly?:boolean, minSnapMs?:number, manual?:boolean}|{save:string, manual?:boolean},
+ *   onCrash?:(err:Error)=>void, onError:(err:Error)=>void, onNotice?:(text:string)=>void, onFallback?:(reason:string)=>void, onSnapshot?:(msg:any)=>void, onReady?:(msg:any)=>void,
  *   createWorker?:()=>Worker, startTimeoutMs?:number, now?:()=>number,
  * }} o
  */
@@ -128,11 +128,13 @@ export function createSimWorkerClient(o) {
         status = 'ready';
         early = [];
         clearTimeout(startTimer);
+        o.onReady?.(m);
         break;
       }
       case 'snap': {
         if (m.stats) Object.assign(stats, m.stats);
         if (m.epoch !== epoch) return; // sent before the world was replaced
+        o.onSnapshot?.(m.msg);
         for (const b of applier.receive(m.msg)) buffers.push(b);
         pendingSeq = m.msg.seq;
         break;

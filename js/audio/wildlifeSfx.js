@@ -14,6 +14,8 @@
  */
 import { getAudioContext, getMasterGain, isMuted } from './sfx.js';
 import { computeSpatial, getAudioCamera } from './spatial.js';
+import { playSoundGroup } from './soundEngine.js';
+import { animalSoundGroup } from './soundGroups.js';
 
 /** Global minimum gap between any two wildlife sounds, ms. */
 export const WILDLIFE_GLOBAL_COOLDOWN_MS = 800;
@@ -180,6 +182,24 @@ export function playWildlifeSound(ev, opts = {}) {
     const key = ev.id !== undefined && ev.id !== null && ev.id !== '' ? ev.id : species;
     const prev = perAnimalAt.get(key);
     if (prev !== undefined && now - prev < WILDLIFE_COOLDOWNS_MS[activity]) return false;
+
+    // Prefer real field recordings from assets/audio/sfx/animals/ with distance attenuation + air LPF.
+    const group = animalSoundGroup(species, activity);
+    if (group) {
+      const sampleRes = playSoundGroup(group, {
+        audioCtx: ctx,
+        spatial: hasPos ? ev : null,
+        now,
+        minIntervalMs: 0, // wildlifeSfx already enforces global + per-animal cooldowns above
+      });
+      if (sampleRes.played) {
+        lastGlobalAt = now;
+        for (const [id, at] of perAnimalAt) if (now - at >= 9000) perAnimalAt.delete(id);
+        perAnimalAt.set(key, now);
+        return true;
+      }
+      if (sampleRes.culled) return false;
+    }
 
     const built = spatialDest(ctx, master, sp);
     let dest = built, cleanup = null;
