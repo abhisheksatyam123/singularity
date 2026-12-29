@@ -3,7 +3,7 @@
  *
  * Pure simulation module (zero DOM, zero renderer imports).
  * Each completed storage-capable building adds per-resource capacity to the faction's
- * imperial stockpile. Deposits clamp at capacity (surplus stays carried by the hauler),
+ * imperial stockpile. Deposits clamp at capacity (surplus stays carried or in a recoverable basket),
  * forcing the player to build Storage Pits / Granaries / Depots to grow the empire.
  * Science and Compute are knowledge, uncapped by design.
  */
@@ -34,6 +34,17 @@ export function getFactionStorageCapacity(state, factionId) {
     }
   }
   return caps;
+}
+
+/** Whole stockpile slots still available, before reserving space for incoming baskets. */
+export function getStorageRoom(state, factionId) {
+  const room = getFactionStorageCapacity(state, factionId);
+  const stock = getCivFaction(state, factionId)?.stockpile;
+  for (const type of Object.keys(room)) {
+    room[type] = Math.max(0, Math.floor(room[type] - (Number(stock?.[type]) || 0)));
+  }
+  for (const type of UNCAPPED) room[type] = Infinity;
+  return room;
 }
 
 /** Capacity for one resource (Infinity for uncapped knowledge resources). */

@@ -6,11 +6,13 @@
 import { createCivSpatialHash, rebuildCivSpatialHash } from '../units/civSpatialHash.js';
 import { campaignMatch } from '../../progression/campaignMatch.js';
 import { recordCampaignDiscovery, legacyCampaignTechIds } from '../../progression/history10kProgression.js';
-import { advanceCampaignBronze } from '../economy/campaignCiv.js';
-import { getCivFaction, tickCivUnits } from '../units/civUnits.js';
+import { advanceCampaignBronze, advanceCampaignCalendar } from '../economy/campaignCiv.js';
+import { campaignAgeGate } from '../../../config/civ/campaignResearch.js';
+import { getCivFaction, tickCivUnits, advanceCivEra } from '../units/civUnits.js';
 import { releaseCivPathBudget } from '../units/civPathfinder.js';
 import { applyLocalSeparationPass } from '../units/civSteering.js';
 import { tickCivGathering } from '../economy/civGathering.js';
+import { tickCivLivestock } from '../economy/civLivestock.js';
 import { tickCivArmory } from '../economy/civArmory.js';
 import { tickCivCommanders } from '../ai/civCommanders.js';
 import { tickCivTransitCommutes } from '../../transport/spline/civTransitBridge.js';
@@ -83,10 +85,12 @@ export function tickCivRts(state, dtSec = 1 / 60) {
     if (project.techId === 'bronze_metallurgy') advanceCampaignBronze(state);
     recordCampaignDiscovery(state, project.techId);
   }
+  if (campaignMatch(state)) advanceCampaignAges(state);
   tickCivTransitCommutes(state);
   tickCivArmory(state);
   tickCivCommanders(state);
   tickCivGathering(state);
+  tickCivLivestock(state);
   applyLocalSeparationPass(state);
   rebuildCivSpatialHash(hash, state.civUnits || []);
   tickCivCombat(state, hash);
@@ -99,4 +103,22 @@ export function tickCivRts(state, dtSec = 1 / 60) {
   tickCivWonders(state, dtSec);
   evaluateCivVictory(state);
   releaseCivPathBudget(state);
+}
+
+/**
+ * One age rule for everybody: once campaignAgeGate passes, a faction enters the next age at once and without
+ * a cost; for the player the calendar moves to that age's start year. Games from before the technology locks
+ * keep what they had: only the rivals' Bronze Age comes from here, the player's age follows the calendar.
+ */
+function advanceCampaignAges(state) {
+  const locks = Boolean(state.history10k?.techLocks);
+  for (const f of state.civFactions || []) {
+    if (!f) continue;
+    const player = f.isPlayer || f.id === 1;
+    if (!locks && (player || (Number(f.eraIndex) || 0) !== 0)) continue;
+    if (!campaignAgeGate(f).ok) continue;
+    if (!advanceCivEra(state, f.id, { free: true }).ok) continue;
+    state.civTerritoryDirty = true;
+    if (player) advanceCampaignCalendar(state, f.eraIndex);
+  }
 }

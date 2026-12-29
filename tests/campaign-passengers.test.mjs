@@ -8,6 +8,7 @@
  * setOrders, startVehicle): the bus loads waiting PASS at the housing stop, delivers it
  * at the stop by the sawmill for fare income, and the industry gets commuter seats.
  */
+import { grantEpochTechs } from './campaign-techs.mjs';
 import { Game } from '../js/simulation/core/game.js';
 import { syncCampaignCivEra } from '../js/simulation/civ/economy/campaignCiv.js';
 import { HISTORY_10K_ERAS } from '../js/config/progression/history10k.js';
@@ -25,6 +26,7 @@ const s = g.state;
 const era = HISTORY_10K_ERAS[3]; // Modern Logistics: motor buses and mail exist, sawmill unlocked
 s.history10k.eraId = era.id;
 s.history10k.historicalYear = era.startYear;
+grantEpochTechs(s);
 syncCampaignCivEra(s);
 s.company.money = 1e8;
 Object.assign(s.civFactions[0].stockpile, { wood: 1e5, stone: 1e5, iron: 1e5 }); // goods for stations, stops, depots and rail

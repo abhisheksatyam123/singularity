@@ -16,6 +16,9 @@ import { GARDEN_PALETTES, gardenRows } from './pixelGarden.js';
 import { NEW_ANIMAL_KINDS, NEW_ANIMAL_PALETTES, newAnimalRows } from './pixelNewAnimals.js';
 import { HOOFED_KINDS, HOOFED_PALETTE, hoofedRows } from './pixelHoofed.js';
 import { PEOPLE_KINDS, PEOPLE_PALETTES, personRows } from './people/people.js';
+import { vehiclePalette, vehicleRows } from './pixelBronzeVehicles.js';
+import { mountedPalette, mountedRows } from './pixelMounted.js';
+import { machinePalette, machineRows } from './pixelMachines.js';
 import { swayRows } from './plantSway.js';
 export const PIXEL_UNITS = ART_PIXEL_UNITS;
 
@@ -77,6 +80,9 @@ export function generatedRows(key) {
   }
   if (PLANTS[key] || PIXEL_FLORA[key]) return PLANTS[key] || PIXEL_FLORA[key];
   const [kind, pose, antlers] = key.split(':');
+  if (kind === 'vehicle') return vehicleRows(key);
+  if (kind === 'mounted') return mountedRows(key);
+  if (kind === 'machine') return machineRows(key);
   if (kind === 'tree') return PIXEL_TREES[pose]?.[Number(antlers) || 0] || null; // tree:<id>:<frame>
   if (kind === 'deposit') return PIXEL_DEPOSITS[pose]?.[Number(antlers) || 0] || null; // deposit:<type>:<fill 0..2>
   if (CAT_KINDS.includes(kind)) return catRows(kind, pose);
@@ -103,6 +109,9 @@ const mergedPalettes = new Map();
 export function basePaletteFor(key) {
   key = uprightKey(key);
   const kind = key.split(':')[0];
+  if (kind === 'vehicle') return vehiclePalette;
+  if (kind === 'mounted') return mountedPalette;
+  if (kind === 'machine') return machinePalette;
   if (kind === 'tree') return TREE_PALETTE;
   if (kind === 'deposit') return DEPOSIT_PALETTE;
   if (PIXEL_FLORA[key]) return FLORA_PALETTE;

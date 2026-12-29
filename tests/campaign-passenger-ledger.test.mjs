@@ -4,6 +4,7 @@
  * homes the settlement's people are spread over, every generated unit is accounted for, a
  * settlement with nobody left produces nothing and the town counters are numbers.
  */
+import { grantEpochTechs } from './campaign-techs.mjs';
 import { Game } from '../js/simulation/core/game.js';
 import { syncCampaignCivEra } from '../js/simulation/civ/economy/campaignCiv.js';
 import { HISTORY_10K_ERAS } from '../js/config/progression/history10k.js';
@@ -25,6 +26,7 @@ function world(huts, stops = 1) {
   const era = HISTORY_10K_ERAS[3];
   s.history10k.eraId = era.id;
   s.history10k.historicalYear = era.startYear;
+  grantEpochTechs(s);
   syncCampaignCivEra(s);
   s.company.money = 1e8;
   Object.assign(s.civFactions[0].stockpile, { wood: 1e5, stone: 1e5, iron: 1e5 }); // goods for stations, stops, depots and rail

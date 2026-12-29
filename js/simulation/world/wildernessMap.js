@@ -8,8 +8,9 @@
  * - Requires clearing jungle (taking real time) -> converting to agriculture (Food) ->
  *   growing population before heavy industrialization unlocks.
  */
-import { CANONICAL_ERAS, ERA_START_YEAR } from '../../config/progression/eraTable.js';
+import { CANONICAL_ERAS, ERA_START_YEAR, eraIndexForYear } from '../../config/progression/eraTable.js';
 import { clearTreesInFootprint } from '../civ/economy/civTrees.js';
+import { livestockFarmMult } from '../civ/economy/civLivestock.js';
 import {
   WILDERNESS_MAP_CONFIG,
   historyEraForYear,
@@ -19,6 +20,7 @@ import { allocId, manhattan } from '../core/state.js';
 import { consumeSettlementDeliveries } from '../industry/campaignIndustries.js';
 import { creditGood, installHistory10kViews } from '../company/campaignEconomy.js';
 import { campaignMatch } from '../progression/campaignMatch.js';
+import { campaignAgeGate } from '../../config/civ/campaignResearch.js';
 
 const BRONZE_METALLURGY_TECH = 'bronze_metallurgy';
 const AGRICULTURE_TECH = 'domestication_and_plow';
@@ -365,7 +367,7 @@ export function tickWildernessClearing(state, days = 1) {
 /**
  * Convert a cleared fertile tile into agricultural farmland producing monthly Food.
  */
-export function convertClearedToFarm(state, x, y) {
+export function convertClearedToFarm(state, x, y, factionId = 1) {
   const map = state && state.map;
   if (!map || x < 0 || y < 0 || x >= map.width || y >= map.height) {
     return { ok: false, error: 'Out of bounds' };
@@ -376,7 +378,14 @@ export function convertClearedToFarm(state, x, y) {
     return { ok: false, error: 'Must clear jungle before converting land to agriculture' };
   }
   if (tile.farmland) return { ok: false, error: 'Already cultivated farmland' };
-  if (campaignPlayerCivActive(state) && !beyondStoneAge(state.history10k) && !hasCampaignTech(state.history10k, AGRICULTURE_TECH)) {
+  const ownerId = Number.isFinite(factionId) ? factionId : 1;
+  const faction = Array.isArray(state.civFactions) ? state.civFactions.find((f) => f && f.id === ownerId) : null;
+  const hasFactionAgri = Boolean(faction && Array.isArray(faction.unlockedTechs) && faction.unlockedTechs.includes(AGRICULTURE_TECH));
+  if (ownerId === 1) {
+    if (campaignPlayerCivActive(state) && !beyondStoneAge(state.history10k) && !hasCampaignTech(state.history10k, AGRICULTURE_TECH) && !hasFactionAgri) {
+      return { ok: false, error: 'Research Agriculture & Oxen (domestication_and_plow) before converting cleared land into farmland' };
+    }
+  } else if (state.history10k?.enabled && !hasFactionAgri) {
     return { ok: false, error: 'Research Agriculture & Oxen (domestication_and_plow) before converting cleared land into farmland' };
   }
 
@@ -386,11 +395,14 @@ export function convertClearedToFarm(state, x, y) {
     fertility,
     outputFoodPerMonth,
     plantedTick: state.tick || 0,
+    factionId: ownerId,
   };
   tile.building = { type: 'field', farmland: true };
 
-  const h10 = ensureHistory10kState(state);
-  h10.farmTiles = (h10.farmTiles || 0) + 1;
+  if (ownerId === 1) {
+    const h10 = ensureHistory10kState(state);
+    h10.farmTiles = (h10.farmTiles || 0) + 1;
+  }
   return { ok: true, farmland: tile.farmland };
 }
 
@@ -405,13 +417,17 @@ export function tickAgricultureAndPopulation(state) {
   const map = state && state.map;
   if (!h10 || !map) return null;
 
+  const playerFaction = Array.isArray(state.civFactions) ? state.civFactions.find((f) => f && f.id === 1) : null;
+  const playerTechs = Array.isArray(playerFaction?.unlockedTechs) ? playerFaction.unlockedTechs : [];
+  const techFarmMult = (playerTechs.includes('irrigation_canals') ? 1.25 : 1) * (playerTechs.includes('crop_rotation') ? 1.25 : 1);
+  const oxFarmMult = livestockFarmMult(playerFaction) * techFarmMult;
   let farmTiles = 0;
   let foodProduced = consumeSettlementDeliveries(state); // food carried to the settlement by carts/trains
   for (let i = 0; i < map.tiles.length; i++) {
     const f = map.tiles[i]?.farmland;
-    if (f) {
+    if (f && (!f.factionId || f.factionId === 1)) {
       farmTiles++;
-      foodProduced += f.outputFoodPerMonth || 10;
+      foodProduced += Math.round((f.outputFoodPerMonth || 10) * oxFarmMult);
     }
   }
 
@@ -494,6 +510,12 @@ export function advanceHistoryYear(state) {
       era: currentEra,
       gated: true,
     };
+  }
+  // Discoveries, not the calendar, open an age: the years wait at the boundary until the people are ready.
+  const player = isCampaign && h10.techLocks ? state.civFactions.find((f) => f?.id === 1) : null;
+  const age = eraIndexForYear(h10.historicalYear); // the Stone Age has its own rule above
+  if (player && age > 0 && eraIndexForYear(nextYear) > age && !campaignAgeGate({ eraIndex: age, unlockedTechs: player.unlockedTechs }).ok) {
+    return { year: h10.historicalYear, label: formatHistoryYear(h10.historicalYear), era, gated: true };
   }
   h10.historicalYear = nextYear;
   const nextEra = historyEraForYear(h10.historicalYear);

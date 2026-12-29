@@ -21,6 +21,7 @@ import { CIV_BUILDING_BY_ID, CIV_BUILDINGS, CIV_UNIT_BY_ID, CIV_UNIT_TYPES } fro
 import { CIV_WEAPONS } from '../civ/civWeapons.js';
 import { CIV_SKILLS } from '../civ/civSkills.js';
 import { CIV_CIVICS, CIV_UPGRADES } from '../civ/civCivics.js';
+import { LIVESTOCK } from '../civ/livestock.js';
 import { FACTORY_RECIPES } from '../industry/factoryRecipes.js';
 import { UNLOCKS } from './unlocks.js';
 
@@ -266,6 +267,19 @@ for (const u of CIV_UPGRADES) {
   });
 }
 
+// 9. Animals a people can tame and breed once the technology is known
+for (const a of Object.values(LIVESTOCK)) {
+  registerItem('upgrades', {
+    id: 'livestock_' + a.id,
+    name: 'Tame & breed: ' + a.name,
+    category: 'livestock',
+    eraId: campaignTechById.get(a.tech)?.eraId || 'stone_age',
+    techReq: a.tech,
+    effects: a.effects,
+    desc: 'Tame a wild one, then breed more at an Animal Pen.',
+  });
+}
+
 // Freeze buckets
 const EMPTY_UNLOCKS = Object.freeze(
   Object.fromEntries(UNLOCK_DOMAINS.map((d) => [d.id, Object.freeze([])])),
@@ -327,6 +341,24 @@ export function isItemUnlocked(unlockedTechIdsOrFaction, domain, itemId, current
     : (Number.isFinite(unlockedTechIdsOrFaction?.eraIndex) ? unlockedTechIdsOrFaction.eraIndex : null);
   if (eraIdx !== null && eraIdx < req.eraIndex) return false;
   return true;
+}
+
+/**
+ * Gate helper returning `{ ok: true }` or `{ ok: false, reason, tech }` so HUDs can name the tech.
+ */
+export function checkItemGate(unlockedTechIdsOrFaction, domain, itemId, currentEraIndex = null) {
+  const req = getItemRequirement(domain, itemId);
+  if (!req) return { ok: false, reason: 'unknown_item', tech: null };
+  if (req.starter) return { ok: true, tech: null };
+  const set = toTechSet(unlockedTechIdsOrFaction);
+  if (!set.has(req.techReq)) return { ok: false, reason: 'tech_locked', tech: req.techReq };
+  const eraIdx = currentEraIndex !== null
+    ? currentEraIndex
+    : (Number.isFinite(unlockedTechIdsOrFaction?.eraIndex) ? unlockedTechIdsOrFaction.eraIndex : null);
+  if (eraIdx !== null && eraIdx < req.eraIndex) {
+    return { ok: false, reason: 'era_locked', tech: req.techReq, eraIndex: req.eraIndex };
+  }
+  return { ok: true, tech: req.techReq };
 }
 
 /**

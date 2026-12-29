@@ -4,7 +4,9 @@
  */
 import { getPaintedBuilding } from '../core/paintedSprites.js';
 import { getStaticSprite } from '../core/staticSprites.js';
-import { drawCivBuildingModel } from './civBuildingModels.js';
+import { drawCivBuildingModel, skipLegacyPainted } from './civBuildingModels.js';
+import { drawFoundation } from './buildingFoundation.js';
+import { facingFor } from './gateFacing.js';
 import { PIXEL_UNITS, pixelImage } from './pixelSprites.js';
 
 const BAKE_SCALE = 2; // canvas px per model unit
@@ -44,35 +46,87 @@ function trim(img) {
   return { source: cv, w, h, x0, y0 };
 }
 
-/** Draws a building site or damaged building on the GPU; false = the caller keeps its own path. */
-export function gpuAddBuildingState(gi, item, teamColor, timeSec, visualScale) {
+const FOUNDATION_END = 0.34, SECOND_STEP = 0.17;
+
+/** Picture of a site below a third built, for a building that has a painted picture; else null. */
+function foundationLook(item, teamColor, visualScale) {
   const b = item?.entity;
-  if (!gi || !b || !(item.zoom > 0) || typeof OffscreenCanvas === 'undefined') return false;
-  const look = buildingStateLook(b.completed === false ? Math.min(0.99, item.constructionPct ?? 0) : item.constructionPct, item.hpPct, timeSec);
-  if (!look) return false;
-  const typeId = b.typeId || b.id || 'mud_hut';
+  if (!b || typeof OffscreenCanvas === 'undefined') return null;
+  const pct = b.completed === false ? Math.min(0.99, item.constructionPct ?? 0) : item.constructionPct ?? 1;
+  if (!(pct < FOUNDATION_END)) return null;
   const era = Math.max(0, Math.min(7, Number.isFinite(item.eraIndex) ? item.eraIndex : 0));
-  const fw = Number(item.bw) || 0, fh = Number(item.bh) || 0;
-  const units = SIZE / BAKE_SCALE * visualScale, artPx = Math.round(units / PIXEL_UNITS);
-  // art still loading is baked under its own key and replaced once the picture is there
-  const art = (getPaintedBuilding(typeId, era) ? 'p' : '') + (getStaticSprite('buildings', typeId, 0, era) ? 's' : '');
-  const key = ['pxd:site', typeId, era, teamColor, fw + 'x' + fh, art, look.key, look.frame].join(':');
-  let cut = null;
-  const slot = gi.getSlot(key, () => {
+  const { typeId, mirror } = facingFor(b.typeId || b.id || 'mud_hut', era, item.gateAxis);
+  const entry = skipLegacyPainted(typeId, era) || getStaticSprite('buildings', typeId, 0, era) ? null : getPaintedBuilding(typeId, era);
+  if (!entry) return null;
+  const fw = Number(item.bw) || 0, fh = Number(item.bh) || 0, step = pct < SECOND_STEP ? 0 : 1;
+  const units = SIZE / BAKE_SCALE * visualScale;
+  const key = ['pxd:found', typeId, era, teamColor, fw + 'x' + fh, entry.src, step, mirror ? 'm' : ''].join(':');
+  const bake = () => {
     const cv = new OffscreenCanvas(SIZE, SIZE), c = cv.getContext('2d');
     if (!c) return null;
-    drawCivBuildingModel(c, b, {
-      x: BASE_X, y: BASE_Y, scale: BAKE_SCALE, eraIndex: era, nightAlpha: 0, timeSec: look.frame / FIRE_FPS, teamColor,
-      constructionPct: look.pct, hpPct: look.hp, footprint: { w: fw, h: fh }, slopeDrop: 0, isTraining: false,
-      skipGroundShadow: true, skipProgressBar: true, solidSmoke: true,
-    });
+    if (mirror) { c.translate(2 * BASE_X, 0); c.scale(-1, 1); }
+    drawFoundation(c, { entry, fw, fh, era, teamColor, step, x: BASE_X, y: BASE_Y, scale: BAKE_SCALE, visualScale });
     const img = pixelImage(cv, units, units);
-    return (cut = img && trim(img));
-  });
+    return img && trim(img);
+  };
+  return { key, bake, artPx: Math.round(units / PIXEL_UNITS) };
+}
+
+const canvasSites = new Map();
+/** The same foundation picture for the Canvas2D renderer; false = not a foundation. */
+export function drawFoundationCanvas(ctx, item, teamColor, visualScale) {
+  const look = foundationLook(item, teamColor, visualScale);
+  if (!look) return false;
+  let cut = canvasSites.get(look.key);
+  if (!cut) {
+    if (canvasSites.size > 64) canvasSites.clear();
+    canvasSites.set(look.key, cut = look.bake());
+  }
+  if (!cut) return false;
+  const k = PIXEL_UNITS * item.zoom;
+  const smooth = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(cut.source, item.sx - (look.artPx * BASE_X / SIZE - cut.x0) * k, item.sy - (look.artPx * BASE_Y / SIZE - cut.y0) * k, cut.w * k, cut.h * k);
+  ctx.imageSmoothingEnabled = smooth;
+  return true;
+}
+
+function pushSite(gi, item, key, artPx, bake) {
+  let cut = null;
+  const slot = gi.getSlot(key, () => (cut = bake()));
   if (!slot) return false;
   if (cut) trims.set(slot, { x: artPx * BASE_X / SIZE - cut.x0, y: artPx * BASE_Y / SIZE - cut.y0 });
   const at = trims.get(slot);
   if (!at) return false;
   const k = PIXEL_UNITS * item.zoom;
   return gi.push(slot, item.sx, item.sy, slot.w * k, slot.h * k, at.x / slot.w, at.y / slot.h);
+}
+
+/** Draws a building site or damaged building on the GPU; false = the caller keeps its own path. */
+export function gpuAddBuildingState(gi, item, teamColor, timeSec, visualScale) {
+  const b = item?.entity;
+  if (!gi || !b || !(item.zoom > 0) || typeof OffscreenCanvas === 'undefined') return false;
+  const site = foundationLook(item, teamColor, visualScale);
+  if (site) return pushSite(gi, item, site.key, site.artPx, site.bake);
+  const look = buildingStateLook(b.completed === false ? Math.min(0.99, item.constructionPct ?? 0) : item.constructionPct, item.hpPct, timeSec);
+  if (!look) return false;
+  const era = Math.max(0, Math.min(7, Number.isFinite(item.eraIndex) ? item.eraIndex : 0));
+  const { typeId, mirror } = facingFor(b.typeId || b.id || 'mud_hut', era, item.gateAxis);
+  const fw = Number(item.bw) || 0, fh = Number(item.bh) || 0;
+  const units = SIZE / BAKE_SCALE * visualScale, artPx = Math.round(units / PIXEL_UNITS);
+  // art still loading is baked under its own key and replaced once the picture is there
+  const art = (getPaintedBuilding(typeId, era) ? 'p' : '') + (getStaticSprite('buildings', typeId, 0, era) ? 's' : '');
+  const key = ['pxd:site', typeId, era, teamColor, fw + 'x' + fh, art, look.key, look.frame, mirror ? 'm' : ''].join(':');
+  return pushSite(gi, item, key, artPx, () => {
+    const cv = new OffscreenCanvas(SIZE, SIZE), c = cv.getContext('2d');
+    if (!c) return null;
+    if (mirror) { c.translate(2 * BASE_X, 0); c.scale(-1, 1); }
+    drawCivBuildingModel(c, { ...b, typeId }, {
+      x: BASE_X, y: BASE_Y, scale: BAKE_SCALE, eraIndex: era, nightAlpha: 0, timeSec: look.frame / FIRE_FPS, teamColor,
+      constructionPct: look.pct, hpPct: look.hp, footprint: { w: fw, h: fh }, slopeDrop: 0, isTraining: false,
+      skipGroundShadow: true, skipProgressBar: true, solidSmoke: true,
+    });
+    const img = pixelImage(cv, units, units);
+    return img && trim(img);
+  });
 }

@@ -172,10 +172,18 @@ export function newGameMapgenSelection(rememberedSettings = {}, storedMapgen = l
  * @returns {T}
  */
 export function carryOverNewGameSettings(opts, remembered) {
-  if (!remembered || !Object.keys(remembered).length) return opts;
+  const hasSettings = remembered && Object.keys(remembered).length > 0;
+  const applyRivals = opts && !opts.editor && opts.scenario === SINGULARITY_SCENARIO_ID && opts.rivals === undefined && !opts.multiplayer;
+  const savedRivals = applyRivals ? loadNewGameRivals() : null;
+  const needsRivals = !!(savedRivals && savedRivals.rivals > 0);
+  if (!hasSettings && !needsRivals) return opts;
   if (!opts || opts.editor) return opts;
-  const settings = { ...remembered, ...(opts.settings || {}) };
-  return { ...opts, settings };
+  const out = hasSettings ? { ...opts, settings: { ...remembered, ...(opts.settings || {}) } } : { ...opts };
+  if (needsRivals) {
+    out.rivals = savedRivals.rivals;
+    if (out.rivalDifficulty === undefined) out.rivalDifficulty = savedRivals.rivalDifficulty;
+  }
+  return out;
 }
 
 /** Browser key of the remembered play style (only 'singularity' remains: the one game). */
@@ -215,4 +223,72 @@ export function savePlayStyle(style) {
  */
 export function playStyleSettings(style) {
   return {};
+}
+
+/** localStorage key for remembered campaign rival count and difficulty (browser-only). */
+export const NEW_GAME_RIVALS_KEY = 'tt.newGameRivals';
+export const RIVAL_COUNTS = Object.freeze([0, 1, 2, 3]);
+export const RIVAL_DIFFICULTIES = Object.freeze(['easy', 'normal', 'hard']);
+export const DEFAULT_RIVALS = Object.freeze({ rivals: 0, rivalDifficulty: 'normal' });
+
+/**
+ * Parse stored rival options. Drops invalid JSON or out-of-range values.
+ * @param {string|null|undefined} raw
+ * @returns {{ rivals: number, rivalDifficulty: 'easy'|'normal'|'hard' }}
+ */
+export function parseNewGameRivals(raw) {
+  if (!raw) return { ...DEFAULT_RIVALS };
+  let o;
+  try { o = JSON.parse(raw); } catch { return { ...DEFAULT_RIVALS }; }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return { ...DEFAULT_RIVALS };
+  const n = Number(o.rivals);
+  const rivals = RIVAL_COUNTS.includes(n) ? n : DEFAULT_RIVALS.rivals;
+  const diff = String(o.rivalDifficulty || o.difficulty || '').toLowerCase();
+  const rivalDifficulty = RIVAL_DIFFICULTIES.includes(diff) ? diff : DEFAULT_RIVALS.rivalDifficulty;
+  return { rivals, rivalDifficulty };
+}
+
+/** @returns {{ rivals: number, rivalDifficulty: 'easy'|'normal'|'hard' }} */
+export function loadNewGameRivals() {
+  try {
+    return parseNewGameRivals(typeof localStorage === 'undefined' ? null : localStorage.getItem(NEW_GAME_RIVALS_KEY));
+  } catch {
+    return { ...DEFAULT_RIVALS };
+  }
+}
+
+/** Remember campaign rival count and difficulty for future new games. */
+export function saveNewGameRivals(opts) {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const n = Number(opts && opts.rivals);
+    const rivals = RIVAL_COUNTS.includes(n) ? n : DEFAULT_RIVALS.rivals;
+    const diff = String((opts && (opts.rivalDifficulty || opts.difficulty)) || '').toLowerCase();
+    const rivalDifficulty = RIVAL_DIFFICULTIES.includes(diff) ? diff : DEFAULT_RIVALS.rivalDifficulty;
+    localStorage.setItem(NEW_GAME_RIVALS_KEY, JSON.stringify({ rivals, rivalDifficulty }));
+  } catch {
+    // storage unavailable or full
+  }
+}
+
+/**
+ * Parse URL query parameters `?rivals=N&difficulty=easy|normal|hard`.
+ * Only includes fields explicitly present and valid in the query string.
+ * @param {URLSearchParams} q
+ * @returns {{ rivals?: number, rivalDifficulty?: 'easy'|'normal'|'hard' }}
+ */
+export function parseRivalQuery(q) {
+  const out = {};
+  if (!q || typeof q.get !== 'function') return out;
+  const rawR = q.get('rivals');
+  if (rawR !== null && rawR !== '') {
+    const n = Number(rawR);
+    if (Number.isInteger(n) && RIVAL_COUNTS.includes(n)) out.rivals = n;
+  }
+  const rawD = q.get('difficulty') ?? q.get('rivalDifficulty');
+  if (rawD !== null && rawD !== '') {
+    const d = String(rawD).toLowerCase();
+    if (RIVAL_DIFFICULTIES.includes(d)) out.rivalDifficulty = d;
+  }
+  return out;
 }

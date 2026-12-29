@@ -36,28 +36,41 @@ struct Vertex { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location
 @fragment fn fs_world(v: Vertex) -> @location(0) vec4f {
   let pixel = vec2i(v.pos.xy);
   let src = textureLoad(scene, pixel, 0).rgb;
-  let y = dot(src, vec3f(0.26, 0.63, 0.11));
+  let luma = vec3f(0.26, 0.63, 0.11);
+  let y = dot(src, luma);
   let lit = smoothstep(0.26, 0.72, y);
   let warm = clamp((src.r - src.b) * 1.7, 0.0, 1.0);
   // Daylight: soften local chroma, cool the occluded planes, lift sunlit ones.
   let base = mix(vec3f(y), src, 0.82);
   let day = base * mix(vec3f(0.91,0.97,1.04), vec3f(1.08,1.04,0.99), lit)
           + mix(g.sky.rgb, g.white.rgb, lit) * (0.065 - 0.04 * lit);
-  // A value ramp through slate, plum and rose instead of orange over black.
-  let cool = mix(g.shadow.rgb, g.sky.rgb, y);
-  let rose = mix(g.bounce.rgb, g.key.rgb, smoothstep(0.34, 0.76, y));
-  let sunset = mix(cool, mix(rose, g.white.rgb, smoothstep(0.68, 1.0, y)), lit)
-             + (src - y) * 0.28;
+  let twilight = g.weights.x;
+  let night = g.weights.y;
+  let daylight = max(0.0, 1.0 - twilight - night);
+  let fill = mix(g.shadow.rgb, g.sky.rgb, y);
+  // Low sun lights the material rather than replacing it with a value ramp.
+  // Sky reaches the shaded planes; the last warm light stays on bright edges.
+  let exposure = smoothstep(0.19, 0.72, y + 0.05 * warm - 0.25 * night);
+  let shade = base * (0.27 + 0.65 * g.sky.rgb) + 0.32 * fill;
+  let directSun = base * (0.32 + 0.88 * g.key.rgb) + 0.075 * g.key.rgb;
+  let lowSun = mix(shade, directSun, exposure);
+  let twilightLight = mix(lowSun, g.white.rgb, smoothstep(0.74, 1.0, y));
   // Moonlit materials vary in value and blue/violet hue, never in local green.
   let foliage = max(0.0, src.g - src.r);
   let water = max(0.0, src.b - src.r);
-  let moon = mix(g.shadow.rgb, g.sky.rgb, y) + vec3f(0.38,0.47,0.31) * y*y*y
+  let moon = fill + vec3f(0.38,0.47,0.31) * y*y*y
            + vec3f(0.19,0.008,0.038) * warm * y
            + vec3f(-0.22,0.02,0.31) * foliage + vec3f(0.03,0.10,0.48) * water;
-  var rgb = day * max(0.0, 1.0 - g.weights.x - g.weights.y)
-          + sunset * g.weights.x + moon * g.weights.y;
+  // When amber and blue overlap, follow the sky hue through the midtones
+  // (cool teal at dawn, rose at sunset) instead of cancelling to grey.
+  let skyTint = g.sky.rgb - vec3f(dot(g.sky.rgb, luma));
+  let reflected = skyTint * (1.0 - exposure) * y * twilight * night;
+  var rgb = day * daylight + twilightLight * twilight + moon * night + reflected;
   if (g.weights.z > 0.0) {
-    let lamp = textureLoad(lights, pixel, 0).rg * g.weights.z;
+    let lamp = textureLoad(lights, pixel, 0).rg;
+    // Fade in the whole pool: scaling the mask turned bright cores into
+    // dark purple shadows while the lamps were coming on.
+    let unlit = rgb;
     // Reflected light stays purple in the shadows. Only illuminated planes
     // traverse the red-magenta bridge to orange and a peach relative white.
     let bounce = mix(g.shadow.rgb, g.bounce.rgb, y * 1.30);
@@ -68,7 +81,7 @@ struct Vertex { @builtin(position) pos: vec4f, @location(0) uv: vec2f, @location
     let bridge = mix(g.shadow.rgb, vec3f(0.87,0.23,0.40), y);
     rgb = mix(rgb, bridge, smoothstep(0.0,0.52,direct));
     rgb = mix(rgb, fire, smoothstep(0.18,1.0,direct));
-    rgb = mix(rgb, g.white.rgb, lamp.y);
+    rgb = mix(unlit, mix(rgb, g.white.rgb, lamp.y), g.weights.z);
   }
   let edge = v.uv * 2.0 - 1.0;
   return vec4f(rgb * (1.0 - g.weights.w * smoothstep(0.45,2.0,dot(edge,edge))), 1);

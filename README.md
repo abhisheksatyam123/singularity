@@ -62,7 +62,34 @@ sudo tailscale serve --bg 8080                  # https://<host>.<tailnet>.ts.ne
 `tailscale serve` needs root once (`sudo tailscale set --operator=$USER` avoids that later) and HTTPS
 certificates enabled in the tailnet admin console. See [`docs/DEPLOY.md`](docs/DEPLOY.md#tailscale--lan-hosting).
 
-## How to play
+## Singularity campaign
+
+Choose **0–3 rivals** and a difficulty in New Game. Gather food and wood, then use the Tech Tree to open new
+skills, equipment and buildings. Research **Bronze Metallurgy** to leave the Stone Age. Later advances require
+three discoveries from the current age; you can return to earlier branches.
+
+For livestock, research **Fire Hearths** for dogs, **Agriculture & Oxen** for oxen, then **Horse Taming** for horses.
+Select a villager, tap a wild animal and choose **Tame**. Once you own one of that species, you can breed more
+at an Animal Pen. Breeding takes food and time, with no ownership cap. Mounted recruits use livestock.
+
+### Headless testing
+
+Run from the project root with Bun. The match runner drives both sides by default, without a browser or GPU.
+
+```sh
+bun tools/headless-match.mjs --seed 1 --rivals 1 --ticks 65000
+bun tools/headless-match.mjs --seed 1 --rivals 2 --start-age 6 --ticks 20000 --json
+bun test ./tests/headless-match.test.js ./tests/civ-tech-walk.test.js ./tests/sprite-coverage.test.js
+```
+
+Omit `--start-age` for normal progression. Supplying an age index (0–7) sets up a test with earlier technologies,
+buildings and supplies. The runner records the first victory but keeps simulating to the requested tick count.
+Use `--passive-player` to defend without raiding, `--swap-sides` to trade starting positions, or `--help` for options.
+
+To check the actual sprites, run the development server on port 8466 and use `bun tools/sprite-gallery.mjs --out gallery`
+with Playwright Chromium installed. The gallery checks units, work and combat clips, corpses and building states across all ages.
+
+## Transport gameplay
 1. Open **Help** in the toolbar for the in-game tutorial.
 2. Find a Coal Mine and a Power Station (Industries window or the minimap).
 3. Build a **Rail Station** next to each (the highlighted area is the catchment).

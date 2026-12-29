@@ -3,6 +3,7 @@
  * Campaign construction money: a job is paid when queued (money + stockpile goods) and exactly what was
  * charged comes back at most once, through cancel, undo, failure or overlap.
  */
+import { grantEpochTechs } from './campaign-techs.mjs';
 import { Game } from '../js/simulation/core/game.js';
 import { syncCampaignCivEra } from '../js/simulation/civ/economy/campaignCiv.js';
 import { HISTORY_10K_ERAS } from '../js/config/progression/history10k.js';
@@ -18,6 +19,7 @@ function campaign(era) {
   const s = g.state;
   s.history10k.eraId = HISTORY_10K_ERAS[era].id;
   s.history10k.historicalYear = HISTORY_10K_ERAS[era].startYear;
+  grantEpochTechs(s);
   syncCampaignCivEra(s);
   return g;
 }

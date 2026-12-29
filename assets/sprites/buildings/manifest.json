@@ -8,13 +8,43 @@
       "eras": {
         "0": "assets/sprites/buildings/stone/civic_center_v2.png",
         "1": "assets/sprites/buildings/bronze/civic_center.png",
-        "3": "assets/sprites/buildings/medieval/civic_center.png"
+        "3": "assets/sprites/buildings/medieval/civic_center.png",
+        "2": "assets/sprites/buildings/iron/civic_center.png",
+        "4": "assets/sprites/buildings/gunpowder/civic_center.png",
+        "5": "assets/sprites/buildings/industrial/civic_center.png",
+        "6": "assets/sprites/buildings/modern/civic_center.png",
+        "7": "assets/sprites/buildings/ai/civic_center.png"
       },
       "eraFraming": {
         "0": {
           "anchorX": 0.4991,
           "anchorY": 0.6208,
           "scale": 0.235
+        },
+        "2": {
+          "anchorX": 0.5,
+          "anchorY": 0.7361,
+          "scale": 0.347222
+        },
+        "4": {
+          "anchorX": 0.5,
+          "anchorY": 0.7361,
+          "scale": 0.347222
+        },
+        "5": {
+          "anchorX": 0.5,
+          "anchorY": 0.7361,
+          "scale": 0.347222
+        },
+        "6": {
+          "anchorX": 0.5,
+          "anchorY": 0.7361,
+          "scale": 0.347222
+        },
+        "7": {
+          "anchorX": 0.5,
+          "anchorY": 0.7361,
+          "scale": 0.347222
         }
       }
     },
@@ -25,13 +55,49 @@
       "scale": 0.232,
       "eras": {
         "0": "assets/sprites/buildings/stone/mud_hut_v2.png",
-        "1": "assets/sprites/buildings/stone/mud_hut.png"
+        "1": "assets/sprites/buildings/stone/mud_hut.png",
+        "2": "assets/sprites/buildings/iron/mud_hut.png",
+        "3": "assets/sprites/buildings/gunpowder/mud_hut.png",
+        "4": "assets/sprites/buildings/gunpowder/mud_hut.png",
+        "5": "assets/sprites/buildings/industrial/mud_hut.png",
+        "6": "assets/sprites/buildings/modern/mud_hut.png",
+        "7": "assets/sprites/buildings/ai/mud_hut.png"
       },
       "eraFraming": {
         "0": {
           "anchorX": 0.4987,
           "anchorY": 0.6955,
           "scale": 0.1434
+        },
+        "2": {
+          "anchorX": 0.5,
+          "anchorY": 0.7167,
+          "scale": 0.347222
+        },
+        "3": {
+          "anchorX": 0.5,
+          "anchorY": 0.7167,
+          "scale": 0.347222
+        },
+        "4": {
+          "anchorX": 0.5,
+          "anchorY": 0.7167,
+          "scale": 0.347222
+        },
+        "5": {
+          "anchorX": 0.5,
+          "anchorY": 0.7167,
+          "scale": 0.347222
+        },
+        "6": {
+          "anchorX": 0.5,
+          "anchorY": 0.7167,
+          "scale": 0.347222
+        },
+        "7": {
+          "anchorX": 0.5,
+          "anchorY": 0.7167,
+          "scale": 0.347222
         }
       }
     },
@@ -43,13 +109,43 @@
       "eras": {
         "0": "assets/sprites/buildings/stone/reed_granary.png",
         "1": "assets/sprites/buildings/stone/granary.png",
-        "3": "assets/sprites/buildings/medieval/granary.png"
+        "3": "assets/sprites/buildings/medieval/granary.png",
+        "2": "assets/sprites/buildings/iron/granary.png",
+        "4": "assets/sprites/buildings/industrial/granary.png",
+        "5": "assets/sprites/buildings/industrial/granary.png",
+        "6": "assets/sprites/buildings/modern/granary.png",
+        "7": "assets/sprites/buildings/ai/granary.png"
       },
       "eraFraming": {
         "0": {
           "anchorX": 0.499,
           "anchorY": 0.6587,
           "scale": 0.2232
+        },
+        "2": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "4": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "5": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "6": {
+          "anchorX": 0.5,
+          "anchorY": 0.729167,
+          "scale": 0.347222
+        },
+        "7": {
+          "anchorX": 0.5,
+          "anchorY": 0.729167,
+          "scale": 0.347222
         }
       }
     },
@@ -59,7 +155,45 @@
       "anchorY": 0.742,
       "scale": 0.276,
       "eras": {
-        "0": "assets/sprites/buildings/stone/lumber_camp.png"
+        "0": "assets/sprites/buildings/stone/lumber_camp.png",
+        "2": "assets/sprites/buildings/iron/lumber_camp.png",
+        "3": "assets/sprites/buildings/iron/lumber_camp.png",
+        "4": "assets/sprites/buildings/industrial/lumber_camp.png",
+        "5": "assets/sprites/buildings/industrial/lumber_camp.png",
+        "6": "assets/sprites/buildings/modern/lumber_camp.png",
+        "7": "assets/sprites/buildings/ai/lumber_camp.png"
+      },
+      "eraFraming": {
+        "2": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "3": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "4": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "5": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "6": {
+          "anchorX": 0.5,
+          "anchorY": 0.729167,
+          "scale": 0.347222
+        },
+        "7": {
+          "anchorX": 0.5,
+          "anchorY": 0.729167,
+          "scale": 0.347222
+        }
       }
     },
     "barracks": {
@@ -69,14 +203,49 @@
       "scale": 0.283,
       "eras": {
         "0": "assets/sprites/buildings/stone/barracks_v2.png",
-        "1": "assets/sprites/buildings/bronze/barracks.png",
-        "3": "assets/sprites/buildings/medieval/barracks.png"
+        "1": "assets/sprites/buildings/bronze/training_ground.png",
+        "3": "assets/sprites/buildings/medieval/barracks.png",
+        "2": "assets/sprites/buildings/iron/barracks.png",
+        "4": "assets/sprites/buildings/gunpowder/barracks.png",
+        "5": "assets/sprites/buildings/industrial/barracks.png",
+        "6": "assets/sprites/buildings/modern/barracks.png",
+        "7": "assets/sprites/buildings/ai/barracks.png"
       },
       "eraFraming": {
         "0": {
           "anchorX": 0.4991,
           "anchorY": 0.6165,
           "scale": 0.2307
+        },
+        "1": {
+          "anchorX": 0.5,
+          "anchorY": 0.666667,
+          "scale": 0.347222
+        },
+        "2": {
+          "anchorX": 0.5,
+          "anchorY": 0.6667,
+          "scale": 0.347222
+        },
+        "4": {
+          "anchorX": 0.5,
+          "anchorY": 0.6667,
+          "scale": 0.347222
+        },
+        "5": {
+          "anchorX": 0.5,
+          "anchorY": 0.6667,
+          "scale": 0.347222
+        },
+        "6": {
+          "anchorX": 0.5,
+          "anchorY": 0.6667,
+          "scale": 0.347222
+        },
+        "7": {
+          "anchorX": 0.5,
+          "anchorY": 0.6667,
+          "scale": 0.347222
         }
       }
     },
@@ -88,13 +257,37 @@
       "eras": {
         "0": "assets/sprites/buildings/stone/earth_pit.png",
         "1": "assets/sprites/buildings/stone/storage_pit.png",
-        "3": "assets/sprites/buildings/medieval/storage_pit.png"
+        "3": "assets/sprites/buildings/medieval/storage_pit.png",
+        "4": "assets/sprites/buildings/gunpowder/storage_pit.png",
+        "5": "assets/sprites/buildings/gunpowder/storage_pit.png",
+        "6": "assets/sprites/buildings/modern/storage_pit.png",
+        "7": "assets/sprites/buildings/ai/storage_pit.png"
       },
       "eraFraming": {
         "0": {
           "anchorX": 0.4989,
           "anchorY": 0.6487,
           "scale": 0.225
+        },
+        "4": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "5": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "6": {
+          "anchorX": 0.5,
+          "anchorY": 0.729167,
+          "scale": 0.347222
+        },
+        "7": {
+          "anchorX": 0.5,
+          "anchorY": 0.729167,
+          "scale": 0.347222
         }
       }
     },
@@ -106,13 +299,37 @@
       "eras": {
         "0": "assets/sprites/buildings/stone/watch_tower_v2.png",
         "1": "assets/sprites/buildings/bronze/watch_tower.png",
-        "3": "assets/sprites/buildings/medieval/watch_tower.png"
+        "3": "assets/sprites/buildings/medieval/watch_tower.png",
+        "4": "assets/sprites/buildings/gunpowder/watch_tower.png",
+        "5": "assets/sprites/buildings/gunpowder/watch_tower.png",
+        "6": "assets/sprites/buildings/modern/watch_tower.png",
+        "7": "assets/sprites/buildings/ai/watch_tower.png"
       },
       "eraFraming": {
         "0": {
           "anchorX": 0.4981,
           "anchorY": 0.8056,
           "scale": 0.199
+        },
+        "4": {
+          "anchorX": 0.5,
+          "anchorY": 0.8276,
+          "scale": 0.347222
+        },
+        "5": {
+          "anchorX": 0.5,
+          "anchorY": 0.8276,
+          "scale": 0.347222
+        },
+        "6": {
+          "anchorX": 0.5,
+          "anchorY": 0.8276,
+          "scale": 0.347222
+        },
+        "7": {
+          "anchorX": 0.5,
+          "anchorY": 0.8276,
+          "scale": 0.347222
         }
       }
     },
@@ -141,16 +358,91 @@
       "scale": 0.27,
       "eras": {
         "1": "assets/sprites/buildings/bronze/storage_depot.png",
-        "3": "assets/sprites/buildings/medieval/storage_depot.png"
+        "3": "assets/sprites/buildings/medieval/storage_depot.png",
+        "2": "assets/sprites/buildings/iron/storage_depot.png",
+        "4": "assets/sprites/buildings/industrial/storage_depot.png",
+        "5": "assets/sprites/buildings/industrial/storage_depot.png",
+        "6": "assets/sprites/buildings/modern/storage_depot.png",
+        "7": "assets/sprites/buildings/ai/storage_depot.png"
+      },
+      "eraFraming": {
+        "2": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "4": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "5": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "6": {
+          "anchorX": 0.5,
+          "anchorY": 0.729167,
+          "scale": 0.347222
+        },
+        "7": {
+          "anchorX": 0.5,
+          "anchorY": 0.729167,
+          "scale": 0.347222
+        }
       }
     },
     "bronze_smithy": {
-      "src": "assets/sprites/buildings/bronze/bronze_smithy.png",
+      "src": "assets/sprites/buildings/bronze/foundry.png",
       "anchorX": 0.5,
       "anchorY": 0.742,
       "scale": 0.27,
       "eras": {
-        "1": "assets/sprites/buildings/bronze/bronze_smithy.png"
+        "1": "assets/sprites/buildings/bronze/foundry.png",
+        "2": "assets/sprites/buildings/iron/bronze_smithy.png",
+        "3": "assets/sprites/buildings/iron/bronze_smithy.png",
+        "4": "assets/sprites/buildings/industrial/bronze_smithy.png",
+        "5": "assets/sprites/buildings/industrial/bronze_smithy.png",
+        "6": "assets/sprites/buildings/modern/bronze_smithy.png",
+        "7": "assets/sprites/buildings/ai/bronze_smithy.png"
+      },
+      "eraFraming": {
+        "1": {
+          "anchorX": 0.5,
+          "anchorY": 0.690476,
+          "scale": 0.347222
+        },
+        "2": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "3": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "4": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "5": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "6": {
+          "anchorX": 0.5,
+          "anchorY": 0.729167,
+          "scale": 0.347222
+        },
+        "7": {
+          "anchorX": 0.5,
+          "anchorY": 0.729167,
+          "scale": 0.347222
+        }
       }
     },
     "pottery_kiln": {
@@ -177,7 +469,33 @@
       "anchorY": 0.78,
       "scale": 0.28,
       "eras": {
-        "1": "assets/sprites/buildings/bronze/mudbrick_wall.png"
+        "1": "assets/sprites/buildings/bronze/mudbrick_wall.png",
+        "4": "assets/sprites/buildings/gunpowder/mudbrick_wall.png",
+        "5": "assets/sprites/buildings/gunpowder/mudbrick_wall.png",
+        "6": "assets/sprites/buildings/modern/mudbrick_wall.png",
+        "7": "assets/sprites/buildings/ai/mudbrick_wall.png"
+      },
+      "eraFraming": {
+        "4": {
+          "anchorX": 0.5,
+          "anchorY": 0.7167,
+          "scale": 0.347222
+        },
+        "5": {
+          "anchorX": 0.5,
+          "anchorY": 0.7167,
+          "scale": 0.347222
+        },
+        "6": {
+          "anchorX": 0.5,
+          "anchorY": 0.7167,
+          "scale": 0.347222
+        },
+        "7": {
+          "anchorX": 0.5,
+          "anchorY": 0.7167,
+          "scale": 0.347222
+        }
       }
     },
     "wall_gate": {
@@ -186,16 +504,49 @@
       "anchorY": 0.78,
       "scale": 0.27,
       "eras": {
-        "1": "assets/sprites/buildings/bronze/wall_gate.png"
+        "1": "assets/sprites/buildings/bronze/wall_gate.png",
+        "4": "assets/sprites/buildings/gunpowder/wall_gate.png",
+        "5": "assets/sprites/buildings/gunpowder/wall_gate.png",
+        "6": "assets/sprites/buildings/modern/wall_gate.png",
+        "7": "assets/sprites/buildings/ai/wall_gate.png"
+      },
+      "eraFraming": {
+        "4": {
+          "anchorX": 0.5,
+          "anchorY": 0.7167,
+          "scale": 0.347222
+        },
+        "5": {
+          "anchorX": 0.5,
+          "anchorY": 0.7167,
+          "scale": 0.347222
+        },
+        "6": {
+          "anchorX": 0.5,
+          "anchorY": 0.7167,
+          "scale": 0.347222
+        },
+        "7": {
+          "anchorX": 0.5,
+          "anchorY": 0.7167,
+          "scale": 0.347222
+        }
       }
     },
     "chariot_yard": {
-      "src": "assets/sprites/buildings/bronze/chariot_yard.png",
+      "src": "assets/sprites/buildings/bronze/chariot_garage.png",
       "anchorX": 0.5,
       "anchorY": 0.75,
       "scale": 0.283,
       "eras": {
-        "1": "assets/sprites/buildings/bronze/chariot_yard.png"
+        "1": "assets/sprites/buildings/bronze/chariot_garage.png"
+      },
+      "eraFraming": {
+        "1": {
+          "anchorX": 0.5,
+          "anchorY": 0.666667,
+          "scale": 0.347222
+        }
       }
     },
     "river_port": {
@@ -239,7 +590,45 @@
       "anchorY": 0.727,
       "scale": 0.283,
       "eras": {
-        "3": "assets/sprites/buildings/medieval/market.png"
+        "3": "assets/sprites/buildings/medieval/market.png",
+        "4": "assets/sprites/buildings/gunpowder/market.png",
+        "5": "assets/sprites/buildings/gunpowder/market.png",
+        "6": "assets/sprites/buildings/modern/market.png",
+        "7": "assets/sprites/buildings/ai/market.png",
+        "1": "assets/sprites/buildings/bronze/market.png",
+        "2": "assets/sprites/buildings/bronze/market.png"
+      },
+      "eraFraming": {
+        "4": {
+          "anchorX": 0.5,
+          "anchorY": 0.6667,
+          "scale": 0.347222
+        },
+        "5": {
+          "anchorX": 0.5,
+          "anchorY": 0.6667,
+          "scale": 0.347222
+        },
+        "6": {
+          "anchorX": 0.5,
+          "anchorY": 0.666667,
+          "scale": 0.347222
+        },
+        "7": {
+          "anchorX": 0.5,
+          "anchorY": 0.666667,
+          "scale": 0.347222
+        },
+        "1": {
+          "anchorX": 0.5,
+          "anchorY": 0.666667,
+          "scale": 0.347222
+        },
+        "2": {
+          "anchorX": 0.5,
+          "anchorY": 0.666667,
+          "scale": 0.347222
+        }
       }
     },
     "stone_wall": {
@@ -248,7 +637,33 @@
       "anchorY": 0.78,
       "scale": 0.28,
       "eras": {
-        "3": "assets/sprites/buildings/medieval/stone_wall.png"
+        "3": "assets/sprites/buildings/medieval/stone_wall.png",
+        "4": "assets/sprites/buildings/gunpowder/stone_wall.png",
+        "5": "assets/sprites/buildings/gunpowder/stone_wall.png",
+        "6": "assets/sprites/buildings/modern/stone_wall.png",
+        "7": "assets/sprites/buildings/ai/stone_wall.png"
+      },
+      "eraFraming": {
+        "4": {
+          "anchorX": 0.5,
+          "anchorY": 0.7167,
+          "scale": 0.347222
+        },
+        "5": {
+          "anchorX": 0.5,
+          "anchorY": 0.7167,
+          "scale": 0.347222
+        },
+        "6": {
+          "anchorX": 0.5,
+          "anchorY": 0.7167,
+          "scale": 0.347222
+        },
+        "7": {
+          "anchorX": 0.5,
+          "anchorY": 0.7167,
+          "scale": 0.347222
+        }
       }
     },
     "gatehouse": {
@@ -256,7 +671,45 @@
       "anchorY": 0.72,
       "scale": 0.3,
       "eras": {
-        "3": "assets/sprites/buildings/medieval/gatehouse.png"
+        "3": "assets/sprites/buildings/medieval/gatehouse.png",
+        "4": "assets/sprites/buildings/gunpowder/gatehouse.png",
+        "5": "assets/sprites/buildings/gunpowder/gatehouse.png",
+        "6": "assets/sprites/buildings/modern/gatehouse.png",
+        "7": "assets/sprites/buildings/ai/gatehouse.png",
+        "1": "assets/sprites/buildings/bronze/gatehouse.png",
+        "2": "assets/sprites/buildings/bronze/gatehouse.png"
+      },
+      "eraFraming": {
+        "4": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "5": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "6": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "7": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "1": {
+          "anchorX": 0.5,
+          "anchorY": 0.690476,
+          "scale": 0.347222
+        },
+        "2": {
+          "anchorX": 0.5,
+          "anchorY": 0.690476,
+          "scale": 0.347222
+        }
       }
     },
     "siege_workshop": {
@@ -264,7 +717,15 @@
       "anchorY": 0.746,
       "scale": 0.36,
       "eras": {
-        "3": "assets/sprites/buildings/medieval/siege_workshop.png"
+        "3": "assets/sprites/buildings/medieval/siege_workshop.png",
+        "2": "assets/sprites/buildings/iron/siege_workshop.png"
+      },
+      "eraFraming": {
+        "2": {
+          "anchorX": 0.5,
+          "anchorY": 0.7625,
+          "scale": 0.347222
+        }
       }
     },
     "shipyard": {
@@ -272,7 +733,21 @@
       "anchorY": 0.75,
       "scale": 0.283,
       "eras": {
-        "3": "assets/sprites/buildings/medieval/shipyard.png"
+        "3": "assets/sprites/buildings/medieval/shipyard.png",
+        "1": "assets/sprites/buildings/bronze/shipyard.png",
+        "2": "assets/sprites/buildings/bronze/shipyard.png"
+      },
+      "eraFraming": {
+        "1": {
+          "anchorX": 0.5,
+          "anchorY": 0.666667,
+          "scale": 0.347222
+        },
+        "2": {
+          "anchorX": 0.5,
+          "anchorY": 0.666667,
+          "scale": 0.347222
+        }
       }
     },
     "dock": {
@@ -290,7 +765,33 @@
       "anchorY": 0.766,
       "scale": 0.44,
       "eras": {
-        "3": "assets/sprites/buildings/medieval/castle.png"
+        "3": "assets/sprites/buildings/medieval/castle.png",
+        "4": "assets/sprites/buildings/gunpowder/castle.png",
+        "5": "assets/sprites/buildings/gunpowder/castle.png",
+        "6": "assets/sprites/buildings/modern/castle.png",
+        "7": "assets/sprites/buildings/ai/castle.png"
+      },
+      "eraFraming": {
+        "4": {
+          "anchorX": 0.5,
+          "anchorY": 0.7396,
+          "scale": 0.347222
+        },
+        "5": {
+          "anchorX": 0.5,
+          "anchorY": 0.7396,
+          "scale": 0.347222
+        },
+        "6": {
+          "anchorX": 0.5,
+          "anchorY": 0.7396,
+          "scale": 0.347222
+        },
+        "7": {
+          "anchorX": 0.5,
+          "anchorY": 0.7396,
+          "scale": 0.347222
+        }
       }
     },
     "monastery": {
@@ -298,7 +799,15 @@
       "anchorY": 0.742,
       "scale": 0.34,
       "eras": {
-        "3": "assets/sprites/buildings/medieval/monastery.png"
+        "3": "assets/sprites/buildings/medieval/monastery.png",
+        "2": "assets/sprites/buildings/iron/monastery.png"
+      },
+      "eraFraming": {
+        "2": {
+          "anchorX": 0.5,
+          "anchorY": 0.7625,
+          "scale": 0.347222
+        }
       }
     },
     "gunsmith_armory": {
@@ -324,7 +833,21 @@
       "anchorY": 0.727,
       "scale": 0.27,
       "eras": {
-        "3": "assets/sprites/buildings/medieval/timber_house.png"
+        "3": "assets/sprites/buildings/medieval/timber_house.png",
+        "1": "assets/sprites/buildings/bronze/timber_house.png",
+        "2": "assets/sprites/buildings/bronze/timber_house.png"
+      },
+      "eraFraming": {
+        "1": {
+          "anchorX": 0.5,
+          "anchorY": 0.690476,
+          "scale": 0.347222
+        },
+        "2": {
+          "anchorX": 0.5,
+          "anchorY": 0.690476,
+          "scale": 0.347222
+        }
       }
     },
     "watchtower": {
@@ -332,7 +855,45 @@
       "anchorY": 0.82,
       "scale": 0.3,
       "eras": {
-        "3": "assets/sprites/buildings/medieval/watchtower.png"
+        "3": "assets/sprites/buildings/medieval/watchtower.png",
+        "4": "assets/sprites/buildings/gunpowder/watchtower.png",
+        "5": "assets/sprites/buildings/gunpowder/watchtower.png",
+        "6": "assets/sprites/buildings/modern/watchtower.png",
+        "7": "assets/sprites/buildings/ai/watchtower.png",
+        "1": "assets/sprites/buildings/bronze/watchtower.png",
+        "2": "assets/sprites/buildings/bronze/watchtower.png"
+      },
+      "eraFraming": {
+        "4": {
+          "anchorX": 0.5,
+          "anchorY": 0.8276,
+          "scale": 0.347222
+        },
+        "5": {
+          "anchorX": 0.5,
+          "anchorY": 0.8276,
+          "scale": 0.347222
+        },
+        "6": {
+          "anchorX": 0.5,
+          "anchorY": 0.8276,
+          "scale": 0.347222
+        },
+        "7": {
+          "anchorX": 0.5,
+          "anchorY": 0.8276,
+          "scale": 0.347222
+        },
+        "1": {
+          "anchorX": 0.5,
+          "anchorY": 0.86,
+          "scale": 0.347222
+        },
+        "2": {
+          "anchorX": 0.5,
+          "anchorY": 0.86,
+          "scale": 0.347222
+        }
       }
     },
     "archery_range": {
@@ -340,23 +901,329 @@
       "anchorY": 0.727,
       "scale": 0.283,
       "eras": {
-        "3": "assets/sprites/buildings/medieval/archery_range.png"
+        "1": "assets/sprites/buildings/bronze/archery_range.png",
+        "3": "assets/sprites/buildings/medieval/archery_range.png",
+        "2": "assets/sprites/buildings/iron/archery_range.png",
+        "4": "assets/sprites/buildings/gunpowder/archery_range.png",
+        "5": "assets/sprites/buildings/gunpowder/archery_range.png",
+        "6": "assets/sprites/buildings/modern/archery_range.png",
+        "7": "assets/sprites/buildings/ai/archery_range.png"
+      },
+      "eraFraming": {
+        "1": {
+          "anchorX": 0.5,
+          "anchorY": 0.666667,
+          "scale": 0.347222
+        },
+        "2": {
+          "anchorX": 0.5,
+          "anchorY": 0.6667,
+          "scale": 0.347222
+        },
+        "4": {
+          "anchorX": 0.5,
+          "anchorY": 0.6667,
+          "scale": 0.347222
+        },
+        "5": {
+          "anchorX": 0.5,
+          "anchorY": 0.6667,
+          "scale": 0.347222
+        },
+        "6": {
+          "anchorX": 0.5,
+          "anchorY": 0.666667,
+          "scale": 0.347222
+        },
+        "7": {
+          "anchorX": 0.5,
+          "anchorY": 0.666667,
+          "scale": 0.347222
+        }
       }
     },
     "armory_workshop": {
-      "src": "assets/sprites/buildings/stone/stone_workshop.png",
+      "src": "assets/sprites/buildings/stone/knappers_shed.png",
       "anchorX": 0.5,
       "anchorY": 0.72,
       "scale": 0.255,
       "eras": {
-        "0": "assets/sprites/buildings/stone/stone_workshop.png",
-        "1": "assets/sprites/buildings/bronze/bronze_smithy.png"
+        "0": "assets/sprites/buildings/stone/knappers_shed.png",
+        "1": "assets/sprites/buildings/bronze/armory_workshop.png",
+        "2": "assets/sprites/buildings/iron/armory_workshop.png",
+        "3": "assets/sprites/buildings/iron/armory_workshop.png",
+        "4": "assets/sprites/buildings/industrial/armory_workshop.png",
+        "5": "assets/sprites/buildings/industrial/armory_workshop.png",
+        "6": "assets/sprites/buildings/modern/armory_workshop.png",
+        "7": "assets/sprites/buildings/ai/armory_workshop.png"
       },
       "eraFraming": {
         "0": {
           "anchorX": 0.5,
-          "anchorY": 0.7,
-          "scale": 0.245
+          "anchorY": 0.690476,
+          "scale": 0.347222
+        },
+        "1": {
+          "anchorX": 0.5,
+          "anchorY": 0.690476,
+          "scale": 0.347222
+        },
+        "2": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "3": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "4": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "5": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "6": {
+          "anchorX": 0.5,
+          "anchorY": 0.729167,
+          "scale": 0.347222
+        },
+        "7": {
+          "anchorX": 0.5,
+          "anchorY": 0.729167,
+          "scale": 0.347222
+        }
+      }
+    },
+    "animal_pen": {
+      "src": "assets/sprites/buildings/stone/animal_pen.png",
+      "anchorX": 0.5,
+      "anchorY": 0.72,
+      "scale": 0.255,
+      "eras": {
+        "0": "assets/sprites/buildings/stone/animal_pen.png",
+        "2": "assets/sprites/buildings/iron/animal_pen.png",
+        "3": "assets/sprites/buildings/iron/animal_pen.png",
+        "4": "assets/sprites/buildings/industrial/animal_pen.png",
+        "5": "assets/sprites/buildings/industrial/animal_pen.png",
+        "6": "assets/sprites/buildings/modern/animal_pen.png",
+        "7": "assets/sprites/buildings/ai/animal_pen.png"
+      },
+      "eraFraming": {
+        "0": {
+          "anchorX": 0.5,
+          "anchorY": 0.690476,
+          "scale": 0.347222
+        },
+        "2": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "3": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "4": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "5": {
+          "anchorX": 0.5,
+          "anchorY": 0.7292,
+          "scale": 0.347222
+        },
+        "6": {
+          "anchorX": 0.5,
+          "anchorY": 0.729167,
+          "scale": 0.347222
+        },
+        "7": {
+          "anchorX": 0.5,
+          "anchorY": 0.729167,
+          "scale": 0.347222
+        }
+      }
+    },
+    "quarry_camp": {
+      "src": "assets/sprites/buildings/bronze/quarry_camp.png",
+      "anchorX": 0.5,
+      "anchorY": 0.690476,
+      "scale": 0.347222,
+      "eras": {
+        "1": "assets/sprites/buildings/bronze/quarry_camp.png"
+      }
+    },
+    "wonder_pyramids": {
+      "src": "assets/sprites/buildings/bronze/wonder_pyramids.png",
+      "anchorX": 0.5,
+      "anchorY": 0.691358,
+      "scale": 0.347222,
+      "eras": {
+        "1": "assets/sprites/buildings/bronze/wonder_pyramids.png"
+      }
+    },
+    "siege_tank_factory": {
+      "src": "assets/sprites/buildings/industrial/siege_tank_factory.png",
+      "anchorX": 0.5,
+      "anchorY": 0.7625,
+      "scale": 0.347222,
+      "eras": {
+        "5": "assets/sprites/buildings/industrial/siege_tank_factory.png"
+      }
+    },
+    "research_hall": {
+      "src": "assets/sprites/buildings/bronze/research_hall.png",
+      "anchorX": 0.5,
+      "anchorY": 0.690476,
+      "scale": 0.347222,
+      "eras": {
+        "1": "assets/sprites/buildings/bronze/research_hall.png"
+      }
+    },
+    "chariot_stable": {
+      "src": "assets/sprites/buildings/bronze/chariot_stable.png",
+      "anchorX": 0.5,
+      "anchorY": 0.666667,
+      "scale": 0.347222,
+      "eras": {
+        "1": "assets/sprites/buildings/bronze/chariot_stable.png"
+      }
+    },
+    "wonder_colossus": {
+      "src": "assets/sprites/buildings/bronze/wonder_colossus.png",
+      "anchorX": 0.5,
+      "anchorY": 0.7625,
+      "scale": 0.347222,
+      "eras": {
+        "1": "assets/sprites/buildings/bronze/wonder_colossus.png"
+      }
+    },
+    "wonder_colosseum": {
+      "src": "assets/sprites/buildings/iron/wonder_colosseum.png",
+      "anchorX": 0.5,
+      "anchorY": 0.691358,
+      "scale": 0.347222,
+      "eras": {
+        "2": "assets/sprites/buildings/iron/wonder_colosseum.png"
+      }
+    },
+    "wonder_terracotta_army": {
+      "src": "assets/sprites/buildings/iron/wonder_terracotta_army.png",
+      "anchorX": 0.5,
+      "anchorY": 0.691358,
+      "scale": 0.347222,
+      "eras": {
+        "2": "assets/sprites/buildings/iron/wonder_terracotta_army.png"
+      }
+    },
+    "wonder_versailles": {
+      "src": "assets/sprites/buildings/gunpowder/wonder_versailles.png",
+      "anchorX": 0.5,
+      "anchorY": 0.691358,
+      "scale": 0.347222,
+      "eras": {
+        "4": "assets/sprites/buildings/gunpowder/wonder_versailles.png"
+      }
+    },
+    "brick_apartment": {
+      "src": "assets/sprites/buildings/industrial/brick_apartment.png",
+      "anchorX": 0.5,
+      "anchorY": 0.690476,
+      "scale": 0.347222,
+      "eras": {
+        "5": "assets/sprites/buildings/industrial/brick_apartment.png"
+      }
+    },
+    "military_airfield": {
+      "src": "assets/sprites/buildings/modern/military_airfield.png",
+      "anchorX": 0.5,
+      "anchorY": 0.676471,
+      "scale": 0.347222,
+      "eras": {
+        "6": "assets/sprites/buildings/modern/military_airfield.png"
+      }
+    },
+    "air_defense_turret": {
+      "src": "assets/sprites/buildings/modern/air_defense_turret.png",
+      "anchorX": 0.5,
+      "anchorY": 0.690476,
+      "scale": 0.347222,
+      "eras": {
+        "6": "assets/sprites/buildings/modern/air_defense_turret.png"
+      }
+    },
+    "missile_silo": {
+      "src": "assets/sprites/buildings/modern/missile_silo.png",
+      "anchorX": 0.5,
+      "anchorY": 0.7625,
+      "scale": 0.347222,
+      "eras": {
+        "6": "assets/sprites/buildings/modern/missile_silo.png"
+      }
+    },
+    "wonder_supercollider": {
+      "src": "assets/sprites/buildings/modern/wonder_supercollider.png",
+      "anchorX": 0.5,
+      "anchorY": 0.691358,
+      "scale": 0.347222,
+      "eras": {
+        "6": "assets/sprites/buildings/modern/wonder_supercollider.png"
+      }
+    },
+    "arcology": {
+      "src": "assets/sprites/buildings/ai/arcology.png",
+      "anchorX": 0.5,
+      "anchorY": 0.7625,
+      "scale": 0.347222,
+      "eras": {
+        "7": "assets/sprites/buildings/ai/arcology.png"
+      }
+    },
+    "drone_hangar": {
+      "src": "assets/sprites/buildings/ai/drone_hangar.png",
+      "anchorX": 0.5,
+      "anchorY": 0.7625,
+      "scale": 0.347222,
+      "eras": {
+        "7": "assets/sprites/buildings/ai/drone_hangar.png"
+      }
+    },
+    "singularity_core_site": {
+      "src": "assets/sprites/buildings/ai/singularity_core_site.png",
+      "anchorX": 0.5,
+      "anchorY": 0.691358,
+      "scale": 0.347222,
+      "eras": {
+        "7": "assets/sprites/buildings/ai/singularity_core_site.png"
+      }
+    },
+    "wall_gate_y": {
+      "src": "assets/sprites/buildings/modern/wall_gate_y.png",
+      "anchorX": 0.5,
+      "anchorY": 0.7167,
+      "scale": 0.347222,
+      "eras": {
+        "6": "assets/sprites/buildings/modern/wall_gate_y.png",
+        "7": "assets/sprites/buildings/ai/wall_gate_y.png"
+      },
+      "eraFraming": {
+        "6": {
+          "anchorX": 0.5,
+          "anchorY": 0.7167,
+          "scale": 0.347222
+        },
+        "7": {
+          "anchorX": 0.5,
+          "anchorY": 0.7167,
+          "scale": 0.347222
         }
       }
     }

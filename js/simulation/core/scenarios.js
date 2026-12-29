@@ -4,6 +4,9 @@
  */
 import { SINGULARITY_MODE_SETTINGS, CIV_RTS_MODE_SETTINGS } from './settings.js';
 
+/** Four minutes at 40 ticks/s: ten real seconds per local hour. */
+export const CAMPAIGN_DAY_TICKS = 9600;
+
 /** Selectable scenarios (ids are stored in state.scenario). */
 export const SCENARIOS = [
   { id: 'random', name: 'Random world', description: 'Procedurally generated world', defaults: {} },
@@ -26,8 +29,7 @@ export const SCENARIOS = [
         customs: true,
         // One game: the Civ-RTS layer (villagers, buildings, armies) runs inside the campaign; no rival civilization
         ...CIV_RTS_MODE_SETTINGS,
-        // A Civ day of 480 ticks lasted 12 s at normal speed: villagers ran home and the map went dark every 12 s.
-        dayCycleTicks: 2400,
+        dayCycleTicks: CAMPAIGN_DAY_TICKS,
       },
     },
   },

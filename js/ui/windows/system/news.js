@@ -122,7 +122,7 @@ export function openNews(app) {
           (row, it) => {
             const meta = row.firstChild;
             const dateEl = meta && meta.lastChild;
-            if (dateEl) setText(dateEl, it.n.dateStr || '');
+            if (dateEl) setText(dateEl, app.game.state.history10k?.enabled ? '' : it.n.dateStr || '');
             setText(row.lastChild, localizeMoneyText(it.n.text, currentCurrency()));
             const cat = newsCategoryOf(it.n);
             const lvl = newsLevel(prefs, cat);

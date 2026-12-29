@@ -265,13 +265,65 @@ export function isTreeGroveTile(state, tx, ty) {
   return tile.terrain === 'forest' || (tile.trees | 0) > 0;
 }
 
-function aliveMaterializedId(state, id) {
+/** The resource node of the grove on (tx, ty); an id alone is not enough, old saves can hold it twice. */
+function groveNode(state, id, tx, ty) {
   if (id == null || !Array.isArray(state.civResources)) return null;
   for (let i = 0; i < state.civResources.length; i++) {
     const r = state.civResources[i];
-    if (r && r.id === id) return r.amount > 0 ? id : null;
+    if (r && r.id === id && r.isTreeGrove && r.treeTileX === tx && r.treeTileY === ty) return r;
   }
   return null;
+}
+
+function aliveMaterializedId(state, id, tx, ty) {
+  const r = groveNode(state, id, tx, ty);
+  return r && r.amount > 0 ? id : null;
+}
+
+/**
+ * A free resource id. Civ games number every civResources node from state.nextCivId (allocCivId,
+ * civUnits.js, which imports this module); other games keep state.nextId.
+ */
+function allocResourceId(state) {
+  const civ = Number.isFinite(state.nextCivId) && state.nextCivId >= 1;
+  let id;
+  do {
+    id = civ ? state.nextCivId++ : allocId(state);
+  } while (state.civResources.some((r) => r && r.id === id));
+  return id;
+}
+
+/**
+ * Old saves: tree nodes were numbered from state.nextId and could repeat another node's id, so orders
+ * reached whichever came first. Renumber the tree and send over the villagers that clearly meant it
+ * (they carry its kind of load, or walk to its spot).
+ * @returns {number} nodes renumbered
+ */
+export function repairCivResourceIds(state) {
+  const list = state?.civResources;
+  if (!Array.isArray(list)) return 0;
+  const first = new Map();
+  let repaired = 0;
+  // Non-tree nodes keep their number (it came from the right counter), so trees are looked at last.
+  for (const r of [...list.filter((n) => n && !n.isTreeGrove), ...list.filter((n) => n?.isTreeGrove)]) {
+    const kept = first.get(r.id);
+    if (!kept) { first.set(r.id, r); continue; }
+    const old = r.id;
+    r.id = allocResourceId(state);
+    first.set(r.id, r);
+    repaired++;
+    const at = (u, n) => Number.isFinite(u.targetX) && Number.isFinite(u.targetY) && Math.hypot(u.targetX - n.x, u.targetY - n.y) < 1;
+    for (const u of state.civUnits || []) {
+      if (!u || u.targetResourceId !== old) continue;
+      const load = u.carryType && kept.type !== r.type ? u.carryType : null;
+      if (at(u, r) ? !at(u, kept) : load === r.type && !at(u, kept)) u.targetResourceId = r.id;
+    }
+    if (r.isTreeGrove) {
+      const rec = treeRecordAt(state, r.treeTileX, r.treeTileY);
+      if (rec && rec.materializedId === old) rec.materializedId = r.id;
+    }
+  }
+  return repaired;
 }
 
 /** @returns {null|{tx:number,ty:number,key:string,species:string,stage:number,amount:number,maxAmount:number,trees:number,seed:number,materializedId:number|null}} */
@@ -312,7 +364,7 @@ function buildTreeGrove(state, tx, ty, tile) {
   }
   const grove = {
     tx, ty, key, species, stage, amount, maxAmount, trees, seed,
-    materializedId: rec ? aliveMaterializedId(state, rec.materializedId) : null,
+    materializedId: rec ? aliveMaterializedId(state, rec.materializedId, tx, ty) : null,
   };
   // Sequential felling state: only materialized/touched groves carry `cut`
   // (untouched virtual groves omit it entirely so iteration stays cheap).
@@ -365,12 +417,12 @@ export function materializeTreeResource(state, tx, ty) {
   const g = getTreeGrove(state, tx, ty);
   if (!g || !(g.amount > 0)) return null;
   if (g.materializedId != null) {
-    const ex = state.civResources.find((r) => r && r.id === g.materializedId);
+    const ex = groveNode(state, g.materializedId, tx, ty);
     if (ex) { initCut(state, ex); return ex; }
   }
   if (!Array.isArray(state.civResources)) state.civResources = [];
   const res = {
-    id: allocId(state), type: 'wood', x: tx, y: ty, amount: g.amount, maxAmount: g.maxAmount,
+    id: allocResourceId(state), type: 'wood', x: tx, y: ty, amount: g.amount, maxAmount: g.maxAmount,
     isTreeGrove: true, treeTileX: tx, treeTileY: ty, species: g.species, seed: g.seed,
   };
   initCut(state, res);

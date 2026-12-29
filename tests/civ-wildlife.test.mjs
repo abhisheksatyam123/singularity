@@ -181,7 +181,8 @@ console.log('cats hunt deer: some hunts succeed, most fail, herds and young surv
           if (p.state !== d.state ? d.stateTicks > 1 : d.stateTicks !== p.ticks + 1 && d.stateTicks > 1) badReset++;
           if (p.state === 'attack' && d.state !== 'attack' && d.state !== 'flee' && p.ticks !== ATTACK_TICKS - 1) badAttack++;
           if (p.state !== 'chase' && d.state === 'chase') { seedHunts++; }
-          if (p.state !== 'dead' && d.state === 'dead') { seedKills++; low = Math.min(low, adults(st, d.herdId)); if (d.species !== 'deer') youngLost++; }
+          // Wolves also take sheep (civNewWildlife.js); the herd floor and "grown only" are rules about deer.
+          if (p.state !== 'dead' && d.state === 'dead' && ['deer', 'fawn', 'cub'].includes(d.species)) { seedKills++; low = Math.min(low, adults(st, d.herdId)); if (d.species !== 'deer') youngLost++; }
           if (d.state === 'flee' && p.state === 'flee' && dist(d, p) > 0.0441) fast++;
         }
         if (d.state === 'stalk' || d.state === 'chase') {
@@ -375,27 +376,31 @@ console.log('a save in the middle of a fight has the same future');
 console.log('carcass id avoids colliding with tree grove resources');
 {
   const st = Game.create({ scenario: 'human_history_10k', seed: 1 }).state;
-  const birch = st.civResources.find((r) => r.id === 49 && r.type === 'wood');
+  // The first starting tree grove and the first deer; the id counter is turned back to the tree's id, so the
+  // number the carcass would get next is really taken.
+  const birch = st.civResources.find((r) => r.type === 'wood' && r.isTreeGrove);
   const birchBefore = birch?.amount;
-  const deer = st.civGame.find((d) => d.id === 34);
-  ok(!!birch && !!deer && st.nextCivId === 49, 'fixture: seed 1 deer 34 collides with birch grove 49');
+  const deer = st.civGame.find((d) => d.species === 'deer');
+  const taken = birch?.id;
+  st.nextCivId = taken;
+  ok(!!birch && !!deer && st.civResources.some((r) => r.id === st.nextCivId), 'fixture: the next civ id is already taken by birch grove ' + taken);
   const res = killCivDeer(st, deer, false);
-  ok(res && res.id !== 49 && st.civResources.filter((r) => r.id === res.id).length === 1, 'new carcass skips existing resource id 49 (got ' + res?.id + ')');
+  ok(res && res.id !== taken && st.civResources.filter((r) => r.id === res.id).length === 1, 'new carcass skips existing resource id ' + taken + ' (got ' + res?.id + ')');
   const found = carcassOf(st, deer);
   ok(found === res && found.type === 'food' && found.kind === 'carcass' && found.deerId === deer.id, 'carcassOf returns the food carcass');
   ok(birch.amount === birchBefore && birch.type === 'wood', 'birch grove wood untouched');
 
   // Existing save where carcass id already collided with an earlier wood resource.
   const st2 = Game.create({ scenario: 'human_history_10k', seed: 1 }).state;
-  const wood = st2.civResources.find((r) => r.id === 49 && r.type === 'wood');
+  const wood = st2.civResources.find((r) => r.type === 'wood' && r.isTreeGrove);
   const woodBefore = wood.amount;
-  const deer2 = st2.civGame.find((d) => d.id === 34);
+  const deer2 = st2.civGame.find((d) => d.species === 'deer');
   deer2.state = 'dead';
   deer2.hp = 0;
-  deer2.carcassResourceId = 49;
+  deer2.carcassResourceId = wood.id;
   ok(carcassOf(st2, deer2) === null, 'carcassOf ignores colliding wood resource when no matching carcass exists');
   const collidedCarcass = {
-    id: 49, type: 'food', x: deer2.x, y: deer2.y,
+    id: wood.id, type: 'food', x: deer2.x, y: deer2.y,
     amount: DEER_CARCASS_FOOD, maxAmount: DEER_CARCASS_FOOD,
     kind: 'carcass', deerId: deer2.id,
   };

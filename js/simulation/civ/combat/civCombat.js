@@ -37,6 +37,18 @@ import {
 } from './civWarStats.js';
 import { isUnitStealthedTo } from './civNaval.js';
 import { invalidateCivPathCache } from '../units/civPathfinder.js';
+import {
+  initCombatSkillContext,
+  collectAndApplySkillAuras,
+  tickSkillPassives,
+  getUnitSkillRangeBonus,
+  getUnitSkillBonusArmor,
+  getBuildingSkillBonusArmor,
+  applyIncomingSkillDefense,
+  evaluateAttackSkills,
+  applyPostAttackSkillEffects,
+  unitCanMoveAndShoot,
+} from './civSkillEffects.js';
 
 const MAX_SFX_QUEUE = 20;
 const MAX_FLOATING_EVENTS = 40;
@@ -546,12 +558,16 @@ function applyUnitDamage(
   factionById,
   buildingById,
   attackerUnit = null,
+  skillCtx = null,
 ) {
   if (!targetUnit || targetUnit.action === 'dead') return;
 
   let effectiveDamage = Number(damage) || 1;
   if (generalAuraUnitIds && generalAuraUnitIds.has(targetUnit.id)) {
     effectiveDamage = Math.max(1, Math.round(effectiveDamage * GENERAL_DAMAGE_TAKEN_MULT));
+  }
+  if (skillCtx && skillCtx.skillSystemOn) {
+    effectiveDamage = applyIncomingSkillDefense(skillCtx, targetUnit, effectiveDamage);
   }
 
   const prevHp = Number(targetUnit.hp) || 0;
@@ -706,9 +722,10 @@ function applyWarElephantSplash(
  * @param {number|string} attackerFactionId
  * @param {Map<number, object>} buildingById
  */
-function applyBuildingDamage(state, building, damage, attackerFactionId, buildingById) {
+function applyBuildingDamage(state, building, damage, attackerFactionId, buildingById, armorBonus = 0) {
   if (!building || (Number(building.hp) || 0) <= 0) return;
-  building.hp = (Number(building.hp) || 0) - damage;
+  const effDmg = armorBonus > 0 ? Math.max(1, damage - armorBonus) : damage;
+  building.hp = (Number(building.hp) || 0) - effDmg;
 
   if (building.hp <= 0) {
     if (building.typeId === 'civic_center') {
@@ -996,11 +1013,14 @@ export function tickCivCombat(state, spatialHash) {
   }
 
   const ctx = createCombatContext(state, spatialHash);
+  initCombatSkillContext(ctx);
   collectCommandAura(ctx);
+  collectAndApplySkillAuras(ctx);
   assignChiefGuards(ctx);
   // After the assignment (bodyguards are not part of the chieftains' line), before anything moves or dies.
   rebuildFriendlyQueries(ctx.friendly, state.civUnits, ctx.shamansByFaction.size > 0, ctx.chieftainsByFaction.size > 0);
   applyHealingAuras(ctx);
+  tickSkillPassives(ctx);
 
   // Finish each attacker before considering the next: deaths and retaliation are immediate.
   for (let i = 0; i < state.civUnits.length; i++) {
@@ -1292,9 +1312,11 @@ function tickCombatant(ctx, u) {
   if (u.attackCooldown > 0) u.attackCooldown -= 1;
 
   // Move order = force move: no auto-targeting until the unit arrives (civUnits clears forceMove on arrival).
+  // Units with moveAndShoot (skl_parthian_kite / skl_dragoon_skirmish) keep firing while maneuvering.
   if (u.forceMove === true) {
-    if (u.action === 'walk' && u.targetUnitId == null && u.targetBuildingId == null) return;
-    u.forceMove = false;
+    const canMoveShoot = ctx.skillSystemOn && unitCanMoveAndShoot(ctx.factionById.get(u.factionId), u.typeId);
+    if (!canMoveShoot && u.action === 'walk' && u.targetUnitId == null && u.targetBuildingId == null) return;
+    if (!canMoveShoot) u.forceMove = false;
   }
 
   const def =
@@ -1305,11 +1327,12 @@ function tickCombatant(ctx, u) {
   if ((Number(def?.attack) || 0) <= 0) return;
 
   const eqStats = resolveEquippedUnitStats(u, def);
-  const range = eqStats.usesEquipment ? eqStats.range : (Number(def?.range) || 1.2);
+  let range = eqStats.usesEquipment ? eqStats.range : (Number(def?.range) || 1.2);
   const stance = u.stance || 'aggressive';
   const postX = Number.isFinite(u.postX) ? u.postX : u.x;
   const postY = Number.isFinite(u.postY) ? u.postY : u.y;
   ctx.def = def;
+  if (ctx.skillSystemOn) range += getUnitSkillRangeBonus(ctx, u);
   ctx.range = range;
   ctx.stance = stance;
   ctx.postX = postX;
@@ -1550,6 +1573,7 @@ function calculateAttackDamage(ctx, u) {
   const generalOffenseMult = generalAuraUnitIds.has(u.id) ? GENERAL_DAMAGE_DEALT_MULT : 1.0;
   const veterancyMult = getUnitVeterancy(u).attackMult;
 
+  const skillTrig = ctx.skillSystemOn ? evaluateAttackSkills(ctx, u, targetUnit, targetBuilding) : null;
   const armorPiercing = eqAttacker.usesEquipment ? eqAttacker.armorPiercing : (def?.armorPiercing === true);
   let targetArmor = 0;
   if (!armorPiercing) {
@@ -1558,11 +1582,17 @@ function calculateAttackDamage(ctx, u) {
       const eqDefender = resolveEquippedUnitStats(targetUnit, targetDef);
       const baseTargetArmor = eqDefender.usesEquipment ? eqDefender.armor : (Number(targetDef?.armor) || 0);
       targetArmor = baseTargetArmor + getMults(targetUnit.factionId).armorBonus;
+      if (ctx.skillSystemOn) targetArmor += getUnitSkillBonusArmor(ctx, targetUnit);
     } else if (targetBuilding) {
       targetArmor = getMults(targetBuilding.factionId).armorBonus;
+      if (ctx.anyTechGate) targetArmor += getBuildingSkillBonusArmor(ctx, targetBuilding);
+    }
+    if (skillTrig && skillTrig.armorPiercingBonus > 0) {
+      targetArmor = Math.max(0, targetArmor - skillTrig.armorPiercingBonus);
     }
   }
 
+  const skillAttackMult = skillTrig ? skillTrig.attackMult : 1;
   const attackerTechMods = getTechMods(u.factionId);
   const defenderTechMods = targetUnit ? getTechMods(targetUnit.factionId) : getTechMods(targetBuilding?.factionId);
   const armorMitigation = armorPiercing ? 1 : (defenderTechMods?.militaryArmorMult || 1);
@@ -1575,7 +1605,8 @@ function calculateAttackDamage(ctx, u) {
         counterMult *
         supplyMult *
         generalOffenseMult *
-        veterancyMult -
+        veterancyMult *
+        skillAttackMult -
         targetArmor) /
         armorMitigation,
     ),
@@ -1593,6 +1624,10 @@ function resolveCombatAttack(ctx, u, tx, ty) {
   }
 
   const damage = calculateAttackDamage(ctx, u);
+  const skillTrig = ctx.skillSystemOn ? ctx.skillAtkScratch : null;
+  if (skillTrig && skillTrig.cooldownMult > 0 && skillTrig.cooldownMult !== 1) {
+    u.attackCooldown = Math.max(1, Math.round(u.attackCooldown * skillTrig.cooldownMult));
+  }
   if (def?.projectileType) {
     state.civProjectiles.push({
       id: allocCivId(state),
@@ -1622,6 +1657,7 @@ function resolveCombatAttack(ctx, u, tx, ty) {
         factionById,
         buildingById,
         u,
+        ctx,
       );
       if (EXPLOSIVE_UNITS.has(u.typeId)) {
         pushVfxEvent(state, 'explosion', targetUnit.x, targetUnit.y, '#f97316', 1.6, 0.45);
@@ -1641,7 +1677,8 @@ function resolveCombatAttack(ctx, u, tx, ty) {
         );
       }
     } else if (targetBuilding) {
-      applyBuildingDamage(state, targetBuilding, damage, u.factionId, buildingById);
+      const bArmor = ctx.anyTechGate ? getBuildingSkillBonusArmor(ctx, targetBuilding) : 0;
+      applyBuildingDamage(state, targetBuilding, damage, u.factionId, buildingById, bArmor);
       if (EXPLOSIVE_UNITS.has(u.typeId)) {
         pushVfxEvent(state, 'explosion', tx, ty, '#f97316', 1.6, 0.45);
       } else {
@@ -1649,6 +1686,42 @@ function resolveCombatAttack(ctx, u, tx, ty) {
       }
     }
     queueSfx(state, 'melee');
+  }
+  if (skillTrig && skillTrig.firedSkillId) {
+    applyPostAttackSkillEffects(ctx, u, targetUnit, targetBuilding, damage, skillTrig, {
+      isHostile: (fa, fb) => hostileCached(state, fa, fb),
+      dealUnitDamage: (victim, dmg) => applyUnitDamage(
+        state, victim, dmg, u.factionId, generalAuraUnitIds, factionById, buildingById, u, ctx,
+      ),
+      fireExtraShots: (count, shotDmg) => {
+        if (def?.projectileType) {
+          for (let s = 0; s < count; s++) {
+            state.civProjectiles.push({
+              id: allocCivId(state),
+              factionId: u.factionId,
+              attackerId: u.id,
+              attackerTypeId: u.typeId,
+              type: def.projectileType,
+              fromX: u.x,
+              fromY: u.y,
+              toX: tx,
+              toY: ty,
+              progress: Math.min(0.15, (s + 1) * 0.05),
+              speed: projectileSpeedForType(def.projectileType),
+              damage: shotDmg,
+              targetUnitId: targetUnit ? targetUnit.id : null,
+              targetBuildingId: targetBuilding ? targetBuilding.id : null,
+            });
+          }
+        } else if (targetUnit && targetUnit.action !== 'dead') {
+          for (let s = 0; s < count; s++) {
+            applyUnitDamage(
+              state, targetUnit, shotDmg, u.factionId, generalAuraUnitIds, factionById, buildingById, u, ctx,
+            );
+          }
+        }
+      },
+    });
   }
 }
 
@@ -1687,13 +1760,15 @@ function advanceCombatProjectiles(ctx) {
             factionById,
             buildingById,
             attackerUnit,
+            ctx,
           );
           didHit = true;
         }
       } else if (p.targetBuildingId != null) {
         const tb = buildingById.get(p.targetBuildingId);
         if (tb && (Number(tb.hp) || 0) > 0) {
-          applyBuildingDamage(state, tb, Number(p.damage) || 1, p.factionId, buildingById);
+          const tbArmor = ctx.anyTechGate ? getBuildingSkillBonusArmor(ctx, tb) : 0;
+          applyBuildingDamage(state, tb, Number(p.damage) || 1, p.factionId, buildingById, tbArmor);
           didHit = true;
         }
       }

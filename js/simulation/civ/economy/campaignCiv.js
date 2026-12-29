@@ -81,7 +81,7 @@ export function tickCampaignVillagerGrowth(state) {
   if (!f.stockpile || typeof f.stockpile !== 'object') f.stockpile = {};
 
   let stats = computeFactionPopStats(state, f.id);
-  if (stats.popCap > 0 && stats.population < stats.popCap && (Number(f.stockpile.food) || 0) >= CAMPAIGN_VILLAGER_FOOD_COST) {
+  if (f.defeatedTick == null && stats.popCap > 0 && stats.population < stats.popCap && (Number(f.stockpile.food) || 0) >= CAMPAIGN_VILLAGER_FOOD_COST) {
     const cc = (Array.isArray(state.civBuildings) ? state.civBuildings : []).find(
       (b) => b && b.factionId === f.id && b.typeId === 'civic_center' && b.completed && (Number(b.hp) || 0) > 0,
     );
@@ -107,7 +107,27 @@ export function tickCampaignVillagerGrowth(state) {
 
   out.villagers = countPlayerVillagers(state, f.id);
   syncCampaignTownPopulationFromVillagers(state, f.id);
+  // With technology locks the monthly newcomer is one rule for every town; older games keep it for the player.
+  if (h10.techLocks) {
+    for (const rival of state.civFactions) if (rival && rival !== f && !rival.isPlayer) growVillager(state, rival);
+  }
   return out;
+}
+
+/** One villager at the civic center when the food is there and a house has room. @returns {boolean} */
+function growVillager(state, f) {
+  if (!f.stockpile || f.defeatedTick != null) return false;
+  const stats = computeFactionPopStats(state, f.id);
+  if (!(stats.popCap > 0 && stats.population < stats.popCap) || (Number(f.stockpile.food) || 0) < CAMPAIGN_VILLAGER_FOOD_COST) return false;
+  const cc = (state.civBuildings || []).find(
+    (b) => b && b.factionId === f.id && b.typeId === 'civic_center' && b.completed && (Number(b.hp) || 0) > 0,
+  );
+  if (!cc) return false;
+  const x = Number.isFinite(cc.rallyX) ? cc.rallyX : cc.x + (cc.w || 3) * 0.5;
+  const y = Number.isFinite(cc.rallyY) ? cc.rallyY : cc.y + (cc.h || 3) + 1;
+  if (!spawnCivUnit(state, { factionId: f.id, typeId: 'villager', x, y })) return false;
+  f.stockpile.food -= CAMPAIGN_VILLAGER_FOOD_COST;
+  return true;
 }
 
 /** True when the Civ-RTS layer runs inside the campaign. */
@@ -184,16 +204,16 @@ export function creditCampaignCivStockpile(state, cargoId, amount) {
 }
 
 /**
- * Advance the campaign calendar to the start of the Bronze & Iron Age (at least -3000) once Bronze
- * Metallurgy is completed, and bring the historical era / player civilization era in step.
- * Never moves a later save backwards.
+ * Move the calendar to the start year of Civ age `eraIndex` and bring the historical era / player
+ * civilization in step. Never moves a later save backwards. The age rule itself is in civTick.js.
  */
-export function advanceCampaignBronze(state) {
+export function advanceCampaignCalendar(state, eraIndex) {
   const h10 = state && state.history10k;
   if (!h10 || h10.enabled === false) return null;
-  const bronzeStart = CANONICAL_ERAS[1].startYear; // -3000
+  const start = CANONICAL_ERAS[eraIndex]?.startYear;
+  if (start == null) return null;
   const current = Number(h10.historicalYear);
-  const year = Math.max(Number.isFinite(current) ? current : bronzeStart, bronzeStart);
+  const year = Math.max(Number.isFinite(current) ? current : start, start);
   h10.historicalYear = year;
   const era = historyEraForYear(year);
   h10.eraId = era.id;
@@ -205,4 +225,9 @@ export function advanceCampaignBronze(state) {
     eraId: h10.eraId,
     civEra,
   };
+}
+
+/** Bronze Metallurgy opens the Bronze Age (at least -3000) as soon as it is completed. */
+export function advanceCampaignBronze(state) {
+  return advanceCampaignCalendar(state, 1);
 }

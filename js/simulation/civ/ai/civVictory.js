@@ -37,12 +37,93 @@ const ECON_ERA_TARGET = 6;
 const SINGULARITY_ERA_INDEX = 7;
 const WONDER_POINTS_TARGET = 8;
 const WONDER_POINTS_SUPERCOLLIDER_TARGET = 6;
+// With technology locks (history10k.techLocks) the economic paths crown the last age only: the AI Age,
+// the Singularity Core researched and then kept this long (a rival has that time to break your town; building
+// the Core Site wins at once).
+export const ECONOMIC_HOLD_TICKS = 20000;
+const ECONOMIC_GOAL_TECH = 'singularity_core';
+// With technology locks a side whose civic centre stands but that has nobody left gets this long for a
+// delivery or the monthly newcomer before it counts as defeated; without a civic centre it is out at once.
+export const DEFEAT_GRACE_TICKS = 5000;
 const MAX_FLOATING_EVENTS = 40;
 const MAX_CHRONICLE_EVENTS = 120;
 
 /** Gold the economic targets compare with: the campaign player's EARNED treasury, else the stockpile gold. */
 function economicGold(state, f) {
-  return f.isPlayer && campaignMatch(state) ? treasuryEarned(state) : Number(f.stockpile?.gold) || 0;
+  if (f.isPlayer && campaignMatch(state)) return treasuryEarned(state);
+  // A rival's starting bankroll (spawnCampaignRival) is not earned money either.
+  return Math.max(0, (Number(f.stockpile?.gold) || 0) - (Number(f.bankrollGold) || 0));
+}
+
+/** Set `defeatedTick` on sides that have nobody left and no way back (games with technology locks). */
+function markDefeated(state, factions, civicCentersByFaction, militaryByFaction) {
+  if (!state.history10k?.techLocks || factions.length < 2) return;
+  const tick = Number(state.tick) || 0;
+  const people = new Set();
+  for (const u of state.civUnits || []) {
+    if (u && u.action !== 'dead' && Number(u.hp) > 0 && (u.typeId === 'villager' || isAliveMilitaryUnit(u))) people.add(u.factionId);
+  }
+  for (const f of factions) {
+    if (!f || f.defeatedTick != null) continue;
+    if (people.has(f.id) || militaryByFaction.get(f.id)) { delete f.nobodySinceTick; continue; }
+    f.nobodySinceTick ??= tick;
+    if (!civicCentersByFaction.get(f.id) || tick - f.nobodySinceTick >= DEFEAT_GRACE_TICKS) f.defeatedTick = tick;
+  }
+}
+
+/** The player is out, or nobody is left: the match ends now, however many rivals still fight. */
+function defeatResult(state, factions, civicCentersByFaction, militaryByFaction) {
+  if (!state.history10k?.techLocks || factions.length < 2) return null;
+  const alive = factions.filter((f) => f && f.defeatedTick == null);
+  const player = factions.find((f) => f && f.isPlayer);
+  if (alive.length && !(player && player.defeatedTick != null)) return null;
+  const strength = (f) => (militaryByFaction.get(f.id) || 0) + (civicCentersByFaction.get(f.id) || 0) * 100;
+  const winner = [...alive].sort((a, b) => strength(b) - strength(a) || a.id - b.id)[0] || null;
+  return {
+    winnerFactionId: winner?.id ?? null,
+    victoryType: winner ? 'conquest' : 'draw',
+    defeatedFactionId: player?.defeatedTick != null ? player.id : null,
+    tick: Number.isFinite(state.tick) ? state.tick : 0,
+    summary: winner
+      ? (player?.name || 'Your civilization') + ' has fallen. ' + (winner.name || 'A rival') + ' stands as the conqueror.'
+      : 'Every civilization has fallen. Nobody wins.',
+  };
+}
+
+/**
+ * Economic victory under technology locks: the last age's goal, held. The clock runs only while the side is in
+ * the AI Age, knows the Singularity Core, meets an economic condition and still has its civic centre; losing any
+ * of them sets it back to nothing. Same clock for everybody; the player is warned when a rival's starts.
+ */
+function lockedEconomicState(state, f, eraIndex, conditionMet, hasCentre) {
+  const known = Array.isArray(f.unlockedTechs) && f.unlockedTechs.includes(ECONOMIC_GOAL_TECH);
+  if (eraIndex < SINGULARITY_ERA_INDEX || !known || !conditionMet || !hasCentre || f.defeatedTick != null) {
+    delete f.economicHoldSinceTick;
+    return { won: false, pct: clampPct((Math.min(eraIndex, SINGULARITY_ERA_INDEX) / SINGULARITY_ERA_INDEX) * 50) };
+  }
+  const tick = Number(state.tick) || 0;
+  if (f.economicHoldSinceTick == null) {
+    f.economicHoldSinceTick = tick;
+    if (!f.isPlayer) warnOfRivalHold(state, f);
+  }
+  const held = Math.min(1, (tick - f.economicHoldSinceTick) / ECONOMIC_HOLD_TICKS);
+  return { won: held >= 1, pct: held >= 1 ? 100 : Math.min(99, clampPct(50 + held * 50)) };
+}
+
+function warnOfRivalHold(state, rival) {
+  const player = (state.civFactions || []).find((f) => f && f.isPlayer);
+  const text = (rival.name || 'A rival') + ' holds the Singularity Core: break its civic centre within '
+    + ECONOMIC_HOLD_TICKS + ' ticks or it wins.';
+  pushFloatingEvent(state, {
+    type: 'victory_warning',
+    factionId: rival.id,
+    x: Number.isFinite(player?.capitalX) ? player.capitalX : 0,
+    y: Number.isFinite(player?.capitalY) ? player.capitalY : 0,
+    text,
+    color: '#f87171',
+    ttl: 600,
+  });
+  recordCivChronicle(state, 'victory_warning', text, rival.id);
 }
 
 /**
@@ -239,6 +320,8 @@ export function evaluateCivVictory(state) {
     militaryByFaction.set(u.factionId, (militaryByFaction.get(u.factionId) || 0) + 1);
   }
 
+  markDefeated(state, factions, civicCentersByFaction, militaryByFaction);
+
   const byFaction = {};
   let detectedWinner = null;
   // Rival-relative victories (conquest, territory) are only contested when another
@@ -278,7 +361,7 @@ export function evaluateCivVictory(state) {
       rivalCount++;
       const otherCC = civicCentersByFaction.get(other.id) || 0;
       const otherMil = militaryByFaction.get(other.id) || 0;
-      if (otherCC === 0 && otherMil === 0) defeatedRivals++;
+      if (other.defeatedTick != null || (otherCC === 0 && otherMil === 0)) defeatedRivals++;
     }
     const conquestWon = hasRivalWorld && rivalCount > 0 && defeatedRivals === rivalCount;
     const conquestPct = rivalCount > 0 ? clampPct((defeatedRivals / rivalCount) * 100) : 0;
@@ -298,7 +381,8 @@ export function evaluateCivVictory(state) {
 
     const tradePathWon = gold >= ECON_GOLD_TARGET && factionDeliveries >= ECON_DELIVERIES_TARGET;
     const sciencePathWon = science >= ECON_SCIENCE_TARGET && eraIndex >= ECON_ERA_TARGET;
-    const economicWon = tradePathWon || sciencePathWon;
+    const locked = state.history10k?.techLocks ? lockedEconomicState(state, f, eraIndex, tradePathWon || sciencePathWon, Boolean(civicCentersByFaction.get(f.id))) : null;
+    const economicWon = locked ? locked.won : tradePathWon || sciencePathWon;
 
     const tradePathPct =
       Math.min(1, gold / ECON_GOLD_TARGET) * 50 +
@@ -306,7 +390,7 @@ export function evaluateCivVictory(state) {
     const sciencePathPct =
       Math.min(1, science / ECON_SCIENCE_TARGET) * 60 +
       Math.min(1, eraIndex / ECON_ERA_TARGET) * 40;
-    const economicPct = economicWon ? 100 : clampPct(Math.max(tradePathPct, sciencePathPct));
+    const economicPct = locked ? locked.pct : economicWon ? 100 : clampPct(Math.max(tradePathPct, sciencePathPct));
 
     // 5. Wonder Victory (>= 8 Wonder Points, or >= 6 with Supercollider)
     const wonderBonuses = getFactionWonderBonuses(state, f.id);
@@ -330,7 +414,7 @@ export function evaluateCivVictory(state) {
       wonderTarget: effectiveWonderThreshold,
     };
 
-    if (!state.civVictory && !detectedWinner) {
+    if (!state.civVictory && !detectedWinner && f.defeatedTick == null) {
       let victoryType = null;
       if (singularityWon) victoryType = 'singularity';
       else if (conquestWon) victoryType = 'conquest';
@@ -348,6 +432,8 @@ export function evaluateCivVictory(state) {
       }
     }
   }
+
+  if (!state.civVictory) detectedWinner = defeatResult(state, factions, civicCentersByFaction, militaryByFaction) || detectedWinner;
 
   // Record winner idempotently once achieved
   if (!state.civVictory && detectedWinner) {
@@ -491,7 +577,7 @@ export function getCivScenarioObjectives(state, factionId) {
     const mil = enemyMilByFaction.get(other.id) || 0;
     enemyCCRemaining += cc;
     enemyMilRemaining += mil;
-    if (cc === 0 && mil === 0) defeatedRivals++;
+    if (other.defeatedTick != null || (cc === 0 && mil === 0)) defeatedRivals++;
   }
 
   const ownedTiles = countsByFaction.get(fid) || 0;
@@ -589,6 +675,28 @@ export function getCivScenarioObjectives(state, factionId) {
     done: hasCompletedCore && (isSingularityEra || hasSingularityTech),
     progressText: `Era ${eraIndex}/${SINGULARITY_ERA_INDEX}${hasCompletedCore ? ' (Core Ready)' : ''}`,
   });
+
+  if (state.history10k?.techLocks) {
+    const since = targetFaction.economicHoldSinceTick;
+    const held = since == null ? 0 : Math.min(ECONOMIC_HOLD_TICKS, (Number(state.tick) || 0) - since);
+    objectives.push({
+      id: 'victory_economic',
+      label: 'Economic Victory: in the AI Age, research the Singularity Core and keep it safe',
+      done: held >= ECONOMIC_HOLD_TICKS,
+      progressText: since == null ? 'Era ' + eraIndex + '/' + SINGULARITY_ERA_INDEX : 'held ' + Math.floor((held / ECONOMIC_HOLD_TICKS) * 100) + '%',
+    });
+  }
+
+  for (const other of factions) {
+    if (!state.history10k?.techLocks || other === targetFaction || other?.economicHoldSinceTick == null) continue;
+    const held = Math.min(1, ((Number(state.tick) || 0) - other.economicHoldSinceTick) / ECONOMIC_HOLD_TICKS);
+    objectives.push({
+      id: 'rival_economic_' + other.id,
+      label: 'WARNING: ' + (other.name || 'a rival') + ' is about to win by holding the Singularity Core',
+      done: false,
+      progressText: Math.floor(held * 100) + '%',
+    });
+  }
 
   objectives.push({
     id: 'victory_conquest',

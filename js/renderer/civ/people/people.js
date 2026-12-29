@@ -3,6 +3,7 @@
 // personRows('<kind>:<clip><frame>:<dir>') returns rows of palette characters, for
 // example personRows('villager:walk3:SW'). Hauling takes an optional load:
 // 'villager:haul3:SW:wood'. Unknown keys return null.
+import { dressed } from './equipment.js';
 import { LOAD_NAMES } from './views.js';
 import { GROUND } from './geometry.js';
 import { CHARACTERS } from './character.js';
@@ -20,6 +21,18 @@ import {} from './archer.js';
 import {} from './oldman.js';
 import {} from './shaman.js';
 import {} from './chieftain.js';
+import { ERA_INK } from './eraPalette.js';
+import {} from './pikeman.js';
+import {} from './skirmisher.js';
+import {} from './general.js';
+import {} from './iron_smith.js';
+import {} from './champion.js';
+import {} from './crossbowman.js';
+import {} from './hand_cannoneer.js';
+import {} from './monk.js';
+import {} from './spy.js';
+import {} from './firearms.js';
+import {} from './modernUnits.js';
 
 export { TEAM_CHARACTERS } from './art.js';
 const all = [...CHARACTERS.values()];
@@ -30,7 +43,7 @@ export const PEOPLE_KINDS = all.map((character) => character.kind);
 export const PEOPLE_DIRS = ['S', 'SW', 'W', 'NW', 'N'];
 export const PEOPLE_LOADS = LOAD_NAMES;
 export const PEOPLE_CLIPS = byKind((character) => character.counts);
-export const PEOPLE_PALETTES = byKind((character) => character.palette);
+export const PEOPLE_PALETTES = byKind((character) => ({ ...ERA_INK, ...character.palette }));
 
 // Canvas of a kind, and its ground contact point: the middle of the row under the boots.
 export function personSize(kind) {
@@ -62,9 +75,17 @@ export function parseKey(key) {
 }
 
 export function personRows(key) {
-  const parts = parseKey(key);
+  const [body, outfit] = key.split('@');
+  const parts = parseKey(body);
   if (!parts) return null;
   const { kind, clip, frame, dir, load, source } = parts;
+  // The approved side drawings have fixed tools. For inventory variants the
+  // jointed view draws the same outfit in every direction, including falls.
+  if (outfit) {
+    const character = dressed(CHARACTERS.get(kind), outfit);
+    if (source === 'fallen') return fallenRows(kind, clip === 'dead' ? 5 : frame, dir, false, character);
+    return rigRows(kind, clip, frame, dir, load, false, character);
+  }
   if (source === 'side') return sideRows(key);
   if (source === 'fallen') return fallenRows(kind, clip === 'dead' ? 5 : frame, dir);
   return rigRows(kind, clip, frame, dir, load);

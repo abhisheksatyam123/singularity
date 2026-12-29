@@ -242,15 +242,16 @@ function hideRow(width, depth) {
 
 // Skirt from the waist to just below the knees, as [x, y, row] lines.
 // It spans both knees, so a stride or a crouch stretches it.
-function skirtLines(waist, knees) {
+function skirtLines(waist, knees, flare = 0, length = 0) {
   const top = Math.round(waist[1]) + 1;
   const low = knees.reduce((sum, knee) => sum + knee[1], 0) / knees.length;
   const reach = knees.map((knee) => knee[0]);
-  const left = Math.max(waist[0] - 11, Math.min(waist[0] - 5.5, Math.min(...reach) - 2.2));
-  const right = Math.min(waist[0] + 11, Math.max(waist[0] + 5.5, Math.max(...reach) + 2.2));
+  const left = Math.max(waist[0] - 11 - flare, Math.min(waist[0] - 5.5, Math.min(...reach) - 2.2) - flare);
+  const right = Math.min(waist[0] + 11 + flare, Math.max(waist[0] + 5.5, Math.max(...reach) + 2.2) + flare);
   // A wide step pulls the hem up, so the calves stay in sight.
   const pulled = Math.max(0, Math.min(3, (right - left - 12) * 0.4));
-  const hem = Math.max(top + 6, Math.min(top + 12, Math.round(low + 1 - pulled)));
+  const base = Math.round(low + 1 - pulled);
+  const hem = length === 0 ? Math.max(top + 6, Math.min(top + 12, base)) : Math.max(top + 5, Math.min(top + 14, base + length));
   const lines = [];
   for (let y = top; y <= hem; y++) {
     const t = (y - top) / (hem - top);
@@ -281,9 +282,13 @@ const WOMAN_FIST = art(`
 // ---------------------------------------------------------------- Drawing
 
 // Her dress covers both hips and falls to the knees; the sash goes over it.
-function drawSkirt({ canvas, pose, dir }) {
+function drawSkirt({ canvas, pose, dir, character }) {
   const { paint, cellsOf } = canvas;
-  const cells = skirtLines(pose.waist, pose.legs.map((leg) => leg.knee)).flatMap(([x, y, row]) => cellsOf(x, y, [row]));
+  const flare = character.skirtFlare ?? 0;
+  const length = character.skirtLength ?? 0;
+  const map = character.skirtMap;
+  const paintRow = (row) => (map ? [...row].map((c) => map[c] ?? c).join('') : row);
+  const cells = skirtLines(pose.waist, pose.legs.map((leg) => leg.knee), flare, length).flatMap(([x, y, row]) => cellsOf(x, y, [paintRow(row)]));
   paint('kilt', cells, { over: ['leg'], contour: 'o' });
   paint('kilt', cellsOf(pose.waist[0] - 5, pose.waist[1] - 1, WOMAN_SASH[dir]));
 }
@@ -308,8 +313,10 @@ function layHair({ canvas, pose: { chest, up } }) {
   const end = [chest[0] + up[0] * 2, Math.min(chest[1] + 6.5, 35)];
   canvas.paint('head', canvas.bone(root, end, 2.2, 1.1, 'mhh'), { over: ['torso', 'arm'] });
 }
-function laySkirt({ canvas, pose: { hip, across }, back, dir }) {
-  const skirt = Array.from({ length: 8 }, (_, row) => hideRow(row < 2 ? 11 : 13, row / 8).padStart(row < 2 ? 12 : 13, '.'));
+function laySkirt({ canvas, pose: { hip, across }, back, dir, character }) {
+  const map = character.skirtMap;
+  const paintRow = (row) => (map ? [...row].map((c) => map[c] ?? c).join('') : row);
+  const skirt = Array.from({ length: 8 }, (_, row) => paintRow(hideRow(row < 2 ? 11 : 13, row / 8)).padStart(row < 2 ? 12 : 13, '.'));
   canvas.paint('kilt', canvas.turned(skirt, [6, 0], hip, across, back), { over: ['arm', 'leg', 'weapon'] });
   canvas.paint('kilt', canvas.turned(WOMAN_SASH[dir], [5, 0.5], hip, across, back));
 }

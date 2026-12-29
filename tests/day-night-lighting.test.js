@@ -1,12 +1,34 @@
 import { test, expect } from 'bun:test';
+import { Game } from '../js/simulation/core/game.js';
+import { BASE_TPS } from '../js/ui/core/loop.js';
 import { WorldInstancer } from '../js/gpu2d/worldInstancer.js';
 import { collectSettlementLight } from '../js/renderer/civ/settlementLights.js';
 import { getActiveLightingHour, sampleTimeOfDayGrade as grade } from '../js/renderer/effects/timeOfDayGrade.js';
 import { selectHudSnapshot } from '../js/ui/hud/hudViewModel.js';
 import { formatClockTime, getDayHour, getDayPhase } from '../js/simulation/world/dayCycle.js';
 
+test('a campaign day takes four minutes at normal speed, including after loading an older town', () => {
+  const game = Game.create({ scenario: 'human_history_10k', seed: 1 });
+  const duration = 4 * 60 * BASE_TPS;
+  expect(game.state.settings.dayCycleTicks).toBe(duration);
+  const old = JSON.parse(game.serialize());
+  old.revision = 2;
+  old.settings.dayCycleTicks = 2400;
+  old.tick = 3 * 2400 + 1675; // 23:45, just before midnight
+  const loaded = Game.deserialize(old);
+  expect(loaded.state.tick).toBe(old.tick);
+  expect(getDayHour(loaded.state)).toBeCloseTo(getDayHour(old), 8);
+  expect(loaded.state.settings.dayCycleTicks).toBe(duration);
+  const saved = Game.deserialize(loaded.serialize()).state;
+  saved.tick += duration / 24;
+  expect(selectHudSnapshot(saved).topBar.clock).toBe('00:45');
+  expect(getActiveLightingHour(saved)).toBeCloseTo(0.75);
+  old.settings.dayCycleTicks = 1200;
+  expect(Game.deserialize(old).state.settings.dayCycleTicks).toBe(1200);
+});
+
 test('campaign local clock and lighting share the simulation day including custom speeds and wrap', () => {
-  for (const dayCycleTicks of [2400, 480, 1200]) {
+  for (const dayCycleTicks of [9600, 2400, 480, 1200]) {
     for (const fraction of [0, 0.25, 0.5, 17/24, 0.95, 1, 2.75]) {
       const state = { settings: { civRtsMode: true, dayCycleTicks }, tick: Math.round(dayCycleTicks * fraction) };
       const hud = selectHudSnapshot(state).topBar;
@@ -47,6 +69,36 @@ test('day has no local glow; dusk splits warm key from violet shadows; night res
   const [r,g,b] = night.neutralWashRgb;
   expect(b > r && r > g).toBe(true);
   expect(night.contextualWhiteRgb[0]).toBeGreaterThan(night.contextualWhiteRgb[2]);
+});
+
+test('dawn has cool sky fill and a softer key than the amber evening', () => {
+  for (const hour of [5.5, 6, 6.6, 7, 7.5]) {
+    const { ambientRgb: [r, green, b], shadowRgb, keyLightRgb } = grade(hour);
+    expect(b).toBeGreaterThan(green);
+    expect(green - r).toBeGreaterThan(35);
+    expect(shadowRgb[1]).toBeGreaterThan(shadowRgb[0]);
+    expect(keyLightRgb[2]).toBeGreaterThan(grade(17.5).keyLightRgb[2]);
+  }
+  for (const hour of [17.5, 18, 18.75, 19]) {
+    const { shadowRgb: [r, green, b], keyLightRgb } = grade(hour);
+    expect(b > r && r > green).toBe(true);
+    expect(keyLightRgb[1] - keyLightRgb[2]).toBeGreaterThan(60);
+  }
+});
+
+test('twilight moves through violet bounce without mixing daytime green into moonlight', () => {
+  for (let min = 0; min < 1440; min++) {
+    const g = grade(min / 60);
+    if (g.night > 0) expect(g.dusk + g.night).toBeCloseTo(1, 8);
+    if (g.dusk + g.night > 0.99) {
+      const [r, green, b] = g.neutralWashRgb;
+      expect(b).toBeGreaterThan(r);
+      expect(r).toBeGreaterThan(green);
+      expect(g.shadowRgb[2]).toBeGreaterThan(g.shadowRgb[0]);
+    }
+  }
+  expect(grade(6.6).dusk).toBeCloseTo(1);
+  expect(grade(17.5).dusk).toBe(1);
 });
 
 function lamp(typeId, props = {}, zoom = 1, tick = null, eraIndex = 0) {

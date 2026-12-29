@@ -5,6 +5,7 @@ import { showLoading, hideLoading, setLoadingText, showLoadingFailure } from './
 import { createCityHud } from './ui/hud/cityHud.js';
 import { createRtsSelectController } from './ui/tools/rtsSelectTool.js';
 import { createSplineBuildTool } from './ui/tools/splineBuildTool.js';
+import { unlockRefusal } from './simulation/progression/unlocks.js';
 import { createCivRtsHud } from './ui/windows/civ/civRtsHud.js';
 import { selectHudSnapshot } from './ui/hud/hudViewModel.js';
 import { getEraRadarLenses, getEraSpecForState } from './config/progression/eraRegistry.js';
@@ -440,7 +441,13 @@ async function main() {
       } else if (item.targetId) {
         rtsController.cancel();
         app.setTool(item.targetId);
-        if (item.targetId === 'road') app.tool?.setOption?.('roadSurface', roadSurfaceForButton(item));
+        if (item.targetId === 'road') {
+          // With technology locks the button must still work before its own surface is learnt (Paved Stone Roads
+          // itself asks for ten road tiles): fall back to the dirt road.
+          let surface = roadSurfaceForButton(item);
+          if (app.game.state.history10k?.techLocks && unlockRefusal(app.game.state, 'surface', surface)) surface = 'dirt';
+          app.tool?.setOption?.('roadSurface', surface);
+        }
       }
       refreshSingularityHud();
     },
@@ -820,6 +827,7 @@ async function main() {
     if (shouldShowTitle()) openTitleMenu(app, { boot: 'autosave' });
     else app.toast('Continuing your autosaved game — New Game to start over', 'info');
   }
+  else if (source === 'resume') app.toast('Campaign continued', 'good');
   else if (source === 'battle') mountBattleLabBanner(app, signal); // ?battle=<id>: no title menu, live scoreboard
   else if (source === 'scenario') app.toast('Scenario ready: ' + game.state.vehicles.length + ' vehicles', 'good');
   else if (source === 'campaign' && !shouldShowTitle()) return; // Guide is available from the campaign dock.

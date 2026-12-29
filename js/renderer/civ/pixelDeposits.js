@@ -47,6 +47,17 @@ export const DEPOSIT_PALETTE = {
 };
 
 export const PIXEL_DEPOSITS = {
+  // A basket set down by a hauler, not a new bush or ore vein.
+  bundle: [[
+    '...kKKKk...',
+    '..kp...Kk..',
+    '..K..p..K..',
+    '.kPpPPppWk.',
+    '.KwwWwWwwK.',
+    '..KpWppWK..',
+    '..KwwWwwK..',
+    '...kkkkk...',
+  ]],
   // Leafy berry bush with irregular red berry clusters; fewer berries as depleted (8 colours)
   food: [
     // Level 0: 15x11 (picked-over low shrub, 1 small berry cluster)

@@ -79,7 +79,7 @@ test('CIV_TECHS and campaignTechs are valid, acyclic, era-monotonic DAGs', () =>
 test('all buildings, units, and Chronicle milestones resolve cleanly against the tech tree', () => {
   for (const b of CIV_BUILDINGS) {
     if (!b.techReq) continue;
-    const tech = CIV_TECH_BY_ID[b.techReq];
+    const tech = CIV_TECH_BY_ID[b.techReq] ?? campaignTechs.find((t) => t.id === b.techReq); // some are campaign only
     expect(Boolean(tech), 'building ' + b.id + ' references missing tech ' + b.techReq).toBe(true);
     if (Number.isFinite(b.eraMin)) {
       expect(

@@ -10,9 +10,13 @@
  * Render-only: this module never writes unit/state fields.
  */
 
+import { flightLift } from './airAndWater.js';
 import { tileToScreen } from '../core/iso.js';
 import { CIV_UNIT_BY_ID, SHAMAN_HEALING_PULSE } from '../../config/civ/civUnits.js';
-import { PERSON_STRIDE_TILES, personHasClip, personKindFor } from './pixelPeople.js';
+import { MOUNTED_CONTACT_FRAME } from './pixelMounted.js';
+import { MACHINE_CONTACT_FRAME } from './pixelMachines.js';
+import { PERSON_STRIDE_TILES, drawPersonCanvas, personFrameKey, personHasClip, personKindFor } from './pixelPeople.js';
+import { clearHeldPoses, heldPose } from './unitFrameBudget.js';
 import { spriteStats, spriteResolve, spriteVariantKey, spriteFrameKey, spriteUnitSheetFrame, buildUnitSprite, spriteScaleFor, preloadSpriteUnits, onSpriteUnitsReady, setSpriteCacheProbe, spriteIndexReady, spritePlanBodyReady, preloadSpritePlan, resetSpriteForRetry, spriteStateEpoch, SPRITE_FETCH_TIMEOUT_MS, resolveRaw,
 } from '../core/spriteAtlases.js';
 import { loadUnitSpriteAtlas, hasUnitSprite as hasAtlasUnitSprite, getAtlasUnitSprite } from '../core/unitSpriteAtlas.js';
@@ -49,6 +53,17 @@ export const UNIT_SPRITE_KINDS = Object.freeze([
 
 /** Supported era buckets for outfit styling: 0 = Stone, 1 = Bronze, 3 = Medieval. */
 export const SPRITE_ERAS = Object.freeze([0, 1, 3]);
+
+/** Pixel-art units whose strike is timed to the simulation's attack cooldown. */
+const RELEASE_AT_THREE = new Set([
+  'galley', 'skirmisher', 'crossbowman', 'hand_cannoneer', 'musketeer', 'grenadier', 'rifleman', 'sniper', 'machine_gunner',
+  'anti_tank_squad', 'commando', 'flamethrower', 'rail_sniper',
+]);
+const BOWS = new Set(['wpn_self_bow', 'wpn_composite_recurve_bow', 'wpn_steel_crossbow_warbow']);
+const SYNCED_ATTACKERS = new Set([
+  ...RELEASE_AT_THREE, ...Object.keys(MOUNTED_CONTACT_FRAME), ...Object.keys(MACHINE_CONTACT_FRAME), 'archer', 'stone_age_archer', 'clubman', 'spearman',
+  'villager', 'pikeman', 'general', 'iron_smith', 'scholar', 'champion', 'monk', 'spy',
+]);
 
 /** Canonical poses per vector kind. */
 export const SPRITE_POSES_BY_KIND = Object.freeze({
@@ -383,6 +398,7 @@ function recordUnitCorpse(unit, factionColor, eraIndex, firstDeadTime, state) {
     id,
     typeId: typeof unit.typeId === 'string' ? unit.typeId : 'villager',
     carry: workerResource(unit, 'death'),
+    equipment: unit.equipment ? { ...unit.equipment } : null,
     x: Number(unit.x),
     y: Number(unit.y),
     dir: Number.isFinite(Number(unit.dir)) ? Number(unit.dir) : 0,
@@ -545,6 +561,15 @@ export function unitPoseFor(unit, tick = 0, now = nowMs(), eraIndex = null, kind
       frame = Math.floor(hitPhase * frames);
     } else if (gesture) {
       phase = gesture.phase;
+      frame = Math.floor(phase * frames);
+    } else if (pose === 'attack' && u.attackCooldown > 0 && SYNCED_ATTACKERS.has(u.typeId) &&
+        personKindFor(u.typeId, u.id, eraIndex) && CIV_UNIT_BY_ID[u.typeId]?.attackCooldown > 0) {
+      // The simulation resets cooldown on contact. Start there, recover and wind up
+      // for the next strike. The bow releases a frame earlier than a melee hit.
+      const bow = (u.typeId === 'archer' || u.typeId === 'stone_age_archer') && (!u.equipment || BOWS.has(u.equipment.weapon));
+      const period = CIV_UNIT_BY_ID[u.typeId].attackCooldown;
+      const contact = MOUNTED_CONTACT_FRAME[u.typeId] ?? MACHINE_CONTACT_FRAME[u.typeId] ?? (bow || RELEASE_AT_THREE.has(u.typeId) ? 3 : 4);
+      phase = ((Math.max(0, period - u.attackCooldown) * 6 + contact * period) % (6 * period)) / (6 * period);
       frame = Math.floor(phase * frames);
     } else if (pose === 'walk' || pose === 'haul') {
       const stride = personKindFor(u.typeId, u.id, eraIndex) ? PERSON_STRIDE_TILES : 1.1; // tiles per cycle
@@ -880,6 +905,7 @@ export function collectDetachedCorpses(state, now = nowMs(), tick = 0) {
 }
 
 export function clearUnitCorpses() {
+  clearHeldPoses();
   unitCorpses.clear();
   lastCorpseFrameToken = NaN;
   lastCorpseFlushMs = -Infinity;
@@ -967,11 +993,11 @@ function renderDetachedCorpses(ctx, zoom, now, state, renderer) {
   for (let i = 0; i < toDraw.length; i++) {
     const entry = toDraw[i];
     const c = entry.corpse;
-    const kind = unitSpriteKindForTypeId(c.typeId);
-    if (!kind) continue;
+    const pixel = personKindFor(c.typeId, c.id, c.realEra);
     const sp = projectCorpseTile(state, camera, heights, c.x, c.y);
     if (!sp || !Number.isFinite(sp.x) || !Number.isFinite(sp.y)) continue;
-    if (sp.x < -margin || sp.x > viewW + margin || sp.y < -margin || sp.y > viewH + margin) {
+    const flyY = sp.y - flightLift(c.typeId, entry.frame) * zoom;
+    if (sp.x < -margin || sp.x > viewW + margin || flyY < -margin || flyY > viewH + margin) {
       continue;
     }
     const dir8 = Number.isFinite(c.screenDir8)
@@ -979,6 +1005,13 @@ function renderDetachedCorpses(ctx, zoom, now, state, renderer) {
       : resolveUnitDir8(c);
     const mapped = DIR8_MAP[dir8];
     const sel = { srcDir: mapped.src, mirror: mapped.mirror, dir8: dir8, pose: 'death', frame: entry.frame, carry: c.carry };
+    const held = heldPose(c, sel, c.realEra, c.factionColor);
+    sp.y -= flightLift(c.typeId, held.frame) * zoom;
+    const key = pixel && personFrameKey(pixel, held, c, c.realEra);
+    if (key && drawPersonCanvas(ctx, key, c.factionColor, sp.x, sp.y, zoom, held.dir8, entry.alpha)) {
+      drawn++;
+      continue;
+    }
     const sheet = spriteUnitSheetFrame(c, sel, c.realEra, DEATH_FRAMES);
     const sprite = sheet ? null : getFinalUnitSprite({ id: c.id, typeId: c.typeId }, sel, c.factionColor, c.realEra ?? null, zoom);
     if (!sheet && !sprite?.canvas) continue;
@@ -1521,13 +1554,14 @@ export function drawUnitSprite(ctx, sx, sy, zoom, unit, factionColor, tick = 0, 
     const sel = unitPoseFor(unit, tick, now, eraIndex, undefined, { lodStep });
     const era = resolveUnitEra(unit, eraIndex);
     const realEra = realUnitEra(unit, eraIndex);
+    const pixel = personKindFor(unit.typeId, unit.id, realEra);
 
     if (sel.pose === 'death') {
       if (sel.deathDone) {
         if (unit.id != null) unitCorpses.delete(unit.id);
         return false;
       }
-      if (kind) recordUnitCorpse(unit, factionColor, realEra ?? era, sel.firstDeadTime ?? now, state);
+      if (kind || pixel) recordUnitCorpse(unit, factionColor, realEra ?? era, sel.firstDeadTime ?? now, state);
     }
 
     const baseAlpha = Number.isFinite(alpha) ? clamp(alpha, 0, 1) : 1;
@@ -1535,6 +1569,9 @@ export function drawUnitSprite(ctx, sx, sy, zoom, unit, factionColor, tick = 0, 
     if (finalAlpha <= 0.01) return sel.pose === 'death' ? false : true;
 
     const isDeath = sel.pose === 'death';
+    const drawn = pixel ? heldPose(unit, sel, realEra, factionColor) : sel;
+    const key = pixel && personFrameKey(pixel, drawn, unit, realEra);
+    if (key && drawPersonCanvas(ctx, key, factionColor, sx, sy, zoom, drawn.dir8, finalAlpha)) return true;
     const sheet = isDeath && kind && spriteUnitSheetFrame(unit, sel, realEra, DEATH_FRAMES);
     const sprite = sheet ? null : getUnitDrawSprite(unit, sel, factionColor, realEra, zoom);
     if (!sheet && !sprite?.canvas) return false;

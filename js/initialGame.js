@@ -2,10 +2,12 @@ import { TOWN_LAYOUT_MODES } from './simulation/city/towns.js';
 import { Game } from './simulation/core/game.js';
 import { SCENARIO_IDS } from './simulation/core/scenarios.js';
 import { runWithLoading, buildingLabel, setLoadingText } from './ui/core/loading.js';
-import { readSlot } from './ui/core/save/storage.js';
+import { keepBrokenSave, readSlot, slotMeta } from './ui/core/save/storage.js';
+import { askResume, planResume } from './ui/windows/system/resumeChoice.js';
+import { AUTOSAVE_SLOTS } from './ui/prefs/autosavePrefs.js';
 import { lockAutosaveSlot, suspendAllAutosaves } from './ui/core/save/autosaveGuard.js';
 import { BATTLE_LAB_BY_ID } from './simulation/civ/battle/civBattleLab.js';
-import { loadPlayStyle, playStyleSettings, SINGULARITY_SCENARIO_ID } from './ui/prefs/newGamePrefs.js';
+import { loadNewGameRivals, loadPlayStyle, parseRivalQuery, playStyleSettings, SINGULARITY_SCENARIO_ID } from './ui/prefs/newGamePrefs.js';
 import { logger } from './ui/core/logger.js';
 import { preloadUnitSpritesForState } from './renderer/civ/civUnitSprites.js';
 
@@ -36,7 +38,7 @@ async function gateUnitSprites(game, label) {
  * A slot that exists but cannot be decoded/deserialized is never replaced silently: the caller warns
  * the player and this function locks the 'autosave' slot for this session so this fresh game cannot
  * overwrite it.
- * @returns {Promise<{game:any, source:'battle'|'scenario'|'autosave'|'campaign'|'random', bootLoadError:Error|null, battle?:{scenario:string, seed:number, battle:string, swap:boolean}}>}
+ * @returns {Promise<{game:any, source:'battle'|'scenario'|'autosave'|'resume'|'campaign'|'random', bootLoadError:Error|null, battle?:{scenario:string, seed:number, battle:string, swap:boolean}}>}
  */
 export async function initialGame() {
   const q = new URLSearchParams(location.search);
@@ -61,11 +63,35 @@ export async function initialGame() {
       return { game, source: 'battle', bootLoadError: null, battle: { scenario: SINGULARITY_SCENARIO_ID, seed: battleSeed, battle, swap } };
     }
   }
+  const urlRivals = parseRivalQuery(q);
+  const resolvedRivals = () => {
+    const saved = loadNewGameRivals();
+    const rivals = urlRivals.rivals !== undefined ? urlRivals.rivals : saved.rivals;
+    const rivalDifficulty = urlRivals.rivalDifficulty !== undefined ? urlRivals.rivalDifficulty : saved.rivalDifficulty;
+    return rivals > 0 ? { rivals, rivalDifficulty } : { rivals: 0, rivalDifficulty };
+  };
   const req = scenarioFromUrl(q);
+  if (req && req.scenario === SINGULARITY_SCENARIO_ID && q.get('fresh') !== '1') {
+    // A reload must not lose the campaign: with an autosave of it the player chooses before anything is written.
+    const plan = await runWithLoading('Looking for your campaign…', () => planResume({
+      slots: ['autosave', ...AUTOSAVE_SLOTS].map((slot) => { const r = readSlot(slot); return { slot, ...r, meta: r.meta || slotMeta(slot) }; }),
+      load: (data) => Game.deserializeAsync(data),
+      want: { seed: req.seed || undefined, ...urlRivals },
+    }));
+    if (plan.kind !== 'none') {
+      const pick = await askResume(plan);
+      if (pick === 'continue') {
+        await runWithLoading('Loading saved game…', () => gateUnitSprites(plan.game, 'Loading unit sprites…'));
+        return { game: plan.game, source: 'resume', bootLoadError: null };
+      }
+      if (plan.kind === 'broken') keepBrokenSave('autosave');
+    }
+  }
   if (req) {
-    // ?scenario=<id>[&seed=N]: build that scenario (skips the autosave; deterministic for a seed)
+    // ?scenario=<id>[&seed=N][&rivals=0-3][&difficulty=easy|normal|hard]: build that scenario (deterministic for a seed; &fresh=1 skips the question about a saved campaign)
+    const rivalOpts = req.scenario === SINGULARITY_SCENARIO_ID ? resolvedRivals() : {};
     const game = await runWithLoading(buildingLabel(req.scenario), async () => {
-      const g = await Game.create({ scenario: req.scenario, ...(req.seed ? { seed: req.seed } : {}) });
+      const g = await Game.create({ scenario: req.scenario, ...(req.seed ? { seed: req.seed } : {}), ...rivalOpts });
       await gateUnitSprites(g, 'Loading unit sprites…');
       return g;
     });
@@ -96,7 +122,7 @@ export async function initialGame() {
   // One game: a fresh boot always starts the Singularity campaign, whatever play style an older version remembered.
   if (q.get('notitle') !== '1' || !navigator.webdriver || q.get('singularity') === '1') {
     const game = await runWithLoading(buildingLabel(SINGULARITY_SCENARIO_ID), async () => {
-      const g = await Game.create({ scenario: SINGULARITY_SCENARIO_ID, seed: Math.floor(Math.random() * 1e9) || 1 });
+      const g = await Game.create({ scenario: SINGULARITY_SCENARIO_ID, seed: Math.floor(Math.random() * 1e9) || 1, ...resolvedRivals() });
       await gateUnitSprites(g, 'Loading unit sprites…');
       return g;
     });

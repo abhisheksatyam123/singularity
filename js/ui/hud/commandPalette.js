@@ -1,4 +1,5 @@
 import { usesFootpaths } from '../../simulation/transport/road/roadSurface.js';
+import { unlockRefusal } from '../../simulation/progression/unlocks.js';
 /**
  * Glassmorphic Command Palette (Ctrl+K) — pure UI module.
  * Never mutates simulation state directly; all actions delegate to existing `app` hooks.
@@ -142,7 +143,8 @@ export function collectCommandPaletteItems(app) {
         openAppWindow(app, 'roadBuilder');
       },
     },
-    {
+    // No rails in a campaign before railways are discovered.
+    ...(app?.game?.state?.history10k?.enabled && unlockRefusal(app.game.state, 'rail', 0) ? [] : [{
       id: 'tool:railBuilder',
       category: 'Tool',
       title: 'Rail Builder',
@@ -154,7 +156,7 @@ export function collectCommandPaletteItems(app) {
         }
         openAppWindow(app, 'railBuilder');
       },
-    },
+    }]),
     {
       id: 'tool:undoLastBuild',
       category: 'Tool',

@@ -4,6 +4,7 @@ import { playCivSfx } from '../../../../audio/civSfx.js';
 import { makeCampaignCommandButton } from '../commandButton.js';
 import { BUILDING_BY_ID } from '../data.js';
 import { appendCostChips, appendIllustratedBuildingIcon } from '../icons.js';
+import { campaignBuildCost } from '../../../../simulation/civ/progression/techGates.js';
 
 export function renderPlacement(ctx, view) {
   const { rtsController, splineBuildTool, onToolClear, onToolbarRefresh } = ctx;
@@ -65,7 +66,7 @@ export function renderPlacement(ctx, view) {
     costLbl.className = 'campaign-place-cost-lbl';
     costLbl.textContent = 'Cost:';
     costRow.appendChild(costLbl);
-    appendCostChips(costRow, bDef?.cost, stockpile);
+    appendCostChips(costRow, campaignBuildCost(ctx.game?.state, ctx.getPlayerFaction(), bDef), stockpile);
 
     const descEl = document.createElement('div');
     descEl.className = 'campaign-place-desc';

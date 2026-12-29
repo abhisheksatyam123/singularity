@@ -1,4 +1,5 @@
 /** Campaign rule bugs (recheck F2): era gates, goods, economic victory, skirmish over campaign, years. */
+import { grantEpochTechs } from './campaign-techs.mjs';
 import path from 'node:path';
 
 const root = process.env.TT_ROOT || path.resolve(import.meta.dir, '..');
@@ -11,7 +12,7 @@ const { MODEL_BY_ID } = await J('config/transport/vehicles.js');
 const { modelAvailable } = await J('simulation/transport/vehicles/vehicles.js');
 const { campaignTransportOptions } = await J('simulation/progression/campaignTransport.js');
 const { replacementCandidates } = await J('simulation/transport/vehicles/autoreplace.js');
-const { evaluateCivVictory, getCivScenarioObjectives } = await J('simulation/civ/ai/civVictory.js');
+const { evaluateCivVictory, getCivScenarioObjectives, ECONOMIC_HOLD_TICKS } = await J('simulation/civ/ai/civVictory.js');
 
 let failed = 0, passed = 0;
 function check(name, ok, detail = '') {
@@ -27,6 +28,7 @@ function campaign(era, stock = 5000) {
   const s = g.state;
   s.history10k.eraId = HISTORY_10K_ERAS[era].id;
   s.history10k.historicalYear = HISTORY_10K_ERAS[era].startYear;
+  grantEpochTechs(s);
   syncCampaignCivEra(s);
   if (stock != null) Object.assign(s.civFactions[0].stockpile, { wood: stock, stone: stock, iron: stock });
   return g;
@@ -152,8 +154,27 @@ attempt('victory', () => {
   check('4999 earned is not enough', !s.civVictory);
   delete s.history10k.treasuryBaseline; // old save: default baseline
   s.company.money += 200;
+  // New games (technology locks): the same earnings win only in the AI Age, with the Singularity Core held.
   evaluateCivVictory(s);
-  check('earned 5000 wins', s.civVictory && s.civVictory.victoryType === 'economic');
+  check('earned 5000 does not win in the Stone Age', !s.civVictory, JSON.stringify(s.civVictory));
+  const me = s.civFactions[0];
+  me.eraIndex = 7;
+  me.unlockedTechs.push('singularity_core');
+  evaluateCivVictory(s);
+  s.tick += ECONOMIC_HOLD_TICKS - 1;
+  evaluateCivVictory(s);
+  check('not before the core is held long enough', !s.civVictory);
+  s.tick += 1;
+  evaluateCivVictory(s);
+  check('earned 5000 wins in the AI Age with the core held', s.civVictory && s.civVictory.victoryType === 'economic');
+  // Games from before the locks keep the old rule.
+  const old = campaign(0, null).state;
+  old.civStats = { ...(old.civStats || {}), transitDeliveries: 50 };
+  delete old.history10k.techLocks;
+  delete old.history10k.treasuryBaseline;
+  old.company.money += 5200;
+  evaluateCivVictory(old);
+  check('earned 5000 wins at once in an old game', old.civVictory && old.civVictory.victoryType === 'economic');
 });
 
 // 5. skirmish / battle lab / mass war over a campaign

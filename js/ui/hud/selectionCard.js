@@ -39,6 +39,9 @@ export function createSelectionCard(parent, { onSelectType } = {}) {
   const equipRow = part('div', 'shud-equip-row', card);
   equipRow.hidden = true;
   const task = part('div', 'shud-task', card);
+  const taskBar = part('div', 'shud-task-bar', card);
+  const taskFill = part('div', 'shud-task-fill', taskBar);
+  taskBar.hidden = true;
   const carried = part('div', 'shud-carried', card);
   let lastRosterKey = '';
   let lastEquipKey = '';
@@ -88,7 +91,7 @@ export function createSelectionCard(parent, { onSelectType } = {}) {
       roster.hidden = true;
       lastRosterKey = '';
       const src = model.portraitAnimal ? wildlifePortraitSrc(model.portraitAnimal)
-        : getUnitPortraitSrc(model.portraitUnit.typeId, era, undefined, model.portraitUnit.id);
+        : getUnitPortraitSrc(model.portraitUnit.typeId, era, undefined, model.portraitUnit.id, model.portraitUnit.equipment);
       if (src && portrait.getAttribute('src') !== src) portrait.src = src;
       portrait.hidden = !src;
     }
@@ -129,6 +132,13 @@ export function createSelectionCard(parent, { onSelectType } = {}) {
       lastEquipKey = '';
     }
     text(task, model.task);
+    const tp = model.taskProgress;
+    const showTp = typeof tp === 'number' && Number.isFinite(tp);
+    taskBar.hidden = !showTp;
+    if (showTp) {
+      const w = Math.max(0, Math.min(100, Math.round(tp))) + '%';
+      if (taskFill.style.width !== w) taskFill.style.width = w;
+    }
     text(carried, model.carry);
   };
 }

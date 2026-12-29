@@ -18,6 +18,7 @@ import { UNLOCKS } from '../../config/progression/unlocks.js';
 import { TECH_BY_ID } from '../../config/progression/techTree.js';
 import { HISTORY_10K_ERAS } from '../../config/progression/history10k.js';
 import { HISTORY_10K_TECHS } from '../../config/progression/history10kTechs.js';
+import { campaignTechById } from '../../config/civ/campaignResearch.js';
 import { currentHistory10kEra } from '../../config/transport/historicalVehicles.js';
 import { getSetting } from '../core/settings.js';
 import { campaignMatch } from './campaignMatch.js';
@@ -139,6 +140,15 @@ export function formatCampaignEraYear(year) {
  * Campaign-only requirement still missing for `entry` in `state`, or null when met.
  * @returns {{ kind: 'era', era: number, name: string, startYear: number } | { kind: 'tech', id: string, name: string } | { kind: 'campaignOnly' } | null}
  */
+function playerCivFaction(state) {
+  const list = state && state.civFactions;
+  if (!Array.isArray(list) || list.length === 0) return null;
+  for (let i = 0; i < list.length; i++) {
+    if (list[i] && list[i].id === 1) return list[i];
+  }
+  return list[0] || null;
+}
+
 function campaignMissing(state, entry) {
   const cur = campaignEraIndex(state);
   if (typeof entry.era === 'number' && cur >= 0 && cur < entry.era) {
@@ -148,6 +158,14 @@ function campaignMissing(state, entry) {
   if (entry.tech && !campaignTechOk(state, entry)) {
     const t = TECH_BY_ID_10K[entry.tech];
     return { kind: 'tech', id: entry.tech, name: t ? t.name : entry.tech };
+  }
+  if (entry.techReq && state.history10k?.techLocks) { // games begun before this rule keep what they had
+    const faction = playerCivFaction(state);
+    const unlocked = faction && Array.isArray(faction.unlockedTechs) ? faction.unlockedTechs : null;
+    if (!unlocked || !unlocked.includes(entry.techReq)) {
+      const t = campaignTechById.get(entry.techReq);
+      return { kind: 'tech', id: entry.techReq, name: t ? t.name : entry.techReq };
+    }
   }
   return null;
 }

@@ -4,7 +4,7 @@
  * zero imports from other simulation modules (cycle-free).
  */
 
-import { gateOpening, isGateOpening } from '../../../config/civ/palisade.js';
+import { isGatePassage } from '../../../config/civ/palisade.js';
 import { clearTileSegment, isWetTileValue } from './tileWater.js';
 import { isLandFootDry, smoothUnitPath } from './civSteering.js';
 import { pointInBuilding } from './civBuildingIndex.js';
@@ -196,9 +196,7 @@ function buildBlockedBuildingSet(state, width, height, sx, sy, gx, gy, moverFact
   for (let i = 0; i < buildings.length; i++) {
     const b = buildings[i];
     if (!b || (Number(b.hp) || 0) <= 0) continue;
-    // The owner's units walk through the opening of a finished gate; its wings, walls and enemy gates block.
-    const opening = b.typeId === 'palisade_gate' && b.completed && moverFactionId != null && b.factionId === moverFactionId
-      ? gateOpening(b) : null;
+    // The owner's units walk through a finished gate (a palisade gate only through its opening); walls and enemy gates block.
     const bx = Math.floor(Number(b.x) || 0);
     const by = Math.floor(Number(b.y) || 0);
     const bw = Math.max(1, Math.floor(Number(b.w) || 1));
@@ -219,7 +217,7 @@ function buildBlockedBuildingSet(state, width, height, sx, sy, gx, gy, moverFact
     for (let ty = minY; ty <= maxY; ty++) {
       const row = ty * width;
       for (let tx = minX; tx <= maxX; tx++) {
-        if (opening && tx === opening.x && ty === opening.y) continue;
+        if (isGatePassage(b, moverFactionId, tx, ty)) continue;
         if (!blocked) blocked = new Set();
         blocked.add(row + tx);
       }
@@ -582,7 +580,7 @@ export function blockedTileAhead(state, unit, wx, wy, destX, destY, domain = 'la
     if (domain === 'naval' ? !isWater : isWater && !hasSplineBridgeAt(state, px, py)) return idx;
     for (const b of state.civBuildings || []) {
       if (!b || !b.completed || !(b.hp > 0) || !pointInBuilding(px, py, b)) continue;
-      if (b.typeId === 'palisade_gate' && b.factionId === unit.factionId && isGateOpening(b, px, py)) continue;
+      if (isGatePassage(b, unit.factionId, px, py)) continue;
       if (pointInBuilding(unit.x, unit.y, b) || pointInBuilding(destX, destY, b)) continue;
       return idx;
     }

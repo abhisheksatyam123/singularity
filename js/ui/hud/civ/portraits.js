@@ -1,6 +1,7 @@
-/** Unit portraits from final raster sprites only (SPRITE sheets first, then offline atlas).
+/** Unit portraits from final raster sprites (native pixel people, SPRITE sheets, offline atlas).
  * No live Canvas 2.5D/vector models, no SVG. */
 
+import { personCanvas, personFrameKey, personKindFor } from '../../../renderer/civ/pixelPeople.js';
 import {
   getUnitPortraitSprite,
   preloadUnitSpritesForTypes,
@@ -70,10 +71,21 @@ export function getFinalPortraitSprite(typeId, eraIndex = 0, teamColor = '#2563e
 // asset settles into a visible unavailable state instead of looping pending->retry forever.
 export const portraitPending = new Set();
 export const portraitAttempts = new Map();
-export function getUnitPortraitSrc(typeId, eraIndex = 0, teamColor = '#2563eb', variant = 0) {
+export function getUnitPortraitSrc(typeId, eraIndex = 0, teamColor = '#2563eb', variant = 0, equipment = null) {
   const tid = String(typeId || 'villager');
   const era = Number(eraIndex) || 0;
   const color = typeof teamColor === 'string' && teamColor ? teamColor : '#2563eb';
+  const kind = personKindFor(tid, variant, era);
+  if (kind && typeof document !== 'undefined') {
+    const key = personFrameKey(kind, { pose: 'idle', frame: 0, dir8: 5 }, { typeId: tid, equipment }, era);
+    const id = key + '|' + color;
+    if (unitPortraitCache.has(id)) return unitPortraitCache.get(id);
+    const art = personCanvas(key, color);
+    if (art) {
+      const src = cropSpriteRectToDataUrl(art.image, 0, 0, art.w, art.h);
+      if (src) { unitPortraitCache.set(id, src); return src; }
+    }
+  }
   const cacheKey = `${tid}|${era}|${color}` + '|' + spriteVariantKey(null, variant, tid, era, 'idle');
   if (unitPortraitCache.has(cacheKey)) return unitPortraitCache.get(cacheKey);
   let dataUrl = null;

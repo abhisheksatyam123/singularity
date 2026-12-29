@@ -6,6 +6,7 @@ import { campaignTechs, campaignResearchStatus, formatResearchTime, campaignTech
 import { campaignMatch } from '../../../../simulation/progression/campaignMatch.js';
 import { BUILDING_BY_ID, BUILDINGS_BY_TECH_REQ, TECH_BY_ID, UNITS_BY_TECH_REQ } from '../data.js';
 import { UNLOCK_DOMAINS, getTechUnlocks } from '../../../../config/progression/techUnlockRegistry.js';
+import { livestockUnlockedByTech, animalPortraitSrc, ageGateStatus } from '../../livestockUi.js';
 import {
   formatCostCompact,
   formatEraYear,
@@ -470,9 +471,11 @@ export function createTechTreeModal(ctx) {
     const curEra = CIV_ERAS[eraIdx] || CIV_ERAS[0];
     const activeTechName = activeRes?.techId ? techNameOf(activeRes.techId) : null;
     const totalTechs = techList.length;
+    const gate = inCampaign ? ageGateStatus(state, faction) : null;
+    const gatePart = gate ? '  /  ' + gate.text : '';
     techSubtitle.textContent = activeTechName
-      ? curEra.name + '  /  Unlocked ' + unlockedSet.size + '/' + totalTechs + ' • Researching: ' + activeTechName + ' (' + progressPct + '%)'
-      : curEra.name + '  /  Unlocked ' + unlockedSet.size + '/' + totalTechs + '  /  Choose an available technology to research';
+      ? curEra.name + '  /  Unlocked ' + unlockedSet.size + '/' + totalTechs + gatePart + ' • Researching: ' + activeTechName + ' (' + progressPct + '%)'
+      : curEra.name + '  /  Unlocked ' + unlockedSet.size + '/' + totalTechs + gatePart + '  /  Choose an available technology to research';
 
     techTitle.textContent = inCampaign
       ? 'Campaign Research'
@@ -507,7 +510,9 @@ export function createTechTreeModal(ctx) {
 
       const countEl = document.createElement('span');
       countEl.className = 'civ-era-count';
-      countEl.textContent = unlockedInEra + ' / ' + eraTechs.length + ' unlocked';
+      countEl.textContent = (gate && eIdx === eraIdx + 1)
+        ? (gate.text + ' • ' + unlockedInEra + ' / ' + eraTechs.length + ' unlocked')
+        : (unlockedInEra + ' / ' + eraTechs.length + ' unlocked');
       head.append(headLeft, countEl);
 
       const grid = document.createElement('div');
@@ -562,6 +567,7 @@ export function createTechTreeModal(ctx) {
         tDesc.textContent = tech.desc;
 
         const unlockedUnits = UNITS_BY_TECH_REQ.get(tech.id) || [];
+        const unlockedAnimals = livestockUnlockedByTech(tech.id);
         const unlockedBlds = inCampaign
           ? (Array.isArray(tech.buildings) ? tech.buildings : []).map((id) => BUILDING_BY_ID[id] || { name: id })
           : (BUILDINGS_BY_TECH_REQ.get(tech.id) || []);
@@ -580,6 +586,9 @@ export function createTechTreeModal(ctx) {
               return t.length ? u.name + ' [' + t.join('/') + ']' : u.name;
             }).join(', '),
           );
+        }
+        if (unlockedAnimals.length > 0) {
+          tooltipParts.push('Unlocks animals: ' + unlockedAnimals.map((a) => a.name).join(', '));
         }
         if (unlockedBlds.length > 0) {
           tooltipParts.push('Unlocks buildings: ' + unlockedBlds.map((b) => b.name).join(', '));
@@ -667,7 +676,7 @@ export function createTechTreeModal(ctx) {
           }
         }
 
-        if (hasMountedUnlock || hasFirearmsUnlock || unlockedUnits.length > 0 || unlockedBlds.length > 0) {
+        if (hasMountedUnlock || hasFirearmsUnlock || unlockedUnits.length > 0 || unlockedBlds.length > 0 || unlockedAnimals.length > 0) {
           const unlockWrap = document.createElement('div');
           unlockWrap.className = 'civ-tech-unlocks';
 
@@ -689,9 +698,31 @@ export function createTechTreeModal(ctx) {
             unlockWrap.appendChild(bRow);
           }
 
+          if (unlockedAnimals.length > 0) {
+            const aRow = document.createElement('div');
+            aRow.className = 'civ-tech-animals';
+            for (const a of unlockedAnimals) {
+              const chip = document.createElement('span');
+              chip.className = 'civ-hud-badge is-animal';
+              const aSrc = animalPortraitSrc(a.id, 24);
+              if (aSrc) {
+                const img = document.createElement('img');
+                img.src = aSrc;
+                img.alt = '';
+                img.className = 'civ-tech-animal-ico';
+                chip.append(img);
+              }
+              const tx = document.createElement('span');
+              tx.textContent = a.primaryWildSpecies !== a.id ? (a.name + ' (from ' + a.primaryWildSpecies + ')') : a.name;
+              chip.append(tx);
+              aRow.append(chip);
+            }
+            unlockWrap.append(aRow);
+          }
           const unlockNames = [
             ...unlockedUnits.map((u) => u.name),
             ...unlockedBlds.map((b) => b.name),
+            ...unlockedAnimals.map((a) => a.name),
           ];
           if (unlockNames.length > 0) {
             const uLine = document.createElement('div');
@@ -831,6 +862,32 @@ export function createTechTreeModal(ctx) {
           }
           mid.append(row);
         }
+      }
+      const dAnimals = livestockUnlockedByTech(t.id);
+      if (dAnimals.length) {
+        const row = document.createElement('div');
+        row.className = 'civ-td-row civ-td-animal-row';
+        const lbl = document.createElement('b');
+        lbl.textContent = 'Animals: ';
+        row.append(lbl);
+        for (const a of dAnimals) {
+          const sp = document.createElement('span');
+          sp.className = 'civ-td-tag is-unlock is-animal';
+          const aSrc = animalPortraitSrc(a.id, 24);
+          if (aSrc) {
+            const img = document.createElement('img');
+            img.src = aSrc;
+            img.alt = '';
+            img.className = 'civ-tech-animal-ico';
+            sp.append(img);
+          }
+          const labelText = a.primaryWildSpecies !== a.id
+            ? (a.name + ' (tame wild ' + a.primaryWildSpecies + ')')
+            : (a.name + ' (tame wild ' + a.id + ')');
+          sp.append(document.createTextNode(labelText));
+          row.append(sp);
+        }
+        mid.append(row);
       }
       const reg = getTechUnlocks(t.id);
       const unlockDomains = UNLOCK_DOMAINS.filter((d) => (reg[d.id]?.length || 0) > 0);

@@ -112,7 +112,11 @@ import { campaignActive } from '../industry/campaignIndustries.js';
 import { gateFootprint } from '../../config/civ/palisade.js';
 import { queueArmoryCraft, setArmoryTarget, orderUnitsToEquip, cancelArmoryCraft, cancelArmoryCraftItem, clearArmoryQueue } from '../civ/economy/civArmory.js';
 import { setFactionCommanderMode } from '../civ/ai/civCommanders.js';
-import { getCivFaction, canAffordCost, spendCost, placeCivBuilding, inferGateOrientation, trainCivUnit, issueUnitOrder, setUnitStance, setUnitFormation, startCivResearch, advanceCivEra, setBuildingRally, setBuildingRallyPoint, computeFactionPopStats } from '../civ/units/civUnits.js';
+import { spawnCampaignRival } from '../civ/ai/campaignRival.js';
+import { cultivateFarmland } from '../civ/economy/civFarming.js';
+import { campaignBuildCost } from '../civ/progression/techGates.js';
+import { breedLivestock, cancelBreedLivestock, orderTameAnimal } from '../civ/economy/civLivestock.js';
+import { getCivFaction, canAffordCost, spendCost, placeCivBuilding, inferGateOrientation, trainCivUnit, cancelCivUnitTraining, issueUnitOrder, setUnitStance, setUnitFormation, startCivResearch, advanceCivEra, setBuildingRally, setBuildingRallyPoint, computeFactionPopStats } from '../civ/units/civUnits.js';
 import { initCivDiplomacy, setDiplomacyState, setCivDiplomaticStance, sendCivTribute, executeSpyAction, toggleTradePact } from '../civ/ai/civDiplomacy.js';
 import { evaluateCivVictory } from '../civ/ai/civVictory.js';
 import { isWonderAlreadyBuilt } from '../civ/economy/civWonders.js';
@@ -209,6 +213,9 @@ function withPathArea(res, path) {
   return res;
 }
 
+/** Most opponents a new campaign can start with. */
+export const MAX_CAMPAIGN_RIVALS = 3;
+
 export class Game {
   /**
    * @param {object} state complete game state
@@ -302,6 +309,9 @@ export class Game {
       // Stone Age start: the civilization is founded on the first settlement, with no rival faction and no starter chariot/bus/train
       bootstrapCivRtsWorld(state, o.wilderness10k ? campaignCivBootstrapOpts(state, o.civRtsOpts || {}) : (o.civRtsOpts || {}));
       syncCampaignCivEra(state);
+      // Opt-in opponents (start screen, headless matches): 0 keeps the peaceful campaign.
+      const rivals = o.wilderness10k ? Math.max(0, Math.min(MAX_CAMPAIGN_RIVALS, Math.floor(Number(o.rivals) || 0))) : 0;
+      for (let i = 0; i < rivals; i++) spawnCampaignRival(state, { difficulty: o.rivalDifficulty });
       initCivDiplomacy(state);
       rebuildCivTerritory(state);
     }
@@ -309,6 +319,7 @@ export class Game {
     installUnifiedWallet(state);
     installHistory10kViews(state);
     // economic victory counts money earned above this (campaignMatch.js treasuryEarned)
+    if (campaignActive(state)) state.history10k.techLocks = true; // technologies open items and ages (unlocks.js, wildernessMap.js)
     if (campaignActive(state)) state.history10k.treasuryBaseline = state.company.money - (state.company.loan || 0);
     if (sc0) {
       state.scenario = sc0.id;
@@ -1143,13 +1154,14 @@ export class Game {
     if (!opts.dryRun && builders.length === 0 && factionId === PLAYER_FACTION_ID && campaignActive(this.state)) {
       return { ok: false, reason: 'no_builders' };
     }
-    if (!canAffordCost(faction.stockpile, def.cost)) {
+    const cost = campaignBuildCost(this.state, faction, def);
+    if (!canAffordCost(faction.stockpile, cost)) {
       return { ok: false, reason: 'insufficient_resources' };
     }
     if (opts.dryRun) {
-      return { ok: true, cost: def.cost };
+      return { ok: true, cost };
     }
-    spendCost(faction.stockpile, def.cost);
+    spendCost(faction.stockpile, cost);
     clearTreesInFootprint(this.state, bx, by, bw, bh);
     if (replaced.size) this.state.civBuildings = existingBuildings.filter((eb) => !replaced.has(eb));
     const b = placeCivBuilding(this.state, { factionId, typeId, x, y, completed: false, orientation });
@@ -1177,6 +1189,14 @@ export class Game {
     return { ok: true, building: b };
   }
   civTrain(buildingId, typeId) { return trainCivUnit(this.state, buildingId, typeId); }
+  /** Cancel one queued recruit (default: the last): its resources and animals come back. */
+  civCancelTrain(buildingId, index = -1) { return cancelCivUnitTraining(this.state, buildingId, index); }
+  /** Send the nearest of these villagers to tame a wild animal. */
+  civTameAnimal(unitIds, animalId, factionId = 1) { return orderTameAnimal(this.state, factionId, unitIds, animalId); }
+  /** Turn a cleared tile near home into farmland that villagers can work. */
+  civCultivateFarm(tx, ty, factionId = 1) { return cultivateFarmland(this.state, factionId, tx, ty); }
+  civBreedLivestock(buildingId, kind) { return breedLivestock(this.state, buildingId, kind); }
+  civCancelBreed(buildingId, index = -1) { return cancelBreedLivestock(this.state, buildingId, index); }
   civCraftGear(buildingId, itemId, count = 1) { return queueArmoryCraft(this.state, buildingId, itemId, count); }
   civCancelCraft(buildingId, itemId) { return itemId ? cancelArmoryCraftItem(this.state, buildingId, itemId) : cancelArmoryCraft(this.state, buildingId); }
   civClearCraftQueue(buildingId) { return clearArmoryQueue(this.state, buildingId); }

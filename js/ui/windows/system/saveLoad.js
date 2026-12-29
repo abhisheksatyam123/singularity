@@ -9,6 +9,8 @@ import { date, money } from '../../core/format.js';
 import { AUTOSAVE_SLOTS, autosaveLabel } from '../../prefs/autosavePrefs.js';
 import { runWithLoading } from '../../core/loading.js';
 import { confirmDiscardGame, confirmOverwriteSlot } from '../../core/save/discardGuard.js';
+import { yearText } from './resumeChoice.js';
+import { CIV_ERAS } from '../../../config/civ/civRtsEras.js';
 
 const SLOTS = ['1', '2', '3'];
 const STORAGE_TIGHT_CHARS = 2 * 1024 * 1024;
@@ -21,6 +23,8 @@ function describePresence(presence, fromTitle = false) {
   const m = presence.meta;
   if (!m) return 'Saved game';
   const when = new Date(m.savedAt).toLocaleString();
+  // a campaign has its own calendar and no money
+  if (Number.isFinite(m.year)) return [yearText(m.year), CIV_ERAS[m.era]?.name, 'saved ' + when].filter(Boolean).join(' · ');
   if (fromTitle) return 'Saved ' + when;
   return `${date(m.date)} · ${money(m.money)} · saved ${when}`;
 }

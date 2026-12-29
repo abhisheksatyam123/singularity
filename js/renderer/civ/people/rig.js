@@ -79,9 +79,9 @@ function walkingFoot(character, dir, phase, isRight) {
   const wide = dir === 'W' ? 0 : wider[dir] ?? (typeof wider === 'number' ? wider : 0);
   // A swinging far foot keeps clear of the leg that carries the weight.
   const clear = dir === 'SW' && isRight && phase > 4 ? -2 : dir === 'NW' && isRight && phase > 5 ? 2 : 0;
-  const high = LIFT[phase] + (dir === 'S' || dir === 'N' ? (phase > 4 ? 2 : 0) : 0);
+  const high = (character.lift ?? LIFT)[phase] + (dir === 'S' || dir === 'N' ? (phase > 4 ? 2 : 0) : 0);
   let boot = 'flat';
-  if (SIDE_VIEWS.includes(dir)) boot = ['heel', 'flat', 'flat', 'flat', 'toe', 'toe', 'hang', 'heel'][phase];
+  if (SIDE_VIEWS.includes(dir)) boot = (character.bootPhases ?? ['heel', 'flat', 'flat', 'flat', 'toe', 'toe', 'hang', 'heel'])[phase];
   else if (phase > 4 && phase < 7) boot = 'lift';
   if (dir === 'SW' && phase === 0) boot = 'flat';
   return {
@@ -146,8 +146,7 @@ export const toolNamed = (character, name) => ({ ...TOOLS[name], ...character.to
 
 // ---------------------------------------------------------------- Pose
 
-export function rigPose(kind, clip, frame, dir) {
-  const character = CHARACTERS.get(kind);
+export function rigPose(kind, clip, frame, dir, character = CHARACTERS.get(kind)) {
   const { build, bones } = character;
   const action = character.clips[clip];
   const view = VIEWS[dir];
@@ -268,8 +267,8 @@ export function rigPose(kind, clip, frame, dir) {
   // held: every tool in this frame. hand: 'right', 'left', 'back' or 'ground'.
   const main = action.tool ?? character.weapon;
   const held = [];
-  if (plan.dropped) held.push({ name: main, hand: 'ground', at: droppedWeapon(character, dir) });
-  else if (plan.tool) held.push({ name: main, hand: plan.hand ?? 'right', aim: plan.aim ?? [0, 0, 1], slide });
+  if (main && plan.dropped) held.push({ name: main, hand: 'ground', at: droppedWeapon(character, dir) });
+  else if (main && plan.tool) held.push({ name: main, hand: plan.hand ?? 'right', aim: plan.aim ?? [0, 0, 1], slide });
   for (const other of plan.also ?? []) held.push({ ...other, aim: other.aim ?? [0, 0, 1] });
   for (const item of held) {
     if (item.at?.grip) continue;
@@ -316,10 +315,9 @@ export function fitted(rows, count, slide) {
 }
 
 // bare: without tools, to judge the figure by its body alone.
-export function rigRows(kind, clip, frame, dir, load, bare = false) {
-  const character = CHARACTERS.get(kind);
+export function rigRows(kind, clip, frame, dir, load, bare = false, character = CHARACTERS.get(kind)) {
   const { build, skin, arms, legs: legWear, fists, boots, draw } = character;
-  const pose = rigPose(kind, clip, frame, dir);
+  const pose = rigPose(kind, clip, frame, dir, character);
   const { view, plan, right, left, twoHanded } = pose;
   const canvas = createCanvas(plan.action ? 'o' : 'm', character.size);
   const { paint, cellsOf, bone, join } = canvas;
@@ -417,6 +415,70 @@ export function rigRows(kind, clip, frame, dir, load, bare = false) {
     draw['after' + stage[0].toUpperCase() + stage.slice(1)]?.(context);
   }
 
+  // A buckler follows the free forearm. Two-handed weapons carry it on the back.
+  function drawShield() {
+    const [x, y] = onBack ? pose.chest : left.wrist;
+    const kind = character.shield, cells = [];
+    const oy = onBack ? 4 : 0;
+    const narrow = dir === 'W' ? 1.65 : 1.15;
+    if (kind === 'scutum') {
+      // Curved rectangular Iron legionary shield: team-colour face, brass rim, gold wing bar, steel boss (no fixed red).
+      const hw = dir === 'W' ? 4 : 5;
+      for (let j = -9; j <= 9; j++) for (let i = -hw; i <= hw; i++) {
+        const edge = Math.abs(i) === hw || Math.abs(j) === 9;
+        const boss = Math.hypot(i * 1.1, j) < 2.2;
+        const rim = i + j < 0;
+        const stripe = Math.abs(j) <= 1 && Math.abs(i) >= 2;
+        let col = edge ? (rim ? 'y' : 'z') : boss ? (rim ? 'V' : 'Y') : stripe ? (rim ? 'y' : 'Y') : (rim ? 'u' : Math.abs(i) > hw - 2 ? 't' : 'T');
+        cells.push([Math.round(x) + i, Math.round(y) + j + oy, col]);
+      }
+    } else if (kind === 'heater') {
+      // Medieval steel-trimmed heater shield (distinct compact shield for skirmisher/general).
+      for (let j = -7; j <= 7; j++) {
+        const hw = Math.round((j < -1 ? 4.8 : 4.8 * Math.max(0, 1 - (j + 1) / 9)) / (dir === 'W' ? 1.35 : 1));
+        for (let i = -hw; i <= hw; i++) {
+          const edge = Math.abs(i) === hw || j === -7;
+          const rim = i + j < 0;
+          const chev = Math.abs(j - Math.abs(i) + 1) <= 0.7;
+          const col = edge ? (rim ? 'V' : 'I') : chev ? (rim ? 'y' : 'Y') : (rim ? 'u' : 'T');
+          cells.push([Math.round(x) + i, Math.round(y) + j + oy, col]);
+        }
+      }
+    } else if (kind === 'kite') {
+      // Medieval heater/kite shield: flat top, tapering point, steel rim, team heraldry.
+      for (let j = -8; j <= 9; j++) {
+        const hw = Math.round((j < -1 ? 5.5 : 5.5 * Math.max(0, 1 - (j + 1) / 11)) / (dir === 'W' ? 1.35 : 1));
+        for (let i = -hw; i <= hw; i++) {
+          const edge = Math.abs(i) === hw || j === -8;
+          const rim = i + j < 0;
+          const cross = Math.abs(i) <= 0 || Math.abs(j + 2) <= 0;
+          const col = edge ? (rim ? 'v' : 'I') : cross ? (rim ? 'y' : 'Y') : (rim ? 'T' : 't');
+          cells.push([Math.round(x) + i, Math.round(y) + j + oy, col]);
+        }
+      }
+    } else if (kind === 'round_iron' || kind === 'buckler') {
+      const rad = kind === 'buckler' ? 5.2 : 7.0;
+      for (let j = -Math.ceil(rad); j <= Math.ceil(rad); j++) for (let i = -Math.ceil(rad); i <= Math.ceil(rad); i++) {
+        const r = Math.hypot(i * narrow, j);
+        if (r > rad) continue;
+        const rim = i + j < 0;
+        const col = r > rad - 1.1 ? (rim ? 'v' : 'I') : r < 2.1 ? (rim ? 'V' : 'N') : (rim ? 'T' : 't');
+        cells.push([Math.round(x) + i, Math.round(y) + j + oy, col]);
+      }
+    } else {
+      const metal = kind === 'scale';
+      for (let j = -7; j <= 7; j++) for (let i = -6; i <= 6; i++) {
+        const r = Math.hypot(i * (dir === 'W' ? 1.65 : 1.2), j);
+        if (r > 7.2) continue;
+        const rim = i + j < 0;
+        const face = metal ? (rim ? 'T' : 't') : (j % 3 ? 'b' : 'r');
+        const colour = r > 6.4 ? 'h' : r > 5 || r < 2.5 ? (rim ? (metal ? 'y' : 'l') : 'J') : face;
+        cells.push([Math.round(x) + i, Math.round(y) + j + oy, colour]);
+      }
+    }
+    paint('shield', cells, { over: ['torso', 'kilt', 'leg', 'nearArm', 'farArm'] });
+  }
+
   function drawLoad() {
     const art = LOADS[load ?? 'hide'][dir === 'S' || dir === 'N' ? 'end' : 'side'];
     const wide = Math.max(...art.map((row) => row.length));
@@ -439,6 +501,9 @@ export function rigRows(kind, clip, frame, dir, load, bare = false) {
 
   // Back to front.
   const behind = view.near[0] >= 0 && view.near[1] <= 0 && dir !== 'NW' && dir !== 'N';
+  const shield = !bare && character.shield && clip !== 'death' && clip !== 'gather';
+  const onBack = character.shieldOnBack ?? (character.weapon === 'spear' || character.weapon === 'bow' || character.weapon === 'pike' || character.weapon === 'halberd' || character.weapon === 'crossbow' || character.weapon === 'handgonne');
+  if (shield && !onBack && !left.front) drawShield();
   drawLayers('start');
   if (behind) drawTools('back');
   pose.legs.forEach(drawLeg);
@@ -461,6 +526,7 @@ export function rigRows(kind, clip, frame, dir, load, bare = false) {
   drawLayers('head');
   drawKilt();
   drawLayers('kilt');
+  if (shield && onBack && (dir === 'N' || dir === 'NW')) drawShield();
   if (!behind) drawTools('back');
   // From behind on the left the load hides the hand that steadies it.
   const hidden = pose.load && dir === 'NW';
@@ -470,6 +536,7 @@ export function rigRows(kind, clip, frame, dir, load, bare = false) {
     drawArm(left, true);
     drawTools('left');
     drawFist(left, leftHolds);
+    if (shield && !onBack) drawShield();
   }
   if (right.front) {
     drawArm(right, true);
@@ -499,7 +566,7 @@ function drawEffects(canvas, pose, character) {
   if (!action.tool || action.recoil || action.cycle) return;
   const smearAt = action.smearAt ?? 3;
   if (frame === smearAt && action.smear !== false) {
-    const before = rigPose(kind, clip, frame - 1, dir).headAt;
+    const before = rigPose(kind, clip, frame - 1, dir, character).headAt;
     if (action.smear === 'streak') {
       canvas.streak(headAt, pose.held[0].at, action.streak);
     } else {
@@ -514,10 +581,21 @@ function drawEffects(canvas, pose, character) {
     const edge = character.size.originX - 2;
     // Beyond the tool head, on the side it struck.
     const side = Math.sign(headAt[0] - right.shoulder[0]) || -1;
-    const x = headAt[0] + side * (wide / 2 + 5) - wide / 2;
+    const gap = action.effectGap ?? 5;
     const ground = GROUND - rows.length + 1;
     const inAir = action.effect === 'chips' || action.effect === 'spark' || action.effectInAir;
-    const y = inAir ? headAt[1] : pose.landing[1] - rows.length + 1;
+    let x, y;
+    if (action.effectTip) {
+      const tip = pose.held[0]?.at;
+      const dx = tip ? tip.sin : side;
+      const dy = tip ? -tip.cos : -1;
+      const dist = action.effectGap ?? 3;
+      x = Math.round(headAt[0] + dx * dist - wide / 2);
+      y = Math.round(headAt[1] + dy * dist - rows.length / 2);
+    } else {
+      x = headAt[0] + side * (wide / 2 + gap) - wide / 2;
+      y = inAir ? headAt[1] : pose.landing[1] - rows.length + 1;
+    }
     canvas.burst(Math.max(-edge, Math.min(edge - wide, x)), Math.min(ground, y), rows);
   }
 }

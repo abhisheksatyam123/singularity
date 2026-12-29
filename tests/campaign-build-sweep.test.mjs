@@ -2,6 +2,7 @@
  * Sweep: every allowlisted command is classified, and no command that builds transport works in a campaign match
  * ahead of its era, free of charge, or without its stockpile goods. A new command fails here until classified.
  */
+import { grantEpochTechs } from './campaign-techs.mjs';
 const { Game } = await import('../js/simulation/core/game.js');
 const { COMMAND_ALLOWLIST } = await import('../js/simulation/core/commandBus.js');
 const { syncCampaignCivEra } = await import('../js/simulation/civ/economy/campaignCiv.js');
@@ -23,7 +24,8 @@ renameWaypoint renameCompany renameEngine renamePresident setCompanyManagerFace 
 repay budgetBorrow budgetRepay setSetting setLoanAutopay answerEnginePreview acceptTakeover tradeShare acceptContract
 placeCityBuilding demolishCityBuilding buyImportsForSite triggerCityEvent paintZoneRect selectResearch unlockTech
 civSpawnMassWar civSpawnBattleLab civEmbarkUnit civDisembarkTransport civLoadSkirmishPreset civLaunchMissile
-civCarrierSortie civBuild civTrain civOrder civResearch civAdvanceEra civSetRally civSetRallyPoint civSetStance
+civCarrierSortie civBuild civTrain civCancelTrain civTameAnimal civCultivateFarm civBreedLivestock civCancelBreed civCraftGear civCancelCraft
+civClearCraftQueue civSetArmoryTarget civSetCommander civEquipUnits civOrder civResearch civAdvanceEra civSetRally civSetRallyPoint civSetStance
 civSetFormation civSetDiplomacy civSendTribute civSpyAction civToggleTradePact pauseConstructionJob
 resumeConstructionJob cancelConstructionJob rushConstructionJob registerConstructionOffice assignMachineryToOffice
 setDistributionOfficeRules placeUtilityLink removeUtilityLink placeFactoryConduit removeFactoryConduit
@@ -47,6 +49,7 @@ function setEra(g, era) {
   const s = g.state;
   s.history10k.eraId = HISTORY_10K_ERAS[era].id;
   s.history10k.historicalYear = HISTORY_10K_ERAS[era].startYear;
+  grantEpochTechs(s);
   syncCampaignCivEra(s);
 }
 function stock(g, n) { Object.assign(g.state.civFactions[0].stockpile, { wood: n, stone: n, iron: n }); }

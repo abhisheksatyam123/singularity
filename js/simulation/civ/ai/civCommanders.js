@@ -8,6 +8,7 @@
  */
 
 import { getCompatibleGearForUnit } from '../../../config/civ/civWeapons.js';
+import { getStorageRoom } from '../economy/civStorage.js';
 import { campaignMatch } from '../../progression/campaignMatch.js';
 import {
   ensureFactionArmory,
@@ -143,7 +144,8 @@ function runSteward(state, faction, mode) {
     { key: 'stone', ratio: (Number(stock.stone) || 0) / wantStone },
   ].sort((a, b) => a.ratio - b.ratio);
 
-  const nodes = (state.civResources || []).filter((r) => r && (Number(r.amount) || 0) > 0);
+  const room = getStorageRoom(state, faction.id);
+  const nodes = (state.civResources || []).filter(r => r && r.amount > 0);
   if (!nodes.length) return;
 
   for (const v of idleVillagers.slice(0, 3)) {
@@ -157,7 +159,8 @@ function runSteward(state, faction, mode) {
           (p.key === 'food' && (k === 'food' || k === 'berry' || k === 'berries')) ||
           (p.key === 'wood' && (k === 'wood' || k === 'timber' || k === 'forest')) ||
           (p.key === 'stone' && (k === 'stone' || k === 'iron' || k === 'gold'));
-        if (!match) continue;
+        const type = p.key === 'stone' ? k : p.key;
+        if (!match || !(room[type] > 0)) continue;
         const d2 = (n.x - v.x) ** 2 + (n.y - v.y) ** 2;
         if (d2 < bestD2) { bestD2 = d2; best = n; }
       }

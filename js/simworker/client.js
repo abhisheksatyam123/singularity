@@ -251,6 +251,11 @@ export function createSimWorkerClient(o) {
       if (!builders.length && (opts.factionId ?? 1) === 1 && campaignActive(game.state)) return { ok: false, reason: 'no_builders' };
       return { ...dry, pending: true };
     },
+    civCancelTrain: ([id]) => (building(id) ? { ok: true, pending: true } : { ok: false, reason: 'invalid_building' }),
+    civBreedLivestock: ([id]) => (building(id) ? { ok: true, pending: true } : { ok: false, reason: 'invalid_building' }),
+    civCancelBreed: ([id]) => (building(id) ? { ok: true, pending: true } : { ok: false, reason: 'invalid_building' }),
+    civTameAnimal: ([ids]) => unitsIn(ids),
+    civCultivateFarm: () => ({ ok: true, pending: true }),
     civCraftGear: ([id]) => (building(id) ? { ok: true, pending: true } : { ok: false, reason: 'invalid_building' }),
     civCancelCraft: ([id]) => (building(id) ? { ok: true, pending: true } : { ok: false, reason: 'invalid_building' }),
     civClearCraftQueue: ([id]) => (building(id) ? { ok: true, pending: true } : { ok: false, reason: 'invalid_building' }),

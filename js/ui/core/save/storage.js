@@ -17,6 +17,24 @@ function decodeRaw(raw) {
   return JSON.parse(raw.startsWith(ZPREFIX) ? decompress(raw.slice(ZPREFIX.length)) : raw);
 }
 
+/** The small record beside a save; a campaign also notes its year and the player's age. */
+function saveMeta(s) {
+  const meta = { date: s.date, money: s.company.money, savedAt: Date.now(), seed: s.seed };
+  if (s.history10k?.enabled) {
+    meta.year = s.history10k.historicalYear;
+    meta.era = (s.civFactions?.find((f) => f.id === 1) || s.civFactions?.[0])?.eraIndex || 0;
+  }
+  return meta;
+}
+
+/** Keep the text of a save that cannot be opened under another key before something new takes its slot. */
+export function keepBrokenSave(slot) {
+  try {
+    const raw = localStorage.getItem(PREFIX + slot);
+    if (raw) localStorage.setItem(PREFIX + 'broken', raw);
+  } catch { /* no room for a copy */ }
+}
+
 /**
  * Write a slot.
  * @param {string} slot
@@ -26,7 +44,7 @@ function decodeRaw(raw) {
 export function saveToSlot(slot, game) {
   try {
     const s = game.state;
-    const meta = { date: s.date, money: s.company.money, savedAt: Date.now(), seed: s.seed };
+    const meta = saveMeta(s);
     const packed = ZPREFIX + compress(JSON.stringify({ meta, data: game.serialize() }));
     // payload first: a failed data write must not leave a meta-only slot that readSlot would call corrupt
     localStorage.setItem(PREFIX + slot, packed);
@@ -82,7 +100,7 @@ export function saveToSlotAsync(slot, game, stats) {
   const w = getPacker();
   if (!w) return Promise.resolve(saveToSlot(slot, game));
   const s = game.state;
-  const meta = { date: s.date, money: s.company.money, savedAt: Date.now(), seed: s.seed };
+  const meta = saveMeta(s);
   const id = ++packSeq;
   // SV: the snapshot is serialised in time slices and streamed to the worker piece by piece (each <= 512 KB,
   // so no single huge postMessage copy). The sim is held (no ticks, commands blocked) until the last piece is posted.

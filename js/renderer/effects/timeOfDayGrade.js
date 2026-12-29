@@ -26,22 +26,22 @@ const midnight = frame('deep_night', 'Deep Night', 0, 0, 1, 1, 3.14,
 export const TIME_OF_DAY_KEYFRAMES = Object.freeze([
   midnight,
   Object.freeze({ ...midnight, hour: 4.5, keyAngleRad: 0.12 }),
-  frame('dawn', 'Dawn', 5.5, 0.58, 0.42, 0.72, 0.12,
-    [92, 100, 164], [35, 35, 84], [147, 92, 144], [255, 148, 105], [255, 217, 183]),
-  frame('sunrise', 'Sunrise', 6.6, 0.68, 0, 0.12, 0.25,
-    [121, 147, 196], [51, 51, 98], [177, 109, 129], [255, 183, 107], [255, 235, 199]),
-  frame('morning', 'Morning', 9, 0.05, 0, 0, 0.81,
+  frame('dawn', 'Dawn', 5.5, 0.48, 0.52, 0.64, 0.12,
+    [78, 140, 202], [23, 42, 81], [130, 101, 176], [255, 174, 119], [255, 224, 185]),
+  frame('sunrise', 'Sunrise', 6.6, 1, 0, 0, 0.25,
+    [116, 165, 215], [33, 50, 94], [141, 108, 179], [255, 199, 140], [255, 239, 212]),
+  frame('morning', 'Morning', 9, 0, 0, 0, 0.81,
     [134, 173, 218], [53, 73, 110], [221, 187, 160], [255, 227, 166], [255, 244, 222]),
   frame('midday', 'Midday', 13, 0, 0, 0, Math.PI / 2,
     [141, 184, 225], [61, 84, 116], [212, 202, 184], [255, 241, 202], [255, 250, 233]),
-  frame('afternoon', 'Afternoon', 15.5, 0.12, 0, 0, 2.17,
+  frame('afternoon', 'Afternoon', 15.5, 0, 0, 0, 2.17,
     [127, 163, 210], [58, 70, 112], [219, 173, 146], [255, 215, 143], [255, 240, 214]),
-  frame('golden_hour', 'Golden Hour', 17.5, 0.86, 0, 0, 2.75,
-    [102, 106, 173], [44, 40, 92], [181, 94, 113], [255, 161, 61], [255, 226, 175]),
-  frame('sunset', 'Sunset', 18.75, 0.86, 0.14, 0.46, 3.03,
-    [81, 86, 161], [32, 27, 79], [163, 76, 121], [255, 119, 68], [255, 203, 152]),
+  frame('golden_hour', 'Golden Hour', 17.5, 1, 0, 0, 2.75,
+    [123, 127, 195], [54, 36, 86], [132, 89, 160], [255, 175, 81], [255, 222, 165]),
+  frame('sunset', 'Sunset', 18.75, 0.82, 0.18, 0.32, 3.03,
+    [118, 90, 182], [39, 23, 73], [141, 73, 161], [255, 137, 69], [255, 203, 152]),
   frame('blue_hour', 'Blue Hour', 20, 0.21, 0.79, 1, 3.12,
-    [64, 85, 168], [18, 17, 58], [122, 65, 142], [255, 109, 50], [255, 208, 150]),
+    [69, 88, 183], [16, 17, 58], [126, 68, 165], [255, 109, 50], [255, 208, 150]),
   Object.freeze({ ...midnight, hour: 21.5 }),
 ]);
 
@@ -333,12 +333,12 @@ function lerp(a, b, t) {
   return a + (b - a) * t;
 }
 
-/** Linear interpolation between two RGB triples with integer rounding. */
+/** Retain fractional channels for the GPU. Only CSS and hex output need rounding. */
 function lerpRgb(rgbA, rgbB, t) {
   return [
-    clampChannel(lerp(rgbA[0], rgbB[0], t)),
-    clampChannel(lerp(rgbA[1], rgbB[1], t)),
-    clampChannel(lerp(rgbA[2], rgbB[2], t)),
+    lerp(rgbA[0], rgbB[0], t),
+    lerp(rgbA[1], rgbB[1], t),
+    lerp(rgbA[2], rgbB[2], t),
   ];
 }
 

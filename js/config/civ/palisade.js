@@ -65,3 +65,32 @@ export function wallLinks(pieces) {
   }
   return out;
 }
+
+/** Gates of the town walls: their owner walks through any tile of them, in either direction. */
+const TOWN_GATES = new Set(['wall_gate', 'gatehouse']);
+
+/** May a unit of `factionId` step on tile (x, y) of the finished building `b`? Only gates let anyone through. */
+export function isGatePassage(b, factionId, x, y) {
+  if (!b.completed || factionId == null || b.factionId !== factionId) return false;
+  return TOWN_GATES.has(b.typeId) || (b.typeId === 'palisade_gate' && isGateOpening(b, x, y));
+}
+
+export const isFacedGate = (typeId) => TOWN_GATES.has(typeId);
+const LINE_PIECES = new Set(['palisade_wall', 'palisade_gate', 'mudbrick_wall', 'wall_gate', 'stone_wall', 'gatehouse']);
+
+/**
+ * Which way the wall line through a town gate runs, from the pieces beside it (also right for gates of older saves and
+ * for walls built after the gate). 'x' when nothing stands beside it: the picture as drawn.
+ */
+export function townGateAxis(gate, buildings) {
+  const x0 = Math.floor(gate.x), y0 = Math.floor(gate.y), x1 = x0 + Math.max(1, gate.w | 0) - 1, y1 = y0 + Math.max(1, gate.h | 0) - 1;
+  let alongX = 0, alongY = 0;
+  for (const b of buildings) {
+    if (b === gate || b.id === gate.id || !LINE_PIECES.has(b.typeId) || b.factionId !== gate.factionId || !(b.hp > 0)) continue;
+    const bx = Math.floor(b.x), by = Math.floor(b.y), bx1 = bx + Math.max(1, b.w | 0) - 1, by1 = by + Math.max(1, b.h | 0) - 1;
+    const dx = Math.max(bx - x1, x0 - bx1, 0), dy = Math.max(by - y1, y0 - by1, 0);
+    if (dy === 0 && dx > 0 && dx <= 2) alongX += 3 - dx;
+    else if (dx === 0 && dy > 0 && dy <= 2) alongY += 3 - dy;
+  }
+  return alongY > alongX ? 'y' : 'x';
+}

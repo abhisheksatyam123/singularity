@@ -4,6 +4,7 @@
  * old saves keeping what they built, and the campaign rule that spline vehicles earn nothing without real
  * passengers/cargo carried. Classic modes stay as they were. Runs in a few seconds.
  */
+import { grantEpochTechs } from './campaign-techs.mjs';
 import { Game } from '../js/simulation/core/game.js';
 import { syncCampaignCivEra } from '../js/simulation/civ/economy/campaignCiv.js';
 import { HISTORY_10K_ERAS } from '../js/config/progression/history10k.js';
@@ -109,6 +110,7 @@ function world(era, year) {
   const g = Game.create({ scenario: 'human_history_10k', seed: 1 }), s = g.state;
   s.history10k.eraId = HISTORY_10K_ERAS[era].id;
   s.history10k.historicalYear = year ?? HISTORY_10K_ERAS[era].startYear;
+  grantEpochTechs(s);
   syncCampaignCivEra(s);
   Object.assign(s.settings, { stagedConstruction: false, realisticConstruction: false, materialConstruction: false, industryStaffing: false });
   s.company.money = 1e8;
@@ -266,7 +268,14 @@ resetFeatures();
   check(q.nextEra && q.nextEra.index === 1 && keys(q.next).includes('road:avenue') && keys(q.next).includes('bridge:wooden') && keys(q.next).includes('vehicle:horse_cart'), 'next lists Bronze & Iron items');
   const hwy = q.locked.find((i) => i.key === 'road:highway');
   check(hwy && /Modern/.test(hwy.reason || '') && hwy.era === 3, 'locked highway names the Modern era');
-  const later = world(3, 1930).campaignTransportOptions();
+  const modern = world(3, 1930);
+  const faction = modern.state.civFactions.find((f) => f.id === 1);
+  const tech = tab('road', 'highway').techReq;
+  faction.unlockedTechs = faction.unlockedTechs.filter((id) => id !== tech);
+  const refusal = probes(modern)['road:highway']();
+  check(!refusal.ok && /campaign technology/i.test(refusal.error), 'Modern calendar alone does not unlock a highway');
+  faction.unlockedTechs.push(tech);
+  const later = modern.campaignTransportOptions();
   check(later.available.some((i) => i.key === 'road:highway') && later.era.index === 3, 'query moves highway to available in Modern');
   check(later.locked.every((i) => i.reason), 'every locked item has a reason');
 }

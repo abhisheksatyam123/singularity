@@ -9,6 +9,7 @@
  * Deterministic (uses each animal's own PRNG, never Math.random() or wall clock).
  */
 import { ATTACK_TICKS, NEW_WORLD_SPECIES } from '../../../config/civ/wildlife.js';
+import { LIVESTOCK } from '../../../config/civ/livestock.js';
 import { animalRand, clearLine, distance, getCivDeer, isAlive, isPassableLand, killCivDeer, nearestPerson, setState, stand, steer, stepToLand as stepTowards, tileAt } from './civAnimals.js';
 import { HERD_FLOOR, herdStrength } from './civPredators.js';
 
@@ -21,6 +22,7 @@ const HEAVY_DEFENDERS = Object.freeze({
 });
 
 const PREDATOR_THREATS = new Set(['wolf', 'hyena', 'lion', 'lioness', 'tiger', 'tigress', 'crocodile']);
+const DOG_GUARD_THREATS = new Set(LIVESTOCK.dog.effects.threats);
 const ATTACK_MID = Math.floor(ATTACK_TICKS * 0.5);
 const WOLF_FEED_TICKS = 1800; // a wolf rests after a kill instead of hunting on without end
 const CROC_FEED_TICKS = 1400; // the same for a crocodile
@@ -68,7 +70,7 @@ function nearestBerry(state, d, radius) {
   let best = null, bestD = radius;
   for (let i = 0; i < res.length; i++) {
     const r = res[i];
-    if (!r || r.type !== 'food' || r.kind === 'carcass' || !(r.amount > 1)) continue;
+    if (!r || r.type !== 'food' || r.kind === 'carcass' || r.kind === 'bundle' || !(r.amount > 1)) continue;
     const dist = distance(d, r);
     if (dist < bestD) { bestD = dist; best = r; }
   }
@@ -153,13 +155,17 @@ export function tickNewAnimal(state, d) {
     return true;
   }
 
-  // 2. Camp Dog: stays near village, warns & chases away wolves/hyenas/snakes.
+  // 2. Camp / Owned Dog: stays near village, warns & chases away predators.
   if (d.species === 'dog') {
-    const pest = nearestEntity(list, d, 7.5, (o) => isAlive(o) && (o.species === 'wolf' || o.species === 'hyena' || o.species === 'snake'));
+    const isOwned = d.ownerFactionId != null;
+    const scanR = isOwned ? LIVESTOCK.dog.effects.guardRadius : 7.5;
+    const deterR = isOwned ? LIVESTOCK.dog.effects.deterRadius : 2.2;
+    const deterSpeed = isOwned ? LIVESTOCK.dog.effects.deterSpeed : 0.072;
+    const pest = nearestEntity(list, d, scanR, (o) => isAlive(o) && o.ownerFactionId == null && (isOwned ? DOG_GUARD_THREATS.has(o.species) : (o.species === 'wolf' || o.species === 'hyena' || o.species === 'snake')));
     if (pest) {
       setState(d, 'chase', 40);
       stepTowards(map, d, pest.x, pest.y, 0.068);
-      if (!pest.raid && distance(d, pest) < 2.2) fleeFrom(map, pest, d.x, d.y, 0.072);
+      if (!pest.raid && distance(d, pest) < deterR) fleeFrom(map, pest, d.x, d.y, deterSpeed);
       return true;
     }
     const person = nearestPerson(d.x, d.y, 8);

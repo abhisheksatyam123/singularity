@@ -16,12 +16,18 @@ import {
   drawCivProjectile,
 } from './civSprites.js';
 import { drawCivBuildingModel, skipLegacyPainted } from './civBuildingModels.js';
-import { gpuAddBuildingState } from './pixelBuildingStates.js';
+import { drawFoundationCanvas, gpuAddBuildingState } from './pixelBuildingStates.js';
+import { drawFlightShadow, drawShipWater, flightLift, isFlyer, isShip, withoutShadow } from './airAndWater.js';
+import { drawBuildingActivity, servedBuildings } from './buildingActivity.js';
+import { reportBrokenSprite } from './fxSprites.js';
 import { isPalisade, wallLinks } from '../../config/civ/palisade.js';
 import { drawPalisade, gateItems } from './palisadeSprites.js';
+import { facingFor, gateAxisOf } from './gateFacing.js';
+import { isFacedGate } from '../../config/civ/palisade.js';
 import { getPaintedBuilding } from '../core/paintedSprites.js';
 import { getStaticSprite, statics as spriteStaticStats } from '../core/staticSprites.js';
-import { personFlip, personFrameKey, personHeadHeight, personKindFor, personSlot } from './pixelPeople.js';
+import { drawPersonCanvas, personFlip, personFrameKey, personHeadHeight, personKindFor, personSlot } from './pixelPeople.js';
+import { heldPose, notePaintTime } from './unitFrameBudget.js';
 import { spriteVariantKey, spriteFrameKey, spriteUnitSheetFrame } from '../core/spriteAtlases.js';
 import {
   unitSpriteKindForTypeId, unitPoseFor, unitSpriteLayout, normalizeUnitSpriteEra,
@@ -76,7 +82,7 @@ import { collectSettlementLight } from './settlementLights.js';
 import { isReduceMotion } from '../transport/vehicleFx.js';
 import { isUnitStealthedTo } from '../../simulation/civ/combat/civNaval.js';
 import { tileToScreen, screenToTileFloat, TILE_W, HALF_W, HALF_H, HEIGHT_STEP } from '../core/iso.js';
-import { GENERAL_AURA_RADIUS, SHAMAN_HEALING_PULSE } from '../../config/civ/civUnits.js';
+import { CIV_UNIT_BY_ID, GENERAL_AURA_RADIUS, SHAMAN_HEALING_PULSE } from '../../config/civ/civUnits.js';
 
 const HIGH_DENSITY_UNIT_COUNT = 250;
 const ULTRA_DENSITY_UNIT_COUNT = 500;
@@ -1109,10 +1115,20 @@ function gpuAddSpriteTrees(gi, grove, item, zoom, windT, look, insts, spriteS) {
   return true;
 }
 
+/** The Canvas2D building; a town gate in a wall along y is mirrored like its sprite. */
+function drawFacingModel(ctx, item, opts) {
+  const facing = facingFor(item.entity.typeId, item.eraIndex, item.gateAxis);
+  if (!facing.mirror && facing.typeId === item.entity.typeId) { drawCivBuildingModel(ctx, item.entity, opts); return; }
+  ctx.save();
+  if (facing.mirror) { ctx.translate(2 * opts.x, 0); ctx.scale(-1, 1); }
+  drawCivBuildingModel(ctx, { ...item.entity, typeId: facing.typeId }, opts);
+  ctx.restore();
+}
+
 function gpuAddBuilding(gi, item) {
   const b = item.entity;
   if (!gi || !b) return false;
-  const typeId = b.typeId || b.id || 'mud_hut';
+  let typeId = b.typeId || b.id || 'mud_hut';
   const pct = Number.isFinite(item.constructionPct) ? item.constructionPct : 1;
   const hp = Number.isFinite(item.hpPct) ? item.hpPct : 1;
   if (pct < 1 || hp < 0.75) return false; // scaffolds and damage: gpuAddBuildingState
@@ -1120,6 +1136,8 @@ function gpuAddBuilding(gi, item) {
   if (skipLegacyPainted(typeId, era)) return false;
   // A4a: a ready SPRITE static takes precedence; the procedural bake (gpuAddProceduralBuilding) draws it.
   if (getStaticSprite('buildings', typeId, 0, era)) return false;
+  const facing = facingFor(typeId, era, item.gateAxis);
+  typeId = facing.typeId;
   const entry = getPaintedBuilding(typeId, era);
   const img = entry && entry.img;
   const w = img ? Number(img.naturalWidth) || 0 : 0;
@@ -1131,7 +1149,31 @@ function gpuAddBuilding(gi, item) {
   const k = PIXEL_UNITS * item.zoom;
   const ax = Number.isFinite(Number(entry.anchorX)) ? Number(entry.anchorX) : 0.5;
   const ay = Number.isFinite(Number(entry.anchorY)) ? Number(entry.anchorY) : 0.85;
-  return gi.push(slot, item.sx, item.sy, slot.w * k, slot.h * k, ax, ay);
+  return gi.push(slot, item.sx, item.sy, slot.w * k, slot.h * k, ax, ay, facing.mirror ? { flip: true } : null);
+}
+
+// A workshop artisan works the front bench, not another simulated gatherer.
+// Use job progress rather than real time so stopping, saving or pausing stops the hammer.
+export function workshopPose(b, era) {
+  const job = b?.craftJob;
+  if (b?.typeId !== 'armory_workshop' || era > 1 || b.completed === false || !(b.hp > 0) ||
+      !job?.itemId || !(job.remainingTicks > 0) || !(job.totalTicks >= job.remainingTicks)) return null;
+  const frame = Math.floor((job.totalTicks - job.remainingTicks) / 5) % 6;
+  const soft = job.itemId.startsWith('clo_') || job.itemId === 'tool_woven_basket';
+  return { dir8: 5, pose: soft ? 'forage' : 'build', frame };
+}
+
+function pushWorkshopArtisan(gi, ctx, item, zoom, team) {
+  const b = item.entity, era = item.eraIndex;
+  const pose = workshopPose(b, era);
+  if (!pose || item.hpPct < 0.75 || !getPaintedBuilding(b.typeId, era)) return;
+  const key = personFrameKey(pose.pose === 'build' ? 'villager' : 'villager_f', pose, null, era);
+  const scale = zoom * 0.87, x = item.sx + zoom * 5, y = item.sy + zoom * 12;
+  if (!gi) return drawPersonCanvas(ctx, key, team, x, y, scale, pose.dir8);
+  const art = personSlot(gi, key, team);
+  if (!art) return;
+  gi.push(art.slot, x, y, art.w * scale, art.h * scale,
+    art.px, art.py, { fine: art.fine, shadow: true });
 }
 
 /** W6a: completed procedural/era buildings baked ONCE per (type, era, team colour) at 2x and instanced on the GPU. */
@@ -1219,12 +1261,46 @@ function pushUnitSheetFrame(gi, sheet, sx, sy, zoom, body, opts = null, xrayOut 
 }
 /** Draw a unit that has native pixel art (pixelPeople.js). False = use its painted sheet. */
 function pushPerson(gi, unit, sel, eraIndex, sx, sy, zoom, team, alpha = 1, xrayOut = null) {
-  const kind = personKindFor(unit.typeId, unit.id, eraIndex);
-  const key = kind && personFrameKey(kind, sel);
-  const art = key && personSlot(gi, key, team);
+  let key = null, art = null;
+  try {
+    const kind = personKindFor(unit.typeId, unit.id, eraIndex);
+    key = kind && personFrameKey(kind, sel, unit, eraIndex);
+    const start = performance.now();
+    art = key && personSlot(gi, key, team);
+    notePaintTime(performance.now() - start);
+  } catch (e) {
+    reportBrokenSprite(key || unit.typeId + ':' + sel.pose, e);
+    return true; // nothing is drawn: a Canvas2D fallback would build the same broken frame again
+  }
   if (!art) return false;
   const flip = personFlip(sel.dir8), opts = { flip, fine: art.fine, alpha, shadow: sel.pose !== 'death' };
   return pushUnitFrame(gi, art.slot, sx, sy, art.w * zoom, art.h * zoom, art.px, art.py, flip, xrayOut, opts);
+}
+/** A dead unit that has only a painted sheet: its death frame if the sheet has one, else its figure tipped over. */
+function pushPaintedCorpse(gi, unit, sel, realEra, sx, sy, zoom, team, alpha, body) {
+  const spr = getUnitDrawSprite(unit, sel, team, realEra, zoom * body);
+  if (!spr?.direct || !spr.canvas || !(spr.worldW > 0)) return false;
+  const key = ['us:corpse', unit.typeId, spr.action, sel.dir8, sel.frame, realEra, team].join(':');
+  const slot = pixelSlot(gi, key, spr.canvas, { x: spr.sx, y: spr.sy, w: spr.sw, h: spr.sh }, spr.worldW * body, spr.worldH * body, { outline: true });
+  if (!slot) return false;
+  const flip = Boolean(spr.flip);
+  // Ships and machines only list; people and riders fall.
+  const def = CIV_UNIT_BY_ID[unit.typeId], steady = def?.domain !== 'land' || def.role === 'siege' || def.role === 'armor';
+  const angle = spr.action === 'death' ? 0 : (sel.frame / (DEATH_FRAMES - 1)) * (steady ? 0.3 : 1.45) * (flip ? -1 : 1);
+  return gi.push(slot, sx, sy, spr.worldW * body * zoom, spr.worldH * body * zoom, spr.pivotX / spr.worldW, spr.pivotY / spr.worldH, { flip, alpha, angle, shadow: false });
+}
+/** Ground effects of a flying or floating unit. Returns the instancer and height to draw its body with. */
+function placeAboveGround(gi, ctx, unit, sel, sx, sy, zoom, state, tick) {
+  if (isFlyer(unit.typeId)) {
+    drawFlightShadow(gi, ctx, unit.typeId, sx, sy, zoom);
+    return { gi: gi && withoutShadow(gi), sy: sy - flightLift(unit.typeId, sel.pose === 'death' ? sel.frame : 0) * zoom };
+  }
+  const map = state?.map, x = Math.round(unit.x), y = Math.round(unit.y);
+  if (isShip(unit.typeId) && map?.tiles?.[y * map.width + x]?.terrain === 'water') {
+    if (sel.pose !== 'death') drawShipWater(gi, ctx, sx, sy, zoom, sel.dir8, sel.pose === 'walk', tick, Number(unit.id) || 0);
+    return { gi: gi && withoutShadow(gi), sy };
+  }
+  return { gi, sy };
 }
 function gpuAddUnit(gi, unit, sx, sy, zoom, factionColor, tick, eraIndex, xrayOut = null, now = performance.now(), lodStep = 1, body = 1, state = null) {
   // body: a bigger figure is sampled with more art pixels, never drawn with bigger ones.
@@ -1235,17 +1311,23 @@ function gpuAddUnit(gi, unit, sx, sy, zoom, factionColor, tick, eraIndex, xrayOu
     const sel = unitPoseFor(unit, tick, now, realEra, kind, { lodStep });
     if (!sel) return false;
     const isDeath = sel.pose === 'death';
+    // The pose really drawn (an earlier one while the new picture waits its turn); death bookkeeping follows `sel`.
+    let drawn = sel;
+    if (!(isDeath && (sel.deathDone || sel.deathAlpha <= 0.01))) {
+      drawn = heldPose(unit, sel, realEra, factionColor);
+      ({ gi, sy } = placeAboveGround(gi, null, unit, drawn, sx, sy, zoom, state, tick));
+    }
     if (isDeath) {
       if (sel.deathDone) { deleteDeadUnitCorpse(unit.id); return true; }
       const era = normalizeUnitSpriteEra(realEra ?? 0);
-      if (kind) recordDeadUnitCorpse(unit, factionColor, realEra ?? era, sel.firstDeadTime ?? now, state);
+      recordDeadUnitCorpse(unit, factionColor, realEra ?? era, sel.firstDeadTime ?? now, state);
       if (sel.deathAlpha <= 0.01) return true;
-      if (pushPerson(gi, unit, sel, realEra, sx, sy, zoom, factionColor, sel.deathAlpha)) return true;
+      if (pushPerson(gi, unit, drawn, realEra, sx, sy, zoom, factionColor, sel.deathAlpha)) return true;
       const sheet = kind && spriteUnitSheetFrame(unit, sel, realEra, DEATH_FRAMES);
       if (sheet) return pushUnitSheetFrame(gi, sheet, sx, sy, zoom, body, { alpha: sel.deathAlpha, shadow: false }, null);
-      return false; // sheet not ready: fall back to Canvas2D
+      return pushPaintedCorpse(gi, unit, sel, realEra, sx, sy, zoom, factionColor, sel.deathAlpha, body); // false: picture not ready
     }
-    if (pushPerson(gi, unit, sel, realEra, sx, sy, zoom, factionColor, 1, xrayOut)) return true;
+    if (pushPerson(gi, unit, drawn, realEra, sx, sy, zoom, factionColor, 1, xrayOut)) return true;
     const poseFrames = framesForUnitPose(sel.pose);
     const sheet = kind && spriteUnitSheetFrame(unit, sel, realEra, poseFrames);
     if (sheet) {
@@ -1644,6 +1726,7 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
     };
     if (nightAlpha > 0 && gi?.lights) collectSettlementLight(gi.lights, item, zoom, fireTick);
     if (b.typeId === 'palisade_wall') item.wallMask = links.get(Math.floor(b.x) + ',' + Math.floor(b.y)) || 0;
+    if (isFacedGate(b.typeId)) item.gateAxis = gateAxisOf(b, state.civBuildings);
     if (b.typeId === 'palisade_gate') drawList.push(...gateItems(item, units));
     else drawList.push(item);
   }
@@ -1760,6 +1843,9 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
     }
   }
   drawList = sortDrawList(drawList);
+  // Flyers are drawn over everything that stands on the ground (stable, so their own order stays).
+  const flies = (it) => Number(it.kind === 'unit' && isFlyer(it.entity.typeId));
+  if (drawList.some(flies)) drawList.sort((a, b) => flies(a) - flies(b));
   const timeSec = tick / 60;
   const windT = treeWindTime(); // one wind clock per frame for every tree (GPU and Canvas paths agree)
 
@@ -1811,11 +1897,13 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
     for (let i = 0; i < detached.length; i++) {
       const entry = detached[i];
       const c = entry.corpse;
-      if (!unitSpriteKindForTypeId(c.typeId)) continue;
       const sp = projectTile(state, camera, heights, c.x, c.y);
       if (!sp || !Number.isFinite(sp.x) || !Number.isFinite(sp.y)) continue;
       if (sp.x < -cMargin || sp.x > viewW + cMargin || sp.y < -cMargin || sp.y > viewH + cMargin) continue;
-      if (pushPerson(gi, c, entry.sel, c.realEra, sp.x, sp.y, zoom, c.factionColor, entry.alpha)) continue;
+      const air = placeAboveGround(gi, null, c, entry.sel, sp.x, sp.y, zoom, state, tick);
+      sp.y = air.sy;
+      if (pushPerson(air.gi, c, entry.sel, c.realEra, sp.x, sp.y, zoom, c.factionColor, entry.alpha)) continue;
+      if (!unitSpriteKindForTypeId(c.typeId) && pushPaintedCorpse(air.gi, c, entry.sel, c.realEra ?? null, sp.x, sp.y, zoom, c.factionColor, entry.alpha, unitBodyScale(c.typeId))) continue;
       const sheet = spriteUnitSheetFrame(c, entry.sel, c.realEra, DEATH_FRAMES);
       if (sheet) {
         pushUnitSheetFrame(gi, sheet, sp.x, sp.y, zoom, unitBodyScale(c.typeId), { alpha: entry.alpha, shadow: false }, null);
@@ -1833,6 +1921,8 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
     }
   }
   const xrayUnits = [], xrayOccs = [];
+  const served = servedBuildings(state.civUnits || []);
+  const factionById = new Map(factions.map((f) => [f?.id, f]));
   if (gi) setGpuCorpseFlushActive(true);
   try {
   for (let i = 0; i < drawList.length; i++) {
@@ -1899,8 +1989,9 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
         else drawSonarSweep(ctx, item.sx, item.sy + 2 * zoom, 46 * zoom, timeSec);
       }
       if (isPalisade(item.entity)) drawPalisade(gi, ctx, item, zoom, factionColor);
+      else if (!gi && drawFoundationCanvas(ctx, { ...item, zoom }, factionColor, BUILDING_VISUAL_SCALE)) { /* staked out */ }
       else if (!(gi && (gpuAddBuilding(gi, { ...item, zoom }) || gpuAddProceduralBuilding(gi, { ...item, zoom }, factionColor)
-        || gpuAddBuildingState(gi, { ...item, zoom }, factionColor, timeSec, BUILDING_VISUAL_SCALE)))) drawCivBuildingModel(ctx, item.entity, {
+        || gpuAddBuildingState(gi, { ...item, zoom }, factionColor, timeSec, BUILDING_VISUAL_SCALE)))) drawFacingModel(ctx, item, {
         x: item.sx,
         y: item.sy,
         scale: zoom * BUILDING_VISUAL_SCALE,
@@ -1915,6 +2006,8 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
         isTraining: Boolean(item.entity?.trainingQueue?.length || item.entity?.trainQueue?.length || item.entity?.training),
       });
       if (gi) recordXrayOccluder(gi, xrayOccs, i, spBefore);
+      if (item.entity.craftJob) pushWorkshopArtisan(gi, ctx, item, zoom, factionColor);
+      if (!isPalisade(item.entity)) drawBuildingActivity(gi, ctx, item, zoom, factionColor, factionById.get(item.factionId), served, tick);
       feedback: {
       const b = item.entity;
       if (!markersEnabled || !b || item.silent) break feedback;
@@ -1990,8 +2083,10 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
       const unitEraIndex = factionEraById.get(item.factionId);
       const body = unitBodyScale(item.entity.typeId), bodyZoom = zoom * body;
       const unitLodStep = civUnitLodStep(bodyZoom, unitThreshold, item.entity);
+      const bodyY = item.sy - (item.entity.action === 'dead' ? 0 : flightLift(item.entity.typeId) * zoom); // overlays follow a flyer
       if (!(gi && gpuAddUnit(gi, item.entity, item.sx, item.sy, zoom, factionColor, tick, unitEraIndex, item.factionId === PLAYER_FACTION_ID ? xrayUnits : null, frameNow, unitLodStep, body, state))) {
-        drawCivUnitLod(ctx, item.sx, item.sy, bodyZoom, item.entity, factionColor, tick, unitThreshold, unitEraIndex);
+        if (!gi && isFlyer(item.entity.typeId)) drawFlightShadow(null, ctx, item.entity.typeId, item.sx, item.sy, zoom);
+        drawCivUnitLod(ctx, item.sx, bodyY, bodyZoom, item.entity, factionColor, tick, unitThreshold, unitEraIndex);
       }
       { const _eu = item.entity; const _act = _eu.action;
         if (zoom >= 0.6 && (_act === 'chop' || _act === 'forage' || _act === 'mine' || (_act === 'haul' && (Number(_eu.carryAmt) || 0) > 0))) {
@@ -1999,10 +2094,10 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
             const amt = Number(_eu.carryAmt) || 0, cap = Number(_eu.carryCap) || 10;
             const frac = Math.max(0, Math.min(1, amt / cap));
             const head = personHeadHeight(_eu.typeId, _eu.id, realUnitEra(_eu, unitEraIndex)); // above the HP bar
-            pxOverlay.bar(item.sx, item.sy - (head ? head + 9.5 : 29.5) * zoom, 22 * zoom, 3.5 * zoom, frac, frac >= 0.999 ? '#7bd36b' : '#f0b84a');
+            pxOverlay.bar(item.sx, bodyY - (head ? head + 9.5 : 29.5) * zoom, 22 * zoom, 3.5 * zoom, frac, frac >= 0.999 ? '#7bd36b' : '#f0b84a');
             if (_act === 'chop') pxOverlay.chopChips(item.sx, item.sy, zoom, timeSec);
           } else {
-            drawGatherFeedback(ctx, _eu, item.sx, item.sy, zoom, timeSec);
+            drawGatherFeedback(ctx, _eu, item.sx, bodyY, zoom, timeSec);
           }
         }
       }
@@ -2015,9 +2110,9 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
             if (pxOverlay) {
               const lay = getUnitHpBarLayout(hu.typeId, zoom);
               const head = personHeadHeight(hu.typeId, hu.id, realUnitEra(hu, unitEraIndex));
-              pxOverlay.bar(item.sx, item.sy + (head ? -(head + 5) * zoom : lay.topOffset), lay.width, lay.height, clamp(hu.hp / hu.maxHp, 0, 1));
+              pxOverlay.bar(item.sx, bodyY + (head ? -(head + 5) * zoom : lay.topOffset), lay.width, lay.height, clamp(hu.hp / hu.maxHp, 0, 1));
             } else {
-              drawUnitHpBar(ctx, item.sx, item.sy, zoom, hu);
+              drawUnitHpBar(ctx, item.sx, bodyY, zoom, hu);
             }
           }
         }

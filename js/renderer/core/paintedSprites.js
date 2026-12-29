@@ -174,8 +174,9 @@ export function registerStaticSprite(category, key, url, opts = {}) {
 // Kick off loading as soon as the module is imported.
 loadManifestOnce();
 
-/** Highest era at which a type's painted art may be shown; later eras use procedural models. */
-export const PAINTED_MAX_ERA = Object.freeze({ civic_center: 3 });
+/** Highest era at which a type's painted art may be shown; later eras use procedural models.
+ *  Empty: the core buildings now have age-appropriate painted art through age 7. */
+export const PAINTED_MAX_ERA = Object.freeze({});
 
 /**
  * Return a ready painted entry for a building type (optionally era-specific), or null.
@@ -252,7 +253,6 @@ export function getPaintedBuildingSrc(typeId, eraIndex = 0) {
     const era = Math.round(finiteOr(Number(eraIndex), 0));
     const cap = PAINTED_MAX_ERA[typeId];
     if (cap !== undefined && era > cap) return null;
-    if (era > 3) return null;
     const eraRec = isObject(entry.eras) ? entry.eras : null;
     let src = null;
     if (eraRec) {

@@ -206,10 +206,10 @@ const OPENING = { S: [0.33, 0.67], SW: [0.12, 0.42], W: [0, 0.2] };
 const CLOAK_ROWS = 13;
 
 // One row of the cloak. depth: 0 at the belt, 1 at the hem. fold: how far folds have moved.
-function cloakRow(width, depth, dir, row) {
+function cloakRow(width, depth, dir, row, map) {
   const [from, to] = OPENING[dir] ?? [2, 2];
   const hem = CLOAK_ROWS - row; // 1 for the last row
-  return Array.from({ length: width }, (_, i) => {
+  const rowCells = Array.from({ length: width }, (_, i) => {
     const f = (i + 0.5) / width;
     if (f >= from && f <= to) {
       // The tunic is shorter than the cloak; below it the shins show.
@@ -226,10 +226,11 @@ function cloakRow(width, depth, dir, row) {
     if (!OPENING[dir] && (fold(0.36) || fold(0.66))) return 'h';
     if (OPENING[dir] && dir !== 'S' && (fold(0.72) || (depth > 0.4 && fold(0.46)))) return 'h';
     return f < 0.28 ? 'r' : f < 0.8 ? 'm' : 'h';
-  }).join('');
+  });
+  return map ? rowCells.map((c) => map[c] ?? c).join('') : rowCells.join('');
 }
 
-function cloakLines({ waist, legs, view, lean, hip, swing }, dir) {
+function cloakLines({ waist, legs, view, lean, hip, swing }, dir, map) {
   const top = Math.round(waist[1]);
   const reach = legs.flatMap(({ knee, ankle }) => [knee[0], (knee[0] + ankle[0]) / 2]);
   const left = Math.max(waist[0] - 11, Math.min(waist[0] - 7.4, Math.min(...reach) - 2.4));
@@ -241,25 +242,27 @@ function cloakLines({ waist, legs, view, lean, hip, swing }, dir) {
     const a = waist[0] - 5.6 + (left - waist[0] + 5.6) * t + lag * t;
     const b = waist[0] + 5.4 + (right - waist[0] - 5.4) * t + lag * t;
     const x = Math.round(a);
-    return [x, top + row, cloakRow(Math.max(9, Math.round(b) - x + 1), t, dir, row)];
+    return [x, top + row, cloakRow(Math.max(9, Math.round(b) - x + 1), t, dir, row, map)];
   }).filter(([, y]) => y < 40);
 }
-function drawCloak({ canvas, pose, dir }) {
-  const cells = cloakLines(pose, dir).flatMap(([x, y, row]) => canvas.cellsOf(x, y, [row]));
+function drawCloak({ canvas, pose, dir, character }) {
+  const cells = cloakLines(pose, dir, character.cloakMap).flatMap(([x, y, row]) => canvas.cellsOf(x, y, [row]));
   canvas.paint('kilt', cells, { over: ['leg'], contour: 'o' });
 }
 
 // Lying, the cloak covers him down to the shins.
-function layCloak({ canvas, pose: { hip, across }, back, dir }) {
+function layCloak({ canvas, pose: { hip, across }, back, dir, character }) {
   const rows = Array.from({ length: CLOAK_ROWS }, (_, row) => {
     const width = row < 3 ? 11 : 13;
-    return cloakRow(width, row / CLOAK_ROWS, dir === 'W' ? 'SW' : dir, row).padStart(row < 3 ? 12 : 13, '.');
+    return cloakRow(width, row / CLOAK_ROWS, dir === 'W' ? 'SW' : dir, row, character?.cloakMap).padStart(row < 3 ? 12 : 13, '.');
   });
   canvas.paint('kilt', canvas.turned(rows, [6, 0], hip, across, back), { over: ['arm', 'leg', 'weapon'] });
 }
-function coverThigh({ canvas }, { root, joint }, far) {
+function coverThigh({ canvas, character }, { root, joint }, far) {
   const knee = [root[0] + (joint[0] - root[0]) * 0.9, root[1] + (joint[1] - root[1]) * 0.9];
-  canvas.paint('kilt', canvas.bone(root, knee, 3.4, 2.8, far ? 'mhh' : 'rmh'), { over: ['leg'] });
+  const map = character?.cloakMap;
+  const tone = map ? [...(far ? 'mhh' : 'rmh')].map((c) => map[c] ?? c).join('') : (far ? 'mhh' : 'rmh');
+  canvas.paint('kilt', canvas.bone(root, knee, 3.4, 2.8, tone), { over: ['leg'] });
 }
 
 // ---------------------------------------------------------------- Feet and hands

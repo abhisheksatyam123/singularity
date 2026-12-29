@@ -3,6 +3,7 @@
  * Villager-only building: a construction job or civ building advances only while an assigned, living player
  * villager is physically present in build range. Pure over `state`; imports nothing from simulation/city/constructionManager.js.
  */
+import { campaignMatch } from '../../progression/campaignMatch.js';
 import { hasLineOfSight } from '../units/civSteering.js';
 import { issueUnitOrder, getCivUnit } from '../units/civUnits.js';
 
@@ -33,13 +34,14 @@ export function isGatedJobOpen(job) {
 }
 
 /**
- * May unit `u` advance civ building `b`? Same faction always; campaign player buildings additionally need a
- * living player villager (no soldiers, monks, or other factions). Skirmish and AI buildings keep the legacy rule.
+ * May unit `u` advance civ building `b`? Same faction always; campaign buildings additionally need a
+ * living villager of that faction (no soldiers or monks). Skirmish buildings keep the legacy rule.
  */
 export function canAdvanceCivBuilding(state, u, b) {
   if (!u || !b || u.factionId !== b.factionId) return false;
   const campaign = !!(state && state.history10k && state.history10k.enabled);
   if (b.factionId === PLAYER_FACTION_ID && campaign) return isPlayerVillager(u);
+  if (campaignMatch(state)) return u.typeId === 'villager' && u.action !== 'dead' && !(u.hp <= 0);
   return true;
 }
 

@@ -3,6 +3,7 @@
 import { playCivSfx } from '../../../audio/civSfx.js';
 import { BUILDING_BY_ID, ERA_BY_ID } from './data.js';
 import { canAfford } from './format.js';
+import { campaignBuildCost } from '../../../simulation/civ/progression/techGates.js';
 
 export function createStartBuild(ctx) {
   function canStartBuildDef(b) {
@@ -19,7 +20,7 @@ export function createStartBuild(ctx) {
       const unlocked = Array.isArray(faction.unlockedTechs) ? faction.unlockedTechs : [];
       if (!unlocked.includes(reqTech)) return false;
     }
-    if (!canAfford(faction.stockpile || {}, b.cost)) return false;
+    if (!canAfford(faction.stockpile || {}, campaignBuildCost(state, faction, b))) return false;
     return true;
   }
 

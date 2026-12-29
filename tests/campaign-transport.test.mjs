@@ -8,6 +8,7 @@
  * Test shortcuts (not the player's path): the era is set directly, staged / material construction is off (roads and
  * rail are otherwise unbuildable without steel and concrete), industry staffing is off and the test area of the map is flattened and shaped.
  */
+import { grantEpochTechs } from './campaign-techs.mjs';
 import { Game } from '../js/simulation/core/game.js';
 import { syncCampaignCivEra } from '../js/simulation/civ/economy/campaignCiv.js';
 import { stateChecksum } from '../js/simulation/core/save/stateChecksum.js';
@@ -28,6 +29,7 @@ function world(era, year) {
   const g = Game.create({ scenario: 'human_history_10k', seed: 1 }), s = g.state;
   s.history10k.eraId = HISTORY_10K_ERAS[era].id;
   s.history10k.historicalYear = year ?? HISTORY_10K_ERAS[era].startYear;
+  grantEpochTechs(s);
   syncCampaignCivEra(s);
   Object.assign(s.settings, { stagedConstruction: false, realisticConstruction: false, materialConstruction: false, industryStaffing: false });
   s.company.money = 1e8;

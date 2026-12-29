@@ -11,7 +11,9 @@
  *
  * Pure simulation module: no DOM, no clock, no Math.random.
  */
-import { getCivUnit, getFactionTechMultipliers } from '../units/civUnits.js';
+import { getCivFaction, getCivUnit, getFactionTechMultipliers } from '../units/civUnits.js';
+import { campaignMatch } from '../../progression/campaignMatch.js';
+import { getPassiveProfile } from '../combat/civSkillEffects.js';
 import { applyAnimalDamage } from '../combat/civCombat.js';
 import { CIV_UNIT_BY_ID } from '../../../config/civ/civUnits.js';
 import { ATTACK_TICKS, CAT_SPECIES, CAT_TRAITS } from '../../../config/civ/wildlife.js';
@@ -580,7 +582,12 @@ export function tickFight(state, d) {
 
 function hurtPerson(state, d, unit) {
   const armor = (Number(CIV_UNIT_BY_ID[unit.typeId]?.armor) || 0) + getFactionTechMultipliers(state, unit.factionId).armorBonus;
-  applyAnimalDamage(state, unit, Math.max(1, CAT_TRAITS[d.species].damage - armor));
+  let dmg = Math.max(1, CAT_TRAITS[d.species].damage - armor);
+  if (campaignMatch(state)) {
+    const vsWild = getPassiveProfile(getCivFaction(state, unit.factionId), unit.typeId).bonusVsWildlife || 0;
+    if (vsWild > 0) dmg = Math.max(1, Math.round(dmg / (1 + vsWild)));
+  }
+  applyAnimalDamage(state, unit, dmg);
 }
 
 /** Is there no way out? A way out is dry for more than a tile and has nobody standing in it. */

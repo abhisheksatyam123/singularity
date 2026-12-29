@@ -535,8 +535,8 @@ defineCharacter({
     right: { fore: { from: 0.42, to: 0.8, tones: 'rmh' } },
   },
   layers: [
-    { on: 'chest', after: 'start', rows: QUIVER, left: { S: -11, SW: 3, W: 2 }, top: -7 },
-    { on: 'chest', after: 'torso', rows: QUIVER_BEHIND, left: { NW: -2, N: -1 }, top: -7, over: ['torso'], contour: 'o' },
+    { on: 'chest', after: 'start', quiver: true, rows: QUIVER, left: { S: -11, SW: 3, W: 2 }, top: -7 },
+    { on: 'chest', after: 'torso', quiver: true, rows: QUIVER_BEHIND, left: { NW: -2, N: -1 }, top: -7, over: ['torso'], contour: 'o' },
     { on: 'chest', after: 'head', rows: SCARF, left: { S: -5, SW: -5, W: -5, NW: -5, N: -5 }, top: 2 },
   ],
   weapon: 'bow',

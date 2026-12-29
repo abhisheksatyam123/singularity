@@ -411,17 +411,12 @@ function drawGroundFootprint(ctx, rx, ry, eraIndex, fw = 0, fh = 0, slopeDrop = 
 /* -------------------------------------------------------------------------- */
 
 /**
- * T32: baked painted sprites exist only for early eras. Dwellings from Era III onward
- * and the Classical civic centre must draw their era-evolved procedural model instead
- * of falling back to the Stone/Bronze painted PNG/SVG.
+ * T32: baked painted sprites exist only for early eras. This hook used to force
+ * procedural models for dwellings from Era III, the Classical civic centre, late castles,
+ * markets and watchtowers. Those buildings now have painted art for every age
+ * (manifest `eras`), so nothing is skipped any more.
  */
 export function skipLegacyPainted(typeId, era) {
-  const e = Math.round(era);
-  if (typeId === 'mud_hut' || typeId === 'hut' || typeId === 'house') return e >= 2;
-  if (typeId === 'civic_center') return e === 2 || e === 4;
-  if (typeId === 'castle') return e >= 4;
-  if (typeId === 'market') return e >= 6;
-  if (typeId === 'watchtower') return e >= 6;
   return false;
 }
 

@@ -12,6 +12,8 @@ import { CARGO_BY_ID } from '../../config/industry/cargos.js';
 import { KMH_TO_TILES_PER_TICK, AIR_KMH_TO_TILES_PER_TICK } from '../../simulation/transport/vehicles/vehicleMotion.js';
 import { formatClockTime, getDayHour, getDayPhase } from '../../simulation/world/dayCycle.js';
 import { campaignMatch } from '../../simulation/progression/campaignMatch.js';
+import { unlockRefusal } from '../../simulation/progression/unlocks.js';
+import { campaignBuildCost } from '../../simulation/civ/progression/techGates.js';
 
 /** Default fleet cap per era when explicit cap/settings are absent. */
 const DEFAULT_FLEET_CAP_BY_ERA = Object.freeze([12, 20, 30, 45, 80, 150, 300, 500]);
@@ -448,7 +450,7 @@ function prettyTechName(id) {
  * era index, tech requirement (`techReq` ?? `requiresTech` ?? `requiredTech`)
  * and stockpile affordability. Returns { eraOk, techOk, affordable, shortfalls, ... }.
  */
-function evaluateCivBuildingGates(def, spec, pf) {
+function evaluateCivBuildingGates(def, spec, pf, state) {
   const pfEra = pf && pf.eraIndex != null && Number.isFinite(Number(pf.eraIndex))
     ? Number(pf.eraIndex)
     : null;
@@ -460,7 +462,8 @@ function evaluateCivBuildingGates(def, spec, pf) {
   const factionTechs = pf && Array.isArray(pf.unlockedTechs) ? pf.unlockedTechs : null;
   const techOk = !reqTech || !!factionTechs?.includes(reqTech);
 
-  const cost = def.cost && typeof def.cost === 'object' ? def.cost : null;
+  const price = campaignBuildCost(state, pf, def);
+  const cost = price && typeof price === 'object' ? price : null;
   const stock = pf && pf.stockpile && typeof pf.stockpile === 'object' ? pf.stockpile : {};
   const shortfalls = [];
   if (cost) {
@@ -492,19 +495,26 @@ function formatCostLine(cost) {
 }
 
 /** Select the 12-slot (4x3) era build grid with unlocked, active, cost and tooltip fields. */
+const TOOL_UNLOCKS = Object.freeze({
+  canal: ['water', 'canal'], dock: ['dock', 'dock'], shipDepot: ['depot', 'ship'], roadDepot: ['depot', 'road'], truckStop: ['stop', 'truck'],
+});
+
 function selectBuildGrid(spec, state, game, opts, pf) {
   const activeBuildId = opts?.activeBuildId ?? game?.activeBuildId ?? state.activeBuildId ?? null;
   const activeTool = opts?.activeTool ?? game?.activeTool ?? state.activeTool ?? null;
   const activeCivBuildingId = opts?.activeCivBuildingId ?? game?.activeCivBuildingId ?? state.activeCivBuildingId ?? null;
 
-  return spec.buildGrid.map((item) => {
+  // In the campaign a transport tool appears only once the game would accept it (same rule as its build command).
+  const usable = (item) => !(state.history10k?.enabled && item.actionType === 'tool' && TOOL_UNLOCKS[item.targetId]
+    && unlockRefusal(state, ...TOOL_UNLOCKS[item.targetId]));
+  return spec.buildGrid.filter(usable).map((item) => {
     let unlocked = true;
     let gates = null;
     let lockHint = null;
     if (item.actionType === 'civBuilding') {
       const def = CIV_BUILDING_BY_ID[item.targetId];
       if (def) {
-        gates = evaluateCivBuildingGates(def, spec, pf);
+        gates = evaluateCivBuildingGates(def, spec, pf, state);
         unlocked = gates.eraOk && gates.techOk && gates.affordable;
         const hints = [];
         if (!gates.eraOk) hints.push('Requires ' + (gates.eraName || 'a later era'));

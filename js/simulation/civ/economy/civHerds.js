@@ -723,6 +723,7 @@ export function tickCivGame(state) {
   separateGroundAnimals(state);
 }
 
+const GUARANTEED_TAMING_SPECIES = new Set(['wolf', 'horse', 'ox']);
 const NEW_ANIMAL_GROUPS = Object.freeze([
   { species: 'dog', count: 1, hp: 60, size: 0.95, minR: 3, maxR: 7, water: false },
   { species: 'sheep', count: 3, hp: 30, size: 0.9, minR: 9, maxR: 22, water: false },
@@ -754,6 +755,26 @@ function seedNewWorldAnimals(state, map, W, H, seed, center) {
       const isWater = tile && (tile.terrain === 'water' || tile.terrain === 'deep_water' || tile.water);
       if (g.water ? !isWater : !isGrazeTile(map, tx, ty)) continue;
       placed = { x: tx + 0.5, y: ty + 0.5 };
+    }
+    if (!placed && GUARANTEED_TAMING_SPECIES.has(g.species)) {
+      // Deterministic spiral fallback so an unlucky forest/water layout never blocks domestication.
+      for (let rad = g.minR; rad <= Math.max(g.maxR, 44) && !placed; rad += 2) {
+        const steps = 16;
+        const start = Math.floor(hash01(gi, rad, seed ^ 0x71d3) * steps);
+        for (let k = 0; k < steps; k++) {
+          const ang = ((start + k) / steps) * TAU;
+          const tx = Math.floor(center.x + Math.cos(ang) * rad);
+          const ty = Math.floor(center.y + Math.sin(ang) * rad);
+          if (tx < 2 || ty < 2 || tx >= W - 2 || ty >= H - 2) continue;
+          if (!isPassableLand(map, tx + 0.5, ty + 0.5)) continue;
+          placed = { x: tx + 0.5, y: ty + 0.5 };
+          break;
+        }
+      }
+      if (!placed) {
+        const fb = findNearestDryLand(map, center.x, center.y, 24);
+        if (fb) placed = { x: fb.x, y: fb.y };
+      }
     }
     if (!placed) continue;
     const herdId = 200 + gi;

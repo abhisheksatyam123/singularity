@@ -6,6 +6,7 @@
  * evolution callout, and a "View Tech Tree" CTA. Pure UI — never mutates game state directly.
  */
 import { el } from '../../core/dom.js';
+import { yearText } from '../system/resumeChoice.js';
 import { TECH_AGES, TECH_AGE_BY_ID } from '../../../config/progression/techTree.js';
 
 /** @type {null | { close: () => void }} */
@@ -93,9 +94,12 @@ export function openEraDispatchModal(app, payload) {
     age.id === 'high_tech_republic' ||
     age.id === 'information_age',
   );
-  const dateStr = app?.game?.state?.date
-    ? `${app.game.state.date.year}`
-    : '';
+  const campaignYear = app?.game?.state?.history10k?.enabled ? app.game.state.history10k.historicalYear : null;
+  const dateStr = Number.isFinite(campaignYear)
+    ? yearText(campaignYear)
+    : app?.game?.state?.date
+      ? String(app.game.state.date.year)
+      : '';
 
   const previousFocus = typeof document !== 'undefined' ? document.activeElement : null;
   let closed = false;

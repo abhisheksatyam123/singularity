@@ -1,0 +1,346 @@
+{
+  "stone/civic_center_v2.png": [
+    {
+      "fx": "smoke",
+      "x": 295,
+      "y": 38
+    },
+    {
+      "fx": "window",
+      "x": 178,
+      "y": 164,
+      "w": 38,
+      "h": 72
+    },
+    {
+      "fx": "fire",
+      "x": 296,
+      "y": 302
+    },
+    {
+      "fx": "worker",
+      "x": 130,
+      "y": 288,
+      "dir": 1,
+      "pose": "build"
+    }
+  ],
+  "bronze/civic_center.png": [
+    {
+      "fx": "smoke",
+      "x": 128,
+      "y": 44
+    },
+    {
+      "fx": "window",
+      "x": 131,
+      "y": 62,
+      "w": 18,
+      "h": 20
+    },
+    {
+      "fx": "window",
+      "x": 189,
+      "y": 180,
+      "w": 20,
+      "h": 20
+    },
+    {
+      "fx": "worker",
+      "x": 100,
+      "y": 228,
+      "dir": 1,
+      "pose": "build"
+    }
+  ],
+  "medieval/civic_center.png": [
+    {
+      "fx": "smoke",
+      "x": 128,
+      "y": 86
+    },
+    {
+      "fx": "window",
+      "x": 162,
+      "y": 185,
+      "w": 26,
+      "h": 26
+    },
+    {
+      "fx": "window",
+      "x": 46,
+      "y": 175,
+      "w": 22,
+      "h": 13
+    },
+    {
+      "fx": "worker",
+      "x": 85,
+      "y": 236,
+      "dir": 1,
+      "pose": "build"
+    }
+  ],
+  "stone/barracks_v2.png": [
+    {
+      "fx": "worker",
+      "x": 300,
+      "y": 230,
+      "dir": 1,
+      "pose": "build"
+    }
+  ],
+  "bronze/training_ground.png": [
+    {
+      "fx": "fire",
+      "x": 248,
+      "y": 188
+    },
+    {
+      "fx": "worker",
+      "x": 85,
+      "y": 245,
+      "dir": 1,
+      "pose": "build"
+    }
+  ],
+  "medieval/barracks.png": [
+    {
+      "fx": "smoke",
+      "x": 128,
+      "y": 84
+    },
+    {
+      "fx": "window",
+      "x": 49,
+      "y": 152,
+      "w": 21,
+      "h": 20
+    },
+    {
+      "fx": "worker",
+      "x": 95,
+      "y": 236,
+      "dir": 1,
+      "pose": "build"
+    }
+  ],
+  "bronze/foundry.png": [
+    {
+      "fx": "smoke",
+      "x": 152,
+      "y": 13
+    },
+    {
+      "fx": "fire",
+      "x": 126,
+      "y": 180
+    },
+    {
+      "fx": "worker",
+      "x": 85,
+      "y": 218,
+      "dir": 1,
+      "pose": "build"
+    }
+  ],
+  "bronze/pottery_kiln.png": [
+    {
+      "fx": "smoke",
+      "x": 81,
+      "y": 128
+    },
+    {
+      "fx": "fire",
+      "x": 88,
+      "y": 206
+    },
+    {
+      "fx": "fire",
+      "x": 174,
+      "y": 210
+    },
+    {
+      "fx": "worker",
+      "x": 130,
+      "y": 238,
+      "dir": 7,
+      "pose": "build"
+    }
+  ],
+  "stone/animal_pen.png": [
+    {
+      "fx": "animals",
+      "x": 130,
+      "y": 172
+    },
+    {
+      "fx": "worker",
+      "x": 85,
+      "y": 228,
+      "dir": 1,
+      "pose": "forage"
+    }
+  ],
+  "stone/reed_granary.png": [
+    {
+      "fx": "window",
+      "x": 150,
+      "y": 192,
+      "w": 46,
+      "h": 42
+    },
+    {
+      "fx": "worker",
+      "x": 250,
+      "y": 296,
+      "dir": 0,
+      "pose": "forage"
+    }
+  ],
+  "stone/granary.png": [
+    {
+      "fx": "window",
+      "x": 110,
+      "y": 154,
+      "w": 28,
+      "h": 22
+    },
+    {
+      "fx": "worker",
+      "x": 162,
+      "y": 222,
+      "dir": 7,
+      "pose": "forage"
+    }
+  ],
+  "medieval/granary.png": [
+    {
+      "fx": "window",
+      "x": 74,
+      "y": 168,
+      "w": 22,
+      "h": 24
+    },
+    {
+      "fx": "window",
+      "x": 156,
+      "y": 168,
+      "w": 32,
+      "h": 40
+    },
+    {
+      "fx": "worker",
+      "x": 128,
+      "y": 238,
+      "dir": 1,
+      "pose": "forage"
+    }
+  ],
+  "stone/earth_pit.png": [
+    {
+      "fx": "window",
+      "x": 118,
+      "y": 194,
+      "w": 60,
+      "h": 56
+    },
+    {
+      "fx": "worker",
+      "x": 185,
+      "y": 306,
+      "dir": 7,
+      "pose": "forage"
+    }
+  ],
+  "stone/storage_pit.png": [
+    {
+      "fx": "window",
+      "x": 72,
+      "y": 148,
+      "w": 72,
+      "h": 34
+    },
+    {
+      "fx": "worker",
+      "x": 34,
+      "y": 212,
+      "dir": 1,
+      "pose": "forage"
+    }
+  ],
+  "medieval/storage_pit.png": [
+    {
+      "fx": "window",
+      "x": 61,
+      "y": 166,
+      "w": 17,
+      "h": 17
+    },
+    {
+      "fx": "window",
+      "x": 164,
+      "y": 176,
+      "w": 24,
+      "h": 30
+    },
+    {
+      "fx": "worker",
+      "x": 150,
+      "y": 241,
+      "dir": 7,
+      "pose": "forage"
+    }
+  ],
+  "bronze/storage_depot.png": [
+    {
+      "fx": "wheel",
+      "x": 98,
+      "y": 220
+    },
+    {
+      "fx": "window",
+      "x": 49,
+      "y": 151,
+      "w": 18,
+      "h": 15
+    },
+    {
+      "fx": "window",
+      "x": 97,
+      "y": 174,
+      "w": 14,
+      "h": 12
+    },
+    {
+      "fx": "worker",
+      "x": 135,
+      "y": 229,
+      "dir": 1,
+      "pose": "forage"
+    }
+  ],
+  "medieval/storage_depot.png": [
+    {
+      "fx": "window",
+      "x": 51,
+      "y": 159,
+      "w": 18,
+      "h": 20
+    },
+    {
+      "fx": "window",
+      "x": 162,
+      "y": 174,
+      "w": 26,
+      "h": 30
+    },
+    {
+      "fx": "worker",
+      "x": 140,
+      "y": 234,
+      "dir": 1,
+      "pose": "forage"
+    }
+  ]
+}

@@ -41,7 +41,9 @@ export function getDayCycleTicks(state) {
 export function getDayHour(state) {
   const ticksPerDay = getDayCycleTicks(state);
   const tick = Number.isFinite(state?.tick) ? state.tick : 0;
-  const cycleTick = ((tick % ticksPerDay) + ticksPerDay) % ticksPerDay;
+  // A migrated campaign can start the longer cycle partway through a day.
+  const offset = Number.isFinite(state?.dayCycleOffsetTicks) ? state.dayCycleOffsetTicks : 0;
+  const cycleTick = (((tick + offset) % ticksPerDay) + ticksPerDay) % ticksPerDay;
   return normalizeHour(START_HOUR + (cycleTick / ticksPerDay) * 24);
 }
 

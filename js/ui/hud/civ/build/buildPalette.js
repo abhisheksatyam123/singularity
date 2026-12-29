@@ -16,6 +16,7 @@ import {
   isBuildingDefWonder,
 } from '../format.js';
 import { campaignBuildingIconSvg } from '../icons.js';
+import { campaignBuildCost } from '../../../../simulation/civ/progression/techGates.js';
 
 export function createBuildPalette(ctx, { getUnifiedTab, startBuild }) {
   const { rtsController, splineBuildTool, onToolClear, onToolbarRefresh } = ctx;
@@ -206,7 +207,8 @@ export function createBuildPalette(ctx, { getUnifiedTab, startBuild }) {
       const reqEraIdx = ERA_BY_ID[b.eraId]?.index ?? 0;
       const eraOk = eraIdx >= reqEraIdx;
       const techOk = !b.techReq || unlockedSet.has(b.techReq);
-      const affordOk = canAfford(stockpile, b.cost);
+      const price = campaignBuildCost(ctx.game?.state, ctx.getPlayerFaction(), b);
+      const affordOk = canAfford(stockpile, price);
       const isWonder = isBuildingDefWonder(b);
       let tabOk = true;
       if (inCampaign) {
@@ -237,10 +239,10 @@ export function createBuildPalette(ctx, { getUnifiedTab, startBuild }) {
         btn.title = `${b.name}${wonderNote}${trainsNote} — ${b.desc}`;
       }
       const research = inCampaign && eraOk && !techOk ? b.techReq : '';
-      if ((btn.dataset.research || '') !== research) {
-        btn.dataset.research = research;
-        btn.querySelector('.civ-cmd-cost').textContent = research ? '🔒 ' + reqTechName : formatCostCompact(b.cost);
-      }
+      btn.dataset.research = research;
+      const costText = research ? '🔒 ' + reqTechName : formatCostCompact(price);
+      const costNode = btn.querySelector('.civ-cmd-cost');
+      if (costNode.textContent !== costText) costNode.textContent = costText;
       btn.disabled = !research && !(eraOk && techOk && affordOk);
       btn.classList.toggle('active', pendingBuild === b.id);
     }

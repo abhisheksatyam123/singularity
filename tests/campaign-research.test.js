@@ -69,7 +69,7 @@ test('settlement gates and discoveries lead to Bronze, not elapsed years or Chro
   for (let i = 0; i < 4; i++) s.civUnits.push({ ...s.civUnits[0], id: 950 + i, typeId: 'clubman', action: 'idle' });
   expect(g.civResearch('tribal_spears').ok).toBe(true);
   advance(s, f.activeResearch.required);
-  for (const id of ['stone_axes', 'domestication_and_plow', 'pottery_kilns', 'wheel_and_chariotry', 'bronze_metallurgy']) finish(id);
+  for (const id of ['stone_axes', 'domestication_and_plow', 'pottery_kilns', 'horse_taming', 'wheel_and_chariotry', 'bronze_metallurgy']) finish(id);
   expect(f.eraIndex).toBe(1);
   expect(s.history10k.eraId).toBe('bronze_iron_age');
   expect(s.history10k.unlockedTechs).toContain('wheel_and_dirt_track');

@@ -7,6 +7,9 @@ import { getFactionStorageSummary } from '../../simulation/civ/economy/civStorag
 import { resolveBuildingPaintedPath } from './civ/icons.js';
 import { getUnitPortraitSrc } from './civ/portraits.js';
 import { preloadUnitSpritesForTypes } from '../../renderer/civ/civUnitSprites.js';
+import { LIVESTOCK, LIVESTOCK_KINDS, livestockNeed } from '../../config/civ/livestock.js';
+import { livestockCount } from '../../simulation/civ/economy/civLivestock.js';
+import { animalPortraitSrc, breedingCardModel, formatLivestockNeed, techLockMessage } from './livestockUi.js';
 
 // 96x80 world-model portraits for the types without a painted manifest entry.
 const modelPortraits = [
@@ -22,21 +25,28 @@ const tiles = {
   research: 11, gold: 12, iron: 13, oil: 14, science: 15, compute: 16, wonder: 17, defense: 18,
   air: 19, industry: 20, grain: 21, coal: 22, ship: 23, wood: 24, food: 25, stone: 26,
   villagers: 27, clothes: 28, club: 29, melee_shock: 30, rally: 31, deselect: 32, help_build: 33,
-  craft_cancel_last: 34, craft_clear: 35, storage: 36, hp: 37, wait: 38, ready: 39,
+  craft_cancel_last: 34, craft_clear: 35, storage: 36, hp: 37, wait: 38, ready: 39, farm: 21,
 };
+// Separate 24px cells for every Stone/Bronze recipe, in early-gear.png order.
+const earlyGear = [
+  'wpn_wooden_club', 'wpn_flint_club', 'wpn_bronze_khopesh', 'wpn_wooden_spear', 'wpn_bronze_spear',
+  'wpn_chariot_lance', 'wpn_self_bow', 'wpn_bronze_ram', 'arm_woven_hide', 'arm_bronze_scale',
+  'clo_cured_hide_tunic', 'clo_woven_linen_tunic', 'clo_padded_bronze_gambeson',
+  'tool_flint_scrapers', 'tool_stone_axes', 'tool_bronze_picks', 'tool_woven_basket',
+];
 const itemArt = {
-  tool_flint_scrapers: 'flint', tool_bronze_picks: 'pick', tool_iron_implements: 'pick',
-  tool_precision_machined: 'industry', wpn_wooden_club: 'club', wpn_flint_club: 'club',
+  tool_iron_implements: 'pick', tool_precision_machined: 'industry',
   wpn_steel_crossbow_warbow: 'bow', wpn_shaped_charge_rocket: 'air_ordnance',
 };
-const gearArt = item => itemArt[item.id] || (item.kind === 'armor' ? 'armor' : item.track);
+const gearArt = item => earlyGear.includes(item.id) ? item.id : itemArt[item.id] || (item.kind === 'armor' ? 'armor' : item.track);
 const label = id => String(id || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 const percent = (value, total) => Math.max(0, Math.min(100, Math.round(100 * value / Math.max(1, total))));
 const progress = job => percent((job.totalTicks || 0) - (job.remainingTicks || 0), job.totalTicks || 1);
 const shortfall = (stock, cost) => Object.entries(cost || {}).filter(([k, n]) => (stock[k] || 0) < n);
 
-function passiveTask(b, def, canTrain, canCraft) {
+function passiveTask(b, def, canTrain, canCraft, canBreed) {
   if (def.attack && b.attackCooldown > 0) return ['armor', 'Defending', 'Reloading'];
+  if (canBreed) return ['ready', 'Idle', 'Ready to breed'];
   if (canTrain || canCraft) return [canTrain ? 'villagers' : 'craft', 'Idle', canTrain ? 'Ready to train' : 'Ready to craft'];
   if (def.storageCapacity) return ['storage', 'Open', 'Receiving goods'];
   if (def.dropoffResources?.length) return ['storage', 'Drop-off', def.dropoffResources.map(label).join(', ')];
@@ -60,6 +70,10 @@ export function buildingPanelModel(state, b, era) {
   const recipes = done && !trainingOnly && ARMORY_PICKUP_BUILDINGS.has(id) ? getCraftableGearForBuilding(id, faction) : [];
   const training = Array.isArray(b.trainQueue) ? b.trainQueue : Array.isArray(b.queue) ? b.queue : [];
   const queued = Array.isArray(b.craftQueue) ? b.craftQueue : [];
+  const isPen = id === 'animal_pen';
+  const breeding = done && isPen ? LIVESTOCK_KINDS.map((k) => breedingCardModel(faction, k, stock)) : [];
+  const breedQueue = Array.isArray(b.breedQueue) ? b.breedQueue : [];
+  const livestock = { dog: livestockCount(faction, 'dog'), ox: livestockCount(faction, 'ox'), horse: livestockCount(faction, 'horse') };
   const tasks = [], stats = [], acts = [];
   if (!done) {
     const crew = (state.civUnits || []).filter(u => u?.factionId === b.factionId && u.targetBuildingId === b.id && (u.action === 'build' || u.action === 'walk'));
@@ -81,9 +95,14 @@ export function buildingPanelModel(state, b, era) {
       const status = job ? 'Crafting' : missing.length ? 'Needs ' + missing.map(([key]) => key).join(', ') : 'Queued';
       tasks.push([gearArt(gear), status, gear.name, job ? progress(job) : null]);
     }
+    if (isPen && breedQueue.length > 0) {
+      const head = breedQueue[0];
+      const bDef = LIVESTOCK[head.kind];
+      tasks.push(['ready', 'Breeding', bDef?.name || label(head.kind), progress(head), null, head.kind]);
+    }
     const project = (capital || id === 'research_hall') && faction?.activeResearch;
     if (project) tasks.push(['research', 'Research', campaignTechById.get(project.techId)?.name || label(project.techId), percent(project.progress, project.required)]);
-    if (!tasks.length) tasks.push(passiveTask(b, def, roster.all.length, recipes.length));
+    if (!tasks.length) tasks.push(passiveTask(b, def, roster.all.length, recipes.length, breeding.length));
     if (id === 'research_hall') stats.push(['science', '+' + def.sciencePerDay + ' / day'], ['compute', '+' + def.computePerDay + ' / day']);
     if (def.popCap) stats.push(['villagers', '+' + def.popCap + ' housing']);
     if (def.attack) stats.push(['melee_shock', def.attack + ' attack']);
@@ -93,8 +112,10 @@ export function buildingPanelModel(state, b, era) {
       for (const res of ['wood', 'stone', 'food', 'iron']) if (res !== 'iron' || b.workshopInput?.iron) stats.push([res, Math.floor(b.workshopInput?.[res] || 0)]);
     } else if (!stats.length && roster.all.length) stats.push(['villagers', roster.all.length + (roster.all.length === 1 ? ' unit type' : ' unit types')]);
     else if (!stats.length && recipes.length) stats.push(['craft', recipes.length + ' recipes']);
+    else if (!stats.length && breeding.length) stats.push(['food', 'Dogs ' + livestock.dog + ' · Oxen ' + livestock.ox + ' · Horses ' + livestock.horse]);
     if (roster.all.length) acts.push(['rally', 'Rally']);
     if (capital || id === 'research_hall') acts.push(['research', 'Research']);
+    if (capital) acts.push(['farm', 'Farm']);
     if (recipes.length || queued.length) acts.push(['craft_cancel_last', 'Undo'], ['craft_clear', 'Clear']);
   }
   if (!capital) acts.push(['villagers', 'Villagers']);
@@ -105,7 +126,7 @@ export function buildingPanelModel(state, b, era) {
   if (full.length && tasks[0][0] === 'storage') tasks[0] = ['storage', 'Storage full', full.map(label).join(', ')];
   return { kind: 'building', id: b.id, bid: b.id, typeId: id, name: def.name || label(id), def, done, era,
     hp: Math.max(0, Math.round(b.hp ?? def.hp ?? 0)), maxHp: b.maxHp || def.hp || 1, tasks, stats, acts, storage, goods,
-    roster, recipes, training, queued, stock, inventory: faction?.armory?.stock || {}, desc: def.desc || '' };
+    roster, recipes, breeding, breedQueue, livestock, training, queued, stock, inventory: faction?.armory?.stock || {}, desc: def.desc || '' };
 }
 
 function part(parent, cls, text, tag = 'div') {
@@ -117,9 +138,23 @@ function part(parent, cls, text, tag = 'div') {
 }
 function icon(parent, key) {
   const node = part(parent, 'bp-icon', null, 'i');
-  node.style.setProperty('--tile', String(tiles[key] ?? tiles.industry));
+  const gear = earlyGear.indexOf(key);
+  if (gear >= 0) node.classList.add('bp-gear');
+  node.style.setProperty('--tile', String(gear >= 0 ? gear : tiles[key] ?? tiles.industry));
   node.setAttribute('aria-hidden', 'true');
   return node;
+}
+function animalPic(parent, kind, size = 48) {
+  const src = animalPortraitSrc(kind, size);
+  if (src) {
+    const img = new Image();
+    img.src = src;
+    img.alt = '';
+    img.className = 'bp-animal-img';
+    parent.append(img);
+    return img;
+  }
+  return icon(parent, 'food');
 }
 function portrait(parent, id, era) {
   const fallback = icon(parent, 'villagers');
@@ -172,11 +207,11 @@ function renderStatus(card, m, src) {
   for (const [key, value] of m.stats) stat(stats, key, value);
   if (!m.stats.length) part(stats, 'bp-muted', label(m.def.category));
   const tasks = part(card, 'bp-tasks');
-  const queued = Math.max(0, m.training.length - 1) + m.queued.length;
-  for (const [art, action, name, pct, unit] of m.tasks) {
+  const queued = Math.max(0, m.training.length - 1) + m.queued.length + Math.max(0, m.breedQueue.length - 1);
+  for (const [art, action, name, pct, unit, animalKind] of m.tasks) {
     const task = part(tasks, 'bp-task');
     const pic = part(task, 'bp-art');
-    if (unit) portrait(pic, unit, m.era); else icon(pic, art);
+    if (animalKind) animalPic(pic, animalKind, 48); else if (unit) portrait(pic, unit, m.era); else icon(pic, art);
     const body = part(task, 'bp-task-body');
     const line = part(body, 'bp-task-line');
     part(line, 'bp-state', action, 'span');
@@ -214,6 +249,17 @@ function productionCard(host, entry, era, isCraft) {
   part(body, 'bp-item-name', item.name);
   const costs = part(body, 'bp-cost');
   const cells = Object.entries(cost || {}).map(([key, n]) => [key, n, stat(costs, key, n)]);
+  const needAnimals = !isCraft ? livestockNeed(item.id) : null;
+  const animalCells = needAnimals
+    ? Object.entries(needAnimals).map(([k, n]) => {
+        const cell = part(costs, 'bp-stat bp-animal-cost');
+        animalPic(cell, k, 24);
+        part(cell, '', String(n), 'span');
+        return [k, n, cell];
+      })
+    : [];
+  const reasonEl = part(body, 'bp-reason');
+  reasonEl.hidden = true;
   const count = part(art, 'bp-count');
   const order = part(art, 'bp-order-count');
   const locked = entry.techLocked;
@@ -222,7 +268,7 @@ function productionCard(host, entry, era, isCraft) {
   return m => {
     const qty = isCraft ? m.inventory[item.id] || 0 : m.training.filter(t => t.typeId === item.id).length;
     const queued = isCraft ? m.queued.filter(id => id === item.id).length : 0;
-    const costLine = [], missing = [];
+    const costLine = [], missing = [], missingAnimals = [];
     for (const [key, n, cell] of cells) {
       const have = Math.floor(m.stock[key] || 0);
       const text = label(key) + ' ' + have + '/' + n;
@@ -233,8 +279,26 @@ function productionCard(host, entry, era, isCraft) {
       cell.title = text;
       cell.setAttribute('aria-label', text);
     }
-    const reason = locked ? 'Research ' + entry.techName : missing.length ? 'Need ' + missing.join(', ') : '';
-    btn.dataset.lock = locked ? 'tech' : missing.length ? 'need' : '';
+    for (const [k, n, cell] of animalCells) {
+      const have = Number(m.livestock?.[k]) || 0;
+      const text = formatLivestockNeed({ [k]: n }) + ' (' + have + '/' + n + ')';
+      costLine.push(text);
+      cell.classList.toggle('bp-short', have < n);
+      cell.title = text;
+      cell.setAttribute('aria-label', text);
+      if (have < n) missingAnimals.push('Need ' + formatLivestockNeed({ [k]: n }) + ' (have ' + have + ')');
+    }
+    const reason = locked
+      ? (entry.techReq ? techLockMessage(entry.techReq) : 'Research ' + entry.techName + ' first')
+      : missingAnimals.length
+        ? missingAnimals[0]
+        : missing.length
+          ? 'Need ' + missing.join(', ')
+          : '';
+    const showShortReason = locked || missingAnimals.length > 0;
+    reasonEl.hidden = !showShortReason;
+    if (showShortReason) reasonEl.textContent = reason;
+    btn.dataset.lock = locked ? 'tech' : missingAnimals.length ? 'livestock' : missing.length ? 'need' : '';
     btn.classList.toggle('is-locked', !!reason);
     btn.classList.toggle('bp-pending', queued > 0 || (!isCraft && qty > 0));
     btn.dataset.queued = String(isCraft ? queued : qty);
@@ -245,6 +309,71 @@ function productionCard(host, entry, era, isCraft) {
     btn.title = [title, reason || costLine.join(', '), isCraft && qty ? qty + ' in stock' : '', queued ? queued + ' queued' : '', item.desc].filter(Boolean).join(' · ');
     btn.setAttribute('aria-label', btn.title);
   };
+}
+
+function breedingCard(host, kind) {
+  const def = LIVESTOCK[kind];
+  const btn = button(host, 'bp-product bp-breed-card', 'Breed ' + def.name, 'breed:' + kind);
+  btn.dataset.breedKind = kind;
+  const art = part(btn, 'bp-art');
+  animalPic(art, kind, 48);
+  const lock = part(art, 'bp-lock');
+  lock.hidden = true;
+  const ownedBadge = part(art, 'bp-count');
+  const qBadge = part(art, 'bp-order-count');
+  const body = part(btn, 'bp-product-body');
+  part(body, 'bp-item-name', def.name);
+  const costs = part(body, 'bp-cost');
+  const foodCell = stat(costs, 'food', String(def.breedCost.food));
+  const timeEl = part(costs, 'bp-breed-time', '', 'span');
+  const reasonEl = part(body, 'bp-reason');
+  reasonEl.hidden = true;
+  return model => {
+    const info = model.breeding.find(x => x.kind === kind);
+    if (!info) return;
+    const queued = model.breedQueue.filter(q => q && q.kind === kind).length;
+    ownedBadge.hidden = false;
+    ownedBadge.textContent = '×' + info.have;
+    ownedBadge.classList.toggle('bp-zero', info.have === 0);
+    qBadge.hidden = !queued;
+    qBadge.textContent = '+' + queued;
+    foodCell.classList.toggle('bp-short', info.foodHave < info.foodCost);
+    foodCell.title = 'Food ' + info.foodHave + '/' + info.foodCost;
+    timeEl.textContent = info.solo ? info.timeText + ' (2x)' : info.timeText;
+    timeEl.title = info.solo ? 'Only 1 owned: breeding takes twice as long' : 'Breeding time';
+    lock.hidden = info.lockKind !== 'tech';
+    reasonEl.hidden = !info.reason;
+    reasonEl.textContent = info.reason;
+    btn.dataset.lock = info.lockKind;
+    btn.classList.toggle('is-locked', !info.canBreed);
+    btn.classList.toggle('bp-pending', queued > 0);
+    btn.title = ['Breed ' + info.name, info.have + ' owned', info.foodCost + ' food', info.timeText, info.reason].filter(Boolean).join(' · ');
+    btn.setAttribute('aria-label', btn.title);
+  };
+}
+
+function renderQueueRows(host, items, kind) {
+  host.textContent = '';
+  host.hidden = !items.length;
+  if (!items.length) return;
+  part(host, 'bp-queue-head', kind === 'breed' ? 'Breeding Queue' : 'Training Queue');
+  items.forEach((entry, idx) => {
+    const row = part(host, 'bp-queue-row');
+    const pic = part(row, 'bp-queue-pic');
+    const name = kind === 'breed'
+      ? (LIVESTOCK[entry.kind]?.name || label(entry.kind))
+      : (CIV_UNIT_BY_ID[entry.typeId]?.name || label(entry.typeId));
+    if (kind === 'breed') animalPic(pic, entry.kind, 32);
+    const info = part(row, 'bp-queue-info');
+    part(info, 'bp-queue-name', name);
+    const waiting = kind === 'train' && entry.recruitUnitId != null && !entry.arrived;
+    const statusText = idx === 0
+      ? (waiting ? 'En route' : progress(entry) + '%')
+      : 'Queued';
+    part(info, 'bp-queue-status', statusText);
+    const cancel = button(row, 'bp-queue-cancel', 'Cancel ' + name, (kind === 'breed' ? 'breed_cancel:' : 'train_cancel:') + idx);
+    cancel.textContent = 'Cancel';
+  });
 }
 
 function renderOrders(grid, m) {
@@ -272,6 +401,18 @@ function renderOrders(grid, m) {
     else { pane.hidden = true; tab.setAttribute('aria-pressed', 'false'); }
     return pane;
   }
+  if (m.breeding.length) {
+    const breed = page('Breed', 'food', m.breeding.length);
+    breed.classList.add('bp-breed-page');
+    for (const info of m.breeding) updates.push(breedingCard(breed, info.kind));
+    const bQueue = part(breed, 'bp-queue-list');
+    bQueue.hidden = true;
+    let lastBQ = '';
+    updates.push(model => {
+      const sig = JSON.stringify(model.breedQueue.map((q, i) => [q.kind, i === 0 ? progress(q) : -1]));
+      if (sig !== lastBQ) { lastBQ = sig; renderQueueRows(bQueue, model.breedQueue, 'breed'); }
+    });
+  }
   if (m.roster.all.length) {
     const train = page('Train', 'villagers', m.roster.all.length);
     for (const entry of m.roster.currentEra) updates.push(productionCard(train, entry, m.era, false));
@@ -279,6 +420,13 @@ function renderOrders(grid, m) {
       part(train, 'bp-divider', 'Past eras');
       for (const entry of m.roster.pastEras) updates.push(productionCard(train, entry, m.era, false));
     }
+    const tQueue = part(train, 'bp-queue-list');
+    tQueue.hidden = true;
+    let lastTQ = '';
+    updates.push(model => {
+      const sig = JSON.stringify(model.training.map((t, i) => [t.typeId, t.recruitUnitId != null && !t.arrived, i === 0 ? progress(t) : -1]));
+      if (sig !== lastTQ) { lastTQ = sig; renderQueueRows(tQueue, model.training, 'train'); }
+    });
   }
   if (m.recipes.length) {
     const craft = page('Craft', 'craft', m.recipes.length);
@@ -306,7 +454,7 @@ function renderOrders(grid, m) {
   }
   const commands = pages.length ? tools : part(grid, 'bp-page');
   for (const [id, name] of m.acts) {
-    const tip = { villagers: 'Select Villagers', craft_cancel_last: 'Cancel last queued craft', craft_clear: 'Clear craft queue', rally: 'Set rally point' }[id] || name;
+    const tip = { villagers: 'Select Villagers', craft_cancel_last: 'Cancel last queued craft', craft_clear: 'Clear craft queue', rally: 'Set rally point', farm: 'Cultivate farmland' }[id] || name;
     const btn = button(commands, 'bp-command', tip, id);
     icon(btn, id);
     if (id !== 'deselect' || !pages.length) part(btn, '', name, 'span');
@@ -331,7 +479,7 @@ export function createBuildingPanel(parent, grid) {
       if (layout) { grid.replaceChildren(); grid.classList.remove('bp-simple'); layout = null; }
       return;
     }
-    const key = [m.id, m.typeId, m.era, m.done, m.goods, m.roster.all.map(e => e.id + (e.techLocked ? '!' : '')),
+    const key = [m.id, m.typeId, m.era, m.done, m.goods, m.breeding.map(b => b.kind), m.roster.all.map(e => e.id + (e.techLocked ? '!' : '')),
       m.recipes.map(i => i.id), m.acts.map(a => a[0])].join('|');
     if (layout !== key) {
       layout = key; status = values = null;
@@ -340,9 +488,9 @@ export function createBuildingPanel(parent, grid) {
     }
     const art = !m.done && m.typeId === 'watch_tower' ? 'scaffold_tower' : m.typeId;
     const src = resolveBuildingPaintedPath(art, m.era) || resolveBuildingPaintedPath(art, 0);
-    const snapshot = JSON.stringify([src, m.hp, m.maxHp, m.tasks, m.stats, m.training.length, m.queued.length]);
+    const snapshot = JSON.stringify([src, m.hp, m.maxHp, m.tasks, m.stats, m.training.length, m.queued.length, m.breedQueue.length]);
     if (snapshot !== status) { renderStatus(card, m, src); status = snapshot; }
-    const counts = JSON.stringify([m.stock, m.inventory, m.training.map(t => t.typeId), m.queued, m.storage]);
+    const counts = JSON.stringify([m.stock, m.inventory, m.livestock, m.breeding.map(b => [b.kind, b.lockKind, b.have, b.reason]), m.breedQueue.map((q, i) => [q.kind, i === 0 ? progress(q) : -1]), m.training.map((t, i) => [t.typeId, i === 0 ? progress(t) : -1, !!t.arrived]), m.queued, m.storage]);
     if (values !== counts) { for (const update of updates) update(m); values = counts; }
     grid.querySelector('[data-act="rally"]')?.classList.toggle('is-active', !!rallyArmed);
   };

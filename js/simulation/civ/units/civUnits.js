@@ -7,6 +7,10 @@
 import { gateFootprint } from '../../../config/civ/palisade.js';
 import { campaignResearchStatus, campaignTechById } from '../../../config/civ/campaignResearch.js';
 import { campaignMatch } from '../../progression/campaignMatch.js';
+import { getFactionTechGateMods } from '../progression/techGates.js';
+import { getUnitSkillSpeedMult, unitIgnoresTerrain } from '../combat/civSkillEffects.js';
+import { livestockNeed } from '../../../config/civ/livestock.js';
+import { ensureFactionLivestock, livestockCount, refundLivestock } from '../economy/civLivestock.js';
 import { TICKS_PER_DAY } from '../../core/constants.js';
 import { CAT_SPECIES, isHuntable } from '../../../config/civ/wildlife.js';
 import { materializeTreeResource } from '../economy/civTrees.js';
@@ -154,7 +158,11 @@ function recomputeFactionPopCap(state, factionId) {
       cap += Math.max(0, bonus);
     }
   }
-  const finalCap = Math.max(cap, faction ? DEFAULT_BASE_POP_CAP : 0);
+  let finalCap = Math.max(cap, faction ? DEFAULT_BASE_POP_CAP : 0);
+  if (faction && campaignMatch(state)) {
+    const popCapMult = getFactionTechGateMods(faction).popCapMult;
+    if (popCapMult > 1) finalCap = Math.round(finalCap * popCapMult);
+  }
   if (faction) {
     faction.popCap = finalCap;
   }
@@ -279,6 +287,16 @@ function applyOrderToUnit(state, unit, order) {
   // U1a: a campaign job assignment is the only order that keeps targetJobId; any other order releases the job.
   if (!(order.type === 'build' && order.jobId != null)) unit.targetJobId = null;
 
+  if (unit.resumeGatherType) unit.resumeGatherType = null;
+  if (unit.supplyWorkshopId != null) unit.supplyWorkshopId = null;
+  if (unit.storageBlocked) {
+    unit.storageBlocked = false;
+    unit.storageBlockedHint = null;
+  }
+  if (order.type !== 'tame') {
+    unit.tameAnimalId = null;
+    unit.tameProgress = 0;
+  }
   unit.holdSpot = order.type === 'move';
   unit.attackMove = false;
   unit.forceMove = false; // only a 'move' order sets it (civCombat: no auto-targeting while walking it)
@@ -916,19 +934,18 @@ export function trainCivUnit(state, buildingId, typeId) {
   const def = lookupById(CIV_UNIT_BY_ID, typeId);
   if (def?.battleLabOnly) return { ok: false, reason: 'battle_lab_only' };
   if (def) {
-    const unified = faction.id === 1 && campaignMatch(state);
+    const unified = campaignMatch(state);
     const reqEra = def.eraIndex ?? (unified ? CIV_ERA_BY_ID[def.eraId]?.index : null) ?? def.era;
     if (typeof reqEra === 'number' && (faction.eraIndex || 0) < reqEra) {
       return { ok: false, reason: 'era_locked' };
     }
     const reqTech = (unified ? def.techReq : null) ?? def.requiresTech ?? def.requiredTech ?? def.tech ?? null;
     if (reqTech && (!Array.isArray(faction.unlockedTechs) || !faction.unlockedTechs.includes(reqTech))) {
-      return { ok: false, reason: 'tech_locked' };
+      return { ok: false, reason: 'tech_locked', tech: reqTech };
     }
   }
 
   const isTrainingGround =
-    faction.id === 1 &&
     campaignMatch(state) &&
     typeId !== 'villager' &&
     def &&
@@ -991,15 +1008,37 @@ export function trainCivUnit(state, buildingId, typeId) {
     }
   }
 
+  const isCampaign = campaignMatch(state);
+  const animalNeed = isCampaign ? livestockNeed(typeId) : null;
+  if (animalNeed) {
+    for (const [kind, required] of Object.entries(animalNeed)) {
+      const have = livestockCount(faction, kind);
+      if (have < required) {
+        return { ok: false, reason: 'missing_livestock', kind, required, have };
+      }
+    }
+  }
+
   const cost = def?.cost ?? { food: 30 };
   if (!spendCost(faction.stockpile, cost)) {
     return { ok: false, reason: 'insufficient_resources' };
+  }
+
+  let livestockUsed = null;
+  if (animalNeed) {
+    const stock = ensureFactionLivestock(faction);
+    livestockUsed = {};
+    for (const [kind, required] of Object.entries(animalNeed)) {
+      stock[kind] = Math.max(0, stock[kind] - required);
+      livestockUsed[kind] = required;
+    }
   }
 
   const totalTicks = Math.max(1, Math.round(Number(def?.trainTicks ?? def?.trainTime) || 40));
   const entry = recruit
     ? { typeId, remainingTicks: totalTicks, totalTicks, recruitUnitId: recruit.id, arrived: false }
     : { typeId, remainingTicks: totalTicks, totalTicks };
+  if (livestockUsed) entry.livestockUsed = livestockUsed;
   if (recruit) {
     const cx = (Number(building.x) || 0) + (Number(building.w) || 2) * 0.5;
     const cy = (Number(building.y) || 0) + (Number(building.h) || 2) * 0.5;
@@ -1020,6 +1059,46 @@ export function trainCivUnit(state, buildingId, typeId) {
   if (!Array.isArray(building.trainQueue)) building.trainQueue = [];
   building.trainQueue.push(entry);
   return { ok: true, entry, recruitUnitId: recruit?.id ?? null };
+}
+
+/**
+ * Cancel a queued training entry, refunding its resource cost and any reserved livestock,
+ * and releasing an enlisted villager recruit back to idle.
+ */
+export function cancelCivUnitTraining(state, buildingId, index = -1) {
+  const building = getCivBuilding(state, buildingId);
+  if (!building || !Array.isArray(building.trainQueue) || building.trainQueue.length === 0) {
+    return { ok: false, reason: 'empty_queue' };
+  }
+  const idx = index < 0 ? building.trainQueue.length - 1 : index;
+  if (idx < 0 || idx >= building.trainQueue.length) {
+    return { ok: false, reason: 'invalid_index' };
+  }
+  const [entry] = building.trainQueue.splice(idx, 1);
+  const faction = getCivFaction(state, building.factionId);
+  const def = entry ? lookupById(CIV_UNIT_BY_ID, entry.typeId) : null;
+  if (faction) {
+    const cost = def?.cost ?? { food: 30 };
+    if (faction.stockpile && cost) {
+      for (const [k, v] of Object.entries(cost)) {
+        const amt = Number(v) || 0;
+        if (amt > 0) faction.stockpile[k] = (Number(faction.stockpile[k]) || 0) + amt;
+      }
+    }
+    if (entry?.livestockUsed) refundLivestock(faction, entry.livestockUsed);
+  }
+  if (entry?.recruitUnitId != null) {
+    const recruit = getCivUnit(state, entry.recruitUnitId);
+    if (recruit && recruit.action === 'enlist') {
+      recruit.action = 'idle';
+      recruit.enlistBuildingId = null;
+      recruit.enlistTypeId = null;
+      recruit.insideBuildingId = null;
+      recruit.targetX = null;
+      recruit.targetY = null;
+    }
+  }
+  return { ok: true, entry };
 }
 
 /**
@@ -1255,12 +1334,20 @@ export function startCivResearch(state, factionId, techId) {
   const faction = getCivFaction(state, factionId);
   if (!faction) return { ok: false, reason: 'unknown_faction' };
 
-  if (faction.id === 1 && campaignMatch(state)) {
+  if (campaignMatch(state)) {
     const project = campaignTechById.get(techId);
     if (!project) return { ok: false, reason: 'unknown_tech' };
     const status = campaignResearchStatus(state, faction, project);
     if (!status.ok) return status;
-    if (!spendCost(faction.stockpile, project.cost)) return { ok: false, reason: 'insufficient_resources' };
+    let effectiveCost = project.cost;
+    const techCostMult = getFactionTechGateMods(faction).techCostMult;
+    if (techCostMult > 0 && techCostMult < 1 && project.cost && typeof project.cost === 'object') {
+      effectiveCost = {};
+      for (const [k, v] of Object.entries(project.cost)) {
+        effectiveCost[k] = typeof v === 'number' && v > 0 ? Math.max(1, Math.round(v * techCostMult)) : v;
+      }
+    }
+    if (!spendCost(faction.stockpile, effectiveCost)) return { ok: false, reason: 'insufficient_resources' };
     faction.activeResearch = { techId, progress: 0, required: project.durationDays * TICKS_PER_DAY };
     return { ok: true, activeResearch: faction.activeResearch };
   }
@@ -1724,6 +1811,10 @@ function advanceTrainingQueue(state, b) {
     const recruit = (state.civUnits || []).find((x) => x && x.id === head.recruitUnitId);
     if (!recruit || recruit.action === 'dead' || recruit.hp <= 0) {
       b.trainQueue.shift();
+      if (head.livestockUsed) {
+        const faction = getCivFaction(state, b.factionId);
+        if (faction) refundLivestock(faction, head.livestockUsed);
+      }
       return;
     }
     if (!head.arrived) {
@@ -1783,7 +1874,7 @@ function advanceTrainingQueue(state, b) {
     b.trainQueue.shift();
     const sx = Number.isFinite(b.rallyX) ? b.rallyX : cx;
     const sy = Number.isFinite(b.rallyY) ? b.rallyY : (Number(b.y) || 0) + (Number(b.h) || 2) + 1;
-    const isCampaignPlayer = b.factionId === 1 && campaignMatch(state);
+    const isCampaign = campaignMatch(state);
     const uDef = lookupById(CIV_UNIT_BY_ID, head.typeId);
     const isCombatSpawn = Boolean(uDef && uDef.role !== 'civilian');
     const spawned = spawnCivUnit(state, {
@@ -1791,8 +1882,8 @@ function advanceTrainingQueue(state, b) {
       typeId: head.typeId,
       x: sx,
       y: sy,
-      unarmed: isCampaignPlayer && isCombatSpawn,
-      withEquipment: isCampaignPlayer,
+      unarmed: isCampaign && isCombatSpawn,
+      withEquipment: isCampaign,
     });
     if (spawned && b.rallyPoint && Number.isFinite(b.rallyPoint.x) && Number.isFinite(b.rallyPoint.y)) {
       issueUnitOrder(state, [spawned.id], {
@@ -1892,15 +1983,16 @@ function applyFactionScience(ctx, f) {
   }
 
   const baseSci = ctx.scienceByFaction.get(f.id) || 0;
-  const timed = f.id === 1 && campaignMatch(ctx.state);
+  const timed = campaignMatch(ctx.state);
   if (baseSci <= 0 && !timed) return;
 
-  const gain = baseSci * sciMult;
+  const gateResearchMult = timed ? getFactionTechGateMods(f).researchMult : 1;
+  const gain = baseSci * sciMult * gateResearchMult;
   // Later wonders still consume science. Stone/Bronze projects need time, not Ideas.
   if (!timed || f.eraIndex >= 2) f.stockpile.science = (Number(f.stockpile.science) || 0) + gain;
 
   if (f.activeResearch) {
-    f.activeResearch.progress += timed ? 1 : gain;
+    f.activeResearch.progress += timed ? gateResearchMult : gain;
     if (f.activeResearch.progress >= f.activeResearch.required) {
       const completedId = f.activeResearch.techId;
       if (!Array.isArray(f.unlockedTechs)) f.unlockedTechs = [];
@@ -2051,7 +2143,9 @@ function completeTradeLeg(ctx, u, uDef) {
     const ca = getBuildingCenter(fromHub);
     const cb = getBuildingCenter(toHub);
     const routeDist = Math.hypot(cb.x - ca.x, cb.y - ca.y);
-    const shuttleMult = (Number(uDef?.tradePayoutMult) || 1.0) * getTechMods(ctx, u.factionId).tradePayoutMult;
+    const tradeGate = campaignMatch(state) ? getFactionTechGateMods(getCivFaction(state, u.factionId)) : null;
+    const tradeGateMult = tradeGate ? (tradeGate.tradePayoutMult * tradeGate.tradeIncomeMult) : 1;
+    const shuttleMult = (Number(uDef?.tradePayoutMult) || 1.0) * getTechMods(ctx, u.factionId).tradePayoutMult * tradeGateMult;
     let gold = Math.round((15 + Math.min(45, Math.round(routeDist * 1.5))) * shuttleMult);
     if (hasTradeBonus(state, u.factionId)) {
       gold = Math.round(gold * 1.25);
@@ -2197,13 +2291,38 @@ function arriveAtTarget(ctx, u, uDef) {
   }
 }
 
+/** Take only the x or only the y part of a blocked step, the longer one first. */
+export function slideAlongShore(state, u, sx, sy) {
+  const parts = Math.abs(sx) > Math.abs(sy) ? [[sx, 0], [0, sy]] : [[0, sy], [sx, 0]];
+  for (const [px, py] of parts) {
+    if (Math.abs(px) + Math.abs(py) < 1e-3 || !isLandFootDry(state, u.x + px, u.y + py)) continue;
+    u.x += px;
+    u.y += py;
+    return true;
+  }
+  return false;
+}
+
 /** Movement toward targetX/targetY (with A* waypoints for longer paths) and 8-direction facing (0..7). */
 function moveUnit(ctx, u) {
   const { state } = ctx;
   const uDef = lookupById(CIV_UNIT_BY_ID, u.typeId);
-  const roadSpeedMult = getSplineRoadSpeedMultiplier(state, u.x, u.y, u);
+  const baseRoadMult = getSplineRoadSpeedMultiplier(state, u.x, u.y, u);
   const gateEffect = getGatehouseTransitEffect(state, u.x, u.y, u.factionId);
-  const speed = (Number(uDef?.speed) || 0.14) * getMults(ctx, u.factionId).moveSpeedMult * roadSpeedMult * gateEffect.speedMult;
+  const isCamp = campaignMatch(state);
+  const uFaction = isCamp ? getCivFaction(state, u.factionId) : null;
+  const techGate = isCamp ? getFactionTechGateMods(uFaction) : null;
+  const roadSpeedMult = (techGate && baseRoadMult > 1) ? baseRoadMult * techGate.roadSpeedMult : baseRoadMult;
+  let extraMoveMult = 1;
+  if (isCamp) {
+    if (u.role === 'naval' && techGate.navalSpeedMult > 1) extraMoveMult *= techGate.navalSpeedMult;
+    else if (u.role !== 'civilian' && u.role !== 'naval' && techGate.armyMarchSpeedMult > 1) {
+      extraMoveMult *= techGate.armyMarchSpeedMult;
+    }
+    const nowTick = Number.isFinite(state.tick) ? state.tick : 0;
+    extraMoveMult *= getUnitSkillSpeedMult(uFaction, u, nowTick);
+  }
+  const speed = (Number(uDef?.speed) || 0.14) * getMults(ctx, u.factionId).moveSpeedMult * roadSpeedMult * gateEffect.speedMult * extraMoveMult;
 
   requestPathIfFar(state, u);
   replanIfBlocked(state, u);
@@ -2233,9 +2352,13 @@ function moveUnit(ctx, u) {
 
   // Loaded paths and separation pushes can invalidate even the last short leg.
   const fraction = dist <= speed || dist < 0.05 ? 1 : speed / dist;
-  if (deterministicCivPaths(state) && getUnitDomain(u) === 'land' &&
+  const skipTerrain = isCamp && unitIgnoresTerrain(u, Number.isFinite(state.tick) ? state.tick : 0);
+  if (!skipTerrain && deterministicCivPaths(state) && getUnitDomain(u) === 'land' &&
       !isLandFootDry(state, u.x + dx * fraction, u.y + dy * fraction)) {
     u.vx = u.vy = 0;
+    // At a shore corner the straight step can clip the water although the leg is open; planning again gives
+    // the same leg for ever. Slide along one axis instead.
+    if (state.history10k?.techLocks && slideAlongShore(state, u, dx * fraction, dy * fraction)) return;
     planPath(state, u);
     return;
   }
@@ -2278,6 +2401,8 @@ function updateUnit(ctx, u) {
     u.vy = 0;
     u.selected = false;
     u.insideBuildingId = null;
+    u.tameAnimalId = null;
+    u.tameProgress = 0;
     detachUnitFromHome(state, u);
     return;
   }
@@ -2299,7 +2424,7 @@ function updateUnit(ctx, u) {
 
   // Automatic day/night sleep routine for non-player-ordered civilians (excluding trade shuttles).
   // Enlisting recruits and gear-seekers keep marching to the Barracks/Armory instead of sleeping through training.
-  if (!u.playerOrdered && !TRADE_SHUTTLE_UNIT_TYPES.has(u.typeId) && isCivilianRole(u.role) && u.action !== 'enlist' && u.action !== 'equip') {
+  if (!u.playerOrdered && !TRADE_SHUTTLE_UNIT_TYPES.has(u.typeId) && isCivilianRole(u.role) && u.action !== 'enlist' && u.action !== 'equip' && u.action !== 'tame') {
     if (isNightHour(hour + (u.wakeOffset || 0))) {
       if (sleepAtNight(state, u)) return;
     } else if (u.insideBuildingId != null || u.action === 'sleep') {

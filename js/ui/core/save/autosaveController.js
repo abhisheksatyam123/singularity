@@ -61,6 +61,7 @@ export class AutosaveController {
     this.monthsSinceSave = 0;
     /** A month ended since the Continue slot was written (pause / hidden tab save it). */
     this.dirty = false;
+    this._hiddenSaveMs = -Infinity;
     this._now = opts.now || (() => Date.now());
     /** Real-time autosave (OpenTTD gui.autosave_interval game setting): last trigger time (ms). */
     this.lastAutosaveMs = this._now();
@@ -86,11 +87,13 @@ export class AutosaveController {
       : null;
 
     if (this._doc && typeof this._doc.addEventListener === 'function') {
+      // Going to the background may be the last moment the tab has (iPad): write everything, not only full months.
       this._doc.addEventListener('visibilitychange', () => {
-        if (this._doc.hidden && this.dirty) this.saveContinue();
+        if (this._doc.hidden) this.saveOnHide();
       }, { signal });
     }
     if (this._win && typeof this._win.addEventListener === 'function') {
+      this._win.addEventListener('pagehide', () => this.saveOnHide(), { signal });
       this._win.addEventListener('beforeunload', () => {
         this.saveOnUnload();
       }, { signal });
@@ -163,6 +166,15 @@ export class AutosaveController {
       .finally(() => {
         this.autosaveBusy = false;
       });
+  }
+
+  /** Hidden or leaving: one synchronous save (nothing is on screen to stutter); the paired events count once. */
+  saveOnHide() {
+    const now = this._now();
+    if (now - this._hiddenSaveMs < 2000) return;
+    this._hiddenSaveMs = now;
+    this.saveOnUnload();
+    this.dirty = false;
   }
 
   /** Synchronous Continue-slot save on page unload. */

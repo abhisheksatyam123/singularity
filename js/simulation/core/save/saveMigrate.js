@@ -4,10 +4,11 @@
 import { SAVE_VERSION } from '../constants.js';
 import { hashSeed } from '../rng.js';
 import { CIV_GAME_MAX, GAME_SPECIES, GAME_STATES, CAT_SPECIES, fillAnimalFields } from '../../../config/civ/wildlife.js';
-import { SCENARIO_IDS } from '../scenarios.js';
+import { CAMPAIGN_DAY_TICKS, SCENARIO_IDS } from '../scenarios.js';
 import { OLD8_INDEX_TO_NEW, normalizeEraId, eraIndexForId, eraIdForIndex, eraIndexForYear } from '../../../config/progression/eraTable.js';
 import { getDefaultUnitInventory, UNIT_INVENTORY_SLOTS } from '../../../config/civ/civUnitInventory.js';
 import { installUnifiedWallet, installHistory10kViews } from '../../company/campaignEconomy.js';
+import { repairCivResourceIds } from '../../civ/economy/civTrees.js';
 
 /**
  * Save revision (OpenTTD SaveLoadVersion, simplified): bump SAVE_REVISION when a change needs an explicit
@@ -16,7 +17,7 @@ import { installUnifiedWallet, installHistory10kViews } from '../../company/camp
  * Additive lazy fields need no step: `migrate` below fills their defaults for every save.
  * A save with a higher revision than this build is refused with a clear message instead of loading wrongly.
  */
-export const SAVE_REVISION = 2;
+export const SAVE_REVISION = 3;
 
 /** Resolve a legacy era record to a canonical index (strings first, then old 8-era index, then year). */
 function legacyEraIndex(obj, year) {
@@ -117,6 +118,16 @@ export const MIGRATIONS = [
       delete h.stoneStock;
     }
   },
+  // rev 2 -> 3: slow the old campaign default without moving the simulation
+  // tick or changing the local hour (and thus sleep/commute schedules) on load.
+  (raw) => {
+    const oldDay = 2400;
+    if (raw.scenario !== 'human_history_10k' || raw.settings?.dayCycleTicks !== oldDay) return;
+    const tick = Number.isFinite(raw.tick) ? raw.tick : 0;
+    const phase = (tick % oldDay) / oldDay;
+    raw.dayCycleOffsetTicks = Math.round(phase * CAMPAIGN_DAY_TICKS) - (tick % CAMPAIGN_DAY_TICKS);
+    raw.settings.dayCycleTicks = CAMPAIGN_DAY_TICKS;
+  },
 ];
 
 /** Core collections every playable save has (migrate fills other lazy fields). */
@@ -202,6 +213,7 @@ export function migrate(state) {
   delete state._civTransitGraph;
   delete state._civPathCache;
   delete state._civPathBudget;
+  repairCivResourceIds(state);
   // private-car traffic was removed: drop its state and the settings that only drove it (old saves carry them)
   delete state.traffic;
   if (state.settings && typeof state.settings === 'object') {
@@ -913,6 +925,14 @@ export function migrate(state) {
         d.carcassResourceId = typeof d.carcassResourceId === 'number' && Number.isFinite(d.carcassResourceId)
           ? Math.floor(d.carcassResourceId)
           : null;
+        // Only tamed animals carry these two fields; a wild one must reload exactly as it was.
+        if (typeof d.ownerFactionId === 'number' && Number.isFinite(d.ownerFactionId)) {
+          d.ownerFactionId = Math.floor(d.ownerFactionId);
+          d.tamed = true;
+        } else {
+          delete d.ownerFactionId;
+          delete d.tamed;
+        }
         fillAnimalFields(d);
         cleanedDeer.push(d);
       }
@@ -949,6 +969,21 @@ export function migrate(state) {
       } else {
         if (typeof f.wonderTimers.terracottaSec !== 'number' || !Number.isFinite(f.wonderTimers.terracottaSec) || f.wonderTimers.terracottaSec < 0) {
           f.wonderTimers.terracottaSec = 0;
+        }
+      }
+      if (!f.livestock || typeof f.livestock !== 'object' || Array.isArray(f.livestock)) {
+        f.livestock = { dog: 0, ox: 0, horse: 0 };
+      } else {
+        for (const lk of ['dog', 'ox', 'horse']) {
+          const lv = f.livestock[lk];
+          f.livestock[lk] = typeof lv === 'number' && Number.isFinite(lv) && lv > 0 ? Math.floor(lv) : 0;
+        }
+      }
+      if (f.dogAlert !== undefined) {
+        if (f.dogAlert && typeof f.dogAlert === 'object' && Number.isFinite(f.dogAlert.tick) && typeof f.dogAlert.species === 'string') {
+          f.dogAlert = { tick: Math.max(0, Math.floor(f.dogAlert.tick)), species: f.dogAlert.species };
+        } else {
+          delete f.dogAlert;
         }
       }
     }
@@ -1079,6 +1114,45 @@ export function migrate(state) {
         } else {
           delete b.rallyPoint;
         }
+      }
+      if (b.breedQueue !== undefined) {
+        if (Array.isArray(b.breedQueue)) {
+          b.breedQueue = b.breedQueue
+            .filter((q) => q && typeof q === 'object' && (q.kind === 'dog' || q.kind === 'ox' || q.kind === 'horse'))
+            .map((q) => {
+              const total = Number.isFinite(q.totalTicks) && q.totalTicks >= 1 ? Math.floor(q.totalTicks) : 1;
+              const rem = Number.isFinite(q.remainingTicks) && q.remainingTicks >= 0 ? Math.floor(q.remainingTicks) : total;
+              return { kind: q.kind, remainingTicks: rem, totalTicks: total };
+            });
+        } else {
+          b.breedQueue = [];
+        }
+      }
+      if (Array.isArray(b.trainQueue)) {
+        for (const q of b.trainQueue) {
+          if (!q || typeof q !== 'object' || q.livestockUsed === undefined) continue;
+          if (!q.livestockUsed || typeof q.livestockUsed !== 'object' || Array.isArray(q.livestockUsed)) {
+            delete q.livestockUsed;
+          } else {
+            const clean = {};
+            for (const lk of ['dog', 'ox', 'horse']) {
+              const lv = q.livestockUsed[lk];
+              if (typeof lv === 'number' && Number.isFinite(lv) && lv > 0) clean[lk] = Math.floor(lv);
+            }
+            if (Object.keys(clean).length > 0) q.livestockUsed = clean;
+            else delete q.livestockUsed;
+          }
+        }
+      }
+    }
+    for (let i = 0; i < state.civUnits.length; i++) {
+      const u = state.civUnits[i];
+      if (!u || typeof u !== 'object') continue;
+      if (u.tameAnimalId !== undefined) {
+        u.tameAnimalId = typeof u.tameAnimalId === 'number' && Number.isFinite(u.tameAnimalId) ? Math.floor(u.tameAnimalId) : null;
+      }
+      if (u.tameProgress !== undefined) {
+        u.tameProgress = typeof u.tameProgress === 'number' && Number.isFinite(u.tameProgress) && u.tameProgress >= 0 ? Math.floor(u.tameProgress) : 0;
       }
     }
     const expectedTerrLen = state.map && Number.isInteger(state.map.width) && Number.isInteger(state.map.height)

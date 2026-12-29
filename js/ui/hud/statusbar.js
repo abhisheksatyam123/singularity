@@ -261,11 +261,13 @@ export function createStatusbar(root, app) {
         const kind = latest.kind || 'info';
         newsEl.setAttribute('data-kind', kind);
         newsEl.appendChild(el('span.sb-news-dot', { 'aria-hidden': 'true' }));
-        newsEl.appendChild(el('span.sb-news-date.mono', { text: latest.dateStr || '' }));
+        // news carry the classic calendar (1950…), which means nothing in a campaign
+        const newsDate = app.game.state.history10k?.enabled ? '' : latest.dateStr || '';
+        newsEl.appendChild(el('span.sb-news-date.mono', { text: newsDate }));
         const text = localizeMoneyText(latest.text, currentCurrency());
         newsEl.appendChild(el('span.sb-news-text.' + kind, { text }));
-        newsEl.setAttribute('aria-label', `Latest news: ${latest.dateStr ? latest.dateStr + ': ' : ''}${text}`);
-        if (newsSeen) announce(`News: ${latest.dateStr ? latest.dateStr + ': ' : ''}${text}`);
+        newsEl.setAttribute('aria-label', 'Latest news: ' + (newsDate ? newsDate + ': ' : '') + text);
+        if (newsSeen) announce('News: ' + (newsDate ? newsDate + ': ' : '') + text);
       } else {
         if (typeof newsEl.removeAttribute === 'function') newsEl.removeAttribute('data-kind');
         else newsEl.setAttribute('data-kind', '');

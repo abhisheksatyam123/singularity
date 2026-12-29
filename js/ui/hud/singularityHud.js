@@ -12,6 +12,22 @@ import { CIV_BUILDINGS, CIV_UNIT_TYPES, CIV_UNIT_BY_ID, GENERAL_AURA_RADIUS, GEN
 import { BASE_TPS } from '../core/loop.js';
 import { getTreeGrove } from '../../simulation/civ/economy/civTrees.js';
 import { isGatherer, isCombatUnit } from '../tools/transport/groupOrders.js';
+import { LIVESTOCK } from '../../config/civ/livestock.js';
+import { livestockCount } from '../../simulation/civ/economy/civLivestock.js';
+import { getStorageRoom } from '../../simulation/civ/economy/civStorage.js';
+import {
+  animalPortraitSrc,
+  decorateAnimalInspectorModel,
+  dogAlertMessage,
+  livestockReasonMessage,
+  tameProgressPct,
+  techLockMessage,
+  visibleLivestockKinds,
+  AGRICULTURE_TECH_ID,
+  hasAgricultureTech,
+  allowedFarmTilesNear,
+  ageGateStatus,
+} from './livestockUi.js';
 // Unified era-themed Singularity HUD shell. Pure DOM; consumes a plain snapshot.
 // Earliest plausible calendar year per era index; the displayed year never precedes it.
 export { ERA_START_YEAR };
@@ -175,8 +191,13 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
   const left = h('div', 'shud-top-left', null, top);
   h('div', 'shud-logo', 'SINGULARITY', left);
   const eraEl = h('div', 'shud-era', '', left);
+  const ageGateEl = h('div', 'shud-age-gate', '', el);
+  ageGateEl.hidden = true;
   const right = h('div', 'shud-top-right', null, top);
   const resBox = h('div', 'shud-pills', null, right);
+  const livestockBox = h('div', 'shud-livestock-pills', null, el);
+  livestockBox.hidden = true;
+  livestockBox.setAttribute('aria-label', 'Livestock');
   function metric(parent, key, label) {
     const cell = h('div', 'shud-pill shud-' + key, null, parent);
     cell.dataset.metric = key;
@@ -275,7 +296,14 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
   // Live task from real simulation unit fields (action + target/carry), used by single and group views.
   function unitTask(u) {
     if (!u) return 'Idle';
+    if (u.action === 'idle' && u.storageBlocked) return cap(u.storageBlockedHint || 'Storage full');
     const carry = Number(u.carryAmt) > 0 ? carryLabel(u.carryType) : '';
+    if (u.action === 'tame') {
+      const a = (getGame?.()?.state?.civGame || []).find((x) => x && x.id === u.tameAnimalId);
+      const pct = tameProgressPct(u, a);
+      const sp = a ? cap(a.species) : 'Animal';
+      return pct > 0 ? 'Taming ' + sp + ' ' + pct + '%' : 'Walking to tame ' + sp;
+    }
     if (u.targetDeerId != null) return 'Hunting';
     switch (u.action) {
       case 'chop': return 'Chopping Wood';
@@ -292,7 +320,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
       case 'riding': return 'Riding Vehicle';
       case 'enlist': return u.insideBuildingId != null ? 'Training at Barracks' : 'Heading to Barracks';
       case 'equip': return 'Collecting Gear';
-      case 'walk': return carry ? 'Hauling ' + carry : 'Walking';
+      case 'walk': return carry && !u.forceMove && !u.attackMove ? 'Hauling ' + carry : 'Walking';
       case 'dead': return 'Fallen';
       default: return TASKS[u.action] || cap(u.action || 'idle');
     }
@@ -430,7 +458,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
   function inspectorModel() {
     const game = getGame?.(); const state = game?.state; const sel = getRts?.()?.getSelection?.();
     if (!state || !sel) return null;
-    if (sel.selectedAnimalId != null) return wildlifeInspectorModel(state, sel);
+    if (sel.selectedAnimalId != null) return decorateAnimalInspectorModel(state, wildlifeInspectorModel(state, sel), 1);
     const ids = new Set(sel.selectedUnitIds || sel.unitIds || []);
     const units = ids.size && Array.isArray(state.civUnits) ? state.civUnits.filter((u) => u && ids.has(u.id) && u.action !== 'dead') : [];
     if (units.length) {
@@ -476,12 +504,13 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
       const anyNeedsGear = units.some((x) => x.equipment && (!x.equipment.weapon || !x.equipment.clothes || (x.role !== 'civilian' && !x.equipment.armor)));
       return { kind: 'unit', title: group ? 'SELECTED ' + units.length + ' UNITS' : 'SELECTED UNIT', name: group ? groupName(units) : nm,
         l1: mx ? hp + '/' + mx + ' HP' : '', l2: group ? groupTasks(units) : ['Task: ' + unitTask(u), combat].filter(Boolean).join(' · '), l3: !group && allVillagers ? oldCarry : aura,
+        taskProgress: !group && u.action === 'tame' ? tameProgressPct(u, (state.civGame || []).find((x) => x && x.id === u.tameAnimalId)) : null,
         hp, maxHp: mx, portraitUnit: u, roleLabel, stats, equipChips, task, carry, aura, group: groupInfo,
         ids: units.map((x) => x.id),
         // Mixed box selections show ALL actions from ALL selected unit types; only capable units perform each action.
         canBuild: hasGatherer,
         acts: [['move', 'Move'],
-          ...(hasGatherer ? [['gather', 'Gather']] : []),
+          ...(hasGatherer ? [['gather', 'Gather'], ['farm', 'Farm']] : []),
           ...(hasCombat ? [['attack', 'Attack-move']] : []),
           ...(anyNeedsGear ? [['equip', 'Equip']] : []),
           ['stop', 'Stop'], ['deselect', 'Deselect']] };
@@ -500,7 +529,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
       const key = String(node.type || node.resourceType || 'food');
       const unit = cap(key === 'berry' || key === 'berries' ? 'food' : key);
       const full = Number(node.maxAmount ?? node.max ?? node.capacity);
-      return { kind: 'resource', title: 'SELECTED RESOURCE', name: RES_NAMES[key] || cap(key), rid: node.id, tx: node.x, ty: node.y,
+      return { kind: 'resource', title: 'SELECTED RESOURCE', name: node.kind === 'bundle' ? unit + ' Basket' : RES_NAMES[key] || cap(key), rid: node.id, tx: node.x, ty: node.y,
         l1: unit + ' ' + Math.ceil(node.amount) + (full > 0 ? ' / ' + full : ''),
         l2: countGatherers(state, (u) => u.targetResourceId === node.id || u.resourceId === node.id || u.gatherTargetId === node.id) + ' gatherers', l3: '',
         acts: [['send', 'Send Villager'], ['camp:storage_pit', 'Construct Camp'], ['deselect', 'Deselect']] };
@@ -520,6 +549,74 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
     return best;
   }
   // ---- Touch-first selection / placement strip (W14c) ----
+  const dogBanner = h('button', 'shud-dog-alert', '', el);
+  dogBanner.type = 'button';
+  dogBanner.hidden = true;
+  dogBanner.setAttribute('role', 'alert');
+  let dogAlertUntil = 0;
+  const lastDogAlertByGame = new WeakMap();
+  dogBanner.addEventListener('click', () => { dogAlertUntil = 0; dogBanner.hidden = true; });
+
+  // Neither the Steward nor a gatherer can work with full stores, and an idle villager does not say why.
+  const storeBanner = h('button', 'shud-dog-alert shud-store-full', 'Stores full: build a Storage Pit', el);
+  storeBanner.type = 'button';
+  storeBanner.hidden = true;
+  storeBanner.addEventListener('click', () => document.body.classList.add('shud-catalog'));
+  function updateStoreBanner() {
+    const state = getGame?.()?.state;
+    let full = false;
+    if (state?.history10k?.enabled && (state.civUnits || []).some((u) => u.factionId === 1 && u.typeId === 'villager' && u.action === 'idle')) {
+      const room = getStorageRoom(state, 1);
+      full = ['wood', 'food', 'stone'].every((k) => !(room[k] > 0));
+    }
+    storeBanner.hidden = !full || !dogBanner.hidden;
+  }
+
+  const tameMenuEl = h('div', 'shud-tame-menu', null, el);
+  tameMenuEl.hidden = true;
+  tameMenuEl.setAttribute('role', 'dialog');
+  tameMenuEl.setAttribute('aria-label', 'Animal actions');
+  let lastTameMenuKey = '';
+  // The tap that opens the menu is followed by its own synthetic click, however late (a slow frame). Only a press
+  // that began inside the open menu may act on it; a keyboard click has detail 0.
+  let tamePressed = false;
+  tameMenuEl.addEventListener('pointerdown', () => { tamePressed = true; });
+  tameMenuEl.addEventListener('click', (e) => {
+    if (e.detail !== 0 && !tamePressed) return;
+    const btn = e.target.closest('button[data-tame-act]');
+    if (!btn) return;
+    const rts = getRts?.();
+    const game = getGame?.();
+    const menu = rts?.getSelection?.()?.animalOrderMenu;
+    const act = btn.dataset.tameAct;
+    if (!menu || !game) { rts?.clearAnimalOrderMenu?.(); return; }
+    if (act === 'cancel') {
+      rts?.clearAnimalOrderMenu?.();
+      return;
+    }
+    if (act === 'inspect') {
+      rts?.selectAnimal?.(menu.animalId);
+      rts?.clearAnimalOrderMenu?.();
+      return;
+    }
+    if (act === 'hunt') {
+      game.civOrder?.(menu.villagerIds, { type: 'hunt', deerId: menu.animalId, queue: menu.queue });
+      rts?.clearAnimalOrderMenu?.();
+      setHint('Hunting ' + cap(menu.species) + '.');
+      return;
+    }
+    if (act === 'tame') {
+      const r = game.civTameAnimal?.(menu.villagerIds, menu.animalId);
+      if (r && r.ok === false) {
+        setHint(livestockReasonMessage(r));
+      } else {
+        const label = LIVESTOCK[menu.kind]?.name || cap(menu.species);
+        setHint('Sending villager to tame ' + label + '.');
+        rts?.clearAnimalOrderMenu?.();
+      }
+    }
+  });
+
   const selbar = h('div', 'shud-selbar', null, el);
   const selNote = h('div', 'shud-selnote', null, selbar); // hint line sits above the button row, never displaces it
   const selRow = h('div', 'shud-selrow', null, selbar);
@@ -538,6 +635,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
   const btnRotate = h('button', 'shud-selbtn', 'Rotate', selRow); btnRotate.type = 'button'; btnRotate.dataset.sel = 'rotate-place'; btnRotate.title = 'Rotate gate (R)';
   const btnConfirm = h('button', 'shud-selbtn shud-sel-confirm', 'Confirm', selRow); btnConfirm.type = 'button'; btnConfirm.dataset.sel = 'confirm-place';
   const btnCancel = h('button', 'shud-selbtn shud-sel-cancel', 'Cancel', selRow); btnCancel.type = 'button'; btnCancel.dataset.sel = 'cancel-place';
+  const btnFarmDone = h('button', 'shud-selbtn shud-sel-confirm', 'Done', selRow); btnFarmDone.type = 'button'; btnFarmDone.dataset.sel = 'farm-done'; btnFarmDone.hidden = true;
   const planButton = (id, text, title) => { const b = h('button', 'shud-selbtn', text, selRow); b.type = 'button'; b.dataset.sel = id; b.title = title; b.hidden = true; return b; };
   const btnPlanBuild = planButton('plan-build', 'Build', 'Build the drawn wall (Enter)');
   btnPlanBuild.classList.add('shud-sel-confirm');
@@ -581,6 +679,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
     else if (a === 'rotate-place') { rts.rotatePendingBuild?.(); }
     else if (a === 'confirm-place') { const r = rts.confirmPlacement?.(); if (r && r.ok === false) setHint('Cannot build: ' + String(r.reason || 'tap the map to position it').replace(/_/g, ' ')); }
     else if (a === 'cancel-place') { rts.cancel?.(); rts.setTouchSelectMode?.(false); setHint(''); }
+    else if (a === 'farm-done') { rts.armFarm?.(false); setHint(''); }
     updateSelbar();
   });
   function updateSelbar() {
@@ -601,6 +700,15 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
     if (place) hint = place.placed ? (place.ok ? 'Tap the ghost again or Confirm to build ' + place.name + '.' : 'Cannot build here: ' + String(place.reason).replace(/_/g, ' ') + '. Tap another spot.') : 'Tap the map to position ' + place.name + '.';
     else if (sel.moveArmed) hint = 'Move • Choose a destination.';
     else if (sel.gatherArmed) hint = 'Gather • Choose a tree or resource.';
+    else if (sel.farmArmed) {
+      if (sel.lastFarmFeedback?.message && Date.now() - (sel.lastFarmFeedback.at || 0) < 4000) {
+        hint = sel.lastFarmFeedback.message;
+      } else {
+        const cc = (state.civBuildings || []).find((b) => b && b.factionId === 1 && (b.typeId === 'civic_center' || b.typeId === 'town_center') && b.hp > 0);
+        const openCount = cc ? allowedFarmTilesNear(state, cc.x + 1, cc.y + 1, 6, 1).length : 0;
+        hint = openCount ? 'Farm: tap cleared land (' + openCount + ' open nearby). Press Done to exit.' : 'Farm: no cleared land near camp. Clear trees first.';
+      }
+    }
     else if (sel.rallyArmed) hint = 'Tap the ground to set the rally point.';
     else if (sel.touchSelectMode) hint = 'Box select • Drag over units or tap to add/remove.';
     else if (sel.attackMoveArmed) hint = 'Attack-move • Choose a destination for soldiers.';
@@ -608,7 +716,15 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
     btnSelect.classList.toggle('is-on', !!sel.touchSelectMode); btnSelect.setAttribute('aria-pressed', sel.touchSelectMode ? 'true' : 'false');
     count.hidden = !us.length;
     setText(count, us.length ? us.length + ' selected' : '');
-    const armed = { move: sel.moveArmed, gather: sel.gatherArmed, attack: sel.attackMoveArmed, rally: sel.rallyArmed };
+    btnFarmDone.hidden = !sel.farmArmed;
+    const armed = { move: sel.moveArmed, gather: sel.gatherArmed, attack: sel.attackMoveArmed, rally: sel.rallyArmed, farm: sel.farmArmed };
+    const farmLockedNow = !!state.history10k?.enabled && !hasAgricultureTech(state, 1);
+    for (const fb of el.querySelectorAll('[data-act="farm"]')) {
+      fb.classList.toggle('is-locked', farmLockedNow);
+      fb.dataset.lock = farmLockedNow ? 'tech' : '';
+      fb.title = farmLockedNow ? techLockMessage(AGRICULTURE_TECH_ID) : 'Cultivate cleared land into farmland';
+      fb.classList.toggle('is-active', !!sel.farmArmed);
+    }
     for (const b of grid.querySelectorAll('.shud-order-btn')) {
       if (Object.hasOwn(armed, b.dataset.act)) b.setAttribute('aria-pressed', String(!!armed[b.dataset.act]));
     }
@@ -642,6 +758,16 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
       else if (act === 'attack') { rts?.setAttackMoveArmed?.(!rts.attackMoveArmed); setHint(''); }
       else if (act === 'gather') { rts?.armGather?.(!rts.gatherArmed); setHint(''); }
       else if (act === 'rally') { rts?.armRally?.(!rts.rallyArmed); setHint(''); }
+      else if (act === 'farm') {
+        if (rts?.armFarm) {
+          const r = rts.armFarm(!rts.farmArmed);
+          if (r && r.ok === false && r.reason === 'tech_locked') setHint(r.message || techLockMessage(AGRICULTURE_TECH_ID));
+          else if (rts.farmArmed) setHint('Farm: tap cleared land near camp to cultivate.');
+          else setHint('');
+        } else if (state?.history10k?.enabled && !hasAgricultureTech(state, 1)) {
+          setHint(techLockMessage(AGRICULTURE_TECH_ID));
+        }
+      }
       else if (act === 'help_build' && m.bid != null) {
         const bb = (state?.civBuildings || []).find((x) => x && x.id === m.bid);
         const v = bb && nearestVillager(state, bb.x, bb.y);
@@ -675,12 +801,42 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
         const r = game?.civClearCraftQueue?.(m.id);
         setHint(r && r.removed > 0 ? 'Cleared ' + r.removed + ' queued craft' + (r.removed > 1 ? 's' : '') + '.' : 'Craft queue already empty.');
       }
+      else if (act === 'tame_animal' && m.kind === 'animal' && m.id != null) {
+        const v = nearestVillager(state, m.portraitAnimal?.x || 0, m.portraitAnimal?.y || 0);
+        if (!v) { setHint('No villager available.'); }
+        else {
+          const r = game?.civTameAnimal?.([v.id], m.id);
+          if (r && r.ok === false) setHint(livestockReasonMessage(r));
+          else setHint('Sending villager to tame ' + m.name + '.');
+        }
+      }
+      else if (act.startsWith('breed:') && m.id != null) {
+        const kind = act.slice(6);
+        const r = game?.civBreedLivestock?.(m.id, kind);
+        if (r && r.ok === false) setHint(livestockReasonMessage({ ...r, forBreed: true }));
+        else setHint('Breeding ' + (LIVESTOCK[kind]?.name || cap(kind)) + '.');
+      }
+      else if (act.startsWith('breed_cancel:') && m.id != null) {
+        const idx = Number(act.slice(13));
+        const r = game?.civCancelBreed?.(m.id, Number.isFinite(idx) ? idx : -1);
+        setHint(r && r.ok === false ? livestockReasonMessage(r) : 'Cancelled ' + (LIVESTOCK[r?.entry?.kind]?.name || 'breeding') + '.');
+      }
+      else if (act.startsWith('train_cancel:') && m.id != null) {
+        const idx = Number(act.slice(13));
+        const r = game?.civCancelTrain?.(m.id, Number.isFinite(idx) ? idx : -1);
+        const uName = UNT.get(r?.entry?.typeId)?.name || cap(r?.entry?.typeId || 'unit');
+        setHint(r && r.ok === false ? livestockReasonMessage(r) : 'Cancelled ' + uName + '.');
+      }
       else if (act.startsWith('train:') && m.id != null) {
         const r = game?.civTrain?.(m.id, act.slice(6));
         if (r && r.ok === false) {
-          setHint(r.reason === 'no_villager_recruit'
-            ? 'No villager available — recruit a Villager from a Mud Hut first.'
-            : 'Cannot train: ' + String(r.reason || 'failed').replace(/_/g, ' '));
+          if (r.reason === 'no_villager_recruit') {
+            setHint('No villager available — recruit a Villager from a Mud Hut first.');
+          } else if (r.reason === 'missing_livestock' || r.reason === 'tech_locked') {
+            setHint(livestockReasonMessage(r));
+          } else {
+            setHint('Cannot train: ' + String(r.reason || 'failed').replace(/_/g, ' '));
+          }
         } else {
           setHint(r?.recruitUnitId != null ? 'Sending a villager to Barracks to train as ' + cap(act.slice(6)) + '.' : 'Training ' + cap(act.slice(6)) + '.');
         }
@@ -694,6 +850,94 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
       }
     } catch (err) { console.warn('[shud] inspector action failed', act, err); }
 
+  }
+  /** Next to the tapped point, never under it: right or left of the finger, else (narrow screens) below or above. */
+  function placeBesideFinger(box, x, y) {
+    const vw = window.innerWidth, vh = window.innerHeight, w = box.offsetWidth || 224, hi = box.offsetHeight || 260;
+    const gap = 40, within = (v, lo, max) => Math.max(lo, Math.min(max, v));
+    let left = x + gap, top = within(y - hi / 2, 66, vh - hi - 8);
+    if (left + w > vw - 8) left = x - gap - w;
+    if (left < 8) {
+      left = within(x - w / 2, 8, vw - w - 8);
+      top = y + gap + hi <= vh - 8 ? y + gap : within(y - gap - hi, 8, vh - hi - 8);
+    }
+    box.style.left = Math.round(left) + 'px';
+    box.style.top = Math.round(top) + 'px';
+  }
+  /**
+   * The full building list ("Buildings"): each card gets the picture of the present age, choosing one closes the list
+   * so that the ghost and Confirm are free, and a close button stays at its top.
+   */
+  function updateCatalogue(eraIndex) {
+    const list = document.querySelector('.civ-cmd-build');
+    if (!list) return;
+    if (!list.dataset.catalogue) {
+      list.dataset.catalogue = 'on';
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'shud-cat-close';
+      close.textContent = '✕ Close';
+      close.addEventListener('click', () => document.body.classList.remove('shud-catalog'));
+      list.prepend(close);
+      list.addEventListener('click', (e) => { if (e.target.closest('button[data-building-id]')) document.body.classList.remove('shud-catalog'); });
+    }
+    if (!document.body.classList.contains('shud-catalog')) return;
+    for (const card of list.querySelectorAll('button[data-building-id]')) {
+      const id = card.dataset.buildingId, src = getPaintedBuilding(id, eraIndex)?.src || palisadeIcon(id);
+      let img = card.querySelector('img.shud-cat-pic');
+      if (!src) { img?.remove(); card.classList.remove('has-picture'); continue; }
+      if (!img) { img = document.createElement('img'); img.className = 'shud-cat-pic'; img.alt = ''; card.prepend(img); }
+      if (img.getAttribute('src') !== src) img.setAttribute('src', src);
+      card.classList.add('has-picture');
+    }
+  }
+  function updateTameMenu() {
+    const menu = getRts?.()?.getSelection?.()?.animalOrderMenu || null;
+    if (!menu) {
+      tameMenuEl.hidden = true;
+      lastTameMenuKey = '';
+      tamePressed = false;
+      return;
+    }
+    const key = [menu.animalId, menu.species, menu.canTame, menu.lockReason, menu.techId, Math.round(menu.screenX), Math.round(menu.screenY)].join('|');
+    if (key !== lastTameMenuKey) {
+      lastTameMenuKey = key;
+      tamePressed = false;
+      tameMenuEl.textContent = '';
+      const def = LIVESTOCK[menu.kind];
+      const name = def ? def.name : cap(menu.species);
+      const head = h('div', 'shud-tame-head', null, tameMenuEl);
+      const src = animalPortraitSrc(menu.kind || menu.species, 32);
+      if (src) {
+        const img = document.createElement('img');
+        img.src = src;
+        img.alt = '';
+        img.className = 'shud-tame-img';
+        head.append(img);
+      }
+      h('strong', null, 'Wild ' + cap(menu.species), head);
+      const tameBtn = h('button', 'shud-tame-btn' + (menu.canTame ? ' is-primary' : ' is-locked'),
+        menu.canTame ? 'Tame ' + name : 'Tame: ' + techLockMessage(menu.techId),
+        tameMenuEl);
+      tameBtn.type = 'button';
+      tameBtn.dataset.tameAct = 'tame';
+      tameBtn.dataset.locked = menu.canTame ? 'false' : 'true';
+      if (menu.canHunt) {
+        const huntBtn = h('button', 'shud-tame-btn', 'Hunt ' + cap(menu.species), tameMenuEl);
+        huntBtn.type = 'button';
+        huntBtn.dataset.tameAct = 'hunt';
+      }
+      const inspBtn = h('button', 'shud-tame-btn', 'Inspect', tameMenuEl);
+      inspBtn.type = 'button';
+      inspBtn.dataset.tameAct = 'inspect';
+      const cancelBtn = h('button', 'shud-tame-btn shud-tame-cancel', 'Cancel', tameMenuEl);
+      cancelBtn.type = 'button';
+      cancelBtn.dataset.tameAct = 'cancel';
+
+      tameMenuEl.hidden = false; // measured below
+      placeBesideFinger(tameMenuEl, menu.screenX || 200, menu.screenY || 200);
+    }
+    tameMenuEl.hidden = false;
   }
   function updateInspector() {
     let m = null;
@@ -801,7 +1045,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
   }
   (container || document.body).appendChild(el);
 
-  let theme = 'wood', resKey = '', lensKey = '', stepKey = '', gridKey = '', utilEra = null;
+  let theme = 'wood', resKey = '', livestockKey = '', lensKey = '', stepKey = '', gridKey = '', utilEra = null;
   const gridBtns = [];
 
   function update(s, { year, speed: rate } = {}) {
@@ -829,13 +1073,69 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
     const { fleet: f, population: p, military: m } = tb;
     setText(fleetEl, f.active + '/' + f.cap);
     setText(incomeEl, tb.income.formatted);
+    incomeEl.parentElement.hidden = Boolean(getGame?.()?.state?.history10k?.enabled); // the campaign has no money
     setText(popEl, p.current + '/' + p.cap);
     setText(milEl, m.current + '/' + m.cap);
     setText(pause, rate ? 'Ⅱ' : '▶');
     setText(speed, (rate || 0) + '×');
     setText(date, Number.isFinite(year) ? formatEraYear(year, era.index) + '  ·  ' + era.name : era.name);
     setText(summary, (p.current - m.current) + ' civilians  ·  ' + m.current + ' military');
-    const pFac = (getGame?.()?.state?.civFactions || []).find((x) => x && x.id === 1);
+    const curGame = getGame?.();
+    const pFac = (curGame?.state?.civFactions || []).find((x) => x && x.id === 1);
+    const gateInfo = ageGateStatus(curGame?.state, pFac);
+    ageGateEl.hidden = !gateInfo;
+    if (gateInfo) {
+      setText(ageGateEl, gateInfo.text);
+      eraEl.title = (era.subtitle || era.name) + ' · ' + gateInfo.text;
+    }
+    const visKinds = visibleLivestockKinds(pFac);
+    livestockBox.hidden = !visKinds.length;
+    if (visKinds.length) {
+      const lKey = visKinds.join('|');
+      if (lKey !== livestockKey) {
+        livestockKey = lKey;
+        livestockBox.textContent = '';
+        for (const k of visKinds) {
+          const pill = h('div', 'shud-pill shud-livestock-pill shud-ls-' + k, null, livestockBox);
+          pill.dataset.livestock = k;
+          const src = animalPortraitSrc(k, 24);
+          if (src) {
+            const img = document.createElement('img');
+            img.alt = '';
+            img.src = src;
+            img.className = 'shud-ls-ico';
+            pill.append(img);
+          }
+          h('span', null, LIVESTOCK[k].name, pill);
+          h('b', null, '0', pill);
+        }
+      }
+      visKinds.forEach((k, i) => {
+        const pill = livestockBox.children[i];
+        if (!pill) return;
+        const cnt = livestockCount(pFac, k);
+        setText(pill.lastChild, cnt);
+        pill.title = LIVESTOCK[k].name + ': ' + cnt;
+      });
+    } else if (livestockKey) {
+      livestockKey = '';
+      livestockBox.textContent = '';
+    }
+    const alert = pFac?.dogAlert;
+    if (curGame && alert && alert.tick != null && alert.species) {
+      const key = String(alert.tick) + ':' + String(alert.species);
+      if (lastDogAlertByGame.get(curGame) !== key) {
+        lastDogAlertByGame.set(curGame, key);
+        const msg = dogAlertMessage(alert.species);
+        setText(dogBanner, msg);
+        dogBanner.hidden = false;
+        dogAlertUntil = Date.now() + 5000;
+        setHint(msg);
+      }
+    }
+    if (!dogBanner.hidden && Date.now() >= dogAlertUntil) {
+      dogBanner.hidden = true;
+    }
     const cmds = pFac?.commanders;
     const bn = pFac?.armory?.bottlenecks?.[0];
     setText(hint, bn ? 'Armory: ' + bn : (era.index === 0 ? 'Manufacture Weapons & Clothes for troops.' : era.subtitle));
@@ -927,6 +1227,9 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
 
     el.classList.toggle('has-building', inspModel?.kind === 'building');
     updateBuilding(inspModel, getRts?.()?.rallyArmed);
+    updateTameMenu();
+    updateStoreBanner();
+    updateCatalogue(era.index);
     updateSelbar();
     if (inspModel?.kind === 'building') {
       gridKey = '';
@@ -943,16 +1246,26 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
       const orderActs = acts.filter(([id]) => !id.startsWith('train:'));
       if (orderActs.length) {
         const strip = h('div', 'shud-cmd-strip', null, grid);
-        const ACT_TILE = { move: 0, gather: 1, attack: 11, stop: 2, deselect: 3, rally: 4, research: 5, help_build: 6, villagers: 7, send: 0 };
+        const ACT_TILE = { move: 0, gather: 1, attack: 11, stop: 2, deselect: 3, rally: 4, research: 5, help_build: 6, villagers: 7, send: 0, tame_animal: 4, farm: 1 };
         for (const [id, label] of orderActs) {
           const b = h('button', 'shud-order-btn', null, strip); b.type = 'button';
           b.dataset.act = id;
-          b.title = ({ stop: 'Stop current orders and keep units selected', deselect: 'Deselect without stopping orders', attack: 'Attack-move with soldiers only', gather: 'Gather with villagers only' })[id] || label;
+          const farmLocked = id === 'farm' && getGame?.()?.state?.history10k?.enabled && !hasAgricultureTech(getGame?.()?.state, 1);
+          if (farmLocked) { b.classList.add('is-locked'); b.dataset.lock = 'tech'; }
+          b.title = farmLocked ? techLockMessage(AGRICULTURE_TECH_ID) : (({ stop: 'Stop current orders and keep units selected', deselect: 'Deselect without stopping orders', attack: 'Attack-move with soldiers only', gather: 'Gather with villagers only', farm: 'Cultivate cleared land into farmland' })[id] || label);
           b.setAttribute('aria-label', b.title);
           const ic = h('i', 'shud-pix-ico', null, b);
           ic.style.setProperty('--ot', String(ACT_TILE[id] ?? 0));
           h('span', null, label, b);
         }
+      }
+      // The ten tiles are only the common buildings. This one opens the whole list and keeps the selected builders.
+      if (items.some((it) => it.actionType === 'civBuilding')) {
+        const all = h('button', 'shud-build shud-build-all', null, grid); all.type = 'button';
+        all.title = 'All buildings';
+        all.append(hudIcon('city'));
+        h('span', 'shud-build-label', 'All buildings', all);
+        all.addEventListener('click', (e) => { e.stopPropagation(); document.body.classList.toggle('shud-catalog'); });
       }
       items.forEach((it) => {
         const b = h('button', 'shud-build', null, grid); b.type = 'button';

@@ -389,6 +389,14 @@ export function stateChecksum(state) {
         h = mixInt(h, Math.round((Number(sp.science) || 0) * 10));
         h = mixInt(h, Math.round((Number(sp.compute) || 0) * 10));
       }
+      const ls = f.livestock;
+      h = mixInt(h, Number(ls?.dog) || 0);
+      h = mixInt(h, Number(ls?.ox) || 0);
+      h = mixInt(h, Number(ls?.horse) || 0);
+      if (f.dogAlert) {
+        h = mixInt(h, Number(f.dogAlert.tick) || 0);
+        h = mixStr(h, String(f.dogAlert.species || ''));
+      }
     }
   }
 
@@ -405,6 +413,25 @@ export function stateChecksum(state) {
       h = mixInt(h, Math.round((Number(b.y) || 0) * 10));
       h = mixInt(h, Math.round((Number(b.hp) || 0) * 10));
       h = mixInt(h, b.completed ? 1 : 0);
+      if (Array.isArray(b.breedQueue)) {
+        h = mixInt(h, b.breedQueue.length);
+        for (let q = 0; q < b.breedQueue.length; q++) {
+          const entry = b.breedQueue[q];
+          if (!entry) continue;
+          h = mixStr(h, entry.kind || '');
+          h = mixInt(h, Number(entry.remainingTicks) || 0);
+        }
+      }
+      if (Array.isArray(b.trainQueue)) {
+        for (let q = 0; q < b.trainQueue.length; q++) {
+          const entry = b.trainQueue[q];
+          const lu = entry && entry.livestockUsed;
+          if (!lu) continue;
+          h = mixInt(h, Number(lu.dog) || 0);
+          h = mixInt(h, Number(lu.ox) || 0);
+          h = mixInt(h, Number(lu.horse) || 0);
+        }
+      }
     }
   }
 
@@ -428,6 +455,8 @@ export function stateChecksum(state) {
       h = mixInt(h, u.embarkedIn == null ? -1 : Number(u.embarkedIn) || 0);
       h = mixInt(h, u.ridingSplineVehicleId == null ? -1 : Number(u.ridingSplineVehicleId) || 0);
       h = mixInt(h, u.insideBuildingId == null ? -1 : Number(u.insideBuildingId) || 0);
+      h = mixInt(h, u.tameAnimalId == null ? -1 : Number(u.tameAnimalId) || 0);
+      h = mixInt(h, Number(u.tameProgress) || 0);
       h = mixInt(h, u.isSubmerged ? 1 : 0);
     }
   }
@@ -476,6 +505,8 @@ export function stateChecksum(state) {
       h = mixInt(h, Number(d.rng) || 0);
       h = mixInt(h, Number(d.herdId) || 0);
       h = mixInt(h, d.carcassResourceId == null ? -1 : Number(d.carcassResourceId) || 0);
+      h = mixInt(h, d.ownerFactionId == null ? -1 : Number(d.ownerFactionId) || 0);
+      h = mixInt(h, d.tamed ? 1 : 0);
       h = mixStr(h, d.state || '');
       h = mixInt(h, Number(d.stateTicks) || 0);
       h = mixInt(h, d.preyId == null ? -1 : Number(d.preyId) || 0);

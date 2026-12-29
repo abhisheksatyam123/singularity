@@ -1,4 +1,4 @@
-import { depositResources } from './civStorage.js';
+import { depositResources, getStorageRoom } from './civStorage.js';
 import { resolveEquippedUnitStats } from '../../../config/civ/civWeapons.js';
 /**
  * Pure Civ+RTS villager gathering, hauling, construction, and daytime auto-gather simulation module.
@@ -11,11 +11,13 @@ import { isPalisade } from '../../../config/civ/palisade.js';
 import { getFactionTechModifiers } from '../../../config/civ/civRtsEras.js';
 import {
   initCivState,
+  allocCivId,
   getCivFaction,
   getCivBuilding,
   getFactionTechMultipliers,
   computeFactionPopStats,
   snapLandUnitToLand,
+  slideAlongShore,
 } from '../units/civUnits.js';
 import { getDayHour, isNightHour } from '../../world/dayCycle.js';
 import { getFactionWonderBonuses } from './civWonders.js';
@@ -24,6 +26,13 @@ import { invalidateCivPathCache, findCivUnitPath, blockedTileAhead } from '../un
 import { hasLineOfSight, isLandFootDry } from '../units/civSteering.js';
 import { findConstructionJob, isGatedJobOpen, isPlayerVillager, nearestJobReach, canAdvanceCivBuilding, resumeEarlierJob } from './campaignBuilders.js';
 import { tickCivGame, getCivDeer, findNearestDeer, killCivDeer, noteAnimalStruck } from './civHerds.js';
+import { campaignMatch } from '../../progression/campaignMatch.js';
+import { getFactionTechGateMods } from '../progression/techGates.js';
+import { getPassiveProfile } from '../combat/civSkillEffects.js';
+import { livestockHaulBonus } from './civLivestock.js';
+import { LIVESTOCK, livestockKindForSpecies } from '../../../config/civ/livestock.js';
+import { getFarmYieldMult, tickCivFarmingAndRegrowth } from './civFarming.js';
+import { getQuarryRateMult, tickCivMiningAndTrees } from './civMining.js';
 
 const NON_GATHERING_CIVILIANS = new Set([
   'trade_cart',
@@ -137,6 +146,14 @@ function stepUnitToward(state, u, tx, ty, speed, action) {
     gx = gp.wps[0].x;
     gy = gp.wps[0].y;
     if (!stepOk(gx, gy)) {
+      // The same shore-corner trap as in moveUnit (civUnits.js): the step clips water although the leg is open.
+      const d = Math.hypot(gx - u.x, gy - u.y);
+      const k = Math.min(1, speed / d);
+      if (state.history10k?.techLocks && slideAlongShore(state, u, (gx - u.x) * k, (gy - u.y) * k)) {
+        u.action = action;
+        u.targetX = u.targetY = null;
+        return;
+      }
       u.gatherPath = null;
       rawStepToward(u, u.x, u.y, speed, action);
       return;
@@ -277,28 +294,90 @@ function hasIronSmithMiningAura(state, unit) {
   return false;
 }
 
-export function findNearestResource(state, x, y, resourceType = null, maxDist = 30) {
+export function findNearestResource(state, x, y, resourceType = null, maxDist = 30, factionId = null) {
   const resources = state?.civResources;
   if (!Array.isArray(resources)) return null;
 
+  const limit = Number.isFinite(maxDist) ? maxDist : 30;
+  // Campaign wood: the load has to be carried home, so a tree is judged mostly by its distance to the faction's
+  // nearest wood dropoff, and standing forest competes with the trees somebody has already started on.
+  const byHaul = resourceType === 'wood' && factionId != null && campaignMatch(state);
+  const dropoffs = byHaul && Array.isArray(state.civBuildings)
+    ? state.civBuildings.filter((b) => b && b.factionId === factionId && b.completed && b.hp > 0
+      && CIV_BUILDING_BY_ID[b.typeId]?.dropoffResources?.some((t) => t === 'wood' || t === 'all'))
+    : [];
+  const haulScore = (rx, ry, dist) => {
+    let home = Infinity;
+    for (const b of dropoffs) {
+      const { cx, cy } = buildingCenter(b);
+      home = Math.min(home, Math.hypot(cx - rx, cy - ry));
+    }
+    return home + dist * 0.25;
+  };
+  const lumberCamps =
+    resourceType === 'wood' && !dropoffs.length && factionId != null && Array.isArray(state?.civBuildings)
+      ? state.civBuildings.filter((b) => b && b.factionId === factionId && b.typeId === 'lumber_camp' && b.completed && b.hp > 0)
+      : [];
+
   let best = null;
-  let bestDist = Number.isFinite(maxDist) ? maxDist : 30;
+  let bestScore = Infinity;
 
   for (let i = 0; i < resources.length; i++) {
     const r = resources[i];
     if (!r || !(r.amount > 0)) continue;
     if (resourceType && r.type !== resourceType) continue;
+    if (factionId != null && r.factionId != null && r.factionId !== factionId) continue;
 
     const dist = Math.hypot(r.x - x, r.y - y);
-    if (dist <= bestDist) {
-      bestDist = dist;
+    if (dist > limit) continue;
+
+    let score = dropoffs.length ? haulScore(r.x, r.y, dist) : dist;
+    // Prefer faster surface deposits over slow endless quarry nodes when both are nearby.
+    if (r.kind === 'quarry') score += 10;
+    // Prefer wood near a completed lumber camp to shorten haul distance.
+    if (lumberCamps.length > 0) {
+      let minCamp = Infinity;
+      for (let c = 0; c < lumberCamps.length; c++) {
+        const b = lumberCamps[c];
+        const cd = Math.hypot(b.x + (b.w || 2) * 0.5 - r.x, b.y + (b.h || 2) * 0.5 - r.y);
+        if (cd < minCamp) minCamp = cd;
+      }
+      if (minCamp <= 10) score -= 6;
+    }
+
+    if (score < bestScore) {
+      bestScore = score;
       best = r;
     }
   }
 
+  if (dropoffs.length) {
+    let grove = null;
+    for (const b of dropoffs) {
+      const { cx, cy } = buildingCenter(b);
+      const g = findNearestTreeGrove(state, cx, cy, 24);
+      if (!g) continue;
+      const dist = Math.hypot(g.tx - x, g.ty - y);
+      const score = haulScore(g.tx, g.ty, dist);
+      // A started tree wins unless untouched forest is clearly nearer.
+      if (dist <= limit && score < bestScore - 1) {
+        bestScore = score;
+        grove = g;
+      }
+    }
+    if (grove) return materializeTreeResource(state, grove.tx, grove.ty) || best;
+  }
+
   if (!best && resourceType === 'wood') {
-    const g = findNearestTreeGrove(state, x, y, Math.min(18, bestDist));
-    if (g) return materializeTreeResource(state, g.tx, g.ty);
+    // Search lumber camp neighbourhoods first, then fall back to a wide 48-tile forest search.
+    const searchMax = Math.max(48, limit);
+    let grove = null;
+    for (let c = 0; c < lumberCamps.length && !grove; c++) {
+      const b = lumberCamps[c];
+      grove = findNearestTreeGrove(state, b.x + (b.w || 2) * 0.5, b.y + (b.h || 2) * 0.5, 16);
+    }
+    if (!grove) grove = findNearestTreeGrove(state, x, y, searchMax);
+    if (grove) return materializeTreeResource(state, grove.tx, grove.ty);
   }
   return best;
 }
@@ -353,6 +432,8 @@ function stepOutOf(state, u, b) {
  * @param {object} state
  */
 export function tickCivGathering(state) {
+  tickCivFarmingAndRegrowth(state);
+  tickCivMiningAndTrees(state);
   tickCivGatheringInner(state);
   // Keep feet/shadows on dry ground behind the bank after gatherers moved this tick.
   const us = state.civUnits || [];
@@ -370,7 +451,6 @@ function isSoldierOnHunt(u) {
 
 /**
  * Chase the animal in targetDeerId and strike it (action 'attack'). A struck cat may fight back (civPredators.js).
- * @returns {boolean} false when the hunt is over and the unit may do something else this tick
  */
 function huntAnimal(state, u, uDef, mult, speed, tick) {
   const civilian = u.role === 'civilian', deer = getCivDeer(state, u.targetDeerId);
@@ -386,12 +466,12 @@ function huntAnimal(state, u, uDef, mult, speed, tick) {
       u.action = 'idle';
       u.playerOrdered = false;
     }
-    return false;
+    return;
   }
   if (civilian && u.attackCooldown > 0) u.attackCooldown -= 1; // civCombat.js counts it down for soldiers
   if (Math.hypot(deer.x - u.x, deer.y - u.y) > HUNT_RANGE) {
     stepUnitToward(state, u, deer.x, deer.y, speed, 'walk');
-    return true;
+    return;
   }
   u.action = 'attack';
   u.vx = 0;
@@ -399,11 +479,14 @@ function huntAnimal(state, u, uDef, mult, speed, tick) {
   u.targetX = null;
   u.targetY = null;
   u.dir = ((Math.round(Math.atan2(deer.y - u.y, deer.x - u.x) / (Math.PI / 4)) % 8) + 8) % 8;
-  if (u.attackCooldown > 0) return true;
-  deer.hp -= Math.max(1, Math.round((Number(uDef?.attack) || 3) * mult.attackMult));
+  if (u.attackCooldown > 0) return;
+  const wildMult = campaignMatch(state)
+    ? 1 + (getPassiveProfile(getCivFaction(state, u.factionId), u.typeId).bonusVsWildlife || 0)
+    : 1;
+  deer.hp -= Math.max(1, Math.round((Number(uDef?.attack) || 3) * mult.attackMult * wildMult));
   u.attackCooldown = Math.max(1, Number(uDef?.attackCooldown) || 30);
   noteAnimalStruck(state, deer, u);
-  if (deer.hp > 0) return true;
+  if (deer.hp > 0) return;
   const carcass = killCivDeer(state, deer);
   pushFloatingEvent(state, {
     kind: 'hunt',
@@ -420,7 +503,93 @@ function huntAnimal(state, u, uDef, mult, speed, tick) {
     u.action = 'idle';
     if (!civilian) u.playerOrdered = false;
   }
-  return true;
+}
+
+function followsMoveOrder(u) {
+  return u.playerOrdered && (u.holdSpot || u.forceMove || u.attackMove ||
+    (u.homeBuildingId != null && u.targetBuildingId === u.homeBuildingId));
+}
+
+// Reserve whole stockpile slots for baskets already filling or in transit.
+// Rebuild once per tick so death, new orders and save/load need no persistent claims.
+function gatheringRoom(state) {
+  const byFaction = new Map();
+  function roomFor(id) {
+    if (!byFaction.has(id)) {
+      const free = getStorageRoom(state, id);
+      byFaction.set(id, { free, available: { ...free } });
+    }
+    return byFaction.get(id);
+  }
+  for (const u of state.civUnits) {
+    if (!u || !(u.carryAmt > 0) || u.hp <= 0 || u.role !== 'civilian' || u.insideBuildingId != null ||
+        u.targetBuildingId != null || u.targetJobId != null || u.embarkedIn != null || followsMoveOrder(u)) continue;
+    const { available } = roomFor(u.factionId);
+    const type = u.carryType || 'wood';
+    available[type] = (available[type] || 0) - basketSlots(u);
+  }
+  return roomFor;
+}
+
+function basketSlots(u) {
+  return Math.ceil((u.carryAmt || 0) - 1e-8);
+}
+
+// Storage can shrink mid-trip, or an old save may already have excess cargo.
+// Only set it down when changing jobs. It remains a gatherable resource, not
+// spendable stock, and is not credited to the workshop or gathering stats.
+function setDownBasket(state, u, room) {
+  const type = u.carryType || 'wood';
+  let bundle = state.civResources.find(r => r?.kind === 'bundle' && r.type === type &&
+    Math.hypot(r.x - u.x, r.y - u.y) < GATHER_RANGE);
+  if (!bundle) {
+    let id = allocCivId(state);
+    while (getResourceById(state, id)) id = allocCivId(state);
+    bundle = { id, kind: 'bundle', type, x: u.x, y: u.y, amount: 0, maxAmount: 0 };
+    state.civResources.push(bundle);
+  }
+  room[type] += basketSlots(u);
+  bundle.amount += u.carryAmt;
+  bundle.maxAmount = Math.max(bundle.maxAmount, bundle.amount);
+  u.carryAmt = 0;
+  u.carryType = null;
+}
+
+function pauseGathering(u, type) {
+  u.action = 'idle';
+  u.vx = u.vy = 0;
+  u.targetX = u.targetY = u.gatherPath = u.waypoints = null;
+  u.storageBlocked = true;
+  u.storageBlockedHint = type + ' storage full';
+  if (!u.playerOrdered) {
+    u.resumeGatherType ??= type;
+    u.targetResourceId = u.targetDeerId = u.supplyWorkshopId = null;
+  }
+}
+
+/** A tamer gives up an animal it has walked after this long without reaching it (about a minute at normal speed). */
+const TAME_GIVE_UP_TICKS = 2400;
+
+/** A tamer walks to its animal the way a gatherer walks to a bush: round water and walls. Taming is civLivestock.js. */
+function walkToAnimal(state, u, tick) {
+  const animal = (state.civGame || []).find((a) => a && a.id === u.tameAnimalId);
+  if (!animal) return;
+  const kind = livestockKindForSpecies(animal.species);
+  if (Math.hypot(animal.x - u.x, animal.y - u.y) <= (LIVESTOCK[kind]?.tameRange ?? 1.2)) {
+    u.tameWalkTicks = 0;
+    return;
+  }
+  u.tameWalkTicks = (u.tameWalkTicks || 0) + 1;
+  stepUnitToward(state, u, animal.x, animal.y, Number(CIV_UNIT_BY_ID[u.typeId]?.speed) || 0.033, 'tame');
+  // no path at all leaves it idle; a way that never arrives runs out of time
+  if (u.action === 'tame' && u.tameWalkTicks <= TAME_GIVE_UP_TICKS) return;
+  u.action = 'idle';
+  u.tameAnimalId = null;
+  u.tameProgress = u.tameWalkTicks = 0;
+  u.playerOrdered = false;
+  u.vx = u.vy = 0;
+  u.gatherPath = null;
+  pushFloatingEvent(state, { kind: 'warn', text: 'Cannot reach the ' + animal.species, x: animal.x, y: animal.y, tick });
 }
 
 function tickCivGatheringInner(state) {
@@ -432,6 +601,7 @@ function tickCivGatheringInner(state) {
   const hour = getDayHour(state);
   const night = isNightHour(hour);
 
+  const roomFor = gatheringRoom(state);
   const multCache = new Map();
   const getMults = (factionId) => {
     let m = multCache.get(factionId);
@@ -471,6 +641,7 @@ function tickCivGatheringInner(state) {
       continue;
     }
     if (u.role !== 'civilian' || NON_GATHERING_CIVILIANS.has(u.typeId)) continue;
+    if (u.action === 'tame' && u.hp > 0 && u.tameAnimalId != null && u.targetUnitId == null) walkToAnimal(state, u, tick);
     if (
       u.hp <= 0 ||
       u.action === 'dead' ||
@@ -479,6 +650,8 @@ function tickCivGatheringInner(state) {
       u.action === 'sleep' ||
       u.action === 'enlist' ||
       u.action === 'equip' ||
+      // taming: the load stays in the basket until the animal is ours
+      u.action === 'tame' ||
       u.insideBuildingId != null ||
       u.embarkedIn != null ||
       // Fighting (retaliation or a player Attack order; simulation/civ/combat/civCombat.js): the job resumes when the fight ends.
@@ -501,7 +674,10 @@ function tickCivGatheringInner(state) {
     const uDef = CIV_UNIT_BY_ID[u.typeId];
     const mult = getMults(u.factionId);
     const eqStats = resolveEquippedUnitStats(u, uDef);
-    const carryCap = (Number(uDef?.carryCap) || 10) + (eqStats.carryCapBonus || 0);
+    const unitFaction = getCivFaction(state, u.factionId);
+    const gateMods = campaignMatch(state) ? getFactionTechGateMods(unitFaction) : null;
+    const oxHaul = u.typeId === 'villager' ? livestockHaulBonus(unitFaction) : 0;
+    const carryCap = (Number(uDef?.carryCap) || 10) + (eqStats.carryCapBonus || 0) + oxHaul;
     const gatherRate = (Number(uDef?.gatherRate) || 0.4) * (eqStats.gatherMult || 1);
     const speed = (Number(uDef?.speed) || 0.055) * mult.moveSpeedMult;
 
@@ -556,7 +732,7 @@ function tickCivGatheringInner(state) {
           u.dir = ((Math.round(Math.atan2(cy - u.y, cx - u.x) / (Math.PI / 4)) % 8) + 8) % 8; // face the work
 
           const work = Math.max(1, Number(b.buildWork) || 60);
-          b.buildProgress = (Number(b.buildProgress) || 0) + 0.45 * mult.buildSpeedMult;
+          b.buildProgress = (Number(b.buildProgress) || 0) + 0.45 * mult.buildSpeedMult * (gateMods ? gateMods.buildSpeedMult : 1);
           if (b.maxHp > 0) {
             const frac = Math.min(1, b.buildProgress / work);
             b.hp = Math.max(b.hp, Math.round(b.maxHp * (0.15 + 0.85 * frac)));
@@ -598,13 +774,52 @@ function tickCivGatheringInner(state) {
       }
     }
 
+    // A full basket must not turn a Move (including holding on arrival) back
+    // into Haul after tickCivUnits has taken the first step.
+    if (followsMoveOrder(u)) {
+      // Older saves can still have the Move destination but a stale Haul action.
+      if (u.action === 'haul') {
+        u.action = Number.isFinite(u.targetX) && Number.isFinite(u.targetY) ? 'walk' : 'idle';
+        u.storageBlocked = false;
+        u.storageBlockedHint = null;
+      }
+      continue;
+    }
+
+    const { free, available: room } = roomFor(u.factionId);
+    const res = getResourceById(state, u.targetResourceId);
+    const wanted = u.targetDeerId != null ? 'food' : res?.type;
+    const cargo = u.carryAmt > 0 ? (u.carryType || 'wood') : null;
+    const changing = cargo && wanted && wanted !== cargo;
+    const reserved = basketSlots(u);
+    const reservedForTarget = cargo === wanted ? reserved : 0;
+    const limit = Math.min(carryCap, (room[wanted] || 0) + reservedForTarget);
+    let hauling = cargo && (changing || u.storageBlocked || u.action === 'haul' || !wanted || u.carryAmt >= limit - 1e-8);
+    // A hauler uses actual free space, not reservations: two overbooked
+    // baskets must not block each other from unloading the last few units.
+    const cannotUnload = hauling && !(free[cargo] > 0);
+    if (cannotUnload && changing) {
+      setDownBasket(state, u, room);
+      hauling = false;
+    }
+    const blocked = hauling ? cannotUnload : wanted && limit <= 0;
+    if (blocked) {
+      pauseGathering(u, hauling ? cargo : wanted);
+      if (u.playerOrdered) continue;
+    } else if (u.storageBlocked && (wanted || hauling)) {
+      u.storageBlocked = false;
+      u.storageBlockedHint = null;
+    }
+
     // 1b. Hunting: a kill becomes a food carcass to gather/haul below.
-    if (u.targetDeerId != null && !(u.carryAmt >= carryCap || (u.action === 'haul' && u.carryAmt > 0))
-      && huntAnimal(state, u, uDef, mult, speed, tick)) continue;
+    if (u.targetDeerId != null && !hauling) {
+      huntAnimal(state, u, uDef, mult, speed, tick);
+      continue;
+    }
 
     // 2. Hauling & Drop-off
-    if (u.carryAmt >= carryCap || (u.action === 'haul' && u.carryAmt > 0)) {
-      const resType = u.carryType || 'wood';
+    if (hauling && !blocked) {
+      const resType = cargo;
       let dropoff = null;
       if (u.supplyWorkshopId != null) {
         const ws = getCivBuilding(state, u.supplyWorkshopId);
@@ -623,59 +838,43 @@ function tickCivGatheringInner(state) {
               : resType === 'gold'
                 ? Number(wonderBonuses.goldGatherMult) || 1
                 : 1;
-          const deposited = Math.round(u.carryAmt * wonderDepositMult);
-          const faction = getCivFaction(state, u.factionId);
-          if (faction) {
-            if (!faction.stockpile || typeof faction.stockpile !== 'object') {
-              faction.stockpile = {
-                wood: 0,
-                food: 0,
-                stone: 0,
-                gold: 0,
-                iron: 0,
-                oil: 0,
-                science: 0,
-                compute: 0,
-              };
-            }
-            if (dropoff.typeId === 'armory_workshop') {
-              dropoff.workshopInput ??= { wood: 0, stone: 0, food: 0, iron: 0 };
-              dropoff.workshopInput[resType] = (Number(dropoff.workshopInput[resType]) || 0) + deposited;
-            }
-            // Imperial storage caps: only deposit what physically fits (rest stays carried).
-            const accepted = depositResources(state, u.factionId, resType, deposited);
-            if (accepted < deposited) {
-              if (dropoff.typeId === 'armory_workshop' && dropoff.workshopInput?.[resType] != null) {
-                dropoff.workshopInput[resType] = Math.max(0, dropoff.workshopInput[resType] - (deposited - accepted));
-              }
-              u.carryAmt = Math.max(0, u.carryAmt - accepted);
-              u.vx = 0; u.vy = 0;
-              const capHint = resType === 'food' ? 'Build a Granary' : 'Build a Storage Pit / Storage Depot';
-              u.storageBlocked = true;
-              u.storageBlockedHint = capHint + ' — ' + resType + ' storage full';
-              // Keep hauling so he returns with the rest once capacity frees up.
-              u.action = 'haul';
+          const requested = Math.round(u.carryAmt * wonderDepositMult);
+          const accepted = depositResources(state, u.factionId, resType, requested);
+          if (dropoff.typeId === 'armory_workshop') {
+            dropoff.workshopInput ??= { wood: 0, stone: 0, food: 0, iron: 0 };
+            dropoff.workshopInput[resType] = (Number(dropoff.workshopInput[resType]) || 0) + accepted;
+          }
+          if (state.civStats) {
+            state.civStats.resourcesGathered = (Number(state.civStats.resourcesGathered) || 0) + accepted;
+          }
+          u.carryAmt = accepted < requested ? Math.max(0, u.carryAmt - accepted / wonderDepositMult) : 0;
+          free[resType] -= accepted;
+          room[resType] += reserved - accepted - basketSlots(u);
+          u.vx = u.vy = 0;
+          u.targetX = u.targetY = null;
+          if (u.carryAmt > 0 || (!changing && room[resType] <= 0)) {
+            pauseGathering(u, resType);
+            continue;
+          }
+          // Finish this trip before resuming the original job after spending
+          // resources or completing a storage building.
+          if (!u.playerOrdered && u.resumeGatherType && room[u.resumeGatherType] > 0) {
+            const original = findNearestResource(state, u.x, u.y, u.resumeGatherType, 48, u.factionId);
+            u.resumeGatherType = null;
+            if (original) {
+              u.targetResourceId = original.id;
+              u.action = 'walk';
               continue;
             }
-            u.storageBlocked = false;
-            u.storageBlockedHint = null;
           }
-          if (state.civStats && typeof state.civStats === 'object') {
-            state.civStats.resourcesGathered =
-              (Number(state.civStats.resourcesGathered) || 0) + deposited;
+          if (u.targetDeerId != null) {
+            u.action = 'walk';
+            continue;
           }
-
-          u.carryAmt = 0;
-          u.vx = 0;
-          u.vy = 0;
-          u.targetX = null;
-          u.targetY = null;
-
-          const existingRes = getResourceById(state, u.targetResourceId);
-          if (existingRes && existingRes.amount > 0) {
+          if (res && res.amount > 0) {
             u.action = 'walk';
           } else {
-            const nextRes = findNearestResource(state, u.x, u.y, resType);
+            const nextRes = findNearestResource(state, u.x, u.y, resType, 48, u.factionId);
             if (nextRes) {
               u.targetResourceId = nextRes.id;
               u.action = 'walk';
@@ -698,11 +897,10 @@ function tickCivGatheringInner(state) {
 
     // 3. Gathering
     if (u.targetResourceId != null) {
-      const res = getResourceById(state, u.targetResourceId);
       if (res && res.amount > 0) {
         const dist = Math.hypot(res.x - u.x, res.y - u.y);
         if (dist <= GATHER_RANGE) {
-          u.action = res.type === 'wood' ? 'chop' : res.type === 'food' ? 'forage' : 'mine';
+          u.action = res.kind === 'farm' ? 'farm' : res.type === 'wood' ? 'chop' : res.type === 'food' ? 'forage' : 'mine';
           // Face the tree / bush being worked (8-way dir read by civUnitSprites).
           u.dir = ((Math.round(Math.atan2(res.y - u.y, res.x - u.x) / (Math.PI / 4)) % 8) + 8) % 8;
           u.vx = 0;
@@ -710,9 +908,6 @@ function tickCivGatheringInner(state) {
           u.targetX = null;
           u.targetY = null;
 
-          if (u.carryType && u.carryType !== res.type && u.carryAmt > 0) {
-            u.carryAmt = 0;
-          }
           u.carryType = res.type;
 
           const ironSmithMult =
@@ -720,16 +915,20 @@ function tickCivGatheringInner(state) {
               ? IRON_SMITH_AURA_MULT
               : 1;
           const techGatherMult = getTechMods(u.factionId).gatherRateMult;
-          const stepAmt = gatherRate * (res.type === 'wood' ? WOOD_CHOP_RATE_MULT : 1) * mult.gatherSpeedMult * techGatherMult * ironSmithMult;
-          const room = Math.max(0, carryCap - u.carryAmt);
-          const capacity = Math.min(res.amount, stepAmt, room);
+          const foodTechMult = res.type === 'food' && gateMods ? gateMods.foodYieldMult : 1;
+          const farmMult = res.kind === 'farm' ? getFarmYieldMult(unitFaction) : 1;
+          const quarryMult = res.kind === 'quarry' ? getQuarryRateMult(res) : 1;
+          const stepAmt = gatherRate * (res.type === 'wood' ? WOOD_CHOP_RATE_MULT : 1) * mult.gatherSpeedMult * techGatherMult * ironSmithMult * foodTechMult * farmMult * quarryMult;
+          const capacity = Math.min(res.amount, stepAmt, Math.max(0, limit - u.carryAmt));
           if (res.isTreeGrove) {
             u.carryAmt += workTree(state, res, u, stepAmt / (0.4 * WOOD_CHOP_RATE_MULT), capacity);
           } else {
             u.carryAmt += capacity;
-            res.amount -= capacity;
+            if (!res.infinite) res.amount -= capacity;
+            if (res.type === 'food' && !res.kind) res.lastHarvestTick = tick;
           }
-          if (res.amount <= 0 || u.carryAmt >= carryCap) u.action = 'haul';
+          room[res.type] -= basketSlots(u) - reservedForTarget;
+          if (res.amount <= 0 || u.carryAmt >= limit - 1e-8) u.action = 'haul';
         } else {
           // Fan gatherers around a resource ring inside GATHER_RANGE instead of converging on the exact centre.
           const slotAngle = ((((Number(u.id) || 0) * 2.399963229728653) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
@@ -750,8 +949,8 @@ function tickCivGatheringInner(state) {
         continue;
       }
       u.carryType = null;
-      if (prevType) {
-        const nextRes = findNearestResource(state, u.x, u.y, prevType);
+      if (prevType && room[prevType] > 0) {
+        const nextRes = findNearestResource(state, u.x, u.y, prevType, 48, u.factionId);
         if (nextRes) {
           u.targetResourceId = nextRes.id;
           u.action = 'walk';
@@ -774,23 +973,32 @@ function tickCivGatheringInner(state) {
     ) {
       const faction = getCivFaction(state, u.factionId);
       const foodStock = Number(faction?.stockpile?.food) || 0;
-      if (foodStock < AUTO_HUNT_FOOD_MAX) {
+      if (room.food > 0 && foodStock < AUTO_HUNT_FOOD_MAX) {
         const deer = findNearestDeer(state, u.x, u.y, AUTO_HUNT_RANGE, true, true); // no cats: they fight back
-        if (deer) {
+        // In campaign, never auto-slaughter the scarce wild livestock species needed for taming.
+        const skipForTame = deer && campaignMatch(state) && (deer.species === 'horse' || deer.species === 'ox' || deer.species === 'dog' || deer.species === 'wolf');
+        if (deer && !skipForTame) {
           u.targetDeerId = deer.id;
           u.action = 'walk';
         }
       }
       if (!u.targetDeerId) {
-        const primaryType = u.id % 2 === 0 ? 'wood' : 'food';
-        const fallbackType = primaryType === 'wood' ? 'food' : 'wood';
-        const res =
-          findNearestResource(state, u.x, u.y, primaryType) ||
-          findNearestResource(state, u.x, u.y, fallbackType);
-        if (res) {
+        const types = u.id % 2 === 0 ? ['wood', 'food', 'stone'] : ['food', 'wood', 'stone'];
+        if (u.resumeGatherType && room[u.resumeGatherType] > 0) types.unshift(u.resumeGatherType);
+        for (const type of types) {
+          if (!(room[type] > 0)) continue;
+          const res = findNearestResource(state, u.x, u.y, type, 48, u.factionId);
+          if (!res) continue;
+          if (u.resumeGatherType === type) u.resumeGatherType = null;
           u.targetResourceId = res.id;
           u.action = 'walk';
+          break;
         }
+      }
+      if (u.action === 'walk') {
+        if (u.carryAmt > 0) setDownBasket(state, u, room);
+        u.storageBlocked = false;
+        u.storageBlockedHint = null;
       }
     }
   }

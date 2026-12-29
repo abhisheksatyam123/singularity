@@ -160,7 +160,7 @@
 .civ-tech-progress-fill {background:repeating-linear-gradient(90deg,#67e8f9 0 6px,#3aa7bf 6px 8px);border-radius:0;}
 
 /* ---- RTS bottom bar: handcrafted walnut & brass strategy console ---- */
-body.shud-active .civ-rts-cmdbar {display:none!important;}
+body.shud-active:not(.shud-catalog) .civ-rts-cmdbar {display:none!important;}
 #singularity-hud .shud-inspect-options {display:none!important;}
 
 /* Proportions: compact map (21%), balanced selection card (31%), spacious command deck (48%) */
@@ -539,6 +539,20 @@ body.shud-active .civ-rts-cmdbar {display:none!important;}
   #singularity-hud .shud-carried { display:block; }
 }
 
+/* Make room for the three commander names without shrinking their touch targets. */
+@media (pointer:coarse) and (min-width:901px) and (max-width:1350px) {
+  #singularity-hud .shud-info :is(.shud-capital,.shud-emblem) { max-width:40px; }
+  #singularity-hud .shud-emblem { height:40px; }
+  #singularity-hud .shud-emblem svg { width:30px; }
+}
+/* In a narrow tablet deck, wrap the date and give each shortcut enough room for two lines. */
+@media (min-width:741px) and (max-width:1050px) {
+  #singularity-hud .shud-top-left .shud-era { white-space:normal; line-height:13px; text-wrap:balance; }
+  #singularity-hud .shud-build-grid { grid-template-columns:repeat(auto-fit,minmax(74px,1fr)); }
+  #singularity-hud .shud-build-grid .shud-build-label { font-size:12px; line-height:12px; }
+  #singularity-hud .shud-build-grid .shud-build :is(img,svg) { max-height:26px; }
+}
+
 /* Landscape phones: the same dock, shorter. Map keeps the upper area. */
 @media (pointer:coarse) and (max-height:500px) {
   #singularity-hud#singularity-hud > .shud-build-grid { left:0;right:0;width:auto;max-width:none;height:132px;grid-auto-rows:62px;grid-template-rows:44px;padding:4px 6px 6px; }
@@ -551,3 +565,240 @@ body.shud-active .civ-rts-cmdbar {display:none!important;}
 /* Messages appear under the top bar: the bottom belongs to the command deck and its buttons. */
 body.shud-active #viewport#viewport #toasts {top:78px;bottom:auto;}
 @media (max-width:740px), (pointer:coarse) and (max-height:500px) {body.shud-active #viewport#viewport #toasts {top:58px;}}
+
+/* Livestock HUD pills, dog alert banner, tame/hunt popover, taming meter, tech tree animal chips, and New Game rival selectors. */
+#singularity-hud .shud-livestock-pills {
+  pointer-events: auto;
+  position: fixed;
+  top: 66px;
+  right: 10px;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 5px;
+  background: rgba(34, 22, 16, 0.92);
+  border: 2px solid var(--frame-mid);
+  box-shadow: 0 0 0 1px var(--ink), 0 3px 0 rgba(0, 0, 0, 0.4);
+}
+#singularity-hud .shud-age-gate {
+  position: fixed;
+  top: 66px;
+  left: 10px;
+  z-index: 24;
+  padding: 3px 8px;
+  font: bold 11px/1.2 monospace;
+  color: var(--gold);
+  background: rgba(34, 22, 16, 0.88);
+  border: 1px solid var(--frame-mid);
+  box-shadow: 0 0 0 1px var(--ink), 0 2px 0 rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+  max-width: calc(100vw - 260px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#singularity-hud .shud-age-gate[hidden] { display: none !important; }
+#singularity-hud .shud-livestock-pills[hidden] { display: none !important; }
+#singularity-hud .shud-livestock-pill {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  background: rgba(27, 19, 22, 0.72);
+  border: 1px solid var(--frame-mid);
+  box-shadow: inset 0 1px rgba(255, 218, 131, 0.2);
+}
+#singularity-hud .shud-ls-ico {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  flex: none;
+}
+#singularity-hud .shud-dog-alert {
+  pointer-events: auto;
+  position: fixed;
+  top: 68px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  min-height: 44px;
+  padding: 8px 16px;
+  font: bold 14px/1.2 var(--pixel, monospace);
+  color: #fff3c4;
+  background: linear-gradient(#7c341f 50%, #582014 50%);
+  border: 2px solid var(--gold);
+  box-shadow: 0 0 0 2px var(--ink), 0 4px 0 rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: calc(100vw - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#singularity-hud .shud-dog-alert[hidden] { display: none !important; }
+
+#singularity-hud .shud-tame-menu {
+  pointer-events: auto;
+  position: fixed;
+  z-index: 65;
+  width: 224px;
+  padding: 8px;
+  display: grid;
+  gap: 6px;
+  background: var(--panel-texture) #3b2619 repeat;
+  border: 3px solid var(--frame-mid);
+  border-top-color: var(--frame-hi);
+  border-bottom-color: var(--frame-lo);
+  box-shadow: 0 0 0 2px var(--ink), 0 6px 14px rgba(0, 0, 0, 0.55);
+}
+#singularity-hud .shud-tame-menu[hidden] { display: none !important; }
+#singularity-hud .shud-tame-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 2px 4px;
+  border-bottom: 1px solid var(--frame-mid);
+  color: var(--gold);
+  font-size: 15px;
+}
+#singularity-hud .shud-tame-img {
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  flex: none;
+}
+#singularity-hud .shud-tame-btn {
+  min-height: 44px;
+  padding: 6px 10px;
+  font: bold 14px/1.15 var(--pixel, sans-serif);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+#singularity-hud .shud-tame-btn.is-primary {
+  background: linear-gradient(#4d7a39 50%, #365927 50%);
+  color: #f4ffd6;
+}
+#singularity-hud .shud-tame-btn.is-locked {
+  background: #332722;
+  color: #ffcf87;
+  cursor: help;
+}
+#singularity-hud .shud-tame-btn.shud-tame-cancel {
+  color: var(--muted);
+}
+
+#singularity-hud .shud-task-bar {
+  grid-column: 1 / -1;
+  height: 7px;
+  background: #1a1212;
+  border: 1px solid var(--ink);
+  box-shadow: 0 1px #9c7442;
+}
+#singularity-hud .shud-task-bar[hidden] { display: none !important; }
+#singularity-hud .shud-task-fill {
+  height: 100%;
+  background: repeating-linear-gradient(90deg, #b5e879 0 8px, #63ab56 8px 10px);
+}
+
+#singularity-hud .shud-order-btn[data-act=farm].is-locked {
+  opacity: 0.78;
+  background: #312522;
+  color: #ffcf87;
+}
+#singularity-hud .shud-order-btn[data-act=farm].is-active {
+  background: #78532c;
+  box-shadow: inset 0 0 0 2px var(--gold);
+  color: #fff6ca;
+}
+
+.civ-tech-animals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 3px;
+}
+.civ-hud-badge.is-animal,
+.civ-td-tag.is-animal {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-color: #9ec46a;
+  color: #dff7b5;
+  background: rgba(34, 52, 24, 0.7);
+}
+.civ-tech-animal-ico {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  flex: none;
+}
+
+/* New Game rivals & difficulty segmented controls (>= 44px touch targets) */
+.ng-seg {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+  width: 100%;
+}
+body .win.ng-setup .ng-seg-btn,
+.ng-seg-btn {
+  min-height: 44px;
+  height: 44px;
+  min-width: 44px;
+  padding: 6px 8px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.1;
+  box-sizing: border-box;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.ng-seg-btn.is-active {
+  background: #78532c !important;
+  color: #fff6ca !important;
+  border-color: #ffda83 !important;
+  box-shadow: inset 0 0 0 2px #ffda83 !important;
+}
+.ng-diff-row[hidden] { display: none !important; }
+
+/* Responsive livestock pill bar on tablet portrait and phone */
+@media (max-width: 900px) {
+  #singularity-hud .shud-livestock-pills {
+    gap: 2px;
+    margin-left: 2px;
+  }
+  #singularity-hud .shud-livestock-pill {
+    padding: 1px 4px;
+    gap: 2px;
+  }
+  #singularity-hud .shud-livestock-pill span {
+    display: none;
+  }
+  #singularity-hud .shud-ls-ico {
+    width: 18px;
+    height: 18px;
+  }
+}
+@media (max-width: 740px) {
+  #singularity-hud .shud-livestock-pills {
+    top: 56px;
+    right: 6px;
+    padding: 2px 4px;
+  }
+  #singularity-hud .shud-age-gate {
+    display: none;
+  }
+  #singularity-hud .shud-dog-alert {
+    top: 104px;
+    font-size: 12px;
+    padding: 6px 12px;
+  }
+  #singularity-hud .shud-selbtn,
+  #singularity-hud .shud-order-btn {
+    min-height: 44px;
+  }
+}

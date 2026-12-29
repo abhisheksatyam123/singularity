@@ -57,11 +57,14 @@ const PRONE = {
 const radians = (degrees) => (degrees * Math.PI) / 180;
 
 export function fallenPose(kind, frame, dir) {
-  const { build, bones, fallenLift } = CHARACTERS.get(kind);
+  const character = CHARACTERS.get(kind);
+  const { build, bones, fallenLift } = character;
   const { head, prone, tilt } = LAYOUT[dir];
-  const table = (prone ? PRONE : SUPINE)[frame];
+  const table = ((prone ? PRONE : SUPINE)[frame]);
+  const custom = (prone ? character.fall?.prone : character.fall?.supine)?.[frame];
+  const limbs = custom ? { ...table, ...custom, legs: custom.legs ?? table.legs, arms: custom.arms ?? table.arms } : table;
   const lean = tilt * (frame === 3 ? 0.4 : 1);
-  const angle = radians((table.spine + lean) * head);
+  const angle = radians(((custom?.spine ?? table.spine) + lean) * head);
   const up = [Math.sin(angle), -Math.cos(angle)];
   // A lying body shows less of its width.
   const flat = 1 - 0.22 * Math.abs(Math.sin(angle));
@@ -74,8 +77,8 @@ export function fallenPose(kind, frame, dir) {
     const joint = polar(root, radians(first * head), a);
     return { root, joint, end: polar(joint, radians(second * head), b) };
   };
-  const leg = (side) => limb(from(hip, -2, side * (build.hips + 0.4) * lower), table.legs[side < 0 ? 'far' : 'near'], bones.thigh, bones.shin);
-  const arm = (side) => limb(from(chest, -1.5, side * build.lyingHalf * lower), table.arms[side < 0 ? 'far' : 'near'], bones.upper, bones.fore);
+  const leg = (side) => limb(from(hip, -2, side * (build.hips + 0.4) * lower), limbs.legs[side < 0 ? 'far' : 'near'], bones.thigh, bones.shin);
+  const arm = (side) => limb(from(chest, -1.5, side * build.lyingHalf * lower), limbs.arms[side < 0 ? 'far' : 'near'], bones.upper, bones.fore);
   return {
     kind, frame, dir, head, prone, up, across, hip, chest,
     legs: { far: leg(-1), near: leg(1) },
@@ -83,8 +86,7 @@ export function fallenPose(kind, frame, dir) {
   };
 }
 
-export function fallenRows(kind, frame, dir, bare = false) {
-  const character = CHARACTERS.get(kind);
+export function fallenRows(kind, frame, dir, bare = false, character = CHARACTERS.get(kind)) {
   const { build, skin, lyingArms, legs: legWear, fists, boots, lay } = character;
   const pose = fallenPose(kind, frame, dir);
   const { head, prone, up, across, hip, chest, legs, arms } = pose;

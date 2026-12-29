@@ -7,6 +7,7 @@
  *    written by the base version (2a11799 fixture) with total value conserved, old stalled jobs resume.
  *  - D5: livestock rides the bullock cart; the Industrial era has a road steel carrier; GOOD feeds science.
  */
+import { grantEpochTechs } from './campaign-techs.mjs';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { Game } from '../js/simulation/core/game.js';
@@ -14,6 +15,7 @@ import { syncCampaignCivEra } from '../js/simulation/civ/economy/campaignCiv.js'
 import { creditCampaignCivStockpile, GOOD_SCIENCE_PER_UNIT } from '../js/simulation/civ/economy/campaignCiv.js';
 import { HISTORY_10K_ERAS } from '../js/config/progression/history10k.js';
 import { TRANSPORT_GOODS_BY_ERA, transportGoodsFor } from '../js/config/transport/infraGoods.js';
+import { SAVE_REVISION } from '../js/simulation/core/save/save.js';
 import { stateChecksum } from '../js/simulation/core/save/stateChecksum.js';
 
 const failures = [];
@@ -27,6 +29,7 @@ function campaign(era) {
   const s = g.state;
   s.history10k.eraId = HISTORY_10K_ERAS[era].id;
   s.history10k.historicalYear = HISTORY_10K_ERAS[era].startYear;
+  grantEpochTechs(s);
   syncCampaignCivEra(s);
   return g;
 }
@@ -129,7 +132,7 @@ for (let era = 1; era <= 5; era++) {
   const oldMoney = rawOld.company.money, oldGold = rawOld.civFactions[0].stockpile.gold;
   const g = Game.deserialize(oldJson);
   const s = g.state, f = s.civFactions[0];
-  check(rawOld.revision === 1 && s.revision === 2, 'base save revision 1 migrated to 2');
+  check(rawOld.revision === 1 && s.revision === SAVE_REVISION, 'base save revision 1 migrated to current revision');
   check(s.company.money === oldMoney + oldGold && f.stockpile.gold === s.company.money && oldGold > 0,
     'wallet conserved: company.money + stockpile.gold (1 gold = 1 money)',
     oldMoney + '+' + oldGold + ' -> ' + s.company.money + ', gold ' + f.stockpile.gold);

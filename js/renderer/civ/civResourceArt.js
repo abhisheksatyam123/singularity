@@ -489,6 +489,7 @@ export function pushCivResourcePixelArt(gi, ctx, sx, sy, zoom, res, opts = null)
     targetRing(ctx, !!res.selected);
     ctx.restore();
   }
+  if (res.kind === 'bundle') return drawPixelSprite(gi, null, 'deposit:bundle:0', sx, sy, zoom, { shadow: true });
   const flat = type === 'oil';
   return drawPixelSprite(gi, null, 'deposit:' + type + ':' + level, sx + n.x * zoom, sy + (n.y + 6) * zoom, zoom, { flip: Math.floor(seedOf(res)) % 2 !== 0, shadow: !flat });
 }

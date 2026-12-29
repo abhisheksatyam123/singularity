@@ -1,0 +1,852 @@
+{
+  "quarry_camp": {
+    "file": "assets/sprites/buildings/bronze/quarry_camp.png",
+    "footprint": [
+      2,
+      2
+    ],
+    "anchor": [
+      48,
+      58
+    ],
+    "chimney": null,
+    "fire": [
+      31,
+      46
+    ],
+    "windows": [],
+    "door": [
+      30,
+      56
+    ],
+    "moving": {
+      "what": "crane pulley and hoist rope",
+      "at": [
+        79,
+        21
+      ]
+    }
+  },
+  "wonder_pyramids": {
+    "file": "assets/sprites/buildings/bronze/wonder_pyramids.png",
+    "footprint": [
+      4,
+      4
+    ],
+    "anchor": [
+      96,
+      112
+    ],
+    "chimney": null,
+    "fire": [
+      77,
+      136
+    ],
+    "windows": [],
+    "door": [
+      86,
+      133
+    ],
+    "moving": {
+      "what": "brazier flames and winged sun glints",
+      "at": [
+        77,
+        136
+      ]
+    }
+  },
+  "siege_tank_factory": {
+    "file": "assets/sprites/buildings/industrial/siege_tank_factory.png",
+    "footprint": [
+      3,
+      3
+    ],
+    "anchor": [
+      72,
+      122
+    ],
+    "chimney": [
+      92,
+      8
+    ],
+    "fire": [
+      44,
+      95
+    ],
+    "windows": [
+      [
+        79,
+        89
+      ],
+      [
+        95,
+        81
+      ],
+      [
+        111,
+        73
+      ]
+    ],
+    "door": [
+      42,
+      117
+    ],
+    "moving": {
+      "what": "smoke from the twin brick stacks",
+      "at": [
+        92,
+        8
+      ]
+    }
+  },
+  "research_hall": {
+    "file": "assets/sprites/buildings/bronze/research_hall.png",
+    "footprint": [
+      2,
+      2
+    ],
+    "anchor": [
+      48,
+      58
+    ],
+    "chimney": [
+      63,
+      35
+    ],
+    "fire": [
+      63,
+      41
+    ],
+    "windows": [
+      [
+        62,
+        45
+      ],
+      [
+        77,
+        38
+      ],
+      [
+        30,
+        39
+      ]
+    ],
+    "door": [
+      39,
+      57
+    ],
+    "moving": {
+      "what": "tablet banner on the door pole",
+      "at": [
+        47,
+        40
+      ]
+    }
+  },
+  "chariot_stable": {
+    "file": "assets/sprites/buildings/bronze/chariot_stable.png",
+    "footprint": [
+      3,
+      2
+    ],
+    "anchor": [
+      60,
+      64
+    ],
+    "chimney": null,
+    "fire": [
+      46,
+      56
+    ],
+    "windows": [],
+    "door": [
+      82,
+      65
+    ],
+    "moving": {
+      "what": "paddock banner and horse tails",
+      "at": [
+        13,
+        65
+      ]
+    }
+  },
+  "wonder_colossus": {
+    "file": "assets/sprites/buildings/bronze/wonder_colossus.png",
+    "footprint": [
+      3,
+      3
+    ],
+    "anchor": [
+      72,
+      122
+    ],
+    "chimney": null,
+    "fire": [
+      93,
+      14
+    ],
+    "windows": [],
+    "door": [
+      60,
+      122
+    ],
+    "moving": {
+      "what": "torch flame above the raised hand",
+      "at": [
+        93,
+        14
+      ]
+    }
+  },
+  "wonder_colosseum": {
+    "file": "assets/sprites/buildings/iron/wonder_colosseum.png",
+    "footprint": [
+      4,
+      4
+    ],
+    "anchor": [
+      96,
+      112
+    ],
+    "chimney": null,
+    "fire": [
+      76,
+      124
+    ],
+    "windows": [
+      [
+        60,
+        120
+      ],
+      [
+        100,
+        118
+      ],
+      [
+        116,
+        116
+      ]
+    ],
+    "door": [
+      83,
+      124
+    ],
+    "moving": {
+      "what": "rim pennants around the upper parapet",
+      "at": [
+        96,
+        39
+      ]
+    }
+  },
+  "wonder_terracotta_army": {
+    "file": "assets/sprites/buildings/iron/wonder_terracotta_army.png",
+    "footprint": [
+      4,
+      4
+    ],
+    "anchor": [
+      96,
+      112
+    ],
+    "chimney": null,
+    "fire": null,
+    "windows": [],
+    "door": [
+      86,
+      104
+    ],
+    "moving": {
+      "what": "gold/cream banner on the terrace pole",
+      "at": [
+        132,
+        77
+      ]
+    }
+  },
+  "wonder_versailles": {
+    "file": "assets/sprites/buildings/gunpowder/wonder_versailles.png",
+    "footprint": [
+      4,
+      4
+    ],
+    "anchor": [
+      96,
+      112
+    ],
+    "chimney": [
+      97,
+      34
+    ],
+    "fire": [
+      82,
+      135
+    ],
+    "windows": [
+      [
+        76,
+        80
+      ],
+      [
+        92,
+        74
+      ]
+    ],
+    "door": [
+      85,
+      92
+    ],
+    "moving": {
+      "what": "fountain spray and roof banners",
+      "at": [
+        96,
+        114
+      ]
+    }
+  },
+  "brick_apartment": {
+    "file": "assets/sprites/buildings/industrial/brick_apartment.png",
+    "footprint": [
+      2,
+      2
+    ],
+    "anchor": [
+      48,
+      58
+    ],
+    "chimney": [
+      58,
+      12
+    ],
+    "fire": [
+      64,
+      45
+    ],
+    "windows": [
+      [
+        56,
+        60
+      ],
+      [
+        62,
+        52
+      ],
+      [
+        56,
+        44
+      ]
+    ],
+    "door": [
+      65,
+      58
+    ],
+    "moving": {
+      "what": "laundry line on the roof",
+      "at": [
+        54,
+        14
+      ]
+    }
+  },
+  "military_airfield": {
+    "file": "assets/sprites/buildings/modern/military_airfield.png",
+    "footprint": [
+      4,
+      3
+    ],
+    "anchor": [
+      84,
+      92
+    ],
+    "chimney": null,
+    "fire": [
+      100,
+      11
+    ],
+    "windows": [
+      [
+        96,
+        32
+      ],
+      [
+        104,
+        32
+      ]
+    ],
+    "door": [
+      78,
+      66
+    ],
+    "moving": {
+      "what": "radar dish on the tower and windsock",
+      "at": [
+        108,
+        21
+      ]
+    }
+  },
+  "air_defense_turret": {
+    "file": "assets/sprites/buildings/modern/air_defense_turret.png",
+    "footprint": [
+      2,
+      2
+    ],
+    "anchor": [
+      48,
+      58
+    ],
+    "chimney": [
+      44,
+      30
+    ],
+    "fire": [
+      48,
+      40
+    ],
+    "windows": [
+      [
+        35,
+        44
+      ]
+    ],
+    "door": [
+      26,
+      44
+    ],
+    "moving": {
+      "what": "radar dish and twin AA barrels traverse",
+      "at": [
+        72,
+        40
+      ]
+    }
+  },
+  "missile_silo": {
+    "file": "assets/sprites/buildings/modern/missile_silo.png",
+    "footprint": [
+      3,
+      3
+    ],
+    "anchor": [
+      72,
+      122
+    ],
+    "chimney": [
+      59,
+      72
+    ],
+    "fire": [
+      36,
+      49
+    ],
+    "windows": [
+      [
+        50,
+        94
+      ]
+    ],
+    "door": [
+      34,
+      94
+    ],
+    "moving": {
+      "what": "radar dome on the bunker and gantry hoist load",
+      "at": [
+        77,
+        108
+      ]
+    }
+  },
+  "wonder_supercollider": {
+    "file": "assets/sprites/buildings/modern/wonder_supercollider.png",
+    "footprint": [
+      4,
+      4
+    ],
+    "anchor": [
+      96,
+      112
+    ],
+    "chimney": [
+      126,
+      58
+    ],
+    "fire": [
+      96,
+      87
+    ],
+    "windows": [
+      [
+        52,
+        80
+      ],
+      [
+        44,
+        80
+      ],
+      [
+        60,
+        80
+      ]
+    ],
+    "door": [
+      36,
+      75
+    ],
+    "moving": {
+      "what": "cooling tower steam and rotating dish",
+      "at": [
+        46,
+        46
+      ]
+    }
+  },
+  "arcology": {
+    "file": "assets/sprites/buildings/ai/arcology.png",
+    "footprint": [
+      3,
+      3
+    ],
+    "anchor": [
+      72,
+      122
+    ],
+    "chimney": null,
+    "fire": [
+      72,
+      19
+    ],
+    "windows": [
+      [
+        52,
+        110
+      ],
+      [
+        68,
+        96
+      ],
+      [
+        52,
+        84
+      ]
+    ],
+    "door": [
+      56,
+      120
+    ],
+    "moving": {
+      "what": "crown beacon and park banner",
+      "at": [
+        122,
+        144
+      ]
+    }
+  },
+  "drone_hangar": {
+    "file": "assets/sprites/buildings/ai/drone_hangar.png",
+    "footprint": [
+      3,
+      3
+    ],
+    "anchor": [
+      72,
+      122
+    ],
+    "chimney": [
+      74,
+      62
+    ],
+    "fire": [
+      98,
+      56
+    ],
+    "windows": [
+      [
+        96,
+        78
+      ],
+      [
+        102,
+        78
+      ]
+    ],
+    "door": [
+      79,
+      98
+    ],
+    "moving": {
+      "what": "quadcopter rotors and rotating radar dish",
+      "at": [
+        84,
+        122
+      ]
+    }
+  },
+  "singularity_core_site": {
+    "file": "assets/sprites/buildings/ai/singularity_core_site.png",
+    "footprint": [
+      4,
+      4
+    ],
+    "anchor": [
+      96,
+      112
+    ],
+    "chimney": [
+      134,
+      66
+    ],
+    "fire": [
+      96,
+      16
+    ],
+    "windows": [
+      [
+        38,
+        110
+      ],
+      [
+        32,
+        110
+      ]
+    ],
+    "door": [
+      38,
+      109
+    ],
+    "moving": {
+      "what": "floating containment rings and cryogenic vapour ribbons",
+      "at": [
+        96,
+        36
+      ]
+    }
+  },
+  "timber_house": {
+    "file": "assets/sprites/buildings/bronze/timber_house.png",
+    "footprint": [
+      2,
+      2
+    ],
+    "anchor": [
+      48,
+      58
+    ],
+    "chimney": [
+      44,
+      31
+    ],
+    "fire": null,
+    "windows": [
+      [
+        57,
+        52
+      ]
+    ],
+    "door": [
+      37,
+      52
+    ],
+    "moving": {
+      "what": "neutral cloth banner by the path",
+      "at": [
+        22,
+        65
+      ]
+    }
+  },
+  "watchtower": {
+    "file": "assets/sprites/buildings/bronze/watchtower.png",
+    "footprint": [
+      1,
+      1
+    ],
+    "anchor": [
+      24,
+      86
+    ],
+    "chimney": null,
+    "fire": [
+      20,
+      37
+    ],
+    "windows": [
+      [
+        29,
+        62
+      ]
+    ],
+    "door": [
+      17,
+      74
+    ],
+    "moving": {
+      "what": "signal banner on the top platform",
+      "at": [
+        32,
+        22
+      ]
+    }
+  },
+  "gatehouse": {
+    "file": "assets/sprites/buildings/bronze/gatehouse.png",
+    "footprint": [
+      2,
+      2
+    ],
+    "anchor": [
+      48,
+      58
+    ],
+    "chimney": null,
+    "fire": [
+      32,
+      49
+    ],
+    "windows": [
+      [
+        24,
+        42
+      ]
+    ],
+    "door": [
+      37,
+      50
+    ],
+    "moving": {
+      "what": "twin tower flags",
+      "at": [
+        18,
+        24
+      ]
+    }
+  },
+  "shipyard": {
+    "file": "assets/sprites/buildings/bronze/shipyard.png",
+    "footprint": [
+      3,
+      2
+    ],
+    "anchor": [
+      60,
+      64
+    ],
+    "chimney": null,
+    "fire": [
+      76,
+      52
+    ],
+    "windows": [],
+    "door": [
+      45,
+      48
+    ],
+    "moving": {
+      "what": "derrick crane pulley and quay pennant",
+      "at": [
+        99,
+        25
+      ]
+    }
+  },
+  "market": {
+    "file": "assets/sprites/buildings/bronze/market.png",
+    "footprint": [
+      3,
+      2
+    ],
+    "anchor": [
+      60,
+      64
+    ],
+    "chimney": null,
+    "fire": [
+      39,
+      76
+    ],
+    "windows": [],
+    "door": [
+      36,
+      44
+    ],
+    "moving": {
+      "what": "stall banners and hanging lantern",
+      "at": [
+        31,
+        50
+      ]
+    }
+  },
+  "monastery": {
+    "file": "assets/sprites/buildings/iron/monastery.png",
+    "footprint": [
+      3,
+      3
+    ],
+    "anchor": [
+      72,
+      122
+    ],
+    "chimney": [
+      26,
+      112
+    ],
+    "fire": [
+      42,
+      114
+    ],
+    "windows": [
+      [
+        76,
+        94
+      ],
+      [
+        83,
+        94
+      ]
+    ],
+    "door": [
+      51,
+      96
+    ],
+    "moving": {
+      "what": "courtyard banner and fountain spray",
+      "at": [
+        116,
+        110
+      ]
+    }
+  },
+  "siege_workshop": {
+    "file": "assets/sprites/buildings/iron/siege_workshop.png",
+    "footprint": [
+      3,
+      3
+    ],
+    "anchor": [
+      72,
+      122
+    ],
+    "chimney": [
+      84,
+      52
+    ],
+    "fire": [
+      68,
+      105
+    ],
+    "windows": [],
+    "door": [
+      99,
+      98
+    ],
+    "moving": {
+      "what": "hoist crane pulley and catapult arm",
+      "at": [
+        43,
+        67
+      ]
+    }
+  }
+}

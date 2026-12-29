@@ -49,6 +49,15 @@ import {
   spawnUnifiedAirOrNavalCraft,
 } from '../../transport/spline/civTransitBridge.js';
 import { hasSplineBridgeAt } from '../../transport/spline/splineNet.js';
+import { campaignMatch } from '../../progression/campaignMatch.js';
+import {
+  CAMPAIGN_AI_DIFFICULTY,
+  runCivAiFaction,
+  spawnCampaignRival,
+  tickCampaignRivals,
+} from './campaignRival.js';
+
+export { CAMPAIGN_AI_DIFFICULTY, runCivAiFaction, spawnCampaignRival };
 
 const AI_TICK_INTERVAL = 20;
 const AI_DIPLOMACY_INTERVAL = 60;
@@ -1032,6 +1041,11 @@ function runRivalUnifiedTransitAndBridge(
 
 export function tickCivRivalAi(state) {
   if (!state || typeof state !== 'object') return;
+  if (campaignMatch(state)) {
+    // Campaign matches use campaign rules (strictly skipping faction.isPlayer).
+    tickCampaignRivals(state);
+    return;
+  }
   const nowTick = Number(state.tick) || 0;
   if (nowTick % AI_TICK_INTERVAL !== 0) return;
 

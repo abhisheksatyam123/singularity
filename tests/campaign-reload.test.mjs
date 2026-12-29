@@ -7,6 +7,7 @@
  * stay identical (state checksum every tick and a richer digest of units, waypoints,
  * vehicles, station cargo, industries, towns, buildings and history10k periodically).
  */
+import { grantEpochTechs } from './campaign-techs.mjs';
 import { Game } from '../js/simulation/core/game.js';
 import { stateChecksum } from '../js/simulation/core/save/stateChecksum.js';
 import { syncCampaignCivEra } from '../js/simulation/civ/economy/campaignCiv.js';
@@ -38,6 +39,7 @@ const s = g.state;
 const era = HISTORY_10K_ERAS[1]; // Bronze & Iron Age: villagers, horse stagecoach / horse cart, sawmill
 s.history10k.eraId = era.id;
 s.history10k.historicalYear = era.startYear;
+grantEpochTechs(s);
 syncCampaignCivEra(s);
 s.company.money = 1e8;
 // Flat test area around First Valley; the campaign's own civic centre and mud hut stay.

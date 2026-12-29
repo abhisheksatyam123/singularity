@@ -411,7 +411,7 @@ export const CIV_SKILLS = freeze([
     upgradesFrom: 'skl_supply_train_aura',
     appliesTo: ['artillery', 'stealth_bomber', 'battle_tank'],
     cooldownSec: 0,
-    effects: { rangeBonus: 1.5, accuracyMult: 1.35 },
+    effects: { auraRadius: 4.5, rangeBonus: 1.5, accuracyMult: 1.35 },
     desc: 'Satellite positioning locks artillery salvos and stealth strikes onto pinpoint coordinates.',
   },
 
