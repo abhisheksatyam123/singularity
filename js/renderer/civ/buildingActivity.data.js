@@ -544,7 +544,7 @@ export const BUILDING_ACTIVITY = {
   ],
   'stone/civic_center_v2.png': [
     { fx: 'smoke', x: 295, y: 38 },
-    { fx: 'window', x: 178, y: 164, w: 38, h: 72 },
+    { fx: 'window', x: 184, y: 158, w: 42, h: 68 },
     { fx: 'fire', x: 296, y: 302 },
     { fx: 'worker', x: 130, y: 288, dir: 1, pose: 'build' },
   ],

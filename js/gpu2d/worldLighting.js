@@ -61,8 +61,18 @@ struct LampOut {
   let fall = clamp(pool + 0.30 * near * near, 0.0, 1.0);
   // Firelight reddens as it fades: blue is lost first.
   let light = v.color.rgb * pow(vec3f(fall), vec3f(0.88, 1.0, 1.16));
-  let box = abs(v.d - v.hole.xy) - v.hole.zw;
-  let open = select(0.0, 1.0 - smoothstep(-1.0, 0.6, max(box.x, box.y)), v.hole.z > 0.0);
+  var open = 0.0;
+  if (v.hole.z > 0.0) {
+    if (side != 0.0 && side < 1.5) {
+      // Soft arched glow inside a doorway or window: never a sharp rectangle.
+      let u = (v.d - v.hole.xy) / max(v.hole.zw, vec2f(1.0));
+      let oval = length(vec2f(u.x * 1.05, (u.y - 0.14) * 0.96));
+      open = (1.0 - smoothstep(0.24, 1.0, oval)) * smoothstep(-1.05, 0.35, u.y);
+    } else {
+      let box = abs(v.d - v.hole.xy) - v.hole.zw;
+      open = 1.0 - smoothstep(-1.0, 0.6, max(box.x, box.y));
+    }
+  }
   return vec4f(light, open);
 }
 
@@ -92,10 +102,10 @@ fn shoulder(c: vec3f) -> vec3f {
     let light = lamp.rgb * g.power.x;
     // Next to a fire the eye adapts and the blue of the night steps back.
     rgb = rgb * (1.0 - 0.38 * min(1.0, light.r)) + mix(vec3f(y), texel.rgb, 0.92) * light;
-    // The painted dark of a doorway shows the lit room; frame and door keep their own colour.
-    let room = lamp.a * g.power.x * (1.0 - smoothstep(0.22, 0.46, y));
+    // The painted dark of a doorway catches warm interior light without turning into a flat block.
+    let room = lamp.a * g.power.x * (1.0 - smoothstep(0.18, 0.40, y));
     let hue = light / max(max(light.r, light.g), max(light.b, 0.05));
-    rgb = mix(rgb, hue * (0.72 + 0.9 * y), room * 0.88);
+    rgb = mix(rgb, hue * (0.50 + 0.85 * y), room * 0.68);
     rgb = rgb + texel.rgb * hue * lamp.a * g.power.x * smoothstep(0.42, 0.75, y) * 0.45;
   }
   let edge = v.uv * 2.0 - 1.0;

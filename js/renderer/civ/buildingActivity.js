@@ -6,7 +6,7 @@ import { getPaintedBuilding } from '../core/paintedSprites.js';
 import { drawPersonCanvas, personFrameKey, personSlot } from './pixelPeople.js';
 import { PIXEL_UNITS, pixelCanvas } from './pixelSprites.js';
 import { BUILDING_ACTIVITY } from './buildingActivity.data.js';
-import { drawFx, fxPicture, fxRows, reportBrokenSprite } from './fxSprites.js';
+import { drawFx, fxRows, reportBrokenSprite } from './fxSprites.js';
 import { estimateBuildingRoofHeight } from './civMarkers.js';
 import { facingFor } from './gateFacing.js';
 
@@ -133,11 +133,6 @@ export function drawBuildingActivity(gi, ctx, item, zoom, team, faction, served,
       }
     } else if (p.fx === 'fire') {
       drawFlame(gi, ctx, x, y, zoom, t);
-    } else if (p.fx === 'window') {
-      const alpha = 0.55 + 0.15 * (Math.floor(t / 5) % 3);
-      const w = Math.max(1, Math.round((p.size?.[0] || 3) / PIXEL_UNITS)), h = Math.max(1, Math.round((p.size?.[1] || 3) / PIXEL_UNITS));
-      const gw = Math.min(w, 6), gh = Math.min(h, 8), glow = 'glow:' + gw + 'x' + gh;
-      drawFx(gi, ctx, glow, fxPicture(glow, gw, gh, (c) => { c.fillStyle = FIRE.o; c.fillRect(0, 0, gw, gh); }), x, y, zoom, { alpha, px: 0, py: 0 });
     } else if (p.fx === 'wheel') {
       const f = Math.floor(t / 6) % WHEELS.length;
       drawFx(gi, ctx, 'wheel' + f, fxRows('wheel' + f, WHEELS[f], WOOD), x, y, zoom);
