@@ -48,7 +48,7 @@ const SYNCED_KEYS = new Set(['tick', 'map', 'settings', 'civUnits', 'civProjecti
 export const campaignExtraKeys = (state) => Object.keys(state).filter((k) => !SYNCED_KEYS.has(k) && k[0] !== '_');
 
 /** Commands run by the worker only; the mirror gets the outcome with the next snapshot. */
-export const ROUTED_COMMANDS = Object.freeze(['civOrder', 'civSetStance', 'civSetFormation', 'civBuild', 'civTrain', 'civCancelTrain', 'civCancelBuilding', 'civSetAutoQueue', 'civSetGateMode', 'civTameAnimal', 'civCultivateFarm', 'civBreedLivestock', 'civCancelBreed', 'civCraftGear', 'civCancelCraft', 'civClearCraftQueue', 'civSetArmoryTarget', 'civSetCommander', 'civEquipUnits',
+export const ROUTED_COMMANDS = Object.freeze(['civOrder', 'civSetStance', 'civSetFormation', 'civBuild', 'civTrain', 'civCancelTrain', 'civCancelBuilding', 'civSetAutoQueue', 'civSetGateMode', 'civBarterTrade', 'civUngarrison', 'civTameAnimal', 'civCultivateFarm', 'civBreedLivestock', 'civCancelBreed', 'civCraftGear', 'civCancelCraft', 'civClearCraftQueue', 'civSetArmoryTarget', 'civSetCommander', 'civEquipUnits',
   'civResearch', 'civAdvanceEra', 'civSetRally', 'civSetRallyPoint', 'civSetDiplomacy', 'civSendTribute', 'civSpyAction',
   'civToggleTradePact', 'civEmbarkUnit', 'civDisembarkTransport', 'civLaunchMissile', 'civCarrierSortie', 'civShowError']);
 

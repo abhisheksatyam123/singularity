@@ -24,6 +24,8 @@ export class SpriteAtlas {
     this.freeCount = this.maxSlots;
     this.frame = 0;
     this.uploads = 0;
+    this.evictions = 0;
+    this.highWatermark = 0;
     this._scratch = null;
     this._scratchCtx = null;
   }
@@ -82,6 +84,8 @@ export class SpriteAtlas {
     } else if (this.freeCount > 0) {
       slot = this.slots.indexOf(null);
       this.freeCount--;
+      const used = this.maxSlots - this.freeCount;
+      if (used > this.highWatermark) this.highWatermark = used;
     } else {
       slot = this._evictLru();
     }
@@ -129,8 +133,24 @@ export class SpriteAtlas {
     if (bestKey !== null) {
       this.entries.delete(bestKey);
       this.slots[bestSlot] = null;
+      this.evictions++;
     }
     return bestSlot;
+  }
+
+  /** Return lightweight atlas occupancy and LRU pressure telemetry. */
+  getAtlasStats() {
+    const usedSlots = this.maxSlots - this.freeCount;
+    return {
+      usedSlots,
+      freeSlots: this.freeCount,
+      maxSlots: this.maxSlots,
+      utilization: this.maxSlots > 0 ? usedSlots / this.maxSlots : 0,
+      evictions: this.evictions,
+      highWatermark: this.highWatermark,
+      atlasSize: this.atlasSize,
+      cellSize: this.cellSize,
+    };
   }
 
   clear() {

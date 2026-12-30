@@ -3,13 +3,16 @@
 import { playCivSfx } from '../../../../audio/civSfx.js';
 import { CIV_UNIT_TYPES } from '../../../../config/civ/civUnits.js';
 import { makeCampaignCommandButton } from '../commandButton.js';
+import { BARTER_BATCH_SIZE } from '../../../../simulation/civ/economy/civStorage.js';
 import {
   BUILDING_BY_ID,
   ERA_BY_ID,
   EXTRA_TRAIN_UNITS_BY_BUILDING,
+  PLAYER_FACTION_ID,
   TECH_BY_ID,
   UNIT_BY_ID,
 } from '../data.js';
+
 import {
   canAfford,
   formatCostCompact,
@@ -20,6 +23,18 @@ import {
 import { appendCostChips, appendIllustratedBuildingIcon } from '../icons.js';
 import { appendIllustratedUnitIcon } from '../portraits.js';
 import { findBestEnemyTarget } from '../viewModels.js';
+
+const GATE_BUILDING_IDS = new Set(['wall_gate', 'palisade_gate', 'gatehouse']);
+const GATE_MODE_OPTIONS = Object.freeze([
+  { id: 'auto', label: 'Auto', title: 'Opens for friendly units, blocks enemies' },
+  { id: 'open', label: 'Open', title: 'Keep gate open for passage' },
+  { id: 'locked', label: 'Locked', title: 'Lock gate to block all units' },
+]);
+const BARTER_TRADE_RESOURCES = Object.freeze(['food', 'wood', 'stone', 'iron', 'oil']);
+
+function isGateBuilding(bld) {
+  return Boolean(bld && (GATE_BUILDING_IDS.has(bld.typeId) || bld.isGate === true));
+}
 
 /**
  * Queue up to `count` units cleanly via the game's existing `civTrain` command.
@@ -59,9 +74,35 @@ export function renderBuilding(ctx, view) {
   } = view;
 
     const def = BUILDING_BY_ID[bld.typeId];
+    const playerFactionId = faction?.id ?? PLAYER_FACTION_ID;
+    const isPlayerOwned = bld.factionId === playerFactionId;
     const maxHp = Number(bld.maxHp ?? def?.hp) || 100;
     const curHp = Math.max(0, Math.round(Number(bld.hp ?? maxHp)));
     const hpPct = Math.max(0, Math.min(100, (curHp / Math.max(1, maxHp)) * 100));
+
+    const appendCancelBuildingControl = (parent) => {
+      if (!isPlayerOwned) return;
+      const cancelRow = document.createElement('div');
+      cancelRow.className = 'civ-queue-qol-row civ-cancel-bld-row';
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'civ-cmd-btn civ-cancel-bld-btn';
+      cancelBtn.dataset.action = 'cancel-building';
+      cancelBtn.textContent = 'Cancel & Refund';
+      cancelBtn.title = 'Cancel construction and refund invested resources';
+      const hasCancelCmd = typeof ctx.game?.civCancelBuilding === 'function';
+      if (!hasCancelCmd) cancelBtn.disabled = true;
+      cancelBtn.addEventListener('click', () => {
+        if (typeof ctx.game?.civCancelBuilding !== 'function') return;
+        const res = ctx.game.civCancelBuilding(bld.id);
+        if (res && res.ok === false) return;
+        playCivSfx('select');
+        ctx.invalidateSelection();
+        ctx.refresh();
+      });
+      cancelRow.appendChild(cancelBtn);
+      parent.appendChild(cancelRow);
+    };
 
     const isProdBld = (Array.isArray(def?.trainsUnits) && def.trainsUnits.length > 0) ||
       (EXTRA_TRAIN_UNITS_BY_BUILDING[bld.typeId]?.length > 0);
@@ -107,6 +148,7 @@ export function renderBuilding(ctx, view) {
         bInfo.appendChild(stEl);
         bHead.append(bThumb, bInfo);
         selBody.appendChild(bHead);
+        appendCancelBuildingControl(selBody);
         restoreScroll();
         return;
       }
@@ -159,6 +201,7 @@ export function renderBuilding(ctx, view) {
         stEl.className = 'civ-sel-hint';
         stEl.textContent = `Under construction (${pct}%) — Right-click with villagers to build.`;
         selBody.appendChild(stEl);
+        appendCancelBuildingControl(selBody);
         restoreScroll();
         return;
       }
@@ -171,6 +214,93 @@ export function renderBuilding(ctx, view) {
           : '🚩 Rally: Default';
         selBody.appendChild(rallyEl);
       }
+    }
+
+    // Garrison status & Ungarrison control (0 A.D. GarrisonHolder; sim field is `bld.garrisonIds`).
+    const garrisonList = Array.isArray(bld.garrisonIds)
+      ? bld.garrisonIds
+      : (Array.isArray(bld.garrisonedIds) ? bld.garrisonedIds : null);
+    if (garrisonList) {
+      const gCap = Number.isFinite(bld.garrisonCapacity)
+        ? bld.garrisonCapacity
+        : (Number.isFinite(def?.garrisonCapacity) ? def.garrisonCapacity : null);
+      const gRow = document.createElement('div');
+      gRow.className = 'civ-context-actions civ-garrison-row';
+      gRow.dataset.control = 'garrison-status';
+
+      const gChip = document.createElement('span');
+      gChip.className = 'civ-meta-tag';
+      gChip.dataset.control = 'garrison-count';
+      gChip.textContent = gCap != null
+        ? 'Garrison: ' + garrisonList.length + '/' + gCap
+        : 'Garrison: ' + garrisonList.length;
+      gRow.appendChild(gChip);
+
+      if (garrisonList.length > 0 && isPlayerOwned) {
+        const uBtn = document.createElement('button');
+        uBtn.type = 'button';
+        uBtn.className = 'civ-mini-btn civ-context-btn';
+        uBtn.dataset.action = 'ungarrison';
+        uBtn.textContent = 'Ungarrison';
+        uBtn.title = 'Eject all garrisoned units around this building';
+        const hasUngarrisonCmd = typeof ctx.game?.civUngarrison === 'function'
+          || typeof ctx.game?.dispatch === 'function';
+        if (!hasUngarrisonCmd) uBtn.disabled = true;
+        uBtn.addEventListener('click', () => {
+          let res;
+          if (typeof ctx.game?.civUngarrison === 'function') {
+            res = ctx.game.civUngarrison(bld.id);
+          } else if (typeof ctx.game?.dispatch === 'function') {
+            res = ctx.game.dispatch('civUngarrison', { buildingId: bld.id });
+          } else {
+            return;
+          }
+          if (res && res.ok === false) return;
+          playCivSfx('select');
+          ctx.invalidateSelection();
+          ctx.refresh();
+        });
+        gRow.appendChild(uBtn);
+      }
+
+      selBody.appendChild(gRow);
+    }
+
+    // Gate mode toggle ('auto' | 'open' | 'locked').
+    if (isGateBuilding(bld) && isPlayerOwned) {
+      const gateRow = document.createElement('div');
+      gateRow.className = 'civ-context-actions civ-gate-mode-row';
+      gateRow.dataset.control = 'gate-mode';
+
+      const gateLbl = document.createElement('span');
+      gateLbl.className = 'civ-stance-label';
+      gateLbl.textContent = 'Gate';
+      gateRow.appendChild(gateLbl);
+
+      const curMode = bld.gateMode === 'open' || bld.gateMode === 'locked' ? bld.gateMode : 'auto';
+      const hasGateCmd = typeof ctx.game?.civSetGateMode === 'function';
+      for (let i = 0; i < GATE_MODE_OPTIONS.length; i++) {
+        const opt = GATE_MODE_OPTIONS[i];
+        const gBtn = document.createElement('button');
+        gBtn.type = 'button';
+        gBtn.className = curMode === opt.id ? 'civ-mini-btn active is-active' : 'civ-mini-btn';
+        gBtn.dataset.action = 'set-gate-mode';
+        gBtn.dataset.gateMode = opt.id;
+        gBtn.textContent = opt.label;
+        gBtn.title = opt.title;
+        if (!hasGateCmd) gBtn.disabled = true;
+        gBtn.addEventListener('click', () => {
+          if (typeof ctx.game?.civSetGateMode !== 'function') return;
+          const res = ctx.game.civSetGateMode(bld.id, opt.id);
+          if (res && res.ok === false) return;
+          playCivSfx('select');
+          ctx.invalidateSelection();
+          ctx.refresh();
+        });
+        gateRow.appendChild(gBtn);
+      }
+
+      selBody.appendChild(gateRow);
     }
 
     if (Array.isArray(bld.trainQueue) && bld.trainQueue.length > 0) {
@@ -241,6 +371,82 @@ export function renderBuilding(ctx, view) {
 
       routeCard.append(rHead, rGrid);
       selBody.appendChild(routeCard);
+    }
+
+    // Market Barter panel (read-only view of `state.civBarterPrices`; dispatches `civBarterTrade`).
+    if (bld.typeId === 'market' && bld.completed && isPlayerOwned) {
+      const prices = state?.civBarterPrices && typeof state.civBarterPrices === 'object'
+        ? state.civBarterPrices
+        : {};
+      const amount = BARTER_BATCH_SIZE;
+      const hasBarterCmd = typeof ctx.game?.civBarterTrade === 'function'
+        || typeof ctx.game?.dispatch === 'function';
+
+      const barterCard = document.createElement('div');
+      barterCard.className = 'civ-barter-panel';
+      barterCard.dataset.control = 'market-barter';
+
+      const bTitle = document.createElement('div');
+      bTitle.className = 'civ-transit-route-head';
+      bTitle.textContent = '⚖️ Market Barter';
+      barterCard.appendChild(bTitle);
+
+      const triggerBarter = (sellRes, buyRes) => {
+        let res;
+        if (typeof ctx.game?.civBarterTrade === 'function') {
+          res = ctx.game.civBarterTrade(sellRes, buyRes, amount);
+        } else if (typeof ctx.game?.dispatch === 'function') {
+          res = ctx.game.dispatch('civBarterTrade', { sellRes, buyRes, amount });
+        } else {
+          return;
+        }
+        if (res && res.ok === false) return;
+        playCivSfx('select');
+        ctx.invalidateSelection();
+        ctx.refresh();
+      };
+
+      for (let i = 0; i < BARTER_TRADE_RESOURCES.length; i++) {
+        const resId = BARTER_TRADE_RESOURCES[i];
+        const pct = Number.isFinite(Number(prices[resId])) ? Math.round(Number(prices[resId])) : 100;
+        const row = document.createElement('div');
+        row.className = 'civ-stance-row civ-barter-row';
+
+        const lbl = document.createElement('span');
+        lbl.className = 'civ-stance-label';
+        lbl.textContent = resId + ' (' + pct + '%)';
+
+        const sellBtn = document.createElement('button');
+        sellBtn.type = 'button';
+        sellBtn.className = 'civ-mini-btn';
+        sellBtn.dataset.action = 'barter-trade';
+        sellBtn.dataset.barterSide = 'sell';
+        sellBtn.dataset.sellRes = resId;
+        sellBtn.dataset.buyRes = 'gold';
+        sellBtn.dataset.amount = String(amount);
+        sellBtn.textContent = 'Sell ' + amount;
+        sellBtn.title = 'Sell ' + amount + ' ' + resId + ' for gold';
+        if (!hasBarterCmd) sellBtn.disabled = true;
+        sellBtn.addEventListener('click', () => triggerBarter(resId, 'gold'));
+
+        const buyBtn = document.createElement('button');
+        buyBtn.type = 'button';
+        buyBtn.className = 'civ-mini-btn';
+        buyBtn.dataset.action = 'barter-trade';
+        buyBtn.dataset.barterSide = 'buy';
+        buyBtn.dataset.sellRes = 'gold';
+        buyBtn.dataset.buyRes = resId;
+        buyBtn.dataset.amount = String(amount);
+        buyBtn.textContent = 'Buy ' + amount;
+        buyBtn.title = 'Spend ' + amount + ' gold to buy ' + resId;
+        if (!hasBarterCmd) buyBtn.disabled = true;
+        buyBtn.addEventListener('click', () => triggerBarter('gold', resId));
+
+        row.append(lbl, sellBtn, buyBtn);
+        barterCard.appendChild(row);
+      }
+
+      selBody.appendChild(barterCard);
     }
 
     if (bld.typeId === 'missile_silo') {

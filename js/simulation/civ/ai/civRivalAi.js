@@ -20,10 +20,20 @@ import {
   placeCivBuilding,
   trainCivUnit,
   issueUnitOrder,
+  canGarrisonInBuilding,
+  ungarrisonBuilding,
   startCivResearch,
   advanceCivEra,
   checkEraTechGate,
 } from '../units/civUnits.js';
+import {
+  AI_TACTIC_ACTIONS,
+  AI_TACTIC_STATES,
+  stepAiTactics,
+  selectAiAttackTarget,
+  serializeAiTactics,
+  deserializeAiTactics,
+} from './aiTactics.js';
 import {
   initCivDiplomacy,
   getDiplomacyState,
@@ -1419,27 +1429,38 @@ export function tickCivRivalAi(state) {
     // 5b. Rival Spy Operations.
     runRivalSpyOps(state, faction, nowTick);
 
-    // 6. Locate nearest hostile Civic Center for amphibious and land raids (respecting alliances).
-    let raidTargetBuilding = null;
-    let bestRaidDistSq = Infinity;
+    // 6. Select prioritized hostile target via aiTactics (respecting alliances).
+    const targetCandidates = [];
     for (let i = 0; i < state.civBuildings.length; i++) {
       const b = state.civBuildings[i];
       if (
-        b &&
-        b.typeId === 'civic_center' &&
-        (Number(b.hp) || 0) > 0 &&
-        b.factionId !== faction.id &&
-        areFactionsHostile(state, faction.id, b.factionId)
+        !b ||
+        (Number(b.hp) || 0) <= 0 ||
+        b.factionId === faction.id ||
+        !areFactionsHostile(state, faction.id, b.factionId)
       ) {
-        const dx = (Number(b.x) || 0) - capX;
-        const dy = (Number(b.y) || 0) - capY;
-        const dSq = dx * dx + dy * dy;
-        if (dSq < bestRaidDistSq) {
-          bestRaidDistSq = dSq;
-          raidTargetBuilding = b;
-        }
+        continue;
       }
+      const bDef = CIV_BUILDING_BY_ID[b.typeId];
+      const bw = Number(b.w) || Number(bDef?.footprint?.w) || 2;
+      const bh = Number(b.h) || Number(bDef?.footprint?.h) || 2;
+      const atk = Number(b.attack ?? bDef?.attack) || 0;
+      targetCandidates.push({
+        id: b.id,
+        x: (Number(b.x) || 0) + bw * 0.5,
+        y: (Number(b.y) || 0) + bh * 0.5,
+        type: b.typeId,
+        category: bDef?.category || '',
+        hp: Number(b.hp) || 0,
+        maxHp: Number(b.maxHp ?? bDef?.hp) || 100,
+        defense: atk * 0.5,
+        strength: atk,
+        fortified: bDef?.category === 'defense' || b.fortified === true,
+        building: b,
+      });
     }
+    const selectedTarget = selectAiAttackTarget(targetCandidates, capX, capY);
+    const raidTargetBuilding = selectedTarget ? selectedTarget.building : null;
 
     // 6a. Strategic Silo Strikes & Carrier Air Sorties.
     runRivalSiloStrikes(state, faction, factionBuildings, nowTick);
@@ -1459,33 +1480,145 @@ export function tickCivRivalAi(state) {
     // 6c. Amphibious Naval Transport Raids.
     runRivalAmphibiousRaids(state, faction, raidTargetBuilding);
 
-    // 6b. Dispatch land attack-move raid when >= 4 idle land/air military units are ready.
-    if (raidTargetBuilding) {
-      const idleMilitaryIds = [];
-      for (let i = 0; i < state.civUnits.length; i++) {
-        const u = state.civUnits[i];
+    // 6d. Step deterministic Petra-inspired tactics FSM (plain JSON persisted on faction.tactics).
+    const landAirMilitary = [];
+    const idleMilitaryIds = [];
+    const idleOrNearDefenders = [];
+    let homeEnemyCount = 0;
+    let enemyStrength = 0;
+    let nearestThreatD2 = Infinity;
+    let alertX = null;
+    let alertY = null;
+    const homeRadius = 18;
+    const homeRadiusSq = homeRadius * homeRadius;
+
+    for (let i = 0; i < state.civUnits.length; i++) {
+      const u = state.civUnits[i];
+      if (!u || u.action === 'dead' || (Number(u.hp) || 0) <= 0) continue;
+      if (u.factionId === faction.id) {
         if (
-          u &&
-          u.factionId === faction.id &&
           u.role !== 'civilian' &&
           u.role !== 'naval' &&
-          u.action === 'idle' &&
           u.insideBuildingId == null &&
           u.embarkedIn == null
         ) {
-          idleMilitaryIds.push(u.id);
+          landAirMilitary.push(u);
+          if (u.action === 'idle') idleMilitaryIds.push(u.id);
+          const dHomeSq = (u.x - capX) * (u.x - capX) + (u.y - capY) * (u.y - capY);
+          if (u.action === 'idle' || (dHomeSq <= 28 * 28 && !u.attackMove && !u.forceMove)) idleOrNearDefenders.push(u.id);
+        }
+      } else if (areFactionsHostile(state, faction.id, u.factionId)) {
+        const dx = (Number(u.x) || 0) - capX;
+        const dy = (Number(u.y) || 0) - capY;
+        const dSq = dx * dx + dy * dy;
+        if (dSq <= homeRadiusSq) {
+          homeEnemyCount++;
+          const uDef = CIV_UNIT_BY_ID[u.typeId];
+          const atk = Number(u.attack ?? uDef?.attack) || 6;
+          enemyStrength += Math.max(0.5, atk / 8);
+          if (dSq < nearestThreatD2) {
+            nearestThreatD2 = dSq;
+            alertX = Number(u.x) || 0;
+            alertY = Number(u.y) || 0;
+          }
         }
       }
+    }
 
+    // Only saved state may drive this (`_civAttackAlerts` is non-enumerable and lost on reload).
+    const underAttack = homeEnemyCount > 0;
+
+    const mapW = Number(state.map?.width) || 0;
+    const mapH = Number(state.map?.height) || 0;
+    const rawRallyX = capX + (selectedTarget ? Math.sign(selectedTarget.x - capX) * 4 : 4);
+    const rawRallyY = capY + (selectedTarget ? Math.sign(selectedTarget.y - capY) * 4 : 0);
+    const rallyX = mapW > 4 ? Math.max(2, Math.min(mapW - 3, rawRallyX)) : rawRallyX;
+    const rallyY = mapH > 4 ? Math.max(2, Math.min(mapH - 3, rawRallyY)) : rawRallyY;
+
+    const currentTactics = deserializeAiTactics(faction.tactics);
+    // A new wave needs a full squad; a running one keeps its target until it is beaten or cleared.
+    const canTarget = selectedTarget
+      && (currentTactics.state === AI_TACTIC_STATES.ATTACKING || landAirMilitary.length >= MIN_RAID_SQUAD_SIZE);
+    const decision = stepAiTactics(currentTactics, {
+      tick: nowTick,
+      armyCount: landAirMilitary.length,
+      // Under attack, garrisoning depends on the size of the threat rather than on raid readiness.
+      minArmy: underAttack ? 1 : MIN_RAID_SQUAD_SIZE,
+      readinessMultiplier: 1,
+      retreatRatio: 0.45,
+      rallyX,
+      rallyY,
+      targetX: canTarget ? selectedTarget.x : null,
+      targetY: canTarget ? selectedTarget.y : null,
+      underAttack,
+      alertX,
+      alertY,
+      enemyStrength,
+      homeX: capX,
+      homeY: capY,
+      maxStagingTicks: 60,
+    });
+    faction.tactics = serializeAiTactics(decision.nextState);
+
+    // Respect villager garrison / ungarrison guidance from tactics FSM.
+    if (decision.shouldGarrisonVillagers && civicCenter?.completed) {
+      const cx = (Number(civicCenter.x) || 0) + (Number(civicCenter.w) || 2) * 0.5;
+      const cy = (Number(civicCenter.y) || 0) + (Number(civicCenter.h) || 2) * 0.5;
+      for (let i = 0; i < state.civUnits.length; i++) {
+        const v = state.civUnits[i];
+        if (!v || v.factionId !== faction.id || v.typeId !== 'villager') continue;
+        if (!canGarrisonInBuilding(state, v, civicCenter)) continue;
+        if (Math.hypot((Number(v.x) || 0) - cx, (Number(v.y) || 0) - cy) <= 14) {
+          issueUnitOrder(state, [v.id], { type: 'garrison', buildingId: civicCenter.id });
+        }
+      }
+    } else if (!underAttack && Array.isArray(civicCenter?.garrisonIds) && civicCenter.garrisonIds.length > 0) {
+      ungarrisonBuilding(state, civicCenter);
+    }
+
+    // Dispatch military orders matching tactics FSM action.
+    if (decision.action === AI_TACTIC_ACTIONS.DEFEND && decision.shouldPullDefenders && decision.targetX != null && decision.targetY != null) {
+      if (idleOrNearDefenders.length > 0) {
+        issueUnitOrder(state, idleOrNearDefenders, {
+          type: 'attack_move',
+          x: decision.targetX,
+          y: decision.targetY,
+        });
+      }
+    } else if (decision.action === AI_TACTIC_ACTIONS.ATTACK && decision.targetX != null && decision.targetY != null) {
       if (idleMilitaryIds.length >= MIN_RAID_SQUAD_SIZE) {
-        const targetX =
-          (Number(raidTargetBuilding.x) || 0) + (Number(raidTargetBuilding.w) || 3) * 0.5;
-        const targetY =
-          (Number(raidTargetBuilding.y) || 0) + (Number(raidTargetBuilding.h) || 3) * 0.5;
         issueUnitOrder(state, idleMilitaryIds, {
           type: 'attack_move',
-          x: targetX,
-          y: targetY,
+          x: decision.targetX,
+          y: decision.targetY,
+        });
+      }
+    } else if (decision.action === AI_TACTIC_ACTIONS.RETREAT && decision.targetX != null && decision.targetY != null) {
+      const retreatIds = [];
+      for (let i = 0; i < landAirMilitary.length; i++) {
+        const u = landAirMilitary[i];
+        if (Math.hypot(u.x - capX, u.y - capY) > 8) retreatIds.push(u.id);
+      }
+      if (retreatIds.length > 0) {
+        issueUnitOrder(state, retreatIds, {
+          type: 'move',
+          x: decision.targetX,
+          y: decision.targetY,
+        });
+      }
+    } else if (decision.action === AI_TACTIC_ACTIONS.STAGE && decision.targetX != null && decision.targetY != null) {
+      const stageIds = [];
+      for (let i = 0; i < landAirMilitary.length; i++) {
+        const u = landAirMilitary[i];
+        if (u.action === 'idle' && Math.hypot(u.x - decision.targetX, u.y - decision.targetY) > 6) {
+          stageIds.push(u.id);
+        }
+      }
+      if (stageIds.length > 0) {
+        issueUnitOrder(state, stageIds, {
+          type: 'move',
+          x: decision.targetX,
+          y: decision.targetY,
         });
       }
     }

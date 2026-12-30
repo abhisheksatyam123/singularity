@@ -13,6 +13,7 @@
 import { isMuted as isSfxMuted, MASTER_GAIN, getAudioContext, getMasterLimiter, unlockAudio } from '../../audio/sfx.js';
 import { LocalAmbienceMixer, sampleViewportAmbience } from '../../audio/localAmbience.js';
 import { CivAmbienceController } from '../../audio/civAmbience.js';
+import { createCivMusicBridge } from '../../audio/music.js';
 import { playSoundGroup, setSampleAmbientLevel } from '../../audio/soundEngine.js';
 
 /** Supported milestone chime identifiers. */
@@ -218,6 +219,21 @@ export class CitySoundscape {
     this._onWindowFocus = () => {
       this._resumeContext();
     };
+  }
+
+  /** Lazily attach a civ music bridge when audio is live and unmuted. */
+  _ensureCivMusicBridge() {
+    if (!this._civAmbience || this._destroyed || this._muted || !this._ctx) return null;
+    let bridge = typeof this._civAmbience.getMusicBridge === 'function'
+      ? this._civAmbience.getMusicBridge()
+      : null;
+    if (!bridge) {
+      bridge = createCivMusicBridge({ audioCtx: this._ctx, enabled: !this._muted });
+      this._civAmbience.setMusicBridge?.(bridge);
+    } else if (typeof bridge.setEnabled === 'function') {
+      bridge.setEnabled(!this._muted);
+    }
+    return bridge;
   }
 
   /** Suspend a running AudioContext when the tab is hidden. */
@@ -485,6 +501,21 @@ export class CitySoundscape {
     }
 
     this._applyTargets();
+    if (
+      this._civAmbience
+      && p.state
+      && !this._destroyed
+      && !this._muted
+      && !p.paused
+      && this._ctx
+    ) {
+      this._ensureCivMusicBridge();
+      this._civAmbience.updateMusic?.(p.state, p.nowMs, {
+        muted: this._muted,
+        paused: Boolean(p.paused),
+        playerFactionId: p.playerFactionId,
+      });
+    }
   }
 
   /** Recompute and smoothly apply all gain & filter targets. */

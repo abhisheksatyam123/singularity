@@ -12,6 +12,38 @@ export const REPLAY_FORMAT_VERSION = 1;
 export const DEFAULT_CHECKSUM_INTERVAL = 300;
 export const DEFAULT_MAX_COMMANDS = 100000;
 
+let activeReplayRecorder = null;
+
+/**
+ * Attach a replay recorder as the active global recorder (used by commandBus glue).
+ * Pass `null`/`undefined` to clear. Returns the attached recorder or `null`.
+ * @param {object|null|undefined} recorder
+ */
+export function attachReplayRecorder(recorder) {
+  if (!recorder || typeof recorder !== 'object' || !Array.isArray(recorder.commands)) {
+    activeReplayRecorder = null;
+    return null;
+  }
+  activeReplayRecorder = recorder;
+  return activeReplayRecorder;
+}
+
+/**
+ * Detach and return the currently active replay recorder (or `null`).
+ */
+export function detachReplayRecorder() {
+  const prev = activeReplayRecorder;
+  activeReplayRecorder = null;
+  return prev;
+}
+
+/**
+ * Return the currently active replay recorder (or `null`).
+ */
+export function getActiveReplayRecorder() {
+  return activeReplayRecorder;
+}
+
 function cloneArgs(args) {
   if (args === undefined || args === null) return null;
   if (typeof args !== 'object') return args;
@@ -169,6 +201,88 @@ export function deserializeReplay(json) {
     commands,
     checksums,
     truncated: Boolean(parsed.truncated),
+  };
+}
+
+/**
+ * Alias for `deserializeReplay(json)`: parse and validate a serialized replay JSON string.
+ * @param {string} json
+ */
+export function parseReplay(json) {
+  return deserializeReplay(json);
+}
+
+function normalizeChecksum(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value >>> 0;
+  if (typeof value === 'string') return value;
+  return value ?? null;
+}
+
+function lookupExpectedChecksum(expectedByTick, tick) {
+  if (!expectedByTick) return { found: false, value: null };
+  if (expectedByTick instanceof Map) {
+    return expectedByTick.has(tick)
+      ? { found: true, value: expectedByTick.get(tick) }
+      : { found: false, value: null };
+  }
+  if (Array.isArray(expectedByTick)) {
+    for (let i = 0; i < expectedByTick.length; i++) {
+      const e = expectedByTick[i];
+      if (Array.isArray(e) && (e[0] | 0) === tick) return { found: true, value: e[1] };
+      if (e && typeof e === 'object' && Number.isInteger(e.t) && e.t === tick) {
+        return { found: true, value: e.h };
+      }
+    }
+    return { found: false, value: null };
+  }
+  if (typeof expectedByTick === 'object') {
+    if (Object.prototype.hasOwnProperty.call(expectedByTick, tick)) {
+      return { found: true, value: expectedByTick[tick] };
+    }
+    const key = String(tick);
+    if (Object.prototype.hasOwnProperty.call(expectedByTick, key)) {
+      return { found: true, value: expectedByTick[key] };
+    }
+  }
+  return { found: false, value: null };
+}
+
+/**
+ * Verify a replay's recorded checksum checkpoints against expected checksums keyed by tick.
+ * Accepts a `Map`, plain object `{ [tick]: checksum }`, or array of `{ t, h }` / `[tick, checksum]`.
+ *
+ * @param {{ checksums?: Array<{ t: number, h: number|string }> }} replay
+ * @param {Map<number, number|string>|Record<string, number|string>|Array<any>} expectedByTick
+ * @returns {{ ok: boolean, checked: number, matched: number, missing: number, mismatches: Array<{ tick: number, recorded: any, expected: any }> }}
+ */
+export function verifyReplayChecksums(replay, expectedByTick) {
+  const checksums = Array.isArray(replay?.checksums) ? replay.checksums : [];
+  let checked = 0;
+  let matched = 0;
+  let missing = 0;
+  const mismatches = [];
+
+  for (let i = 0; i < checksums.length; i++) {
+    const cp = checksums[i];
+    if (!cp || !Number.isInteger(cp.t)) continue;
+    const hit = lookupExpectedChecksum(expectedByTick, cp.t);
+    if (!hit.found) {
+      missing++;
+      continue;
+    }
+    checked++;
+    const recorded = normalizeChecksum(cp.h);
+    const expected = normalizeChecksum(hit.value);
+    if (recorded === expected) matched++;
+    else mismatches.push({ tick: cp.t, recorded, expected });
+  }
+
+  return {
+    ok: mismatches.length === 0,
+    checked,
+    matched,
+    missing,
+    mismatches,
   };
 }
 

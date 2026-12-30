@@ -126,7 +126,16 @@ export function installMultiplayerInterceptor(app) {
         if (dryRes && typeof dryRes.cost === 'number') dryCost = dryRes.cost;
       }
 
-      mp.submitCommand(name, cloneArgs(args), app.localCompanyId ?? null);
+      const submitted = cloneArgs(args);
+      // Selection is local UI state; peers must receive the sender's exact targets.
+      if (name === 'civSetStance' || name === 'civSetFormation') {
+        const first = submitted[0];
+        if (first == null) submitted[0] = [...(this.state?.civSelectedUnitIds ?? [])];
+        else if (isPlainObject(first) && first.unitIds == null) {
+          submitted[0] = { ...first, unitIds: [...(this.state?.civSelectedUnitIds ?? [])] };
+        }
+      }
+      mp.submitCommand(name, submitted, app.localCompanyId ?? null);
       return { ok: true, pending: true, cost: dryCost };
     };
 

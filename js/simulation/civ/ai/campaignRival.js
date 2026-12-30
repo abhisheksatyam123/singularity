@@ -44,9 +44,20 @@ import {
   assignResidentToHut,
   trainCivUnit,
   issueUnitOrder,
+  canGarrisonInBuilding,
+  ungarrisonBuilding,
   startCivResearch,
   advanceCivEra,
 } from '../units/civUnits.js';
+import {
+  AI_TACTIC_ACTIONS,
+  AI_TACTIC_STATES,
+  createAiTacticsState,
+  stepAiTactics,
+  selectAiAttackTarget,
+  serializeAiTactics,
+  deserializeAiTactics,
+} from './aiTactics.js';
 import { findCivUnitPath } from '../units/civPathfinder.js';
 import { getFactionStorageCapacity, getStorageRoom } from '../economy/civStorage.js';
 import { findNearestResource } from '../economy/civGathering.js';
@@ -560,6 +571,7 @@ function createInitialAiState(strategyId, difficultyId) {
     lastTameAttemptTick: -99999,
     lastFarmAttemptTick: -99999,
     unitProgress: {},
+    tactics: serializeAiTactics(createAiTacticsState()),
   };
 }
 
@@ -583,6 +595,11 @@ function ensureAiState(state, faction, options = {}) {
   }
   if (!faction.aiState.unitProgress || typeof faction.aiState.unitProgress !== 'object') {
     faction.aiState.unitProgress = {};
+  }
+  if (!faction.aiState.tactics || typeof faction.aiState.tactics !== 'object') {
+    faction.aiState.tactics = serializeAiTactics(createAiTacticsState());
+  } else {
+    faction.aiState.tactics = serializeAiTactics(deserializeAiTactics(faction.aiState.tactics));
   }
   return faction.aiState;
 }
@@ -1436,10 +1453,77 @@ function runScouting(state, faction, aiState, capX, capY, military, villagers, d
   aiState.lastScoutTick = nowTick;
 }
 
-function runCombatTactics(state, faction, aiState, capX, capY, military, diff, nowTick) {
-  if (!military.length) return;
+/** Share of a wave's peak size at which the survivors turn back. */
+const CAMPAIGN_WAVE_RETREAT_RATIO = 0.45;
 
-  const retreatSet = new Set(aiState.retreatingUnitIds || []);
+function hasHostileNear(state, faction, hostileUnits, x, y) {
+  if (x == null || y == null) return false;
+  if (hostileUnits.some((u) => Math.hypot(u.x - x, u.y - y) <= 8)) return true;
+  return (state.civBuildings || []).some((b) => b && (Number(b.hp) || 0) > 0 && b.factionId !== faction.id
+    && areFactionsHostile(state, faction.id, b.factionId)
+    && Math.hypot(b.x + (b.w || 2) * 0.5 - x, b.y + (b.h || 2) * 0.5 - y) <= 4);
+}
+
+function findFactionCivicCenter(state, factionId) {
+  const list = state.civBuildings || [];
+  for (let i = 0; i < list.length; i++) {
+    const b = list[i];
+    if (b && b.factionId === factionId && b.typeId === 'civic_center' && (Number(b.hp) || 0) > 0) {
+      return b;
+    }
+  }
+  return null;
+}
+
+function selectCampaignAttackTarget(state, faction, aiState, capX, capY, ownUnits, diff) {
+  const sighted = aiState.lastSightedTarget;
+  if (!sighted) return null;
+  const candidates = [];
+  const buildings = state.civBuildings || [];
+  const sightR2 = diff.sightRadius * diff.sightRadius;
+  const nearSightedR2 = 18 * 18;
+  for (let i = 0; i < buildings.length; i++) {
+    const b = buildings[i];
+    if (
+      !b ||
+      (Number(b.hp) || 0) <= 0 ||
+      b.factionId === faction.id ||
+      !areFactionsHostile(state, faction.id, b.factionId)
+    ) {
+      continue;
+    }
+    const bDef = CIV_BUILDING_BY_ID[b.typeId];
+    const bw = Number(b.w) || Number(bDef?.footprint?.w) || 2;
+    const bh = Number(b.h) || Number(bDef?.footprint?.h) || 2;
+    const bx = (Number(b.x) || 0) + bw * 0.5;
+    const by = (Number(b.y) || 0) + bh * 0.5;
+    let known = (bx - sighted.x) ** 2 + (by - sighted.y) ** 2 <= nearSightedR2;
+    if (!known) {
+      for (let j = 0; j < ownUnits.length; j++) {
+        const u = ownUnits[j];
+        if ((bx - u.x) ** 2 + (by - u.y) ** 2 <= sightR2) { known = true; break; }
+      }
+    }
+    if (!known) continue;
+    const atk = Number(b.attack ?? bDef?.attack) || 0;
+    candidates.push({
+      id: b.id,
+      x: bx,
+      y: by,
+      type: b.typeId,
+      category: bDef?.category || '',
+      hp: Number(b.hp) || 0,
+      maxHp: Number(b.maxHp ?? bDef?.hp) || 100,
+      defense: atk * 0.5,
+      strength: atk,
+      fortified: bDef?.category === 'defense' || b.fortified === true,
+    });
+  }
+  const picked = selectAiAttackTarget(candidates, capX, capY);
+  return picked || { x: sighted.x, y: sighted.y };
+}
+
+function runCombatTactics(state, faction, aiState, capX, capY, military, diff, nowTick) {
   const homeRadiusSq = diff.defendHomeRadius * diff.defendHomeRadius;
   const rawRegX = capX + 1.5 + (aiState.lastSightedTarget ? Math.sign(aiState.lastSightedTarget.x - capX) * 4 : 4);
   const rawRegY = capY + 1.5 + (aiState.lastSightedTarget ? Math.sign(aiState.lastSightedTarget.y - capY) * 4 : 0);
@@ -1449,17 +1533,47 @@ function runCombatTactics(state, faction, aiState, capX, capY, military, diff, n
 
   let threat = null;
   let bestThreatD2 = Infinity;
+  let homeEnemyPow = 0;
+  let homeEnemyCount = 0;
   const hostileUnits = (state.civUnits || []).filter(
     (u) => u && u.action !== 'dead' && (Number(u.hp) || 0) > 0 && u.factionId !== faction.id && areFactionsHostile(state, faction.id, u.factionId),
   );
   for (const e of hostileUnits) {
     const d2 = (e.x - capX) ** 2 + (e.y - capY) ** 2;
-    if (d2 <= homeRadiusSq && d2 < bestThreatD2) {
-      bestThreatD2 = d2;
-      threat = e;
+    if (d2 <= homeRadiusSq) {
+      homeEnemyCount++;
+      homeEnemyPow += unitStrength(e);
+      if (d2 < bestThreatD2) {
+        bestThreatD2 = d2;
+        threat = e;
+      }
     }
   }
 
+  const alertX = threat ? threat.x : null;
+  const alertY = threat ? threat.y : null;
+  // Only saved state may drive this (`_civAttackAlerts` is non-enumerable and lost on reload).
+  const underAttack = Boolean(threat);
+
+  const civicCenter = findFactionCivicCenter(state, faction.id);
+  const minArmy = Math.max(1, (diff.minAttackSquadSize || 4) + (diff.homeGuard || 0));
+  const avgOwnStrength = military.length > 0
+    ? Math.max(1, military.reduce((s, u) => s + unitStrength(u), 0) / military.length)
+    : 6;
+  const normEnemyStrength = underAttack
+    ? Math.max(homeEnemyCount > 0 ? homeEnemyPow / avgOwnStrength : 1, 0)
+    : 0;
+  const maxStagingTicks = Math.max(60, Math.min(240, Math.floor((diff.waveRestTicks || 12000) * 0.02)));
+  const retreatCooldownTicks = Math.max(120, Math.min(600, Math.floor((diff.waveRestTicks || 12000) * 0.05)));
+
+  if (!military.length && !underAttack) {
+    if (civicCenter?.garrisonIds?.length > 0) ungarrisonBuilding(state, civicCenter);
+    return;
+  }
+
+  const tacticsIn = deserializeAiTactics(aiState.tactics);
+
+  const retreatSet = new Set(aiState.retreatingUnitIds || []);
   const nextRetreat = [];
   for (const u of military) {
     const def = CIV_UNIT_BY_ID[u.typeId];
@@ -1487,14 +1601,56 @@ function runCombatTactics(state, faction, aiState, capX, capY, military, diff, n
     }
   }
 
+  const applyGarrisonPolicy = (shouldGarrison) => {
+    if (shouldGarrison && civicCenter?.completed) {
+      const cx = (Number(civicCenter.x) || 0) + (Number(civicCenter.w) || 2) * 0.5;
+      const cy = (Number(civicCenter.y) || 0) + (Number(civicCenter.h) || 2) * 0.5;
+      const units = state.civUnits || [];
+      for (let i = 0; i < units.length; i++) {
+        const v = units[i];
+        if (!v || v.factionId !== faction.id || v.typeId !== 'villager') continue;
+        if (!canReassignVillager(v) || !canGarrisonInBuilding(state, v, civicCenter)) continue;
+        if (Math.hypot((Number(v.x) || 0) - cx, (Number(v.y) || 0) - cy) <= 14) {
+          issueUnitOrder(state, [v.id], { type: 'garrison', buildingId: civicCenter.id });
+        }
+      }
+    } else if (!underAttack && Array.isArray(civicCenter?.garrisonIds) && civicCenter.garrisonIds.length > 0) {
+      ungarrisonBuilding(state, civicCenter);
+    }
+  };
+
   // Defend home takes highest priority (does NOT count as firstAttackTick).
-  if (threat) {
-    const defenders = military.filter((u) => !nowRetreating.has(u.id) && u.insideBuildingId == null);
-    if (defenders.length > 0) {
-      issueUnitOrder(state, defenders.map((u) => u.id), { type: 'attack_move', x: threat.x, y: threat.y });
+  if (underAttack) {
+    const defendDecision = stepAiTactics(tacticsIn, {
+      tick: nowTick,
+      armyCount: military.filter((u) => !nowRetreating.has(u.id)).length,
+      minArmy: 1, // garrison according to the size of the threat, not raid readiness
+      retreatRatio: CAMPAIGN_WAVE_RETREAT_RATIO,
+      rallyX: regroupX,
+      rallyY: regroupY,
+      targetX: null,
+      targetY: null,
+      underAttack: true,
+      alertX,
+      alertY,
+      enemyStrength: normEnemyStrength,
+      homeX: capX,
+      homeY: capY,
+      maxStagingTicks,
+      retreatCooldownTicks,
+    });
+    aiState.tactics = serializeAiTactics(defendDecision.nextState);
+    applyGarrisonPolicy(defendDecision.shouldGarrisonVillagers);
+    if (defendDecision.shouldPullDefenders && alertX != null && alertY != null) {
+      const defenders = military.filter((u) => !nowRetreating.has(u.id) && u.insideBuildingId == null);
+      if (defenders.length > 0) {
+        issueUnitOrder(state, defenders.map((u) => u.id), { type: 'attack_move', x: alertX, y: alertY });
+      }
     }
     return;
   }
+
+  applyGarrisonPolicy(false);
 
   // Retreat if an attacking squad away from home is heavily outnumbered.
   const attackersAway = military.filter(
@@ -1516,6 +1672,16 @@ function runCombatTactics(state, faction, aiState, capX, capY, military, diff, n
       }
       issueUnitOrder(state, attackersAway.map((u) => u.id), { type: 'move', x: regroupX, y: regroupY });
       aiState.waveState = 'regroup';
+      aiState.tactics = serializeAiTactics(createAiTacticsState({
+        ...tacticsIn,
+        prevState: tacticsIn.state,
+        state: AI_TACTIC_STATES.RETREATING,
+        enteredAtTick: nowTick,
+        lastTick: nowTick,
+        lastRetreatTick: nowTick,
+        rallyX: regroupX,
+        rallyY: regroupY,
+      }));
       return;
     }
   }
@@ -1527,8 +1693,52 @@ function runCombatTactics(state, faction, aiState, capX, capY, military, diff, n
   const enemy = (state.civFactions || []).find((f) => f?.id === aiState.lastSightedTarget?.factionId);
   const rest = diff.waveRestTicks * (enemy && (Number(enemy.eraIndex) || 0) < (Number(faction.eraIndex) || 0) ? 2 : 1);
   const resting = aiState.lastWaveTick != null && nowTick - aiState.lastWaveTick < rest;
+  const canLaunch = !aiState.defendOnly && !resting && nowTick >= diff.minFirstAttackTick && Boolean(aiState.lastSightedTarget);
+  // A running wave keeps its target while something hostile is still there; a new one needs a full squad.
+  const attacking = tacticsIn.state === AI_TACTIC_STATES.ATTACKING;
+  let chosenTarget = null;
+  if (attacking) {
+    if (hasHostileNear(state, faction, hostileUnits, tacticsIn.targetX, tacticsIn.targetY)) {
+      chosenTarget = { x: tacticsIn.targetX, y: tacticsIn.targetY };
+    }
+  } else if (canLaunch && ready.length >= minArmy) {
+    chosenTarget = selectCampaignAttackTarget(state, faction, aiState, capX, capY, military, diff);
+  }
+  const alive = military.filter((u) => !nowRetreating.has(u.id) && u.insideBuildingId == null);
+
+  const tacticsDecision = stepAiTactics(tacticsIn, {
+    tick: nowTick,
+    armyCount: attacking ? alive.length : ready.length,
+    minArmy,
+    readinessMultiplier: 1,
+    retreatRatio: CAMPAIGN_WAVE_RETREAT_RATIO,
+    rallyX: regroupX,
+    rallyY: regroupY,
+    targetX: chosenTarget ? chosenTarget.x : null,
+    targetY: chosenTarget ? chosenTarget.y : null,
+    underAttack: false,
+    alertX: null,
+    alertY: null,
+    enemyStrength: 0,
+    homeX: capX,
+    homeY: capY,
+    maxStagingTicks,
+    retreatCooldownTicks,
+  });
+  aiState.tactics = serializeAiTactics(tacticsDecision.nextState);
+
+  // Heavy losses: bring the rest of the wave home.
+  if (tacticsDecision.action === AI_TACTIC_ACTIONS.RETREAT) {
+    const away = alive.filter((u) => Math.hypot(u.x - capX, u.y - capY) > diff.defendHomeRadius);
+    if (attacking && away.length > 0) {
+      issueUnitOrder(state, away.map((u) => u.id), { type: 'move', x: regroupX, y: regroupY });
+      aiState.waveState = 'regroup';
+      return;
+    }
+  }
+
   const farIdle = ready.filter((u) => Math.hypot(u.x - regroupX, u.y - regroupY) > diff.regroupRadius + 3);
-  if (farIdle.length > 0 && (ready.length < diff.minAttackSquadSize || resting)) {
+  if (farIdle.length > 0 && (ready.length < diff.minAttackSquadSize || resting || tacticsDecision.action === AI_TACTIC_ACTIONS.STAGE)) {
     issueUnitOrder(state, farIdle.map((u) => u.id), { type: 'move', x: regroupX, y: regroupY });
     return;
   }
@@ -1536,16 +1746,17 @@ function runCombatTactics(state, faction, aiState, capX, capY, military, diff, n
   // Launch coordinated attack only after min defence time AND sighting an enemy AND squad ready.
   // A home guard stays back, so a lost wave does not leave the town open.
   if (
-    !aiState.defendOnly &&
-    !resting &&
-    nowTick >= diff.minFirstAttackTick &&
-    aiState.lastSightedTarget &&
-    ready.length >= diff.minAttackSquadSize + diff.homeGuard
+    canLaunch &&
+    chosenTarget &&
+    tacticsDecision.action === AI_TACTIC_ACTIONS.ATTACK &&
+    tacticsDecision.targetX != null &&
+    tacticsDecision.targetY != null &&
+    ready.length >= minArmy
   ) {
     issueUnitOrder(state, ready.slice(diff.homeGuard).map((u) => u.id), {
       type: 'attack_move',
-      x: aiState.lastSightedTarget.x,
-      y: aiState.lastSightedTarget.y,
+      x: tacticsDecision.targetX,
+      y: tacticsDecision.targetY,
     });
     if (aiState.firstAttackTick == null) aiState.firstAttackTick = nowTick;
     aiState.lastWaveTick = nowTick;

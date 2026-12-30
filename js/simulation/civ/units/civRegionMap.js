@@ -86,9 +86,193 @@ export function createRegionMap(domain) {
     blocked: new Uint8Array(0),
     /** Terrain walkability mask (1 = passable terrain ignoring buildings, 0 = water/unwalkable). */
     terrainWalkable: new Uint8Array(0),
+    /** Number of compact local components inside each chunk (`cy * chunksW + cx`). */
+    chunkLocalCounts: new Uint16Array(0),
+    /** Prefix-summed starting global node ID per chunk (`cy * chunksW + cx`). */
+    chunkGlobalOffsets: new Int32Array(0),
+    /** Set of dirty flat chunk indices pending incremental rebuild. */
+    dirtyChunks: new Set(),
     /** Number of global connected components built. */
     componentCount: 0,
   };
+}
+
+function buildChunkLocal(rmap, state, cx, cy, isNaval, width, height, tiles, buildings) {
+  const x0 = cx * REGION_CHUNK_SIZE;
+  const y0 = cy * REGION_CHUNK_SIZE;
+  const x1 = Math.min(width, x0 + REGION_CHUNK_SIZE);
+  const y1 = Math.min(height, y0 + REGION_CHUNK_SIZE);
+  const { localRegion, blocked, terrainWalkable } = rmap;
+
+  // Clear only this chunk's tile rect.
+  for (let ty = y0; ty < y1; ty++) {
+    const row = ty * width;
+    for (let tx = x0; tx < x1; tx++) {
+      const idx = row + tx;
+      localRegion[idx] = 0;
+      blocked[idx] = 0;
+      terrainWalkable[idx] = 0;
+    }
+  }
+
+  // Stamp non-gate solid buildings intersecting this chunk.
+  if (!isNaval && Array.isArray(buildings)) {
+    for (let i = 0; i < buildings.length; i++) {
+      const b = buildings[i];
+      if (!b || b.committed === false || (Number(b.hp) || 0) <= 0) continue;
+      if (isGateBuilding(b)) continue;
+      const bx = Math.max(0, Math.floor(Number(b.x) || 0));
+      const by = Math.max(0, Math.floor(Number(b.y) || 0));
+      const bw = Math.max(1, Math.floor(Number(b.w) || 1));
+      const bh = Math.max(1, Math.floor(Number(b.h) || 1));
+      const ex = Math.min(width, bx + bw);
+      const ey = Math.min(height, by + bh);
+      if (bx >= x1 || ex <= x0 || by >= y1 || ey <= y0) continue;
+      const sx = bx > x0 ? bx : x0;
+      const sy = by > y0 ? by : y0;
+      const fx = ex < x1 ? ex : x1;
+      const fy = ey < y1 ? ey : y1;
+      for (let ty = sy; ty < fy; ty++) {
+        const row = ty * width;
+        for (let tx = sx; tx < fx; tx++) blocked[row + tx] = 1;
+      }
+    }
+  }
+
+  // Local 4-way connected passable regions (matches non-corner-cutting 8-way connectivity).
+  const maxLocal = (x1 - x0) * (y1 - y0) + 1;
+  ufReset(maxLocal);
+  let nextLocal = 1;
+
+  for (let ty = y0; ty < y1; ty++) {
+    const row = ty * width;
+    for (let tx = x0; tx < x1; tx++) {
+      const idx = row + tx;
+      const tile = tiles[idx];
+      if (!tile) continue;
+      const wet = isWetTileValue(tile);
+      const terrainOk = isNaval ? wet : (!wet || hasSplineBridgeAt(state, tx + 0.5, ty + 0.5, 1.6));
+      if (!terrainOk) continue;
+      terrainWalkable[idx] = 1;
+      if (blocked[idx]) continue;
+
+      const left = tx > x0 ? localRegion[idx - 1] : 0;
+      const up = ty > y0 ? localRegion[idx - width] : 0;
+      if (left && up) {
+        localRegion[idx] = ufUnion(left, up);
+      } else if (left) {
+        localRegion[idx] = left;
+      } else if (up) {
+        localRegion[idx] = up;
+      } else {
+        localRegion[idx] = nextLocal++;
+      }
+    }
+  }
+
+  // Compact local region roots into contiguous IDs 1..chunkLocalCount.
+  const localMap = new Uint16Array(nextLocal);
+  let chunkLocalCount = 0;
+  for (let l = 1; l < nextLocal; l++) {
+    const r = ufFind(l);
+    if (localMap[r] === 0) {
+      localMap[r] = ++chunkLocalCount;
+    }
+    localMap[l] = localMap[r];
+  }
+  for (let ty = y0; ty < y1; ty++) {
+    const row = ty * width;
+    for (let tx = x0; tx < x1; tx++) {
+      const idx = row + tx;
+      const lr = localRegion[idx];
+      if (lr > 0) {
+        localRegion[idx] = localMap[lr];
+      }
+    }
+  }
+
+  rmap.chunkLocalCounts[cy * rmap.chunksW + cx] = chunkLocalCount;
+}
+
+function stitchGlobalRegions(rmap, width, height) {
+  const chunksW = rmap.chunksW;
+  const chunksH = rmap.chunksH;
+  const size = width * height;
+  const { globalRegion, localRegion, chunkLocalCounts, chunkGlobalOffsets } = rmap;
+
+  // Canonical prefix sum of local region counts starting at node ID 1 (0 = impassable).
+  let nextGlobalNode = 1;
+  const totalChunks = chunksW * chunksH;
+  for (let c = 0; c < totalChunks; c++) {
+    chunkGlobalOffsets[c] = nextGlobalNode;
+    nextGlobalNode += chunkLocalCounts[c];
+  }
+
+  // Pass 2: stitch adjacent chunk borders in the global union-find.
+  ufReset(nextGlobalNode);
+  for (let cy = 0; cy < chunksH; cy++) {
+    const y0 = cy * REGION_CHUNK_SIZE;
+    const y1 = Math.min(height, y0 + REGION_CHUNK_SIZE);
+    for (let cx = 0; cx < chunksW; cx++) {
+      const x0 = cx * REGION_CHUNK_SIZE;
+      const x1 = Math.min(width, x0 + REGION_CHUNK_SIZE);
+      const offA = chunkGlobalOffsets[cy * chunksW + cx] - 1;
+
+      // Right border (x1 - 1) vs (x1)
+      if (x1 < width) {
+        const tx = x1 - 1;
+        const offR = chunkGlobalOffsets[cy * chunksW + cx + 1] - 1;
+        for (let ty = y0; ty < y1; ty++) {
+          const row = ty * width;
+          const la = localRegion[row + tx];
+          const lb = localRegion[row + x1];
+          if (la && lb) ufUnion(offA + la, offR + lb);
+        }
+      }
+      // Bottom border (y1 - 1) vs (y1)
+      if (y1 < height) {
+        const rowA = (y1 - 1) * width;
+        const rowB = y1 * width;
+        const offD = chunkGlobalOffsets[(cy + 1) * chunksW + cx] - 1;
+        for (let tx = x0; tx < x1; tx++) {
+          const la = localRegion[rowA + tx];
+          const lb = localRegion[rowB + tx];
+          if (la && lb) ufUnion(offA + la, offD + lb);
+        }
+      }
+    }
+  }
+
+  // Pass 3: flatten global region IDs to compact 1..K component IDs.
+  const globalMap = new Int32Array(nextGlobalNode);
+  let compCount = 0;
+  for (let g = 1; g < nextGlobalNode; g++) {
+    const r = ufFind(g);
+    if (globalMap[r] === 0) globalMap[r] = ++compCount;
+    globalMap[g] = globalMap[r];
+  }
+
+  globalRegion.fill(0, 0, size);
+  for (let cy = 0; cy < chunksH; cy++) {
+    const y0 = cy * REGION_CHUNK_SIZE;
+    const y1 = Math.min(height, y0 + REGION_CHUNK_SIZE);
+    for (let cx = 0; cx < chunksW; cx++) {
+      const x0 = cx * REGION_CHUNK_SIZE;
+      const x1 = Math.min(width, x0 + REGION_CHUNK_SIZE);
+      const off = chunkGlobalOffsets[cy * chunksW + cx] - 1;
+      for (let ty = y0; ty < y1; ty++) {
+        const row = ty * width;
+        for (let tx = x0; tx < x1; tx++) {
+          const idx = row + tx;
+          const lr = localRegion[idx];
+          if (lr > 0) {
+            globalRegion[idx] = globalMap[off + lr];
+          }
+        }
+      }
+    }
+  }
+  rmap.componentCount = compCount;
 }
 
 /**
@@ -106,13 +290,18 @@ export function rebuildRegionMap(rmap, state, version = 0) {
   const width = Number.isInteger(map?.width) ? map.width : 0;
   const height = Number.isInteger(map?.height) ? map.height : 0;
   const size = width * height;
+  const chunksW = width > 0 ? Math.ceil(width / REGION_CHUNK_SIZE) : 0;
+  const chunksH = height > 0 ? Math.ceil(height / REGION_CHUNK_SIZE) : 0;
+  const totalChunks = chunksW * chunksH;
 
   rmap.width = width;
   rmap.height = height;
   rmap.version = version;
-  rmap.chunksW = width > 0 ? Math.ceil(width / REGION_CHUNK_SIZE) : 0;
-  rmap.chunksH = height > 0 ? Math.ceil(height / REGION_CHUNK_SIZE) : 0;
+  rmap.chunksW = chunksW;
+  rmap.chunksH = chunksH;
   rmap.componentCount = 0;
+  if (!(rmap.dirtyChunks instanceof Set)) rmap.dirtyChunks = new Set();
+  rmap.dirtyChunks.clear();
 
   if (!Array.isArray(tiles) || size <= 0 || tiles.length < size) {
     return rmap;
@@ -124,15 +313,23 @@ export function rebuildRegionMap(rmap, state, version = 0) {
     rmap.blocked = new Uint8Array(size);
     rmap.terrainWalkable = new Uint8Array(size);
   }
-  const { globalRegion, localRegion, blocked, terrainWalkable } = rmap;
-  globalRegion.fill(0, 0, size);
-  localRegion.fill(0, 0, size);
-  blocked.fill(0, 0, size);
-  terrainWalkable.fill(0, 0, size);
+  if (!rmap.chunkLocalCounts || rmap.chunkLocalCounts.length < totalChunks) {
+    rmap.chunkLocalCounts = new Uint16Array(totalChunks);
+    rmap.chunkGlobalOffsets = new Int32Array(totalChunks);
+  }
+
+  rmap.globalRegion.fill(0, 0, size);
+  rmap.localRegion.fill(0, 0, size);
+  rmap.blocked.fill(0, 0, size);
+  rmap.terrainWalkable.fill(0, 0, size);
+  rmap.chunkLocalCounts.fill(0, 0, totalChunks);
 
   const isNaval = rmap.domain === 'naval';
-  if (!isNaval && Array.isArray(state.civBuildings)) {
-    const buildings = state.civBuildings;
+  const buildings = !isNaval ? state.civBuildings : null;
+
+  // Pass 1: build per-chunk blocked/terrainWalkable/localRegion using a single building pass.
+  if (!isNaval && Array.isArray(buildings)) {
+    const { blocked } = rmap;
     for (let i = 0; i < buildings.length; i++) {
       const b = buildings[i];
       if (!b || b.committed === false || (Number(b.hp) || 0) <= 0) continue;
@@ -150,21 +347,13 @@ export function rebuildRegionMap(rmap, state, version = 0) {
     }
   }
 
-  // Pass 1: 4-way connected passable local regions per chunk (conservative: matches 8-way without corner cutting).
-  // Note: 8-way non-corner-cutting moves can NEVER jump diagonally across two blocked orthogonal tiles,
-  // so 4-way connectivity is identical to non-corner-cutting 8-way connectivity!
-  const chunksW = rmap.chunksW;
-  const chunksH = rmap.chunksH;
-  let nextGlobalNode = 1; // 0 reserved for impassable
-
+  const { localRegion, blocked, terrainWalkable, chunkLocalCounts } = rmap;
   for (let cy = 0; cy < chunksH; cy++) {
     const y0 = cy * REGION_CHUNK_SIZE;
     const y1 = Math.min(height, y0 + REGION_CHUNK_SIZE);
     for (let cx = 0; cx < chunksW; cx++) {
       const x0 = cx * REGION_CHUNK_SIZE;
       const x1 = Math.min(width, x0 + REGION_CHUNK_SIZE);
-
-      // Local union-find ids start at 1 inside the chunk.
       const maxLocal = (x1 - x0) * (y1 - y0) + 1;
       ufReset(maxLocal);
       let nextLocal = 1;
@@ -195,14 +384,11 @@ export function rebuildRegionMap(rmap, state, version = 0) {
         }
       }
 
-      // Compact local region roots into contiguous IDs and allocate global node IDs.
       const localMap = new Uint16Array(nextLocal);
       let chunkLocalCount = 0;
       for (let l = 1; l < nextLocal; l++) {
         const r = ufFind(l);
-        if (localMap[r] === 0) {
-          localMap[r] = ++chunkLocalCount;
-        }
+        if (localMap[r] === 0) localMap[r] = ++chunkLocalCount;
         localMap[l] = localMap[r];
       }
       for (let ty = y0; ty < y1; ty++) {
@@ -210,61 +396,103 @@ export function rebuildRegionMap(rmap, state, version = 0) {
         for (let tx = x0; tx < x1; tx++) {
           const idx = row + tx;
           const lr = localRegion[idx];
-          if (lr > 0) {
-            const compact = localMap[lr];
-            localRegion[idx] = compact;
-            globalRegion[idx] = nextGlobalNode + compact - 1;
-          }
+          if (lr > 0) localRegion[idx] = localMap[lr];
         }
       }
-      nextGlobalNode += chunkLocalCount;
+      chunkLocalCounts[cy * chunksW + cx] = chunkLocalCount;
     }
   }
 
-  // Pass 2: stitch adjacent chunk borders in the global union-find.
-  ufReset(nextGlobalNode);
-  for (let cy = 0; cy < chunksH; cy++) {
-    const y0 = cy * REGION_CHUNK_SIZE;
-    const y1 = Math.min(height, y0 + REGION_CHUNK_SIZE);
-    for (let cx = 0; cx < chunksW; cx++) {
-      const x0 = cx * REGION_CHUNK_SIZE;
-      const x1 = Math.min(width, x0 + REGION_CHUNK_SIZE);
+  stitchGlobalRegions(rmap, width, height);
+  return rmap;
+}
 
-      // Right border (x1 - 1) vs (x1)
-      if (x1 < width) {
-        const tx = x1 - 1;
-        for (let ty = y0; ty < y1; ty++) {
-          const a = globalRegion[ty * width + tx];
-          const b = globalRegion[ty * width + x1];
-          if (a && b) ufUnion(a, b);
-        }
-      }
-      // Bottom border (y1 - 1) vs (y1)
-      if (y1 < height) {
-        const rowA = (y1 - 1) * width;
-        const rowB = y1 * width;
-        for (let tx = x0; tx < x1; tx++) {
-          const a = globalRegion[rowA + tx];
-          const b = globalRegion[rowB + tx];
-          if (a && b) ufUnion(a, b);
-        }
-      }
-    }
+/**
+ * Mark the `REGION_CHUNK_SIZE` chunk containing tile `(tx, ty)` dirty on a region map
+ * or on both domain maps attached to `state._civRegionMaps`.
+ * @param {object} stateOrRmap
+ * @param {number} tx
+ * @param {number} ty
+ */
+export function markRegionChunkDirty(stateOrRmap, tx, ty) {
+  if (!stateOrRmap || typeof stateOrRmap !== 'object') return;
+  const cx = Math.floor((Number(tx) || 0) / REGION_CHUNK_SIZE);
+  const cy = Math.floor((Number(ty) || 0) / REGION_CHUNK_SIZE);
+
+  // Direct region map object
+  if ('globalRegion' in stateOrRmap && 'chunksW' in stateOrRmap && 'chunksH' in stateOrRmap) {
+    if (cx < 0 || cy < 0 || cx >= stateOrRmap.chunksW || cy >= stateOrRmap.chunksH) return;
+    if (!(stateOrRmap.dirtyChunks instanceof Set)) stateOrRmap.dirtyChunks = new Set();
+    stateOrRmap.dirtyChunks.add(cy * stateOrRmap.chunksW + cx);
+    return;
   }
 
-  // Pass 3: flatten global region IDs to compact 1..K component IDs.
-  const globalMap = new Int32Array(nextGlobalNode);
-  let compCount = 0;
-  for (let g = 1; g < nextGlobalNode; g++) {
-    const r = ufFind(g);
-    if (globalMap[r] === 0) globalMap[r] = ++compCount;
-    globalMap[g] = globalMap[r];
+  // World state object with cached _civRegionMaps
+  const store = stateOrRmap._civRegionMaps;
+  if (!store || typeof store !== 'object') return;
+  if (store.land) markRegionChunkDirty(store.land, tx, ty);
+  if (store.naval) markRegionChunkDirty(store.naval, tx, ty);
+}
+
+/**
+ * Incrementally rebuild only dirty `REGION_CHUNK_SIZE` chunks and re-stitch global
+ * component IDs. Falls back to full `rebuildRegionMap` when dimensions changed,
+ * no dirty chunks are marked, the map was never built (`version < 0`), or more than
+ * 25% of chunks are dirty.
+ *
+ * Produces bit-for-bit identical `blocked`, `terrainWalkable`, `localRegion`,
+ * `globalRegion`, and `componentCount` as a full `rebuildRegionMap`.
+ *
+ * @param {ReturnType<typeof createRegionMap>} rmap
+ * @param {object} state
+ * @param {number} [version=0]
+ * @returns {ReturnType<typeof createRegionMap>}
+ */
+export function updateDirtyRegionChunks(rmap, state, version = 0) {
+  if (!rmap || typeof rmap !== 'object') return rmap;
+  const map = state?.map;
+  const tiles = map?.tiles;
+  const width = Number.isInteger(map?.width) ? map.width : 0;
+  const height = Number.isInteger(map?.height) ? map.height : 0;
+  const size = width * height;
+  const chunksW = width > 0 ? Math.ceil(width / REGION_CHUNK_SIZE) : 0;
+  const chunksH = height > 0 ? Math.ceil(height / REGION_CHUNK_SIZE) : 0;
+  const totalChunks = chunksW * chunksH;
+
+  if (
+    !Array.isArray(tiles) ||
+    size <= 0 ||
+    tiles.length < size ||
+    rmap.version < 0 ||
+    rmap.width !== width ||
+    rmap.height !== height ||
+    rmap.chunksW !== chunksW ||
+    rmap.chunksH !== chunksH ||
+    rmap.globalRegion.length < size ||
+    !rmap.chunkLocalCounts ||
+    rmap.chunkLocalCounts.length < totalChunks ||
+    !rmap.chunkGlobalOffsets ||
+    rmap.chunkGlobalOffsets.length < totalChunks ||
+    !(rmap.dirtyChunks instanceof Set) ||
+    rmap.dirtyChunks.size === 0 ||
+    rmap.dirtyChunks.size > totalChunks * 0.25
+  ) {
+    return rebuildRegionMap(rmap, state, version);
   }
-  for (let i = 0; i < size; i++) {
-    const g = globalRegion[i];
-    if (g > 0) globalRegion[i] = globalMap[g];
+
+  const isNaval = rmap.domain === 'naval';
+  const buildings = !isNaval ? state.civBuildings : null;
+
+  for (const chunkIdx of rmap.dirtyChunks) {
+    if (chunkIdx < 0 || chunkIdx >= totalChunks) continue;
+    const cy = Math.floor(chunkIdx / chunksW);
+    const cx = chunkIdx - cy * chunksW;
+    buildChunkLocal(rmap, state, cx, cy, isNaval, width, height, tiles, buildings);
   }
-  rmap.componentCount = compCount;
+
+  stitchGlobalRegions(rmap, width, height);
+  rmap.dirtyChunks.clear();
+  rmap.version = version;
   return rmap;
 }
 
@@ -295,7 +523,17 @@ export function ensureRegionMap(state, domain, version = 0) {
     store[domain] = rmap;
   }
   if (rmap.version !== version || rmap.width !== map.width || rmap.height !== map.height) {
-    rebuildRegionMap(rmap, state, version);
+    if (
+      rmap.version >= 0 &&
+      rmap.width === map.width &&
+      rmap.height === map.height &&
+      rmap.dirtyChunks instanceof Set &&
+      rmap.dirtyChunks.size > 0
+    ) {
+      updateDirtyRegionChunks(rmap, state, version);
+    } else {
+      rebuildRegionMap(rmap, state, version);
+    }
   }
   return rmap;
 }
@@ -307,8 +545,14 @@ export function ensureRegionMap(state, domain, version = 0) {
 export function invalidateCivRegionMaps(state) {
   const store = state?._civRegionMaps;
   if (!store) return;
-  if (store.land) store.land.version = -1;
-  if (store.naval) store.naval.version = -1;
+  if (store.land) {
+    store.land.version = -1;
+    if (store.land.dirtyChunks instanceof Set) store.land.dirtyChunks.clear();
+  }
+  if (store.naval) {
+    store.naval.version = -1;
+    if (store.naval.dirtyChunks instanceof Set) store.naval.dirtyChunks.clear();
+  }
 }
 
 /**
@@ -388,31 +632,21 @@ export function findNearestReachableTile(rmap, sx, sy, gx, gy, maxRing = 8) {
     for (let ty = y0; ty <= y1; ty++) {
       const onEdgeY = ty === y0 || ty === y1;
       const row = ty * w;
-      if (onEdgeY) {
-        for (let tx = x0; tx <= x1; tx++) {
-          if (gr[row + tx] === targetRegion) {
-            const dx = tx - gx;
-            const dy = ty - gy;
-            const d2 = dx * dx + dy * dy;
-            if (d2 < bestD2) { bestD2 = d2; bestX = tx; bestY = ty; }
+      for (let tx = x0; tx <= x1; tx++) {
+        if (!onEdgeY && tx !== x0 && tx !== x1) continue;
+        if (gr[row + tx] === targetRegion) {
+          const dx = tx - gx;
+          const dy = ty - gy;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < bestD2) {
+            bestD2 = d2;
+            bestX = tx;
+            bestY = ty;
           }
-        }
-      } else {
-        if (gr[row + x0] === targetRegion) {
-          const dx = x0 - gx;
-          const dy = ty - gy;
-          const d2 = dx * dx + dy * dy;
-          if (d2 < bestD2) { bestD2 = d2; bestX = x0; bestY = ty; }
-        }
-        if (x1 !== x0 && gr[row + x1] === targetRegion) {
-          const dx = x1 - gx;
-          const dy = ty - gy;
-          const d2 = dx * dx + dy * dy;
-          if (d2 < bestD2) { bestD2 = d2; bestX = x1; bestY = ty; }
         }
       }
     }
-    if (bestX >= 0 && bestD2 <= r * r) break;
+    if (bestX >= 0) return { x: bestX, y: bestY };
   }
-  return bestX >= 0 ? { x: bestX, y: bestY } : null;
+  return null;
 }

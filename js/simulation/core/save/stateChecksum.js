@@ -22,9 +22,18 @@ function mixStr(h, s) {
   return h >>> 0;
 }
 
+// Fixed field order preserves fractional coordinates and distinguishes null from zero.
+function mixTactics(h, source, t) {
+  if (t == null) return h; // Legacy factions contribute no additional bytes.
+  return mixStr(h, JSON.stringify([
+    source, t.state, t.prevState, t.enteredAtTick, t.lastTick, t.peakArmy, t.waveCount,
+    t.rallyX, t.rallyY, t.targetX, t.targetY, t.alertX, t.alertY, t.lastAlertTick, t.lastRetreatTick,
+  ]));
+}
+
 /**
  * Deterministic 32-bit FNV-1a checksum of core simulation state (for multiplayer desync detection).
- * Pure integer math, zero allocation, fast enough to run on tick_sync intervals.
+ * Fast enough to run on tick_sync intervals.
  * @param {object} state
  * @returns {number} unsigned 32-bit integer
  */
@@ -373,6 +382,8 @@ export function stateChecksum(state) {
       h = mixInt(h, Number(f.id) || 0);
       h = mixInt(h, Number(f.eraIndex) || 0);
       h = mixInt(h, Number(f.transitDeliveries) || 0);
+      h = mixTactics(h, 'rival', f.tactics);
+      h = mixTactics(h, 'campaign', f.aiState?.tactics);
       const techs = Array.isArray(f.unlockedTechs) ? f.unlockedTechs.slice().sort() : [];
       h = mixInt(h, techs.length);
       for (let t = 0; t < techs.length; t++) {
@@ -676,6 +687,63 @@ export function stateChecksum(state) {
         h = mixInt(h, Math.round((Number(v.x) || 0) * 100));
         h = mixInt(h, Math.round((Number(v.y) || 0) * 100));
         h = mixInt(h, Number(v.totalTrips) || 0);
+      }
+    }
+  }
+
+  if (state.civWarStats && typeof state.civWarStats === 'object') {
+    const wsByFaction = state.civWarStats.byFaction;
+    if (wsByFaction && typeof wsByFaction === 'object') {
+      const wsKeys = Object.keys(wsByFaction).sort();
+      if (wsKeys.length > 0) {
+        h = mixInt(h, wsKeys.length);
+        for (let i = 0; i < wsKeys.length; i++) {
+          const k = wsKeys[i];
+          const e = wsByFaction[k];
+          h = mixStr(h, k);
+          if (!e || typeof e !== 'object') continue;
+          h = mixInt(h, Math.round(Number(e.kills) || 0));
+          h = mixInt(h, Math.round(Number(e.deaths) || 0));
+          h = mixInt(h, Math.round((Number(e.damageDealt) || 0) * 10));
+          h = mixInt(h, Math.round((Number(e.damageTaken) || 0) * 10));
+          h = mixInt(h, Math.round((Number(e.healingDone) || 0) * 10));
+          h = mixInt(h, Math.round((Number(e.attritionBlocked) || 0) * 10));
+          h = mixInt(h, Math.round(Number(e.buildingsCaptured) || 0));
+          if (e.killsByClass && typeof e.killsByClass === 'object') {
+            const kcKeys = Object.keys(e.killsByClass).sort();
+            h = mixInt(h, kcKeys.length);
+            for (let j = 0; j < kcKeys.length; j++) {
+              h = mixStr(h, kcKeys[j]);
+              h = mixInt(h, Math.round(Number(e.killsByClass[kcKeys[j]]) || 0));
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (Array.isArray(state.civTreasures) && state.civTreasures.length > 0) {
+    const ct = state.civTreasures;
+    h = mixInt(h, ct.length);
+    for (let i = 0; i < ct.length; i++) {
+      const tr = ct[i];
+      if (!tr) continue;
+      if (typeof tr.id === 'string') {
+        h = mixStr(h, tr.id);
+      } else {
+        h = mixInt(h, Number(tr.id) || 0);
+      }
+      h = mixInt(h, Math.round((Number(tr.x) || 0) * 100));
+      h = mixInt(h, Math.round((Number(tr.y) || 0) * 100));
+      h = mixInt(h, tr.taken ? 1 : 0);
+      h = mixStr(h, tr.label || '');
+      if (tr.resources && typeof tr.resources === 'object') {
+        const rk = Object.keys(tr.resources).sort();
+        h = mixInt(h, rk.length);
+        for (let j = 0; j < rk.length; j++) {
+          h = mixStr(h, rk[j]);
+          h = mixInt(h, Math.round((Number(tr.resources[rk[j]]) || 0) * 10));
+        }
       }
     }
   }

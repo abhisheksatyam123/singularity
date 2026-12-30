@@ -4,6 +4,7 @@
  */
 
 export { stateChecksum } from './save/stateChecksum.js';
+import { getActiveReplayRecorder, recordReplayCommand } from './save/replayRecorder.js';
 
 /** Build a frozen command metadata record. */
 const meta = (optsIndex, invalidatesIssues = false, supportsDryRun = false) =>
@@ -193,6 +194,8 @@ export const COMMAND_META = Object.freeze({
   civCancelBuilding: meta(-1, false, false),
   civSetAutoQueue: meta(-1, false, false),
   civSetGateMode: meta(-1, false, false),
+  civBarterTrade: meta(-1, false, false),
+  civUngarrison: meta(-1, false, false),
   civTameAnimal: meta(-1, false, false),
   civCultivateFarm: meta(-1, false, false),
   civBreedLivestock: meta(-1, false, false),
@@ -299,7 +302,7 @@ export const HOST_ONLY_COMMANDS = new Set([
  * @param {(company: object) => T} fn
  * @returns {T | { ok: false, error: string }}
  */
-export function withCompanyContext(state, companyId, fn, peerId = undefined) {
+export function withCompanyContext(state, companyId, fn, peerId = undefined, factionId = undefined) {
   const targetId = companyId ?? null;
   const hadActive = Object.prototype.hasOwnProperty.call(state, 'activeCompanyId');
   const prevActive = state.activeCompanyId;
@@ -308,6 +311,8 @@ export function withCompanyContext(state, companyId, fn, peerId = undefined) {
   const prevHost = state._hostCompany;
   const hadPeer = Object.prototype.hasOwnProperty.call(state, '_activePeerId');
   const prevPeer = state._activePeerId;
+  const hadFaction = Object.prototype.hasOwnProperty.call(state, '_activeFactionId');
+  const prevFaction = state._activeFactionId;
 
   let targetCompany = prevCompany;
   if (targetId !== null) {
@@ -326,6 +331,9 @@ export function withCompanyContext(state, companyId, fn, peerId = undefined) {
     if (peerId !== undefined) {
       state._activePeerId = peerId ?? null;
     }
+    if (factionId !== undefined) {
+      state._activeFactionId = factionId ?? null;
+    }
     return fn(targetCompany);
   } finally {
     state.company = prevCompany;
@@ -335,6 +343,8 @@ export function withCompanyContext(state, companyId, fn, peerId = undefined) {
     else delete state._hostCompany;
     if (hadPeer) state._activePeerId = prevPeer;
     else delete state._activePeerId;
+    if (hadFaction) state._activeFactionId = prevFaction;
+    else delete state._activeFactionId;
   }
 }
 
@@ -360,7 +370,7 @@ function stripTrusted(arg) {
  * @param {any} game
  * @param {string} cmd
  * @param {any[]} [args]
- * @param {{ companyId?: number|null, peerId?: string, seq?: number }} [meta]
+ * @param {{ companyId?: number|null, peerId?: string, factionId?: number|null, seq?: number }} [meta]
  */
 export function executeCommand(game, cmd, args = [], meta = {}) {
   if (typeof cmd !== 'string' || !COMMAND_ALLOWLIST.has(cmd)) {
@@ -403,5 +413,7 @@ export function executeCommand(game, cmd, args = [], meta = {}) {
   }
 
   const peerId = meta && meta.peerId !== undefined ? meta.peerId : null;
-  return withCompanyContext(game.state, companyId, () => method.apply(game, callArgs), peerId);
+  const _rec = getActiveReplayRecorder();
+  if (_rec) recordReplayCommand(_rec, game.state?.tick ?? 0, companyId ?? null, cmd, callArgs);
+  return withCompanyContext(game.state, companyId, () => method.apply(game, callArgs), peerId, meta?.factionId);
 }

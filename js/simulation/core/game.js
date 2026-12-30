@@ -117,7 +117,8 @@ import { spawnCampaignRival } from '../civ/ai/campaignRival.js';
 import { cultivateFarmland } from '../civ/economy/civFarming.js';
 import { campaignBuildCost } from '../civ/progression/techGates.js';
 import { breedLivestock, cancelBreedLivestock, orderTameAnimal } from '../civ/economy/civLivestock.js';
-import { getCivFaction, canAffordCost, spendCost, placeCivBuilding, inferGateOrientation, trainCivUnit, cancelCivUnitTraining, issueUnitOrder, setUnitStance, setUnitFormation, startCivResearch, advanceCivEra, setBuildingRally, setBuildingRallyPoint, computeFactionPopStats } from '../civ/units/civUnits.js';
+import { getCivFaction, canAffordCost, spendCost, placeCivBuilding, inferGateOrientation, trainCivUnit, cancelCivUnitTraining, issueUnitOrder, setUnitStance, setUnitFormation, startCivResearch, advanceCivEra, setBuildingRally, setBuildingRallyPoint, computeFactionPopStats, ungarrisonBuilding } from '../civ/units/civUnits.js';
+import { executeBarterTrade } from '../civ/economy/civStorage.js';
 import { initCivDiplomacy, setDiplomacyState, setCivDiplomaticStance, sendCivTribute, executeSpyAction, toggleTradePact } from '../civ/ai/civDiplomacy.js';
 import { evaluateCivVictory } from '../civ/ai/civVictory.js';
 import { isWonderAlreadyBuilt } from '../civ/economy/civWonders.js';
@@ -1212,6 +1213,17 @@ export class Game {
   }
   /** Switch a gate building between 'auto', 'open', and 'locked'. */
   civSetGateMode(buildingId, mode, opts) { return setBuildingGateMode(this.state, buildingId, mode, opts); }
+  /** Execute an atomic market barter trade for a faction. */
+  civBarterTrade(sellRes, buyRes, amount, factionId = 1) { return executeBarterTrade(this.state, factionId, sellRes, buyRes, amount); }
+  /** Eject all garrisoned units from a building around its perimeter. */
+  civUngarrison(buildingId) {
+    const list = this.state?.civBuildings;
+    if (!Array.isArray(list)) return { ok: false, reason: 'no_buildings' };
+    const b = list.find((item) => item && item.id === buildingId);
+    if (!b || (b.hp !== undefined && b.hp <= 0)) return { ok: false, reason: 'building_not_found' };
+    const ejected = ungarrisonBuilding(this.state, b);
+    return { ok: true, buildingId: b.id, ejected };
+  }
   /** Send the nearest of these villagers to tame a wild animal. */
   civTameAnimal(unitIds, animalId, factionId = 1) { return orderTameAnimal(this.state, factionId, unitIds, animalId); }
   /** Turn a cleared tile near home into farmland that villagers can work. */

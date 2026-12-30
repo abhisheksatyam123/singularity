@@ -14,6 +14,7 @@
 
 import { computeSpatial } from './spatial.js';
 import { setAmbientBed, silenceAllAmbientBeds } from './soundEngine.js';
+import { createCivMusicBridge } from './music.js';
 
 /** Hard cap on simultaneous active sample ambience beds (keeps the mix clean & airy). */
 export const MAX_ACTIVE_AMBIENT_BEDS = 6;
@@ -278,24 +279,64 @@ export function sampleCivAmbience(state, cam, timeOfDay = null, weather = null) 
  * Throttled runtime controller that drives `soundEngine.setAmbientBed()` from `sampleCivAmbience()`.
  */
 export class CivAmbienceController {
-  constructor() {
+  /**
+   * @param {{ musicBridge?: ReturnType<typeof createCivMusicBridge>|null, music?: boolean|object }} [opts]
+   */
+  constructor(opts = {}) {
     this._lastAt = -Infinity;
     this._active = new Set();
+    this._musicBridge = opts.musicBridge
+      || (opts.music ? createCivMusicBridge(typeof opts.music === 'object' ? opts.music : {}) : null);
+  }
+
+  setMusicBridge(bridge) {
+    this._musicBridge = bridge || null;
+  }
+
+  getMusicBridge() {
+    return this._musicBridge;
   }
 
   /**
-   * @param {{ state?:any, camera?:any, timeOfDay?:any, weather?:any, muted?:boolean, paused?:boolean, audioCtx?:any }} params
+   * Optional tick hook driving the dynamic civ music bridge (`BattleDetection` + `MusicController`).
+   * Lazily initializes a bridge on first call if none was attached.
+   *
+   * @param {any} state
+   * @param {number|object} [nowMs]
+   * @param {object} [opts]
+   * @returns {string} current music state
+   */
+  updateMusic(state, nowMs, opts) {
+    if (!this._musicBridge) this._musicBridge = createCivMusicBridge();
+    return this._musicBridge.update(state, nowMs, opts);
+  }
+
+  /**
+   * @param {{ state?:any, camera?:any, timeOfDay?:any, weather?:any, muted?:boolean, paused?:boolean, audioCtx?:any, nowMs?:number, damageDelta?:number, playerFactionId?:number, musicBridge?:any }} params
    */
   update(params = {}) {
-    const now = typeof performance !== 'undefined' && typeof performance.now === 'function'
-      ? performance.now()
-      : Date.now();
+    const now = Number.isFinite(params.nowMs)
+      ? params.nowMs
+      : (typeof performance !== 'undefined' && typeof performance.now === 'function'
+        ? performance.now()
+        : Date.now());
+    const bridge = params.musicBridge || this._musicBridge;
     if (params.muted || params.paused) {
       if (this._active.size > 0) {
         silenceAllAmbientBeds(params.audioCtx || null);
         this._active.clear();
       }
+      if (bridge) bridge.silence?.();
       return;
+    }
+    if (bridge) {
+      bridge.update(params.state, {
+        nowMs: params.nowMs,
+        damageDelta: params.damageDelta,
+        playerFactionId: params.playerFactionId,
+        muted: params.muted,
+        paused: params.paused,
+      });
     }
     if (now - this._lastAt < SAMPLE_INTERVAL_MS) return;
     this._lastAt = now;
@@ -318,5 +359,6 @@ export class CivAmbienceController {
   silence(audioCtx = null) {
     silenceAllAmbientBeds(audioCtx);
     this._active.clear();
+    if (this._musicBridge) this._musicBridge.silence?.();
   }
 }

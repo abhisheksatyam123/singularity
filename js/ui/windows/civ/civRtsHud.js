@@ -6,7 +6,9 @@
  * js/ui/hud/civ/ and runs the update order; see js/ui/hud/civ/README.md.
  */
 
-import { createCivMinimap } from './civMinimap.js';
+import { createCivMinimap, pushMinimapFlare } from './civMinimap.js';
+import { focusCameraOnTile } from '../../hud/civ/camera.js';
+import { isMilitaryUnit } from '../../hud/civ/format.js';
 import { createPerfOverlay } from '../../overlays/perfOverlay.js';
 import { closeCivModelViewer, openCivModelViewer } from './civModelViewer.js';
 import { createBuildPanel } from '../../hud/civ/build/buildPanel.js';
@@ -14,7 +16,7 @@ import { createCampaignOrders } from '../../hud/civ/campaignOrders.js';
 import { createChronicle } from '../../hud/civ/chronicle.js';
 import { createCommandBar } from '../../hud/civ/commandBar.js';
 import { createHudContext } from '../../hud/civ/context.js';
-import { HUD_BUILDING_BY_ID } from '../../hud/civ/data.js';
+import { HUD_BUILDING_BY_ID, PLAYER_FACTION_ID } from '../../hud/civ/data.js';
 import { createEscapeHandler } from '../../hud/civ/escapeKey.js';
 import { createHeadlessHud } from '../../hud/civ/headless.js';
 import { createDiplomacyModal } from '../../hud/civ/modals/diplomacy.js';
@@ -46,16 +48,87 @@ import { countFleetAndUnits, harvestCampaignSelection } from '../../hud/civ/view
  * }} opts
  */
 
-export function createCivRtsHud({ game, renderer, rtsController, splineBuildTool, container, onToolClear, onToolbarRefresh } = {}) {
+const ALERT_FLARE_DURATION_MS = Object.freeze({
+  attack: 5500,
+  alert: 4500,
+  gather: 3500,
+  rally: 3000,
+});
+
+function getIdleMilitaryUnits(state, factionId) {
+  const units = Array.isArray(state?.civUnits) ? state.civUnits : [];
+  return units
+    .filter((u) => (
+      u
+      && u.factionId === factionId
+      && u.action === 'idle'
+      && u.insideBuildingId == null
+      && (u.hp === undefined || Number(u.hp) > 0)
+      && isMilitaryUnit(u)
+    ))
+    .sort((a, b) => {
+      const an = Number(a.id);
+      const bn = Number(b.id);
+      if (Number.isFinite(an) && Number.isFinite(bn)) return an - bn;
+      return String(a.id ?? '').localeCompare(String(b.id ?? ''));
+    });
+}
+
+export function createCivRtsHud({ game, renderer, rtsController, splineBuildTool, container, onToolClear, onToolbarRefresh, onSelectUnit, onFocusTile } = {}) {
   const ctx = createHudContext({ game, renderer, rtsController, splineBuildTool, onToolClear, onToolbarRefresh });
+  ctx.idleMilitaryCycleIndex = 0;
   // Campaign: selection harvested from state (see harvestCampaignSelection).
   let campaignExternalSelIds = [];
   const { getPlayerFaction } = ctx;
   const playNewSfx = createSfxPlayer(ctx);
   const startBuild = createStartBuild(ctx);
 
+  function cycleIdleMilitary() {
+    const state = ctx.game?.state;
+    const factionId = getPlayerFaction()?.id ?? PLAYER_FACTION_ID;
+    const idleMil = getIdleMilitaryUnits(state, factionId);
+    if (idleMil.length === 0) return null;
+    const idx = ctx.idleMilitaryCycleIndex % idleMil.length;
+    const target = idleMil[idx];
+    ctx.idleMilitaryCycleIndex = (idx + 1) % idleMil.length;
+    if (typeof onSelectUnit === 'function') {
+      onSelectUnit(target.id, target);
+    } else if (typeof rtsController?.selectUnits === 'function') {
+      rtsController.selectUnits([target.id]);
+    }
+    if (typeof onFocusTile === 'function') {
+      onFocusTile(target.x, target.y, target);
+    } else {
+      focusCameraOnTile(ctx.game, renderer, target.x, target.y);
+    }
+    ctx.invalidateSelection();
+    ctx.refresh();
+    return target;
+  }
+
+  function pushAlertFlare(x, y, color, kind = 'alert') {
+    const resolvedColor = color || (kind === 'attack' ? '#ef4444' : kind === 'rally' ? '#38bdf8' : '#f59e0b');
+    const durationMs = ALERT_FLARE_DURATION_MS[kind] ?? 4500;
+    if (typeof ctx.minimap?.pushMinimapFlare === 'function') {
+      return ctx.minimap.pushMinimapFlare(x, y, resolvedColor, durationMs);
+    }
+    return pushMinimapFlare(x, y, resolvedColor, durationMs);
+  }
+
   const hasDom = typeof document !== 'undefined' && typeof document.createElement === 'function';
-  if (!hasDom) return createHeadlessHud(ctx, playNewSfx, startBuild);
+  if (!hasDom) {
+    const headless = createHeadlessHud(ctx, playNewSfx, startBuild);
+    const baseSetGame = headless.setGame;
+    return {
+      ...headless,
+      setGame(nextGame) {
+        ctx.idleMilitaryCycleIndex = 0;
+        baseSetGame(nextGame);
+      },
+      cycleIdleMilitary,
+      pushAlertFlare,
+    };
+  }
   // Only with a DOM: update() uses the elements built below, so headless keeps the context's no-op.
   ctx.refresh = update;
 
@@ -74,6 +147,23 @@ export function createCivRtsHud({ game, renderer, rtsController, splineBuildTool
 
   const controlGroups = createControlGroups(ctx);
   const { el: selSection, body: selBody } = createSelectionSection(ctx, { cgStrip: controlGroups.el });
+  const quickHotbar = typeof selSection.querySelector === 'function'
+    ? selSection.querySelector('.civ-quick-hotbar')
+    : null;
+  if (quickHotbar) {
+    const idleMilBtn = document.createElement('button');
+    idleMilBtn.type = 'button';
+    idleMilBtn.className = 'civ-mini-btn civ-quick-btn';
+    idleMilBtn.dataset.action = 'select-idle-military';
+    idleMilBtn.textContent = '⚔️ Idle Army';
+    idleMilBtn.title = 'Focus next idle military unit (,)';
+    idleMilBtn.addEventListener('click', () => {
+      if (cycleIdleMilitary()) {
+        playNewSfx();
+      }
+    });
+    quickHotbar.appendChild(idleMilBtn);
+  }
 
   const commandBar = createCommandBar({ buildSection, selSection });
   const cmdbar = commandBar.el;
@@ -90,6 +180,16 @@ export function createCivRtsHud({ game, renderer, rtsController, splineBuildTool
   const victorySummaryModal = ctx.modals.add('victory', createVictorySummaryModal(ctx)).el;
   const onKeyDown = createEscapeHandler(ctx, { orders, chronicle });
   window.addEventListener('keydown', onKeyDown, true);
+  const onIdleMilitaryKey = (e) => {
+    if (!ctx.game?.state?.settings?.civRtsMode) return;
+    if (e?.key !== ',' || e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = e.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+    if (cycleIdleMilitary()) {
+      e.preventDefault?.();
+    }
+  };
+  window.addEventListener('keydown', onIdleMilitaryKey);
   const perfOverlay = createPerfOverlay({ hotkey: 'F11' });
   perfOverlay.attachHotkey(window);
 
@@ -200,6 +300,7 @@ export function createCivRtsHud({ game, renderer, rtsController, splineBuildTool
   function setGame(nextGame) {
     ctx.game = nextGame || null;
     ctx.idleCycleIndex = 0;
+    ctx.idleMilitaryCycleIndex = 0;
     ctx.modals.victory.resetAutoOpen();
     ctx.invalidateSelection();
     ctx.modals.tech.invalidate();
@@ -221,6 +322,7 @@ export function createCivRtsHud({ game, renderer, rtsController, splineBuildTool
     closeCivModelViewer();
     perfOverlay.destroy();
     window.removeEventListener('keydown', onKeyDown, true);
+    window.removeEventListener('keydown', onIdleMilitaryKey);
     if (root.parentNode) root.parentNode.removeChild(root);
   }
 
@@ -258,6 +360,8 @@ export function createCivRtsHud({ game, renderer, rtsController, splineBuildTool
     openVictorySummary: ctx.modals.victory.open,
     closeVictorySummary: ctx.modals.victory.close,
     toggleVictorySummary: ctx.modals.victory.toggle,
+    cycleIdleMilitary,
+    pushAlertFlare,
     perfOverlay,
     destroy,
   };

@@ -5,6 +5,100 @@
  */
 import { createChunkAssembler, decodeSnapshot, encodeSnapshot, splitChunks } from './snapshotWire.js';
 
+export const MAX_CHECKSUM_RING = 64;
+
+function mixInt(h, v) {
+  const x = (v | 0) >>> 0;
+  h = Math.imul(h ^ (x & 0xff), 16777619);
+  h = Math.imul(h ^ ((x >>> 8) & 0xff), 16777619);
+  h = Math.imul(h ^ ((x >>> 16) & 0xff), 16777619);
+  h = Math.imul(h ^ ((x >>> 24) & 0xff), 16777619);
+  return h >>> 0;
+}
+
+function mixStr(h, s) {
+  if (!s) return mixInt(h, 0);
+  for (let i = 0; i < s.length; i++) {
+    h = Math.imul(h ^ (s.charCodeAt(i) & 0xff), 16777619);
+  }
+  return h >>> 0;
+}
+
+/**
+ * Deterministic 32-bit FNV-1a checksum scoped strictly to the fields synchronized by
+ * `js/simworker/snapshot.js` for WebRTC duels.
+ *
+ * Unlike full `stateChecksum()`, this avoids false-positive desyncs between an
+ * authoritative main-thread host and a snapshot-driven guest mirror when non-synced
+ * keys (`civWarStats`, `civBarterPrices`, `civTreasures`, `rngState`, `vehicles`, etc.) mutate.
+ * @param {any} state
+ * @returns {number} unsigned 32-bit integer
+ */
+export function duelSyncChecksum(state) {
+  let h = 2166136261 >>> 0;
+  if (!state || typeof state !== 'object') return h;
+  h = mixInt(h, state.tick | 0);
+  h = mixInt(h, state.nextCivId | 0);
+
+  const units = state.civUnits;
+  if (Array.isArray(units)) {
+    h = mixInt(h, units.length);
+    for (let i = 0; i < units.length; i++) {
+      const u = units[i];
+      if (!u) { h = mixInt(h, -1); continue; }
+      h = mixInt(h, u.id | 0);
+      h = mixInt(h, u.factionId | 0);
+      h = mixStr(h, u.typeId || '');
+      h = mixStr(h, u.action || '');
+      h = mixInt(h, Math.round((Number(u.x) || 0) * 100));
+      h = mixInt(h, Math.round((Number(u.y) || 0) * 100));
+      h = mixInt(h, Math.round((Number(u.hp) || 0) * 10));
+      h = mixInt(h, Number(u.kills) | 0);
+      h = mixInt(h, Math.round((Number(u.attackCooldown) || 0) * 10));
+      h = mixInt(h, u.targetUnitId == null ? -1 : (u.targetUnitId | 0));
+      h = mixInt(h, u.targetBuildingId == null ? -1 : (u.targetBuildingId | 0));
+    }
+  }
+
+  const projs = state.civProjectiles;
+  if (Array.isArray(projs)) {
+    h = mixInt(h, projs.length);
+    for (let i = 0; i < projs.length; i++) {
+      const p = projs[i];
+      if (!p) { h = mixInt(h, -1); continue; }
+      h = mixInt(h, p.id | 0);
+      h = mixInt(h, p.factionId | 0);
+      h = mixInt(h, Math.round((Number(p.x) || 0) * 100));
+      h = mixInt(h, Math.round((Number(p.y) || 0) * 100));
+    }
+  }
+
+  const blds = state.civBuildings;
+  if (Array.isArray(blds)) {
+    h = mixInt(h, blds.length);
+    for (let i = 0; i < blds.length; i++) {
+      const b = blds[i];
+      if (!b) { h = mixInt(h, -1); continue; }
+      h = mixInt(h, b.id | 0);
+      h = mixInt(h, b.factionId | 0);
+      h = mixStr(h, b.typeId || '');
+      h = mixInt(h, Math.round((Number(b.hp) || 0) * 10));
+      h = mixInt(h, b.completed ? 1 : 0);
+    }
+  }
+
+  const lab = state.civRts?.battleLab;
+  if (lab && typeof lab === 'object') {
+    h = mixInt(h, 0x4c4142);
+    h = mixInt(h, lab.alive ? (lab.alive[1] | 0) : -1);
+    h = mixInt(h, lab.alive ? (lab.alive[2] | 0) : -1);
+    h = mixInt(h, lab.winner == null ? -1 : (lab.winner | 0));
+    h = mixInt(h, lab.endTick == null ? -1 : (lab.endTick | 0));
+  }
+
+  return h >>> 0;
+}
+
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
@@ -114,6 +208,8 @@ export function waitForIce(pc, maxWaitMs = 1800) {
  *   onConnectionState?: (state: string) => void,
  *   onJson?: (msg: any) => void,
  *   onSnapshot?: (msg: any) => void,
+ *   onDesync?: (info: { tick: number, localChecksum: number|string, remoteChecksum: number|string }) => void,
+ *   getLocalChecksum?: (tick: number) => number|string|null|undefined,
  *   iceServers?: RTCIceServer[],
  *   PeerConnection?: typeof RTCPeerConnection,
  * }} [o]
@@ -123,9 +219,61 @@ export function createDuelPeer(o = {}) {
   if (typeof PC !== 'function') throw new Error('WebRTC is not supported in this browser');
   const pc = new PC({ iceServers: o.iceServers ?? [] });
   const assembler = createChunkAssembler();
+  /** Ring buffer of recent local (tick -> checksum) milestones for desync detection (matches mpSession.js). */
+  const checksumRing = new Map();
+  let desynced = false;
+  let lastDesync = null;
+  let checksumMatches = 0;
+  let checksumMismatches = 0;
+  let lastVerifiedTick = null;
   let dc = null;
   let closed = false;
   let msgId = 0;
+
+  function normChecksum(value) {
+    return typeof value === 'number' && Number.isFinite(value) ? (value >>> 0) : value;
+  }
+
+  function isValidTick(tick) {
+    return Number.isInteger(tick) && tick >= 0;
+  }
+
+  function recordChecksum(tick, checksum) {
+    if (!isValidTick(tick) || checksum === undefined || checksum === null) return false;
+    if (typeof checksum === 'number' && !Number.isFinite(checksum)) return false;
+    checksumRing.set(tick, normChecksum(checksum));
+    while (checksumRing.size > MAX_CHECKSUM_RING) {
+      const oldest = checksumRing.keys().next().value;
+      checksumRing.delete(oldest);
+    }
+    return true;
+  }
+
+  function checkRemoteChecksum(msg) {
+    if (!isValidTick(msg.tick) || msg.checksum === undefined || msg.checksum === null) return null;
+    if (typeof msg.checksum === 'number' && !Number.isFinite(msg.checksum)) return null;
+    const t = msg.tick;
+    const remoteChecksum = normChecksum(msg.checksum);
+    let localChecksum = checksumRing.has(t) ? checksumRing.get(t) : null;
+    if (localChecksum === null && typeof o.getLocalChecksum === 'function') {
+      const computed = o.getLocalChecksum(t);
+      if (computed !== undefined && computed !== null) {
+        localChecksum = normChecksum(computed);
+        recordChecksum(t, localChecksum);
+      }
+    }
+    if (localChecksum === null) return null;
+    if (localChecksum !== remoteChecksum) {
+      desynced = true;
+      checksumMismatches++;
+      lastDesync = { tick: t, localChecksum, remoteChecksum };
+      o.onDesync?.(lastDesync);
+      return false;
+    }
+    checksumMatches++;
+    lastVerifiedTick = t;
+    return true;
+  }
 
   const emitClose = (reason) => {
     if (closed) return;
@@ -142,7 +290,11 @@ export function createDuelPeer(o = {}) {
     dc.onmessage = (e) => {
       if (closed) return;
       if (typeof e.data === 'string') {
-        try { o.onJson?.(JSON.parse(e.data)); } catch { /* ignore malformed */ }
+        try {
+          const msg = JSON.parse(e.data);
+          if (msg && msg.type === 'checksum') checkRemoteChecksum(msg);
+          o.onJson?.(msg);
+        } catch { /* ignore malformed */ }
         return;
       }
       const handleBuf = (buf) => {
@@ -200,6 +352,11 @@ export function createDuelPeer(o = {}) {
     return true;
   }
 
+  function sendChecksum(tick, checksum) {
+    if (!recordChecksum(tick, checksum)) return false;
+    return sendJson({ type: 'checksum', tick: tick | 0, checksum: normChecksum(checksum) });
+  }
+
   function sendSnapshot(msg) {
     if (!dc || dc.readyState !== 'open') return false;
     const bytes = encodeSnapshot(msg);
@@ -210,6 +367,7 @@ export function createDuelPeer(o = {}) {
 
   function close() {
     closed = true;
+    checksumRing.clear();
     try { dc?.close(); } catch { /* ignore */ }
     try { pc.close(); } catch { /* ignore */ }
   }
@@ -220,7 +378,15 @@ export function createDuelPeer(o = {}) {
     acceptAnswer,
     sendJson,
     sendSnapshot,
+    recordChecksum,
+    sendChecksum,
     close,
+    get desynced() { return desynced; },
+    get lastDesync() { return lastDesync; },
+    get lastVerifiedTick() { return lastVerifiedTick; },
+    get checksumMatches() { return checksumMatches; },
+    get checksumMismatches() { return checksumMismatches; },
+    get checksumRingSize() { return checksumRing.size; },
     get open() { return !closed && dc?.readyState === 'open'; },
     get bufferedAmount() { return dc ? dc.bufferedAmount : 0; },
     get connectionState() { return pc.connectionState; },

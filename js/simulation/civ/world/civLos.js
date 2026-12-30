@@ -122,6 +122,8 @@ export function createCivLos(width, height) {
     dirtyCount: regionsX * regionsY,
     version: 1,
     reveals: [],
+    /** Last-seen enemy building snapshots per viewer faction: Map<factionId, Map<buildingId, snap>>. */
+    ghostBuildings: new Map(),
     lastStampTick: -1,
   };
 }
@@ -308,8 +310,195 @@ export function updateCivLos(state, opts = undefined) {
     los.reveals.length = write;
   }
 
+  if (state.settings?.fogOfWar) {
+    recordAndPruneGhostBuildings(state, los, now);
+  }
+
   if (los.dirtyCount > 0) los.version++;
   return los;
+}
+
+function footprintVisibility(los, x, y, w, h, viewerMask) {
+  const x0 = Math.max(0, Math.floor(Number(x) || 0));
+  const y0 = Math.max(0, Math.floor(Number(y) || 0));
+  const x1 = Math.min(los.width, x0 + Math.max(1, Math.floor(Number(w) || 1)));
+  const y1 = Math.min(los.height, y0 + Math.max(1, Math.floor(Number(h) || 1)));
+  let anyExplored = false;
+  let anyVisible = false;
+  for (let ty = y0; ty < y1; ty++) {
+    for (let tx = x0; tx < x1; tx++) {
+      const vis = getTileVisibilityByMask(los, tx, ty, viewerMask);
+      if (vis === LOS_VISIBLE) {
+        anyVisible = true;
+        anyExplored = true;
+      } else if (vis === LOS_EXPLORED) {
+        anyExplored = true;
+      }
+    }
+  }
+  return { anyExplored, anyVisible };
+}
+
+function collectViewerFactionIds(state) {
+  const ids = [];
+  const seen = new Set();
+  const push = (raw) => {
+    const id = Number(raw) | 0;
+    if (id >= 1 && id <= LOS_MAX_FACTIONS && !seen.has(id)) {
+      seen.add(id);
+      ids.push(id);
+    }
+  };
+  if (Array.isArray(state.civFactions)) {
+    for (let i = 0; i < state.civFactions.length; i++) {
+      if (state.civFactions[i]) push(state.civFactions[i].id);
+    }
+  }
+  if (ids.length === 0) {
+    if (Array.isArray(state.civUnits)) {
+      for (let i = 0; i < state.civUnits.length; i++) {
+        if (state.civUnits[i]) push(state.civUnits[i].factionId);
+      }
+    }
+    if (Array.isArray(state.civBuildings)) {
+      for (let i = 0; i < state.civBuildings.length; i++) {
+        if (state.civBuildings[i]) push(state.civBuildings[i].factionId);
+      }
+    }
+  }
+  return ids;
+}
+
+function recordAndPruneGhostBuildings(state, los, now) {
+  if (!(los.ghostBuildings instanceof Map)) {
+    los.ghostBuildings = new Map();
+  }
+  const buildings = Array.isArray(state.civBuildings) ? state.civBuildings : [];
+  const liveById = new Map();
+  for (let i = 0; i < buildings.length; i++) {
+    const b = buildings[i];
+    if (!b || (b.hp !== undefined && b.hp <= 0)) continue;
+    liveById.set(b.id, b);
+  }
+
+  const viewers = collectViewerFactionIds(state);
+  for (let vi = 0; vi < viewers.length; vi++) {
+    const fid = viewers[vi];
+    const allies = getAlliedFactionIds(state, fid);
+    const allySet = new Set(allies);
+    const viewerMask = buildSharedLosMask(allies);
+    if (viewerMask === 0) continue;
+
+    let ghostMap = los.ghostBuildings.get(fid);
+
+    // Prune ghosts whose footprint is visible again and building is gone/dead or now allied.
+    if (ghostMap && ghostMap.size > 0) {
+      for (const [bid, snap] of ghostMap) {
+        const { anyVisible } = footprintVisibility(los, snap.x, snap.y, snap.w, snap.h, viewerMask);
+        if (!anyVisible) continue;
+        const live = liveById.get(bid);
+        if (!live || allySet.has(Number(live.factionId) | 0)) {
+          ghostMap.delete(bid);
+        }
+      }
+    }
+
+    // Snapshot currently visible enemy buildings.
+    for (let i = 0; i < buildings.length; i++) {
+      const b = buildings[i];
+      if (!b || (b.hp !== undefined && b.hp <= 0)) continue;
+      if (allySet.has(Number(b.factionId) | 0)) continue;
+      const def = CIV_BUILDING_BY_ID[b.typeId];
+      const bw = Number(b.w ?? def?.footprint?.w) || 1;
+      const bh = Number(b.h ?? def?.footprint?.h) || 1;
+      const bx = Number(b.x) || 0;
+      const by = Number(b.y) || 0;
+      const { anyVisible } = footprintVisibility(los, bx, by, bw, bh, viewerMask);
+      if (!anyVisible) continue;
+      if (!ghostMap) {
+        ghostMap = new Map();
+        los.ghostBuildings.set(fid, ghostMap);
+      }
+      ghostMap.set(b.id, {
+        id: b.id,
+        typeId: b.typeId,
+        factionId: b.factionId,
+        x: bx,
+        y: by,
+        w: bw,
+        h: bh,
+        hp: Number(b.hp) || 0,
+        maxHp: Number(b.maxHp ?? b.hp) || 0,
+        completed: b.completed !== false,
+        seenTick: now,
+      });
+    }
+  }
+}
+
+/**
+ * True if `unit` is visible to `viewerFactionId` (respecting allied vision).
+ * Always returns `true` when `state.settings?.fogOfWar` is off or LOS grid is uninitialized.
+ * @param {object} state
+ * @param {number|string} viewerFactionId
+ * @param {object} unit
+ * @returns {boolean}
+ */
+export function isUnitVisibleToFaction(state, viewerFactionId, unit) {
+  if (!unit) return false;
+  if (!state?.settings?.fogOfWar) return true;
+  const viewerId = Number(viewerFactionId) | 0;
+  const unitFactionId = Number(unit.factionId) | 0;
+  if (viewerId > 0 && unitFactionId === viewerId) return true;
+  const allies = getAlliedFactionIds(state, viewerId);
+  if (allies.includes(unitFactionId)) return true;
+  const los = state._civLos;
+  if (!los || !los.grid) return true;
+  const viewerMask = buildSharedLosMask(allies);
+  if (viewerMask === 0) return false;
+  const tx = Math.floor(Number(unit.x) || 0);
+  const ty = Math.floor(Number(unit.y) || 0);
+  return getTileVisibilityByMask(los, tx, ty, viewerMask) === LOS_VISIBLE;
+}
+
+/**
+ * Guard for combat targeting under Fog of War.
+ * Returns `false` only when FoW is active and `targetUnit` is hidden in shroud/unexplored tiles.
+ * @param {object} state
+ * @param {number|string} attackerFactionId
+ * @param {object} targetUnit
+ * @returns {boolean}
+ */
+export function canTargetUnitByLos(state, attackerFactionId, targetUnit) {
+  return isUnitVisibleToFaction(state, attackerFactionId, targetUnit);
+}
+
+/**
+ * Return last-seen enemy building ghost snapshots for `viewerFactionId` whose
+ * footprint tiles are explored but not currently visible.
+ * Returns `[]` when `state.settings?.fogOfWar` is off.
+ * @param {object} state
+ * @param {number|string} viewerFactionId
+ * @returns {Array<object>}
+ */
+export function getGhostBuildingsForFaction(state, viewerFactionId) {
+  if (!state?.settings?.fogOfWar) return [];
+  const los = state._civLos;
+  if (!los || !(los.ghostBuildings instanceof Map)) return [];
+  const fid = Number(viewerFactionId) | 0;
+  const ghostMap = los.ghostBuildings.get(fid);
+  if (!ghostMap || ghostMap.size === 0) return [];
+  const allies = getAlliedFactionIds(state, fid);
+  const viewerMask = buildSharedLosMask(allies);
+  if (viewerMask === 0) return [];
+  const out = [];
+  for (const snap of ghostMap.values()) {
+    const { anyExplored, anyVisible } = footprintVisibility(los, snap.x, snap.y, snap.w, snap.h, viewerMask);
+    if (anyExplored && !anyVisible) {
+      out.push(snap);
+    }
+  }
+  return out;
 }
 
 /**

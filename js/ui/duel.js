@@ -6,7 +6,7 @@
  * room codes when a stateless /signal-ws relay is reachable on the same origin.
  */
 import { DUEL_BATTLE, DUEL_GAME, DUEL_TPS, parseDuelRoomCode, validateDuelOrder } from '../net/duelProtocol.js';
-import { createDuelPeer, unpackSignal } from '../net/webrtcDuel.js';
+import { createDuelPeer, duelSyncChecksum, unpackSignal } from '../net/webrtcDuel.js';
 import { createSimWorkerClient } from '../simworker/client.js';
 import { createSnapshotApplier, createSnapshotPacker } from '../simworker/snapshot.js';
 import { Game } from '../simulation/core/game.js';
@@ -114,6 +114,7 @@ export function openDuel(canvas, viewport) {
   let fallbackTimer = null;
   let guestApplier = null;
   let lastAlive = { 1: 10, 2: 10 };
+  let lastRecordedHostTick = -1;
 
   const playing = () => phase === 'playing' && Boolean(peer?.open);
   const status = el('p', { role: 'status', text: 'Create a room and send the short link to play.' });
@@ -126,6 +127,12 @@ export function openDuel(canvas, viewport) {
   const score = el('strong');
   const clock = el('span');
   const hint = el('span');
+  const desyncBadge = el('span.duel-desync', {
+    role: 'alert',
+    hidden: true,
+    style: 'color:#fbbf24;background:rgba(120,53,15,0.65);border:1px solid rgba(251,191,36,0.45);border-radius:999px;padding:1px 8px;font-size:11px;font-weight:600;',
+    text: 'Sync warning',
+  });
   const hud = el('div.duel-hud', { hidden: true });
   viewport.append(lobby, hud);
 
@@ -251,6 +258,7 @@ export function openDuel(canvas, viewport) {
       if (!steps) return;
       for (let i = 0; i < steps; i++) g.step();
       const { message } = packer.pack();
+      peer?.recordChecksum?.(message.tick | 0, duelSyncChecksum(g.state));
       peer?.sendSnapshot(message);
       if (g.state.civRts?.battleLab?.endTick != null) checkHostEnd();
     }, 50);
@@ -332,7 +340,7 @@ export function openDuel(canvas, viewport) {
     hud.replaceChildren(
       el('div.duel-top', null,
         el('b', { class: 'side-' + side, text: 'You: ' + TEAM[side] }),
-        score, clock,
+        score, clock, desyncBadge,
         button('Leave', () => { if (window.confirm('End this duel for both players?')) leave(true); })),
       el('div.duel-bottom', null,
         hint,
@@ -358,6 +366,11 @@ export function openDuel(canvas, viewport) {
       if (closed) return;
       if (side === 1 && simWorker?.active) {
         simWorker.sync(playing() ? 1 : 0);
+        const hostTick = g.state.tick | 0;
+        if (hostTick !== lastRecordedHostTick) {
+          lastRecordedHostTick = hostTick;
+          peer?.recordChecksum?.(hostTick, duelSyncChecksum(g.state));
+        }
         if (playing()) {
           rts.syncSelection();
           selection();
@@ -446,6 +459,7 @@ export function openDuel(canvas, viewport) {
     rts?.syncSelection();
     selection();
     updateHudFromState();
+    peer?.recordChecksum?.(game.state.tick | 0, duelSyncChecksum(game.state));
     if (renderer?.camera) setAudioCamera(renderer.camera);
     if (!document.hidden && playSounds) playSounds();
     const lab = game.state.civRts?.battleLab;
@@ -467,6 +481,17 @@ export function openDuel(canvas, viewport) {
       },
       onJson: onPeerJson,
       onSnapshot: onPeerSnapshot,
+      getLocalChecksum: (tick) => (
+        game && (game.state?.tick | 0) === tick
+          ? duelSyncChecksum(game.state)
+          : null
+      ),
+      onDesync: (info) => {
+        console.warn('[duel] checksum mismatch at tick', info.tick, info);
+        desyncBadge.hidden = false;
+        setText(desyncBadge, '⚠ Sync warning (t' + info.tick + ')');
+        desyncBadge.title = 'Local ' + info.localChecksum + ' vs remote ' + info.remoteChecksum;
+      },
     });
     return peer;
   }
@@ -656,6 +681,9 @@ export function openDuel(canvas, viewport) {
       peer.sendJson({ type: 'presence', away: document.hidden });
     } else {
       peer.sendJson({ type: 'presence', away: document.hidden });
+    }
+    if (phase === 'playing' && game) {
+      peer.sendChecksum(game.state.tick | 0, duelSyncChecksum(game.state));
     }
   }, 2000);
 

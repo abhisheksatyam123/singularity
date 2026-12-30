@@ -144,6 +144,8 @@ export const STANCE_OPTIONS = Object.freeze([
   { id: 'aggressive', label: 'Aggressive' },
   { id: 'defensive', label: 'Defensive' },
   { id: 'stand_ground', label: 'Stand Ground' },
+  { id: 'passive', label: 'Passive' },
+  { id: 'violent', label: 'Violent' },
 ]);
 
 export const PHASE_ICON = Object.freeze({

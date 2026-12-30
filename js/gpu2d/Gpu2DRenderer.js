@@ -63,7 +63,43 @@ const CIV_GPU_LOD_MARKERS = false;
 const MAX_OCCLUDERS = 256;
 import { ChunkTextureCache } from './chunkTextureCache.js';
 import { CityAtlas } from './cityAtlas.js';
-import { TerrainGpuPass } from './terrainGpu.js';
+import { TerrainGpuPass, syncTerrainLosFromState } from './terrainGpu.js';
+
+/**
+ * Resolve the default LOS viewer bitmask for `state` (player faction bit, fallback 1).
+ * @param {any} state
+ * @param {number} [viewerMask]
+ * @returns {number}
+ */
+export function resolveViewerLosMask(state, viewerMask) {
+  if (Number.isFinite(viewerMask) && viewerMask > 0) return viewerMask >>> 0;
+  let playerFactionId = Number(state?.playerFactionId);
+  if (!Number.isFinite(playerFactionId) || playerFactionId < 1) {
+    const pf = Array.isArray(state?.civFactions)
+      ? state.civFactions.find((f) => f && f.isPlayer)
+      : null;
+    playerFactionId = Number(pf?.id) || 1;
+  }
+  return playerFactionId >= 1 && playerFactionId <= 31 ? ((1 << (playerFactionId - 1)) >>> 0) : 1;
+}
+
+/**
+ * Sync the TerrainGpuPass LOS texture from `state._civLos` only when FoW is active.
+ * Zero overhead when `!pass` or `!state?.settings?.fogOfWar`.
+ * @param {any} pass
+ * @param {any} state
+ * @param {number} [viewerMask]
+ * @param {typeof syncTerrainLosFromState} [syncFn]
+ * @returns {boolean}
+ */
+export function syncRendererTerrainLos(pass, state, viewerMask, syncFn = syncTerrainLosFromState) {
+  if (!pass) return false;
+  if (!state?.settings?.fogOfWar) {
+    if (pass.losEnabled) pass.setLosEnabled?.(false);
+    return false;
+  }
+  return syncFn(pass, state, resolveViewerLosMask(state, viewerMask));
+}
 import { campaignPixelScale, pixelSnappedView, resolvePixelArtScale } from './pixelArt.js';
 import { WorldInstancer } from './worldInstancer.js';
 import { NetworkGpuPass, isPlainNetTile } from './networkGpu.js';
@@ -891,6 +927,11 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
     }, groundBudgetMs);
     const groundMs = performance.now() - tGround0;
     this._terrainGpu?.sync(state, this.heights, getChunkVersion);
+    if (this._terrainGpu && state?.settings?.fogOfWar) {
+      syncRendererTerrainLos(this._terrainGpu, state, this._viewerLosMask);
+    } else if (this._terrainGpu?.losEnabled) {
+      this._terrainGpu.setLosEnabled?.(false);
+    }
     this._networkGpu?.sync(state, this.heights, getChunkVersion, {
       era: campaignCivEraIndex(state) || 0,
       covered: (t, x, y) => gpuNetCovered(state.map, t, x, y),

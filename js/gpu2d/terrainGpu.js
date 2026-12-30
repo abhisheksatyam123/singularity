@@ -552,6 +552,7 @@ export class TerrainGpuPass {
     this.losTex = device.createTexture({ size: [1, 1], format: 'r8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
     device.queue.writeTexture({ texture: this.losTex }, new Uint8Array([255]), { bytesPerRow: 1, rowsPerImage: 1 }, [1, 1]);
     this.losW = 1; this.losH = 1; this.losEnabled = false; this._losRectScratch = new Uint8Array(64);
+    this._losStats = { syncCalls: 0, dirtyRectsUploaded: 0, lastTick: null };
     /** true once the painted textures are bound; `texturesEnabled=false` forces the procedural ground. */
     this.texturesReady = false;
     this.texturesEnabled = true;
@@ -618,8 +619,9 @@ export class TerrainGpuPass {
    * @param {number} width
    * @param {number} height
    * @param {Array<[number, number, number, number]>|null} [dirtyRects=null]
+   * @param {number|null} [tick=null]
    */
-  syncLos(bytes, width, height, dirtyRects = null) {
+  syncLos(bytes, width, height, dirtyRects = null, tick = null) {
     if (!this.device || !(bytes instanceof Uint8Array)) return false;
     const W = width | 0;
     const H = height | 0;
@@ -636,7 +638,9 @@ export class TerrainGpuPass {
       this.losH = H;
       if (this.mapTex) this._makeBindGroup();
     }
+    let uploadedRects = 1;
     if (!resized && Array.isArray(dirtyRects) && dirtyRects.length > 0 && dirtyRects.length < 64) {
+      uploadedRects = dirtyRects.length;
       for (let i = 0; i < dirtyRects.length; i++) {
         const [x0, y0, rw, rh] = dirtyRects[i];
         const need = rw * rh;
@@ -662,7 +666,19 @@ export class TerrainGpuPass {
       );
     }
     this.losEnabled = true;
+    this._losStats.syncCalls++;
+    this._losStats.dirtyRectsUploaded += uploadedRects;
+    if (Number.isFinite(tick)) this._losStats.lastTick = tick | 0;
     return true;
+  }
+
+  /** Return lightweight telemetry snapshot for GPU LOS uploads. */
+  getLosSyncStats() {
+    return {
+      syncCalls: this._losStats.syncCalls,
+      dirtyRectsUploaded: this._losStats.dirtyRectsUploaded,
+      lastTick: this._losStats.lastTick,
+    };
   }
 
 
@@ -743,6 +759,30 @@ export function createTerrainGpuPass(device, format) { return new TerrainGpuPass
  * @param {Uint8Array|null} [outBytes=null] reusable caller byte buffer
  * @returns {boolean} true if LOS bytes were uploaded this call
  */
+const _losSyncStats = { syncCalls: 0, dirtyRectsUploaded: 0, lastTick: null };
+
+/**
+ * Return lightweight LOS upload telemetry. Pass a `TerrainGpuPass` to read its
+ * per-instance counters, or omit to read bridge-level `syncTerrainLosFromState` counters.
+ * @param {TerrainGpuPass|null} [pass=null]
+ * @returns {{ syncCalls: number, dirtyRectsUploaded: number, lastTick: number|null }}
+ */
+export function getLosSyncStats(pass = null) {
+  if (pass && typeof pass.getLosSyncStats === 'function') return pass.getLosSyncStats();
+  return {
+    syncCalls: _losSyncStats.syncCalls,
+    dirtyRectsUploaded: _losSyncStats.dirtyRectsUploaded,
+    lastTick: _losSyncStats.lastTick,
+  };
+}
+
+/** Reset bridge-level LOS upload telemetry counters (primarily for tests/profiling). */
+export function resetLosSyncStats() {
+  _losSyncStats.syncCalls = 0;
+  _losSyncStats.dirtyRectsUploaded = 0;
+  _losSyncStats.lastTick = null;
+}
+
 export function syncTerrainLosFromState(pass, state, viewerMask = 0, outBytes = null) {
   if (!pass) return false;
   if (!state?.settings?.fogOfWar) {
@@ -757,7 +797,13 @@ export function syncTerrainLosFromState(pass, state, viewerMask = 0, outBytes = 
   const mask = viewerMask ? (viewerMask >>> 0) : buildSharedLosMask(getAlliedFactionIds(state, 1));
   const bytes = buildLosTextureBytes(los, mask, outBytes);
   const rects = getLosDirtyRects(los);
-  const ok = pass.syncLos(bytes, los.width, los.height, rects);
-  if (ok) clearLosDirtyRegions(los);
+  const tick = Number.isFinite(state.tick) ? (state.tick | 0) : null;
+  const ok = pass.syncLos(bytes, los.width, los.height, rects, tick);
+  if (ok) {
+    clearLosDirtyRegions(los);
+    _losSyncStats.syncCalls++;
+    _losSyncStats.dirtyRectsUploaded += (Array.isArray(rects) && rects.length > 0) ? rects.length : 1;
+    if (tick !== null) _losSyncStats.lastTick = tick;
+  }
   return ok;
 }

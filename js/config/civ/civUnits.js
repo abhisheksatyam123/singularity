@@ -1826,12 +1826,14 @@ export const CIV_UNIT_TYPES = Object.freeze([
 ]);
 
 // Scenario variants share existing combat profiles but are not campaign unlocks or part of all-era rosters.
+// Exported separately so config validators can distinguish intentional battle-lab units in CIV_UNIT_BY_ID
+// from accidental orphan keys without polluting CIV_UNIT_TYPES.
 const campaignUnits = Object.fromEntries(CIV_UNIT_TYPES.map((unit) => [unit.id, unit]));
 const stoneBattleUnit = (base, id, name, stats) => Object.freeze({
   ...campaignUnits[base], id, name, battleLabOnly: true, eraId: 'stone_age', eraMin: 0,
   techReq: null, techRequired: null, trainBuilding: '', ...stats,
 });
-const stoneBattleUnits = [
+export const CIV_BATTLE_LAB_UNITS = Object.freeze([
   stoneBattleUnit('archer', 'stone_age_archer', 'Archer', {
     desc: 'Stone Age bowman who fires over the front line.',
   }),
@@ -1847,7 +1849,7 @@ const stoneBattleUnits = [
     hp: 160, attack: 12, armor: 3, range: BRAWLER_RANGE, damageType: 'crush', bonusVs: Object.freeze({}),
     desc: 'Tribal leader who strengthens nearby fighters in battle.',
   }),
-];
+]);
 
 /** Shared General/Chieftain command aura radius (tiles); renderer circles and combat both consume this. */
 /** Shared damage-type default by delivery projectile; explicit def.damageType (melee weapons, siege) overrides.
@@ -1881,7 +1883,7 @@ export const SHAMAN_HEALING_PULSE = Object.freeze({
  */
 export const CIV_UNIT_BY_ID = Object.freeze({
   ...campaignUnits,
-  ...Object.fromEntries(stoneBattleUnits.map((unit) => [unit.id, unit])),
+  ...Object.fromEntries(CIV_BATTLE_LAB_UNITS.map((unit) => [unit.id, unit])),
 });
 
 /**
@@ -1893,6 +1895,7 @@ export const CIV_UNIT_BY_ID = Object.freeze({
  *   category: 'civic'|'housing'|'economy'|'military'|'defense'|'science',
  *   eraId: string,
  *   techReq: string | null,
+ *   techRequired: string | null,
  *   footprint: Readonly<{ w: number, h: number }>,
  *   cost: Readonly<Record<string, number>>,
  *   buildWork: number,
@@ -1913,6 +1916,23 @@ export const CIV_UNIT_BY_ID = Object.freeze({
  *   desc: string
  * }>}
  */
+/**
+ * Keep `techReq` and `techRequired` mirrored as own properties on every building entry
+ * so callers reading either field observe identical tech gating. Throws on mismatch.
+ */
+function normalizeBuildingEntry(entry) {
+  const hasReq = Object.prototype.hasOwnProperty.call(entry, 'techReq');
+  const hasRequired = Object.prototype.hasOwnProperty.call(entry, 'techRequired');
+  if (hasReq && hasRequired) {
+    if (entry.techReq !== entry.techRequired) {
+      throw new Error("Building '" + entry.id + "' has mismatched techReq ('" + entry.techReq + "') and techRequired ('" + entry.techRequired + "')");
+    }
+    return Object.freeze(entry);
+  }
+  const req = (hasReq ? entry.techReq : entry.techRequired) ?? null;
+  return Object.freeze({ ...entry, techReq: req, techRequired: req });
+}
+
 export const CIV_BUILDINGS = Object.freeze([
   Object.freeze({
     id: 'civic_center',
@@ -2070,6 +2090,7 @@ export const CIV_BUILDINGS = Object.freeze([
     name: 'Animal Pen',
     category: 'economy',
     eraId: 'stone_age',
+    // Intentional campaign-only ref: `domestication_and_plow` lives in campaignResearch.js (see techGates.js).
     techReq: 'domestication_and_plow',
     footprint: Object.freeze({ w: 2, h: 2 }),
     cost: Object.freeze({ wood: 75, stone: 15 }),
@@ -3139,7 +3160,7 @@ export const CIV_BUILDINGS = Object.freeze([
     requiresNearWater: true,
     desc: 'Medieval timber-frame river dock with a planked wooden pier, loading davit and moored boat launching galleys, fire ships and transports.',
   }),
-]);
+].map(normalizeBuildingEntry));
 
 /**
  * Lookup map of building definitions keyed by building id.

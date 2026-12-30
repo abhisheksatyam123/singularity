@@ -7,7 +7,8 @@
 import { gateFootprint } from '../../../config/civ/palisade.js';
 import { campaignResearchStatus, campaignTechById } from '../../../config/civ/campaignResearch.js';
 import { campaignMatch } from '../../progression/campaignMatch.js';
-import { getFactionTechGateMods } from '../progression/techGates.js';
+import { getFactionTechGateMods, grantFactionTech } from '../progression/techGates.js';
+import { getUnitByIdFast, getBuildingByIdFast } from './civRegistry.js';
 import { getUnitSkillSpeedMult, unitIgnoresTerrain } from '../combat/civSkillEffects.js';
 import { livestockNeed } from '../../../config/civ/livestock.js';
 import { ensureFactionLivestock, livestockCount, refundLivestock } from '../economy/civLivestock.js';
@@ -731,21 +732,14 @@ export function getCivFaction(state, factionId) {
  * @returns {object|null}
  */
 export function getCivUnit(state, unitId) {
-  const list = state?.civUnits;
-  if (!Array.isArray(list)) return null;
-  for (let i = 0; i < list.length; i++) {
-    if (list[i] && list[i].id === unitId) return list[i];
-  }
-  return null;
+  if (!Array.isArray(state?.civUnits)) return null;
+  return getUnitByIdFast(state, unitId);
 }
 
-/** getCivUnit for a command naming `count` units: an army is indexed once instead of searched for every soldier. */
-function unitFinder(state, count) {
-  const list = state?.civUnits;
-  if (count < 8 || !Array.isArray(list)) return (id) => getCivUnit(state, id);
-  const byId = new Map();
-  for (const u of list) if (u && !byId.has(u.id)) byId.set(u.id, u);
-  return (id) => byId.get(id) ?? null;
+/** getCivUnit for a command naming `count` units: delegates to the persistent O(1) civRegistry. */
+function unitFinder(state, _count) {
+  if (!Array.isArray(state?.civUnits)) return () => null;
+  return (id) => getUnitByIdFast(state, id);
 }
 
 /**
@@ -755,12 +749,8 @@ function unitFinder(state, count) {
  * @returns {object|null}
  */
 export function getCivBuilding(state, buildingId) {
-  const list = state?.civBuildings;
-  if (!Array.isArray(list)) return null;
-  for (let i = 0; i < list.length; i++) {
-    if (list[i] && list[i].id === buildingId) return list[i];
-  }
-  return null;
+  if (!Array.isArray(state?.civBuildings)) return null;
+  return getBuildingByIdFast(state, buildingId);
 }
 
 /**
@@ -2277,11 +2267,7 @@ function applyFactionScience(ctx, f) {
     f.activeResearch.progress += timed ? gateResearchMult : gain;
     if (f.activeResearch.progress >= f.activeResearch.required) {
       const completedId = f.activeResearch.techId;
-      if (!Array.isArray(f.unlockedTechs)) f.unlockedTechs = [];
-      if (!f.unlockedTechs.includes(completedId)) {
-        f.unlockedTechs.push(completedId);
-        bumpFactionTechVersion(f);
-      }
+      grantFactionTech(ctx.state, f.id, completedId);
       const techDef = timed ? campaignTechById.get(completedId) : lookupById(CIV_TECH_BY_ID, completedId);
       pushFloatingEvent(ctx.state, {
         type: 'tech',

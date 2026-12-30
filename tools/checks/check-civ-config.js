@@ -15,7 +15,7 @@
  *   bun tools/checks/check-civ-config.js --warn    # always exits 0
  *   bun tools/checks/check-civ-config.js --strict  # exits 1 on errors OR warnings
  */
-import { CIV_UNIT_TYPES, CIV_UNIT_BY_ID, CIV_BUILDINGS, CIV_BUILDING_BY_ID } from '../../js/config/civ/civUnits.js';
+import { CIV_UNIT_TYPES, CIV_BATTLE_LAB_UNITS, CIV_UNIT_BY_ID, CIV_BUILDINGS, CIV_BUILDING_BY_ID } from '../../js/config/civ/civUnits.js';
 import { CIV_TECHS, CIV_TECH_BY_ID, CIV_ERAS, CIV_ERA_BY_ID } from '../../js/config/civ/civRtsEras.js';
 import { campaignTechs, campaignTechById } from '../../js/config/civ/campaignResearch.js';
 import { CIV_WEAPONS } from '../../js/config/civ/civWeapons.js';
@@ -29,7 +29,7 @@ const errors = [];
 const warnings = [];
 const campaignOnly = [];
 
-function checkUniqueIds(label, list, byId = null) {
+function checkUniqueIds(label, list, byId = null, allowedExtraIds = null) {
   const seen = new Set();
   for (let i = 0; i < list.length; i++) {
     const entry = list[i];
@@ -45,13 +45,35 @@ function checkUniqueIds(label, list, byId = null) {
   }
   if (byId) {
     for (const k of Object.keys(byId)) {
-      if (!seen.has(k)) warnings.push(label + "_BY_ID has extra key '" + k + "' not in array");
+      if (!seen.has(k) && !(allowedExtraIds && allowedExtraIds.has(k))) {
+        warnings.push(label + "_BY_ID has extra key '" + k + "' not in array");
+      }
     }
   }
   return seen;
 }
 
-const unitIds = checkUniqueIds('CIV_UNIT_TYPES', CIV_UNIT_TYPES, CIV_UNIT_BY_ID);
+const battleLabIds = new Set();
+for (let i = 0; i < CIV_BATTLE_LAB_UNITS.length; i++) {
+  const entry = CIV_BATTLE_LAB_UNITS[i];
+  if (!entry || typeof entry.id !== 'string' || !entry.id) {
+    errors.push('CIV_BATTLE_LAB_UNITS[' + i + '] missing string id');
+    continue;
+  }
+  if (battleLabIds.has(entry.id)) errors.push("CIV_BATTLE_LAB_UNITS: duplicate id '" + entry.id + "'");
+  battleLabIds.add(entry.id);
+  if (entry.battleLabOnly !== true) {
+    errors.push("CIV_BATTLE_LAB_UNITS['" + entry.id + "'] must set battleLabOnly: true");
+  }
+  if (CIV_UNIT_BY_ID[entry.id] !== entry) {
+    errors.push("CIV_UNIT_BY_ID['" + entry.id + "'] does not match battle-lab entry");
+  }
+}
+
+const unitIds = checkUniqueIds('CIV_UNIT_TYPES', CIV_UNIT_TYPES, CIV_UNIT_BY_ID, battleLabIds);
+for (const id of battleLabIds) {
+  if (unitIds.has(id)) errors.push("CIV_BATTLE_LAB_UNITS id '" + id + "' collides with CIV_UNIT_TYPES");
+}
 const bldgIds = checkUniqueIds('CIV_BUILDINGS', CIV_BUILDINGS, CIV_BUILDING_BY_ID);
 const techIds = checkUniqueIds('CIV_TECHS', CIV_TECHS, CIV_TECH_BY_ID);
 const eraIds = checkUniqueIds('CIV_ERAS', CIV_ERAS, CIV_ERA_BY_ID);
@@ -86,7 +108,9 @@ function checkEntityCommon(kind, list) {
       asymmetricCount++;
     }
     if (hasA) checkTechRef(kind, e.id, 'techReq', e.techReq);
-    if (hasB) checkTechRef(kind, e.id, 'techRequired', e.techRequired);
+    if (hasB && (!hasA || e.techReq !== e.techRequired)) {
+      checkTechRef(kind, e.id, 'techRequired', e.techRequired);
+    }
 
     if (kind === 'unit') {
       const tb = e.trainBuilding ?? e.trainedAt ?? null;
@@ -110,6 +134,7 @@ function checkEntityCommon(kind, list) {
 }
 
 checkEntityCommon('unit', CIV_UNIT_TYPES);
+checkEntityCommon('battle_lab_unit', CIV_BATTLE_LAB_UNITS);
 checkEntityCommon('building', CIV_BUILDINGS);
 
 for (const t of CIV_TECHS) {
@@ -127,7 +152,7 @@ for (const t of CIV_TECHS) {
 
 console.log(
   'check-civ-config: '
-    + unitIds.size + ' units, '
+    + unitIds.size + ' units (' + battleLabIds.size + ' battle-lab), '
     + bldgIds.size + ' buildings, '
     + techIds.size + ' techs (' + campaignTechs.length + ' campaign), '
     + eraIds.size + ' eras, '

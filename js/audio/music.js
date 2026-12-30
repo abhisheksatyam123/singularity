@@ -348,6 +348,167 @@ export class MusicController {
   }
 }
 
+/**
+ * Lazy-initialized bridge connecting `BattleDetection` + `MusicController` to civ
+ * combat/attack state updates (`state._civAttackAlerts`, `state.civWarStats`, or explicit
+ * `damageDelta`). Safe no-op in headless/Node/muted contexts; never throws or triggers
+ * autoplay errors.
+ *
+ * @param {{
+ *   controller?: MusicController,
+ *   detector?: BattleDetection,
+ *   detectorOpts?: object,
+ *   tracks?: Record<string, string[]>,
+ *   volume?: number,
+ *   fadeSec?: number,
+ *   playerFactionId?: number,
+ *   audioCtx?: any,
+ *   fetcher?: typeof fetch,
+ *   enabled?: boolean,
+ * }} [opts]
+ */
+export function createCivMusicBridge(opts = {}) {
+  let controller = opts.controller || null;
+  let detector = opts.detector || (controller ? controller.detector : null);
+  let enabled = opts.enabled !== false;
+  let volume = opts.volume;
+  let pendingState = null;
+  const pendingTracks = new Map();
+  const defaultFactionId = opts.playerFactionId ?? 1;
+
+  const ensureDetector = () => {
+    if (!detector) {
+      detector = new BattleDetection(opts.detectorOpts || {});
+    }
+    return detector;
+  };
+
+  const ensureController = () => {
+    if (!controller) {
+      const det = ensureDetector();
+      controller = new MusicController({
+        detector: det,
+        tracks: opts.tracks,
+        volume,
+        fadeSec: opts.fadeSec,
+        audioCtx: opts.audioCtx,
+        fetcher: opts.fetcher,
+      });
+      if (!enabled) controller.setEnabled(false);
+      for (const [st, urls] of pendingTracks.entries()) {
+        controller.setTracks(st, urls);
+      }
+      pendingTracks.clear();
+      if (pendingState !== null) {
+        controller.setState(pendingState);
+        pendingState = null;
+      }
+    }
+    return controller;
+  };
+
+  return {
+    get initialized() { return controller !== null; },
+
+    getState() {
+      return controller ? controller.getState() : (pendingState ?? MUSIC_STATES.OFF);
+    },
+
+    getDetector() {
+      return ensureDetector();
+    },
+
+    getController() {
+      return ensureController();
+    },
+
+    setTracks(state, urls) {
+      try {
+        if (controller) controller.setTracks(state, urls);
+        else pendingTracks.set(state, urls);
+      } catch { /* safe no-op */ }
+    },
+
+    setVolume(level) {
+      volume = level;
+      try {
+        if (controller) controller.setVolume(level);
+      } catch { /* safe no-op */ }
+    },
+
+    setEnabled(next) {
+      enabled = Boolean(next);
+      try {
+        if (controller) controller.setEnabled(enabled);
+      } catch { /* safe no-op */ }
+    },
+
+    setState(nextState) {
+      try {
+        if (controller) return controller.setState(nextState);
+        if (Object.values(MUSIC_STATES).includes(nextState)) {
+          pendingState = nextState;
+          return true;
+        }
+        return false;
+      } catch {
+        return false;
+      }
+    },
+
+    recordDamage(amount) {
+      try {
+        ensureDetector().recordDamage(amount);
+      } catch { /* safe no-op */ }
+    },
+
+    /**
+     * Advance battle detection & music state safely.
+     * @param {any} state
+     * @param {number|{ nowMs?: number, dtSec?: number, damageDelta?: number, playerFactionId?: number, muted?: boolean, paused?: boolean }} [nowMsOrOpts]
+     * @param {{ nowMs?: number, dtSec?: number, damageDelta?: number, playerFactionId?: number, muted?: boolean, paused?: boolean }} [extraOpts]
+     * @returns {string} current music state
+     */
+    update(state, nowMsOrOpts, extraOpts) {
+      try {
+        const uopts = typeof nowMsOrOpts === 'number'
+          ? { ...(extraOpts || {}), nowMs: nowMsOrOpts }
+          : { ...(nowMsOrOpts || {}), ...(extraOpts || {}) };
+        if (!enabled || uopts.paused || uopts.muted || isMuted()) {
+          if (controller) controller.silence();
+          return controller ? controller.getState() : MUSIC_STATES.OFF;
+        }
+        const mc = ensureController();
+        if (Number.isFinite(uopts.damageDelta) && uopts.damageDelta > 0) {
+          mc.detector.recordDamage(uopts.damageDelta);
+        }
+        return mc.updateFromBattle(state, {
+          nowMs: uopts.nowMs,
+          dtSec: uopts.dtSec,
+          playerFactionId: uopts.playerFactionId ?? defaultFactionId,
+          paused: false,
+        });
+      } catch {
+        return controller ? controller.getState() : MUSIC_STATES.OFF;
+      }
+    },
+
+    silence() {
+      try {
+        if (controller) controller.silence();
+      } catch { /* safe no-op */ }
+    },
+
+    dispose() {
+      try {
+        if (controller) controller.dispose();
+      } catch { /* safe no-op */ }
+      controller = null;
+      detector = null;
+    },
+  };
+}
+
 /** Test helper: clear globally memoized failed URLs. */
 export function resetFailedMusicUrls() {
   failedMusicUrls.clear();

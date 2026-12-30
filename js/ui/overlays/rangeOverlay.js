@@ -144,3 +144,59 @@ export function drawRangeRings(ctx, camera, state, selection, toggles = togglesS
   ctx.restore();
   return rings.length;
 }
+
+/**
+ * Safely collect and draw range rings for a mixed list/Set of selected entity IDs
+ * (or a pre-split `{ selectedBuildingId, selectedUnitIds }` selection object).
+ * Returns the total number of rings drawn; never throws on missing ctx/state/empty selection.
+ *
+ * @param {CanvasRenderingContext2D | null | undefined} ctx
+ * @param {any} cam
+ * @param {object | null | undefined} state
+ * @param {Array<number|string> | Set<number|string> | { selectedBuildingId?: number|string|null, selectedUnitIds?: Array<number|string> } | null | undefined} selectedIds
+ * @param {Partial<typeof RANGE_OVERLAY_DEFAULTS>} [opts]
+ * @returns {number}
+ */
+export function drawSelectionRangeRings(ctx, cam, state, selectedIds, opts) {
+  if (!ctx || !cam || !state || !selectedIds) return 0;
+  const toggles = opts && typeof opts === 'object' ? opts : togglesState;
+
+  // Accept pre-split selection object directly.
+  if (!Array.isArray(selectedIds) && !(selectedIds instanceof Set) && typeof selectedIds === 'object') {
+    return drawRangeRings(ctx, cam, state, selectedIds, toggles);
+  }
+
+  const wanted = selectedIds instanceof Set ? selectedIds : new Set(selectedIds);
+  if (wanted.size === 0) return 0;
+
+  const unitIds = [];
+  if (Array.isArray(state.civUnits)) {
+    for (let i = 0; i < state.civUnits.length; i++) {
+      const u = state.civUnits[i];
+      if (u && wanted.has(u.id)) unitIds.push(u.id);
+    }
+  }
+
+  const buildingIds = [];
+  if (Array.isArray(state.civBuildings)) {
+    for (let i = 0; i < state.civBuildings.length; i++) {
+      const b = state.civBuildings[i];
+      if (b && wanted.has(b.id)) buildingIds.push(b.id);
+    }
+  }
+
+  if (unitIds.length === 0 && buildingIds.length === 0) return 0;
+
+  let drawn = 0;
+  if (buildingIds.length === 0) {
+    return drawRangeRings(ctx, cam, state, { selectedUnitIds: unitIds }, toggles);
+  }
+  drawn += drawRangeRings(ctx, cam, state, {
+    selectedBuildingId: buildingIds[0],
+    selectedUnitIds: unitIds,
+  }, toggles);
+  for (let i = 1; i < buildingIds.length; i++) {
+    drawn += drawRangeRings(ctx, cam, state, { selectedBuildingId: buildingIds[i] }, toggles);
+  }
+  return drawn;
+}

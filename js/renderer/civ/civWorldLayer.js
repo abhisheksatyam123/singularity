@@ -2520,6 +2520,12 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
     }
   }
 
+  // Last-seen enemy building silhouettes in fog-of-war shroud (safe no-op when FoW off).
+  if (state?.settings?.fogOfWar) {
+    const viewerFactionId = resolveViewerFactionId(state, overlayState?.viewerFactionId ?? viewport?.viewerFactionId);
+    drawGhostBuildings(ctx, camera, state, viewerFactionId, { heights, tileBounds });
+  }
+
   // -------------------------------------------------------------------------
   // Pass 6 — Rally Flags & RTS Marquee Selection Box
   // -------------------------------------------------------------------------
@@ -2529,6 +2535,22 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
       const rp = projectTile(state, camera, heights, b.rallyX, b.rallyY);
       const factionColor = factionColorById.get(b.factionId) || '#34d399';
       drawRallyFlag(ctx, sx, sy, rp.x, rp.y, factionColor, zoom, tick);
+    }
+  }
+
+  // Optional range-ring callback hook (renderer cannot import js/ui/ directly per boundaries).
+  const onDrawSelectionRanges = overlayState?.onDrawSelectionRanges || viewport?.onDrawSelectionRanges;
+  if (
+    typeof onDrawSelectionRanges === 'function'
+    && overlayState?.showRangeRings !== false
+    && viewport?.showRangeRings !== false
+  ) {
+    const rangeIds = collectSelectedRangeEntityIds(state, overlayState);
+    if (rangeIds.length > 0) {
+      onDrawSelectionRanges(ctx, camera, state, rangeIds, {
+        showRangeRings: true,
+        zoom,
+      });
     }
   }
 
@@ -2570,4 +2592,178 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
       ctx.restore();
     }
   }
+}
+
+/**
+ * Resolve the viewer faction ID for FoW overlays (explicit override > player faction > 1).
+ * @param {any} state
+ * @param {number|string|null|undefined} explicitId
+ * @returns {number|string}
+ */
+function resolveViewerFactionId(state, explicitId) {
+  if (explicitId != null) return explicitId;
+  if (state?.playerFactionId != null) return state.playerFactionId;
+  const pf = Array.isArray(state?.civFactions)
+    ? state.civFactions.find((f) => f && f.isPlayer)
+    : null;
+  return pf?.id ?? 1;
+}
+
+/**
+ * Collect selected unit and building IDs for range-ring overlay hooks.
+ * Pure helper; returns an empty array when nothing is selected or disabled.
+ * @param {any} state
+ * @param {any} [overlayState]
+ * @returns {Array<number|string>}
+ */
+export function collectSelectedRangeEntityIds(state, overlayState = null) {
+  if (!state || overlayState?.showRangeRings === false) return [];
+  const out = [];
+  const seen = new Set();
+  const push = (id) => {
+    if (id != null && !seen.has(id)) {
+      seen.add(id);
+      out.push(id);
+    }
+  };
+  if (overlayState?.selectedBuildingId != null) push(overlayState.selectedBuildingId);
+  if (Array.isArray(overlayState?.selectedBuildingIds)) {
+    for (let i = 0; i < overlayState.selectedBuildingIds.length; i++) {
+      push(overlayState.selectedBuildingIds[i]);
+    }
+  }
+  if (Array.isArray(overlayState?.selectedUnitIds)) {
+    for (let i = 0; i < overlayState.selectedUnitIds.length; i++) {
+      push(overlayState.selectedUnitIds[i]);
+    }
+  }
+  if (Array.isArray(state.civSelectedUnitIds)) {
+    for (let i = 0; i < state.civSelectedUnitIds.length; i++) {
+      push(state.civSelectedUnitIds[i]);
+    }
+  } else if (Array.isArray(state.civUnits)) {
+    for (let i = 0; i < state.civUnits.length; i++) {
+      const u = state.civUnits[i];
+      if (u && u.selected) push(u.id);
+    }
+  }
+  return out;
+}
+
+/**
+ * Extract ghost building snapshots for `viewerFactionId` from `state._civLos?.ghostBuildings`.
+ * Defensively handles `Map<factionId, Map|Object|Array>` and plain-object fallbacks.
+ * @param {any} raw
+ * @param {number|string} viewerFactionId
+ * @returns {Array<object>}
+ */
+function readGhostSnapshots(raw, viewerFactionId) {
+  if (!raw || typeof raw !== 'object') return [];
+  let bucket = null;
+  if (raw instanceof Map) {
+    bucket = raw.get(viewerFactionId) ?? raw.get(Number(viewerFactionId)) ?? raw.get(String(viewerFactionId)) ?? null;
+  } else if (Array.isArray(raw)) {
+    return raw.filter((s) => s && typeof s === 'object');
+  } else {
+    bucket = raw[viewerFactionId] ?? raw[String(viewerFactionId)] ?? null;
+  }
+  if (!bucket || typeof bucket !== 'object') return [];
+  if (bucket instanceof Map) return Array.from(bucket.values()).filter((s) => s && typeof s === 'object');
+  if (Array.isArray(bucket)) return bucket.filter((s) => s && typeof s === 'object');
+  return Object.values(bucket).filter((s) => s && typeof s === 'object');
+}
+
+function projectGhostPoint(state, camera, heights, tx, ty) {
+  if (state?.map && Array.isArray(state.map.tiles)) {
+    return projectTile(state, camera, heights, tx, ty);
+  }
+  const wx = (tx - ty) * 32;
+  const wy = (tx + ty) * 16;
+  if (typeof camera.worldToScreen === 'function') return camera.worldToScreen(wx, wy);
+  return { x: wx, y: wy };
+}
+
+/**
+ * Render translucent desaturated silhouettes for last-seen enemy buildings in FoW shroud.
+ * Safe no-op (returns 0) when FoW is off, context/camera missing, or no ghost snapshots exist.
+ *
+ * @param {CanvasRenderingContext2D | null | undefined} ctx
+ * @param {any} cam
+ * @param {any} state
+ * @param {number|string} [viewerFactionId=1]
+ * @param {{ heights?: any, tileBounds?: any, alpha?: number, showLabels?: boolean }} [opts]
+ * @returns {number} number of ghost silhouettes rendered
+ */
+export function drawGhostBuildings(ctx, cam, state, viewerFactionId = 1, opts = null) {
+  if (!ctx || !cam || !state?.settings?.fogOfWar) return 0;
+  const rawGhosts = state._civLos?.ghostBuildings;
+  if (!rawGhosts) return 0;
+  const snaps = readGhostSnapshots(rawGhosts, viewerFactionId);
+  if (snaps.length === 0) return 0;
+
+  const zoom = Number(cam.zoom) || 1;
+  const alpha = Number.isFinite(opts?.alpha) ? clamp(opts.alpha, 0.05, 0.9) : 0.38;
+  const heights = opts?.heights || null;
+  const tileBounds = opts?.tileBounds || null;
+  const showLabels = zoom >= 0.7 && opts?.showLabels !== false;
+  let drawn = 0;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  for (let i = 0; i < snaps.length; i++) {
+    const snap = snaps[i];
+    const x = Number(snap.x);
+    const y = Number(snap.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    const w = Number.isFinite(Number(snap.w)) && Number(snap.w) > 0 ? Number(snap.w) : 1;
+    const h = Number.isFinite(Number(snap.h)) && Number(snap.h) > 0 ? Number(snap.h) : 1;
+    const cx = x + (w - 1) * 0.5;
+    const cy = y + (h - 1) * 0.5;
+    if (tileBounds && isTileOutsideBounds(tileBounds, cx, cy)) continue;
+
+    const p0 = projectGhostPoint(state, cam, heights, x, y);
+    const p1 = projectGhostPoint(state, cam, heights, x + w, y);
+    const p2 = projectGhostPoint(state, cam, heights, x + w, y + h);
+    const p3 = projectGhostPoint(state, cam, heights, x, y + h);
+
+    // Desaturated footprint diamond
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.lineTo(p3.x, p3.y);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(100, 116, 139, 0.55)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.85)';
+    ctx.lineWidth = Math.max(1, zoom);
+    if (typeof ctx.setLineDash === 'function') ctx.setLineDash([4, 3]);
+    ctx.stroke();
+
+    // Subtle desaturated upright silhouette box
+    const wallH = (snap.completed === false ? 8 : 18) * zoom;
+    ctx.beginPath();
+    ctx.moveTo(p3.x, p3.y);
+    ctx.lineTo(p3.x, p3.y - wallH);
+    ctx.lineTo(p0.x, p0.y - wallH);
+    ctx.lineTo(p1.x, p1.y - wallH);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(71, 85, 105, 0.45)';
+    ctx.fill();
+
+    if (showLabels && snap.typeId && typeof ctx.fillText === 'function') {
+      const mx = (p0.x + p2.x) * 0.5;
+      const my = (p0.y + p2.y) * 0.5 - wallH - 3;
+      ctx.fillStyle = 'rgba(203, 213, 225, 0.9)';
+      ctx.font = Math.max(9, Math.round(10 * zoom)) + 'px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(snap.typeId), mx, my);
+    }
+    drawn++;
+  }
+  if (typeof ctx.setLineDash === 'function') ctx.setLineDash([]);
+  ctx.restore();
+  return drawn;
 }

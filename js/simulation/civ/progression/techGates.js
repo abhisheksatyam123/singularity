@@ -174,6 +174,44 @@ const EMPTY_GATE_MODS = Object.freeze({
 // Per-faction cache keyed by faction object (WeakMap avoids leaks across scenarios/tests)
 const factionCache = new WeakMap();
 
+/**
+ * Ensure `factionId` has `techId` in `unlockedTechs` and ALWAYS bump
+ * `faction.techVersion` when newly added so cached techGates/skill profiles invalidate.
+ * Supports both Array-backed (canonical) and Set-backed `unlockedTechs`.
+ *
+ * @param {object} state
+ * @param {string|number} factionId
+ * @param {string} techId
+ * @returns {boolean} True when newly added; false if already known or invalid args.
+ */
+export function grantFactionTech(state, factionId, techId) {
+  if (!state || typeof state !== 'object' || !techId) return false;
+  const factions = state.civFactions;
+  if (!Array.isArray(factions)) return false;
+  let faction = null;
+  for (let i = 0; i < factions.length; i++) {
+    const f = factions[i];
+    if (f && f.id === factionId) {
+      faction = f;
+      break;
+    }
+  }
+  if (!faction) return false;
+  if (faction.unlockedTechs instanceof Set) {
+    if (faction.unlockedTechs.has(techId)) return false;
+    faction.unlockedTechs.add(techId);
+    faction.techVersion = ((faction.techVersion | 0) + 1);
+    return true;
+  }
+  if (!Array.isArray(faction.unlockedTechs)) {
+    faction.unlockedTechs = [];
+  }
+  if (faction.unlockedTechs.includes(techId)) return false;
+  faction.unlockedTechs.push(techId);
+  faction.techVersion = ((faction.techVersion | 0) + 1);
+  return true;
+}
+
 /** Canonical refusal object for locked items so HUDs can name the technology. */
 export function techLocked(techId) {
   return { ok: false, reason: 'tech_locked', tech: techId || null };
