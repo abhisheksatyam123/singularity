@@ -8,7 +8,7 @@ import { Game } from '../js/simulation/core/game.js';
 import { stateChecksum } from '../js/simulation/core/save/stateChecksum.js';
 import { syncCampaignCivEra } from '../js/simulation/civ/economy/campaignCiv.js';
 import { HISTORY_10K_ERAS } from '../js/config/progression/history10k.js';
-import { spawnCivUnit, placeCivBuilding } from '../js/simulation/civ/units/civUnits.js';
+import { spawnCivUnit, placeCivBuilding, getCivFaction, bumpFactionTechVersion } from '../js/simulation/civ/units/civUnits.js';
 import { findCivUnitPath } from '../js/simulation/civ/units/civPathfinder.js';
 
 const failures = [];
@@ -77,6 +77,12 @@ function together(a, b, ticks, drive = () => {}) {
   g.civOrder([a], { type: 'move', x: 44.5, y: 30.5 });
   for (let k = 0; k < 10; k++) g.step();
   const before = findCivUnitPath(s, 25.5, 30.5, 36.5, 30.5, { factionId: 1 });
+  // water:canal requires irrigation_canals under campaign techLocks (js/config/progression/unlocks.js:348).
+  const f1 = getCivFaction(s, 1);
+  if (f1 && !f1.unlockedTechs.includes('irrigation_canals')) {
+    f1.unlockedTechs.push('irrigation_canals');
+    bumpFactionTechVersion(f1);
+  }
   const canal = g.buildCanal(32, 27, 32, 33);
   check(canal.ok, 'canal built', canal.error || '');
   const cached = findCivUnitPath(s, 25.5, 30.5, 36.5, 30.5, { factionId: 1 });

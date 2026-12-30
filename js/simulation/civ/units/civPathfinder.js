@@ -15,7 +15,7 @@
 
 import { isGatePassage } from '../../../config/civ/palisade.js';
 import { clearTileSegment, isWetTileValue } from './tileWater.js';
-import { isLandFootDry, smoothUnitPath } from './civSteering.js';
+import { hasLineOfSight, isLandFootDry, smoothUnitPath } from './civSteering.js';
 import { BUILDING_CELL_SIZE, pointInBuilding, rebuildBuildingIndex } from './civBuildingIndex.js';
 import {
   areTilesReachable,
@@ -715,6 +715,26 @@ function searchSimplified(isTilePassable, width, size, sx, sy, gx, gy, maxNodes,
 }
 
 /**
+ * True when the search is not needed: the smoother would reduce its result to the straight line to `(endX, endY)`.
+ * A clear straight route needs no node expansions and is not limited by maxNodes.
+ * `endX, endY` must be the last waypoint handed to `smoothUnitPath`. The line's edge-connected chain of tiles has to
+ * be open too: the search also avoids unfinished buildings, which the line of sight ignores, and may then find no way.
+ */
+function isStraightRoute(state, isPassable, x0, y0, endX, endY, gx, gy, domain) {
+  let tx = Math.floor(x0), ty = Math.floor(y0);
+  const dx = endX - x0, dy = endY - y0;
+  const stepX = Math.sign(dx), stepY = Math.sign(dy);
+  const perX = dx ? Math.abs(1 / dx) : Infinity, perY = dy ? Math.abs(1 / dy) : Infinity;
+  let nextX = dx ? (dx > 0 ? tx + 1 - x0 : x0 - tx) * perX : Infinity;
+  let nextY = dy ? (dy > 0 ? ty + 1 - y0 : y0 - ty) * perY : Infinity;
+  for (let left = Math.abs(gx - tx) + Math.abs(gy - ty); left > 0; left--) {
+    if (nextX <= nextY) { tx += stepX; nextX += perX; } else { ty += stepY; nextY += perY; }
+    if (!isPassable(tx, ty)) return false;
+  }
+  return tx === gx && ty === gy && hasLineOfSight(state, x0, y0, endX, endY, domain);
+}
+
+/**
  * Compute a waypoint list from `(x0, y0)` to `(x1, y1)` for a Civ+RTS unit.
  * Uses chunked connectivity short-circuiting (`civRegionMap.js`), online JPS/A* with
  * pooled typed arrays, and a versioned per-state LRU cache (256 entries).
@@ -809,7 +829,9 @@ export function findCivUnitPath(state, x0, y0, x1, y1, opts = {}) {
     }
 
     const isPassable = passabilityTest(state, tiles, width, height, sx, sy, gx, gy, domain, moverFactionId);
-    const { found, simplified } = searchSimplified(isPassable, width, width * height, sx, sy, gx, gy, nodeBudget(opts), false);
+    const { found, simplified } = isStraightRoute(state, isPassable, x0, y0, gx + 0.5, gy + 0.5, gx, gy, domain)
+      ? { found: true, simplified: [{ x: gx + 0.5, y: gy + 0.5 }] }
+      : searchSimplified(isPassable, width, width * height, sx, sy, gx, gy, nodeBudget(opts), false);
     let templatePath;
     if (found) {
       const smoothed = smoothUnitPath(state, x0, y0, simplified, domain);
@@ -836,7 +858,7 @@ export function findCivUnitPath(state, x0, y0, x1, y1, opts = {}) {
   if (!opts.ignoreBudget) budget.used++;
 
   const maxNodes = land && opts.maxNodes == null ? 2500 : nodeBudget(opts);
-  const fullKey = cacheKey + ':' + maxNodes;
+  const fullKey = cacheKey + ':' + maxNodes + (opts.snapToReachable ? ':snap' : '');
   const isPassable = passabilityTest(state, tiles, width, height, sx, sy, gx, gy, domain, moverFactionId);
   let entry = cache.get(fullKey);
   let simplified;
@@ -846,6 +868,7 @@ export function findCivUnitPath(state, x0, y0, x1, y1, opts = {}) {
     simplified = entry.simplified;
   } else {
     cache.delete(fullKey);
+    let snappedGoal = false;
     // Conservative connectivity short-circuit (always deterministic: never branches on transient curVer > 0).
     // Note: in deterministic mode, passability relies on live tiles; rebuild region map whenever
     // unversioned map state differs by passing curVer only as cache key, skipping if tiles mutated externally.
@@ -854,6 +877,7 @@ export function findCivUnitPath(state, x0, y0, x1, y1, opts = {}) {
       if (opts.snapToReachable) {
         const snapped = findNearestReachableTile(rmap, sx, sy, gx, gy, 8);
         if (snapped && (snapped.x !== gx || snapped.y !== gy)) {
+          snappedGoal = true;
           gx = snapped.x;
           gy = snapped.y;
           destX = gx + (land ? 0.25 : 0.5);
@@ -865,10 +889,15 @@ export function findCivUnitPath(state, x0, y0, x1, y1, opts = {}) {
         return [];
       }
     }
+    // Not cached: the straight line holds for this exact start, a cached search for every start in the tile.
+    if (isStraightRoute(state, isPassable, x0, y0, land ? destX : gx + 0.5, land ? destY : gy + 0.5, gx, gy, domain)) {
+      return [{ x: destX, y: destY }];
+    }
     const res = searchSimplified(isPassable, width, width * height, sx, sy, gx, gy, maxNodes, true);
     if (land && !res.found) return [];
     simplified = res.simplified;
-    if (res.found) {
+    // A cache hit would restore the requested destination, not the snapped one.
+    if (res.found && !snappedGoal) {
       if (cache.size >= PATH_CACHE_MAX) {
         const oldestKey = cache.keys().next().value;
         if (oldestKey !== undefined) cache.delete(oldestKey);

@@ -308,6 +308,9 @@ const economy = {
   ticks: 600,
   setup(api) {
     const { state, sim } = api;
+    // Mark as a skirmish scenario (not a campaign match) so campaignMatch() does not apply
+    // tribal_spears tech locks or villager conscription (which replaces unit ids in place).
+    state.civRts.activeSkirmishPreset = 'economy';
     api.factions(4, 400);
     const corners = [[8, 8], [80, 8], [8, 80], [80, 80]];
     const barracks = [], sites = [], carts = [], armies = [];
