@@ -20,6 +20,7 @@ import { ensureWarStats } from '../combat/civWarStats.js';
 import { getDiplomacyState, recordCivChronicle } from './civDiplomacy.js';
 import { campaignMatch, treasuryEarned } from '../../progression/campaignMatch.js';
 import { getTerritoryStats } from '../world/civTerritory.js';
+import { lastFactionStanding } from './lanVictory.js';
 
 export const VICTORY_TYPES = Object.freeze([
   'singularity',
@@ -438,7 +439,8 @@ export function evaluateCivVictory(state) {
     }
   }
 
-  if (!state.civVictory) detectedWinner = defeatResult(state, factions, civicCentersByFaction, militaryByFaction) || detectedWinner;
+  if (state.civLan) detectedWinner = lastFactionStanding(state, factions, civicCentersByFaction); // the only way to win there
+  else if (!state.civVictory) detectedWinner = defeatResult(state, factions, civicCentersByFaction, militaryByFaction) || detectedWinner;
 
   // Record winner idempotently once achieved
   if (!state.civVictory && detectedWinner) {

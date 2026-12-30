@@ -11,7 +11,7 @@
  */
 
 import { hashSeed, makeRng } from '../../core/rng.js';
-import { campaignMatch } from '../../progression/campaignMatch.js';
+import { hasRenewableResources } from '../../progression/campaignMatch.js';
 import { convertClearedToFarm } from '../../world/wildernessMap.js';
 import { allocCivId, getCivFaction } from '../units/civUnits.js';
 import { CIV_GAME_MAX } from '../../../config/civ/wildlife.js';
@@ -181,7 +181,7 @@ export function countFactionFarms(state, factionId) {
  * and slow wild deer replenishment. Zero RNG for farms & berries; seeded RNG for deer respawn.
  */
 export function tickCivFarmingAndRegrowth(state) {
-  if (!state || !campaignMatch(state)) return;
+  if (!state || !hasRenewableResources(state)) return;
   const tick = Number(state.tick) || 0;
   const map = state.map;
 

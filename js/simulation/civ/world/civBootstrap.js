@@ -198,7 +198,7 @@ function findNearbyLandTile(map, targetX, targetY, searchRadius = 6) {
  * @param {number} [amount]
  * @returns {object}
  */
-function spawnResourceNode(state, type, x, y, amount) {
+export function spawnResourceNode(state, type, x, y, amount) {
   const amt = Number.isFinite(amount) ? amount : (RESOURCE_AMOUNTS[type] || 250);
   const node = {
     id: allocCivId(state),
@@ -216,7 +216,7 @@ function spawnResourceNode(state, type, x, y, amount) {
  * Link a starting wood node to a real interactive tree grove (existing forest, else a planted one on
  * a free land tile). Returns null when the tile is unsuitable or already materialized.
  */
-function spawnWoodGroveNode(state, x, y) {
+export function spawnWoodGroveNode(state, x, y) {
   const tile = state.map && state.map.tiles[y * state.map.width + x];
   if (!tile || tile.terrain === 'water' || tile.rail || tile.road || tile.building) return null;
   if (!isTreeGroveTile(state, x, y)) {
@@ -362,7 +362,7 @@ function spawnResourceRing(state, type, cx, cy, count, minR, maxR, angleOffset, 
  * @param {{ id: number, name: string, color: string, isPlayer: boolean, capitalX: number, capitalY: number, stockpile?: object }} spec
  * @returns {object}
  */
-function createFactionRecord({ id, name, color, isPlayer, capitalX, capitalY, stockpile }) {
+export function createFactionRecord({ id, name, color, isPlayer, capitalX, capitalY, stockpile }) {
   const startEra = CIV_ERAS[0] || { id: 'stone_age', index: 0 };
   return {
     id,
@@ -396,7 +396,7 @@ function createFactionRecord({ id, name, color, isPlayer, capitalX, capitalY, st
  * @param {{ x: number, y: number }} anchor
  * @returns {{ civicCenter: object, huts: object[] }}
  */
-function buildSettlementCore(state, factionId, anchor) {
+export function buildSettlementCore(state, factionId, anchor) {
   const ccDef = CIV_BUILDING_BY_ID.civic_center;
   const ccW = ccDef?.footprint?.w || 3;
   const ccH = ccDef?.footprint?.h || 3;

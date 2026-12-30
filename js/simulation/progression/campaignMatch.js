@@ -11,6 +11,11 @@ export function campaignMatch(state) {
   return !(rts && (rts.activeSkirmishPreset || rts.activePreset || rts.battleLab || rts.massWar));
 }
 
+/** Farms, groves and quarries renew themselves: in long matches, not in the short skirmish presets. */
+export function hasRenewableResources(state) {
+  return campaignMatch(state) || Boolean(state?.civLan);
+}
+
 /** Baseline for saves that predate history10k.treasuryBaseline: 200000 starting money less the 100000 start loan. */
 export const DEFAULT_TREASURY_BASELINE = 100000;
 

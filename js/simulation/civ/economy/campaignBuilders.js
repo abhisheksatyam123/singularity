@@ -49,11 +49,14 @@ export function canAdvanceCivBuilding(state, u, b) {
   return true;
 }
 
+export function isLivingVillager(u) {
+  if (!u || u.typeId !== 'villager' || u.action === 'dead') return false;
+  return !(Number.isFinite(u.hp) && u.hp <= 0);
+}
+
 /** Living, player-owned villager. */
 export function isPlayerVillager(u) {
-  if (!u || u.factionId !== PLAYER_FACTION_ID || u.typeId !== 'villager') return false;
-  if (u.action === 'dead') return false;
-  return !(Number.isFinite(u.hp) && u.hp <= 0);
+  return isLivingVillager(u) && u.factionId === PLAYER_FACTION_ID;
 }
 
 function landAt(state, x, y) {

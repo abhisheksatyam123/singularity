@@ -14,7 +14,7 @@
  */
 
 import { CIV_BUILDING_BY_ID } from '../../../config/civ/civUnits.js';
-import { campaignMatch } from '../../progression/campaignMatch.js';
+import { hasRenewableResources } from '../../progression/campaignMatch.js';
 import { allocCivId, getCivFaction } from '../units/civUnits.js';
 import { parseTreeKey, syncHarvestedTree, getTreeGrove } from './civTrees.js';
 import { hypot } from '../../core/detMath.js';
@@ -320,7 +320,7 @@ export function tickCivTreeRegrowth(state) {
 
 /** Combined campaign tick for endless `quarry_camp` nodes and slow forest regrowth. */
 export function tickCivMiningAndTrees(state) {
-  if (!state || !campaignMatch(state)) return;
+  if (!state || !hasRenewableResources(state)) return;
   const tick = Number(state.tick) || 0;
   if (tick === 1 || (tick > 0 && tick % QUARRY_SYNC_INTERVAL_TICKS === 0)) {
     ensureQuarryResources(state);

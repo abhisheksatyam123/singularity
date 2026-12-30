@@ -381,6 +381,7 @@ export function stateChecksum(state) {
       if (!f) continue;
       h = mixInt(h, Number(f.id) || 0);
       h = mixInt(h, Number(f.eraIndex) || 0);
+      if (f.defeatedTick != null) h = mixInt(h, Number(f.defeatedTick) | 0);
       h = mixInt(h, Number(f.transitDeliveries) || 0);
       h = mixTactics(h, 'rival', f.tactics);
       h = mixTactics(h, 'campaign', f.aiState?.tactics);
@@ -606,6 +607,19 @@ export function stateChecksum(state) {
       h = mixInt(h, Math.round((Number(m.x) || 0) * 100));
       h = mixInt(h, Math.round((Number(m.y) || 0) * 100));
       h = mixInt(h, Math.round((Number(m.progress) || 0) * 1000));
+    }
+  }
+
+  if (state.civLan && typeof state.civLan === 'object') {
+    h = mixInt(h, Number(state.civLan.unitsPerSeat) || 0);
+    const seats = Array.isArray(state.civLan.seats) ? state.civLan.seats : [];
+    h = mixInt(h, seats.length);
+    for (let i = 0; i < seats.length; i++) {
+      const s = seats[i];
+      if (!s) continue;
+      h = mixInt(h, Number(s.factionId) || 0);
+      h = mixStr(h, String(s.name || ''));
+      h = mixStr(h, String(s.color || ''));
     }
   }
 

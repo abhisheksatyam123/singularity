@@ -108,7 +108,7 @@ import { embarkUnitIntoTransport, disembarkTransport } from '../civ/combat/civNa
 import { applyCivSkirmishPreset } from '../civ/battle/civSkirmishPresets.js';
 import { launchSiloMissile, launchCarrierSortie } from '../civ/combat/civAirMissile.js';
 import { rebuildCivTerritory } from '../civ/world/civTerritory.js';
-import { isPlayerVillager, presentJobBuilders, isGatedJobOpen, PLAYER_FACTION_ID } from '../civ/economy/campaignBuilders.js';
+import { isLivingVillager, presentJobBuilders, isGatedJobOpen, PLAYER_FACTION_ID } from '../civ/economy/campaignBuilders.js';
 import { campaignActive } from '../industry/campaignIndustries.js';
 import { gateFootprint } from '../../config/civ/palisade.js';
 import { queueArmoryCraft, setArmoryTarget, orderUnitsToEquip, cancelArmoryCraft, cancelArmoryCraftItem, clearArmoryQueue } from '../civ/economy/civArmory.js';
@@ -1155,7 +1155,7 @@ export class Game {
     // nothing is paid or placed without one, and no idle villager is grabbed automatically.
     const units0 = Array.isArray(this.state.civUnits) ? this.state.civUnits : [];
     const builderIds = Array.isArray(opts.builderIds) ? new Set(opts.builderIds) : null;
-    const builders = builderIds ? units0.filter((u) => u && builderIds.has(u.id) && isPlayerVillager(u) && u.factionId === factionId) : [];
+    const builders = builderIds ? units0.filter((u) => u && builderIds.has(u.id) && isLivingVillager(u) && u.factionId === factionId) : [];
     // Campaign only: no living builder named -> refuse (nothing paid or placed). Skirmish/NPC keep the legacy nearest-villager path.
     if (!opts.dryRun && builders.length === 0 && factionId === PLAYER_FACTION_ID && campaignActive(this.state)) {
       return { ok: false, reason: 'no_builders' };

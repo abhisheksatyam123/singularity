@@ -5,6 +5,7 @@
 
 export { stateChecksum } from './save/stateChecksum.js';
 import { getActiveReplayRecorder, recordReplayCommand } from './save/replayRecorder.js';
+import { authorizeLanCommand } from './lanOwnership.js';
 
 /** Build a frozen command metadata record. */
 const meta = (optsIndex, invalidatesIssues = false, supportsDryRun = false) =>
@@ -415,5 +416,12 @@ export function executeCommand(game, cmd, args = [], meta = {}) {
   const peerId = meta && meta.peerId !== undefined ? meta.peerId : null;
   const _rec = getActiveReplayRecorder();
   if (_rec) recordReplayCommand(_rec, game.state?.tick ?? 0, companyId ?? null, cmd, callArgs);
-  return withCompanyContext(game.state, companyId, () => method.apply(game, callArgs), peerId, meta?.factionId);
+  return withCompanyContext(game.state, companyId, () => {
+    if (game.state?.civLan) {
+      const auth = authorizeLanCommand(game.state, cmd, callArgs, game.state._activeFactionId);
+      if (!auth.ok) return auth;
+      return method.apply(game, auth.args);
+    }
+    return method.apply(game, callArgs);
+  }, peerId, meta?.factionId);
 }

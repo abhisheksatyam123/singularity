@@ -42,7 +42,46 @@ export const BATTLE_LAB_MAX_SIM_CITIZENS = 5000;
  * every other world setup and every new or loaded game has its own unmarked factions, so the mark cannot carry over.
  */
 export function simUnitCap(state) {
+  const lan = state?.civLan;
+  if (lan && Array.isArray(lan.seats) && lan.seats.length > 0 && Number.isFinite(lan.unitsPerSeat)) {
+    return lan.seats.length * lan.unitsPerSeat;
+  }
   return state.civFactions?.[0]?.battleLab === true ? Math.max(MAX_SIM_CITIZENS, BATTLE_LAB_MAX_SIM_CITIZENS) : MAX_SIM_CITIZENS;
+}
+
+/**
+ * Per-faction living + queued unit ceiling. In LAN matches each seat is capped
+ * at `state.civLan.unitsPerSeat`; outside LAN it matches `simUnitCap(state)`.
+ */
+export function factionUnitCap(state, _factionId) {
+  const lan = state?.civLan;
+  if (lan && Array.isArray(lan.seats) && lan.seats.length > 0 && Number.isFinite(lan.unitsPerSeat)) {
+    return lan.unitsPerSeat;
+  }
+  return simUnitCap(state);
+}
+
+/** Count living units (incl. garrisoned/embarked) and net-new queued reservations for a faction (or all factions if omitted). */
+export function countUnitsAndQueued(state, factionId = null) {
+  let alive = 0;
+  const units = Array.isArray(state?.civUnits) ? state.civUnits : [];
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i];
+    if (!u || u.action === 'dead') continue;
+    if (factionId === null || u.factionId === factionId) alive++;
+  }
+  let queued = 0;
+  const buildings = Array.isArray(state?.civBuildings) ? state.civBuildings : [];
+  for (let i = 0; i < buildings.length; i++) {
+    const b = buildings[i];
+    if (!b || !Array.isArray(b.trainQueue)) continue;
+    if (factionId !== null && b.factionId !== factionId) continue;
+    for (let j = 0; j < b.trainQueue.length; j++) {
+      const q = b.trainQueue[j];
+      if (q && q.recruitUnitId == null) queued++;
+    }
+  }
+  return { alive, queued };
 }
 
 export const UNIT_ACTIONS = Object.freeze([
@@ -883,10 +922,16 @@ export function spawnCivUnit(state, { factionId, typeId, x, y, homeBuildingId = 
   initCivState(state);
 
   let aliveCount = 0;
+  let factionAlive = 0;
   for (let i = 0; i < state.civUnits.length; i++) {
-    if (state.civUnits[i] && state.civUnits[i].action !== 'dead') aliveCount++;
+    const u = state.civUnits[i];
+    if (u && u.action !== 'dead') {
+      aliveCount++;
+      if (u.factionId === factionId) factionAlive++;
+    }
   }
   if (aliveCount >= simUnitCap(state)) return null;
+  if (state.civLan && factionAlive >= factionUnitCap(state, factionId)) return null;
 
   const def = lookupById(CIV_UNIT_BY_ID, typeId);
   const role =
@@ -1160,24 +1205,16 @@ export function trainCivUnit(state, buildingId, typeId) {
     }
   } else {
     const popStats = computeFactionPopStats(state, faction.id);
-    let queuedForFaction = 0;
-    for (let i = 0; i < state.civBuildings.length; i++) {
-      const b = state.civBuildings[i];
-      if (b && b.factionId === faction.id && Array.isArray(b.trainQueue)) {
-        for (const q of b.trainQueue) {
-          if (q && q.recruitUnitId == null) queuedForFaction += 1;
-        }
-      }
-    }
+    const { alive: factionAlive, queued: queuedForFaction } = countUnitsAndQueued(state, faction.id);
     if (popStats.population + queuedForFaction >= popStats.popCap) {
       return { ok: false, reason: 'pop_cap' };
     }
-
-    let totalAlive = 0;
-    for (let i = 0; i < state.civUnits.length; i++) {
-      if (state.civUnits[i] && state.civUnits[i].action !== 'dead') totalAlive++;
+    if (state.civLan && factionAlive + queuedForFaction >= factionUnitCap(state, faction.id)) {
+      return { ok: false, reason: 'faction_cap' };
     }
-    if (totalAlive + queuedForFaction >= simUnitCap(state)) {
+
+    const { alive: totalAlive, queued: totalQueued } = countUnitsAndQueued(state, null);
+    if (totalAlive + (state.civLan ? totalQueued : queuedForFaction) >= simUnitCap(state)) {
       return { ok: false, reason: 'sim_cap' };
     }
   }
