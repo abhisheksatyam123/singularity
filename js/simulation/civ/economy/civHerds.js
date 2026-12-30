@@ -327,7 +327,7 @@ export function findNearestDeer(state, x, y, maxDist = 18, excludeTargeted = fal
   let bestD = Number.isFinite(maxDist) ? maxDist : 18;
   for (let i = 0; i < list.length; i++) {
     const d = list[i];
-    if (!isHuntable(d) || (noCats && (CAT_SPECIES.has(d.species) || d.species === 'wolf' || d.raid))) continue;
+    if (!isHuntable(d) || (noCats && d.species !== 'deer')) continue;
     if (targeted && targeted.has(d.id)) continue;
     const dist = Math.hypot(d.x - x, d.y - y);
     if (dist <= bestD) {
@@ -673,7 +673,7 @@ function tickAnimal(state, d) {
       threat = menace;
       bolt(list, d, menace.x, menace.y);
       d.timer = Math.max(d.timer, 40);
-    } else if (level === 1 && d.state !== 'flee') lookAt(d, menace, 50 + Math.floor(animalRand(d) * 40));
+    } else if (level === 1 && d.state !== 'flee' && d.state !== 'alert') lookAt(d, menace, 50 + Math.floor(animalRand(d) * 40));
   }
   if (deer && near && !threat && d.wary === 0 && (d.state === 'graze' || d.state === 'walk')) {
     d.wary = 500;

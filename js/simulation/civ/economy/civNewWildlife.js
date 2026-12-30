@@ -143,14 +143,43 @@ function damageUnit(u, dmg) {
   u.hp = Math.max(0, u.hp - Math.max(1, dmg - armor));
 }
 
+function findLivingUnit(state, id) {
+  const units = state?.civUnits;
+  if (!Array.isArray(units) || id == null) return null;
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i];
+    if (u && u.id === id && u.action !== 'dead' && (Number(u.hp) || 0) > 0 && u.insideBuildingId == null && u.embarkedIn == null) {
+      return u;
+    }
+  }
+  return null;
+}
+
+function nearestDeterringDog(list, d) {
+  let best = null, bestD = Infinity;
+  for (let i = 0; i < list.length; i++) {
+    const o = list[i];
+    if (!o || o.species !== 'dog' || !isAlive(o)) continue;
+    const isOwned = o.ownerFactionId != null;
+    const deterR = isOwned ? LIVESTOCK.dog.effects.deterRadius : 2.2;
+    const dist = distance(d, o);
+    if (dist < deterR && dist < bestD) {
+      bestD = dist;
+      best = { dog: o, speed: isOwned ? LIVESTOCK.dog.effects.deterSpeed : 0.072 };
+    }
+  }
+  return best;
+}
+
 function wander(map, d, speed, allowWater = false) {
   if (d.timer > 0) d.timer -= 1;
   const dist = Math.hypot(d.targetX - d.x, d.targetY - d.y);
   // The threat is gone or the destination was reached. Don't keep a running
   // or walking state while waiting out the remaining decision timer.
   if (d.state === 'flee' || (d.state === 'walk' && dist <= 0.2)) {
-    setState(d, 'rest', d.timer);
+    setState(d, 'rest', Math.max(1, d.timer));
     stand(d);
+    return;
   }
   if (d.state === 'walk' && dist > 0.2 && d.timer > 0) {
     const ok = allowWater ? stepWater(map, d, d.targetX, d.targetY, speed) : stepTowards(map, d, d.targetX, d.targetY, speed);
@@ -225,7 +254,7 @@ export function tickNewAnimal(state, d) {
     if (pest) {
       setState(d, 'chase', 40);
       stepTowards(map, d, pest.x, pest.y, 0.068);
-      if (!pest.raid && distance(d, pest) < deterR) fleeFrom(map, pest, d.x, d.y, deterSpeed);
+      if (!pest.raid && !NEW_WORLD_SPECIES.has(pest.species) && distance(d, pest) < deterR) fleeFrom(map, pest, d.x, d.y, deterSpeed);
       return true;
     }
     const person = nearestPerson(d.x, d.y, 8);
@@ -302,14 +331,13 @@ export function tickNewAnimal(state, d) {
             killCivDeer(state, prey, false);
             d.preyId = null;
             d.wary = WOLF_FEED_TICKS;
-            setState(d, 'rest', WOLF_FEED_TICKS);
-            return true;
           }
         }
       } else stand(d);
-      if (d.timer <= 0 || !prey || !isAlive(prey)) {
+      if (d.timer <= 0) {
         d.preyId = null;
-        if (d.state === 'attack') setState(d, 'graze', 30);
+        if (d.wary > 0) setState(d, 'rest', d.wary);
+        else setState(d, 'graze', 30);
       }
       return true;
     }
@@ -333,6 +361,8 @@ export function tickNewAnimal(state, d) {
 
   // 6. Hyena: scavenges carcasses, flees from people/dogs.
   if (d.species === 'hyena') {
+    const dog = nearestDeterringDog(list, d);
+    if (dog && !d.raid) { fleeFrom(map, d, dog.dog.x, dog.dog.y, dog.speed); return true; }
     const person = nearestPerson(d.x, d.y, 4.5);
     if (person) { fleeFrom(map, d, person.x, person.y, 0.068); return true; }
     const food = nearestCarcass(state, d, 16);
@@ -340,7 +370,7 @@ export function tickNewAnimal(state, d) {
       if (distance(d, food) <= 1.2) {
         setState(d, 'eat', 60);
         stand(d);
-        if (d.stateTicks % 30 === 0 && food.amount > 1) food.amount = Math.max(0, food.amount - 1);
+        if (d.stateTicks > 0 && d.stateTicks % 30 === 0 && food.amount > 1) food.amount = Math.max(0, food.amount - 1);
         return true;
       }
       setState(d, 'stalk', 40);
@@ -353,34 +383,45 @@ export function tickNewAnimal(state, d) {
 
   // 7. Crocodile: ambushes prey or villagers who step too close, then backs off to digest.
   if (d.species === 'crocodile') {
+    if (d.state === 'attack') {
+      d.timer -= 1;
+      stand(d);
+      if (d.stateTicks === ATTACK_MID) {
+        if (d.preyId != null) {
+          const prey = getCivDeer(state, d.preyId);
+          if (prey && isAlive(prey) && distance(d, prey) <= 1.5 && canTakePrey(list, prey)) {
+            prey.hp -= 16;
+            if (prey.hp <= 0) {
+              killCivDeer(state, prey, false);
+              d.wary = CROC_FEED_TICKS;
+            }
+          }
+        } else if (d.foeId != null) {
+          const unit = findLivingUnit(state, d.foeId);
+          if (unit && distance(d, unit) <= 1.5) {
+            damageUnit(unit, 8);
+            d.wary = CROC_PEOPLE_REST;
+          }
+        }
+      }
+      if (d.timer <= 0) {
+        d.preyId = null;
+        d.foeId = null;
+        if (d.wary > 0) setState(d, 'rest', d.wary);
+        else setState(d, 'graze', 40);
+      }
+      return true;
+    }
     if (d.wary > 0) { wander(map, d, 0.018); return true; }
     const victim = nearestPerson(d.x, d.y, 2.4)
       || nearestEntity(list, d, 3.0, (o) => isAlive(o) && (o.species === 'deer' || o.species === 'sheep') && canTakePrey(list, o));
     if (victim) {
       const dist = distance(d, victim);
       if (dist <= 1.25) {
-        if (d.state !== 'attack') { setState(d, 'attack', ATTACK_TICKS); stand(d); }
-        else {
-          d.timer -= 1;
-          stand(d);
-          if (d.stateTicks === ATTACK_MID) {
-            if (victim.species) {
-              if (canTakePrey(list, victim)) {
-                victim.hp -= 16;
-                if (victim.hp <= 0) {
-                  killCivDeer(state, victim, false);
-                  d.wary = CROC_FEED_TICKS;
-                  setState(d, 'rest', CROC_FEED_TICKS);
-                }
-              }
-            } else {
-              damageUnit(victim, 8);
-              d.wary = CROC_PEOPLE_REST;
-              setState(d, 'rest', CROC_PEOPLE_REST);
-            }
-          }
-          if (d.timer <= 0 && d.state === 'attack') setState(d, 'graze', 40);
-        }
+        d.preyId = victim.species ? victim.id : null;
+        d.foeId = victim.species ? null : victim.id;
+        setState(d, 'attack', ATTACK_TICKS);
+        stand(d);
         return true;
       }
       setState(d, 'stalk', 25);
@@ -412,6 +453,10 @@ export function tickNewAnimal(state, d) {
 
   // 9. Snake: slithers in grass; strikes if a unit steps right onto it.
   if (d.species === 'snake') {
+    if (d.state !== 'attack') {
+      const dog = nearestDeterringDog(list, d);
+      if (dog && !d.raid) { fleeFrom(map, d, dog.dog.x, dog.dog.y, dog.speed); return true; }
+    }
     const person = nearestPerson(d.x, d.y, 1.15);
     if (person && d.wary === 0) {
       if (d.state !== 'attack') setState(d, 'attack', ATTACK_TICKS);
@@ -435,7 +480,7 @@ export function tickNewAnimal(state, d) {
       if (distance(d, bush) <= 1.1) {
         setState(d, 'eat', 50);
         stand(d);
-        if (d.stateTicks % 40 === 0 && bush.amount > 1) bush.amount = Math.max(1, bush.amount - 1);
+        if (d.stateTicks > 0 && d.stateTicks % 40 === 0 && bush.amount > 1) bush.amount = Math.max(1, bush.amount - 1);
         return true;
       }
       setState(d, 'walk', 40);

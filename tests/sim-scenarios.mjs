@@ -74,7 +74,8 @@ function makeApi(sim, state) {
     civFactions: [], civBuildings: [], civUnits: [], civResources: [], civProjectiles: [], civFloatingEvents: [],
     civSelectedUnitIds: [], civGame: [], civGameSeeded: true, civVictory: null, civDiplomacy: {},
   });
-  state.civRts = { wonderTimers: {} };
+  // Not a campaign match: no technology locks, no villagers called to arms, no Marshal moving faction 1's idle units.
+  state.civRts = { wonderTimers: {}, activeSkirmishPreset: 'sim-scenario' };
   sim.initCivState(state);
   const api = {
     sim, state, width: map.width, height: map.height,
@@ -308,9 +309,6 @@ const economy = {
   ticks: 600,
   setup(api) {
     const { state, sim } = api;
-    // Mark as a skirmish scenario (not a campaign match) so campaignMatch() does not apply
-    // tribal_spears tech locks or villager conscription (which replaces unit ids in place).
-    state.civRts.activeSkirmishPreset = 'economy';
     api.factions(4, 400);
     const corners = [[8, 8], [80, 8], [8, 80], [80, 80]];
     const barracks = [], sites = [], carts = [], armies = [];

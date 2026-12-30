@@ -240,9 +240,10 @@ describe('civUnits (STANCE_RULES, class-sorted formations, shared pathing, waypo
     expect(avgSpearX).toBeGreaterThan(avgArcherX);
 
     // Stepping moves units via waypointIdx without mutating shared array length.
-    const sharedLen = spears[0].waypoints.length;
+    const shared = spears[0].waypoints;
+    const sharedLen = shared.length;
     for (let t = 0; t < 20; t++) tickCivUnits(state);
-    expect(spears[0].waypoints === null || spears[0].waypoints.length === sharedLen).toBe(true);
+    expect(shared.length).toBe(sharedLen); // walking moves the unit's own cursor, not the shared list
   });
 
   test('garrison honors capacity, low-HP eject gate, and passive healing', () => {
@@ -516,5 +517,25 @@ describe('Wave A/B regression fixes (B2, B3, B5, B6, B7, B8, garrison, ballistic
     issueUnitOrder(state, [u.id], { type: 'garrison', buildingId: tower.id });
     expect(u.insideBuildingId).toBe(tower.id);
     expect(tower.garrisonIds).toContain(u.id);
+  });
+
+  test('squad ordered far away reaches each own formation slot after shared path ends', () => {
+    const state = makeArenaState(64, 64);
+    const units = [];
+    for (let i = 0; i < 40; i++) {
+      units.push(spawnCivUnit(state, { factionId: 1, typeId: 'clubman', x: 6 + (i % 5) * 1.2, y: 14 + Math.floor(i / 5) * 1.2 }));
+    }
+    issueUnitOrder(state, units.map((u) => u.id), { type: 'move', x: 40, y: 20, formation: 'box' });
+    const slots = new Map(units.map((u) => [u.id, { x: u.targetX, y: u.targetY }]));
+    expect(units[0].waypoints).toBe(units[1].waypoints);
+    for (let t = 0; t < 1200; t++) {
+      tickCivUnits(state);
+      applyLocalSeparationPass(state); // men who meet at one point push each other away for ever
+    }
+    const off = units.map((u) => Math.hypot(u.x - slots.get(u.id).x, u.y - slots.get(u.id).y)).sort((a, b) => a - b);
+    expect(units.filter((u) => u.action !== 'idle').length).toBe(0); // nobody is stuck in the crowd
+    // A man who has arrived may still be nudged aside by one walking past, so most, not all, stand exactly right.
+    expect(off[Math.floor(units.length * 0.75)]).toBeLessThan(0.5);
+    expect(off[off.length - 1]).toBeLessThan(2);
   });
 });

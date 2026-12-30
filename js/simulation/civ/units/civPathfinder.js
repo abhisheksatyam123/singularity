@@ -14,7 +14,7 @@
  */
 
 import { isGatePassage } from '../../../config/civ/palisade.js';
-import { clearTileSegment, isWetTileValue } from './tileWater.js';
+import { isWetTileValue } from './tileWater.js';
 import { hasLineOfSight, isLandFootDry, smoothUnitPath } from './civSteering.js';
 import { BUILDING_CELL_SIZE, pointInBuilding, rebuildBuildingIndex } from './civBuildingIndex.js';
 import {
@@ -781,7 +781,7 @@ export function findCivUnitPath(state, x0, y0, x1, y1, opts = {}) {
       destY = gy + 0.25;
       if (!isLandFootDry(state, destX, destY)) return [];
     }
-    if (Math.hypot(destX - x0, destY - y0) <= 2.5 && clearTileSegment(state, x0, y0, destX, destY, isLandFootDry)) {
+    if (Math.hypot(destX - x0, destY - y0) <= 2.5 && hasLineOfSight(state, x0, y0, destX, destY, domain)) {
       return [{ x: destX, y: destY }];
     }
   }

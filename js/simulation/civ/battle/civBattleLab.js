@@ -266,7 +266,7 @@ export function createBattleLabScenario(state, opts = {}) {
   for (const fid of blueFirst ? [1, 2] : [2, 1]) {
     spawnBlock(state, fid, fid === 1 ? def.blue : def.red, isLeft(fid) ? leftFront : rightFront, isLeft(fid) ? 1 : -1, cy, ids[fid], cx);
   }
-  if (!opts.manual) for (const fid of [1, 2]) {
+  if (!opts.manual) for (const fid of blueFirst ? [1, 2] : [2, 1]) {
     issueUnitOrder(state, ids[fid], { type: 'attack_move', x: isLeft(fid) ? rightFront + 12 : leftFront - 12, y: cy });
   }
   computeFactionPopStats(state, 1);

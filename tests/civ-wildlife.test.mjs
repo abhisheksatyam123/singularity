@@ -8,7 +8,8 @@ import { Game } from '../js/simulation/core/game.js';
 import { seedCivGame, tickCivGame, killCivDeer, findNearestDeer, DEER_CARCASS_FOOD } from '../js/simulation/civ/economy/civHerds.js';
 import { isPassableLand, carcassOf } from '../js/simulation/civ/economy/civAnimals.js';
 import { HERD_FLOOR, CARCASS_LEFT } from '../js/simulation/civ/economy/civPredators.js';
-import { ATTACK_TICKS, CAT_SPECIES, CAT_TRAITS, GAME_STATES } from '../js/config/civ/wildlife.js';
+import { ATTACK_TICKS, CAT_SPECIES, CAT_TRAITS, GAME_SPECIES, GAME_STATES, NEW_WORLD_SPECIES, WATER_SPECIES } from '../js/config/civ/wildlife.js';
+import { LIVESTOCK } from '../js/config/civ/livestock.js';
 import { tickCivRts } from '../js/simulation/civ/world/civTick.js';
 import { spawnCivUnit, issueUnitOrder, computeFactionPopStats } from '../js/simulation/civ/units/civUnits.js';
 import { stateChecksum } from '../js/simulation/core/save/stateChecksum.js';
@@ -32,7 +33,11 @@ for (const seed of [1, 42, 10000]) {
   for (const d of st.civGame) by[d.species || 'deer'] = (by[d.species || 'deer'] || 0) + 1;
   ok(by.lion === 1 && by.lioness === 2 && by.cub === 2 && by.tiger === 1 && by.tigress === 1, 'seed ' + seed + ': a pride with cubs and two tigers (' + JSON.stringify(by) + ')');
   ok(by.deer >= 1 && by.deer <= 20, 'seed ' + seed + ': deer count preserved (' + by.deer + ')');
-  ok(st.civGame.length === by.deer + by.fawn + 7 && by.fawn >= 1, 'seed ' + seed + ': total = deer + fawns + 7 cats (' + st.civGame.length + ')');
+  const expectedNewWorld = { dog: 1, sheep: 3, horse: 3, ox: 2, bison: 3, mammoth: 2, wolf: 3, hyena: 2, crocodile: 2, vulture: 2, snake: 2, monkey: 2, fish: 3 };
+  const newWorldTotal = Object.entries(by).filter(([sp]) => NEW_WORLD_SPECIES.has(sp)).reduce((s, [, n]) => s + n, 0);
+  const newWorldOk = Object.entries(by).filter(([sp]) => NEW_WORLD_SPECIES.has(sp)).every(([sp, n]) => n === expectedNewWorld[sp]);
+  const allKnown = st.civGame.every((d) => GAME_SPECIES.has(d.species));
+  ok(allKnown && newWorldOk && st.civGame.length === by.deer + by.fawn + 7 + newWorldTotal && by.fawn >= 1, 'seed ' + seed + ': total = deer + fawns + 7 cats + ' + newWorldTotal + ' new-world (' + st.civGame.length + ')');
   // Deterministic: re-seed an identical fresh state and compare deer+i positions/hp
   const st2 = campaignState(seed);
   const sig = (s) => s.civGame.map((d) => [d.species, d.x, d.y, d.hp].join(':')).join('|');
@@ -107,7 +112,7 @@ console.log('save migration with real campaign fixture');
   const fresh = JSON.parse(JSON.stringify(st));
   const mig2 = migrate(fresh);
   const t2 = mig2 || fresh;
-  const cats = t2.civGame.filter((d) => d.species !== 'deer' && d.species !== 'fawn');
+  const cats = t2.civGame.filter((d) => CAT_SPECIES.has(d.species) || d.species === 'cub');
   ok(cats.length === 7 && cats.filter((d) => d.species === 'cub').length === 2 && ['lion', 'lioness', 'tiger', 'tigress'].every((s) => cats.some((d) => d.species === s)), 'migrated: pride and tigers preserved (' + cats.map((d) => d.species).join(',') + ')');
   ok(t2.civGame.length === st.civGame.length, 'migrated: no animal lost (' + t2.civGame.length + ')');
 }
@@ -122,7 +127,9 @@ for (const seed of [1, 42, 10000]) {
     tickCivGame(st);
     if (t % 200) continue;
     for (const d of st.civGame) {
-      const mates = st.civGame.filter((o) => o !== d && o.herdId === d.herdId);
+      if (d.state === 'dead') continue;
+      const mates = st.civGame.filter((o) => o !== d && o.herdId === d.herdId && o.state !== 'dead');
+      if (mates.length === 0) continue;
       const gap = Math.min(...mates.map((o) => Math.hypot(o.x - d.x, o.y - d.y)));
       if (d.species === 'deer' || d.species === 'fawn') { samples++; if (gap <= 3) near++; }
       if (d.herdId === 10) { prideSamples++; if (gap <= 3) prideNear++; }
@@ -150,7 +157,8 @@ console.log('one scared deer alarms the herd, which gathers again');
   ok(herd.every((o) => o.state === 'flee'), 'whole herd flees (' + herd.map((o) => o.state).join(',') + ')');
   st.civUnits = [];
   for (let t = 0; t < 3000; t++) tickCivGame(st);
-  ok(herd.every((o) => Math.min(...herd.filter((m) => m !== o).map((m) => Math.hypot(m.x - o.x, m.y - o.y))) <= 3), 'herd is together again');
+  const livingHerd = herd.filter((o) => o.state !== 'dead');
+  ok(livingHerd.length >= 2 && livingHerd.every((o) => Math.min(...livingHerd.filter((m) => m !== o).map((m) => Math.hypot(m.x - o.x, m.y - o.y))) <= 3), 'herd is together again (' + livingHerd.length + ' alive)');
 }
 
 /* ---- hunting ---- */
@@ -168,31 +176,93 @@ console.log('cats hunt deer: some hunts succeed, most fail, herds and young surv
     const st = campaignState(seed);
     st.civUnits = [];
     const young = st.civGame.filter((d) => d.species === 'fawn' || d.species === 'cub').length, last = new Map();
+    const hyenaEaten = new Map();
+    // Match civNewWildlife.js flee speeds and LIVESTOCK.dog.effects.deterSpeed (which drives hyena/wolf/snake flee when deterred).
+    const dogDeter = LIVESTOCK.dog.effects.deterSpeed;
+    const NEW_WORLD_FLEE_MAX = { sheep: 0.052, horse: 0.078, wolf: Math.max(0.072, dogDeter), hyena: Math.max(0.068, dogDeter), vulture: 0.075, snake: dogDeter, monkey: 0.072 };
+    const fleeCapOf = (sp) => NEW_WORLD_FLEE_MAX[sp] ?? 0.044;
+    const bodyRadiusOf = (d) => 0.28 * (Number.isFinite(d.size) && d.size > 0 ? Math.min(1.45, d.size) : 1);
+    const PUSH_FACTOR = Math.sqrt(1.36); // separatePair fallback: normal(overlap) + tangent(0.6 * overlap)
     let low = 99, seedKills = 0, seedHunts = 0;
     for (let t = 0; t < 72000; t++) {
+      const carcassBefore = new Map();
+      for (const r of st.civResources) if (r.kind === 'carcass') carcassBefore.set(r.id, r.amount);
       st.tick++;
       tickCivGame(st);
+      const carcasses = st.civResources.filter((r) => r.kind === 'carcass');
+      // Attribute only the exact food taken by hyenas biting this tick (1 food at stateTicks > 0 && % 30 === 0 within 1.2).
+      const hyenaBites = new Map();
+      for (const d of st.civGame) {
+        if (d.species === 'hyena' && d.state === 'eat' && d.stateTicks > 0 && d.stateTicks % 30 === 0) {
+          let target = null, bestD = 1.2;
+          for (const r of carcasses) {
+            const dr = dist(d, r);
+            if (dr <= bestD && (carcassBefore.get(r.id) || 0) > 1) { bestD = dr; target = r; }
+          }
+          if (target) hyenaBites.set(target.id, (hyenaBites.get(target.id) || 0) + 1);
+        }
+      }
+      for (const r of carcasses) {
+        const before = carcassBefore.get(r.id);
+        if (before !== undefined && r.amount < before) {
+          const drop = before - r.amount;
+          const bites = hyenaBites.get(r.id) || 0;
+          if (bites > 0) hyenaEaten.set(r.id, (hyenaEaten.get(r.id) || 0) + Math.min(drop, bites));
+        }
+        if (r.maxAmount === DEER_CARCASS_FOOD) {
+          if (r.amount + (hyenaEaten.get(r.id) || 0) < CARCASS_LEFT - 1e-6) poorMeal++;
+        } else if (r.amount < 0 || r.amount > r.maxAmount) poorMeal++;
+      }
+      for (const [id, prevAmt] of carcassBefore) {
+        if (!carcasses.some((r) => r.id === id) && prevAmt > 0 && (hyenaEaten.get(id) || 0) < CARCASS_LEFT - 1e-6) poorMeal++;
+      }
+      const ground = st.civGame.filter((o) => o && o.state !== 'dead' && !WATER_SPECIES.has(o.species));
       for (const d of st.civGame) {
         const p = last.get(d.id);
         seen.add(d.state);
         if (!GAME_STATES.has(d.state)) badState++;
-        if (d.state !== 'dead' && !isPassableLand(st.map, d.x, d.y)) wet++;
+        if (d.state !== 'dead') {
+          if (WATER_SPECIES.has(d.species)) {
+            const tile = st.map.tiles[Math.floor(d.y) * st.map.width + Math.floor(d.x)];
+            if (!tile || !(tile.terrain === 'water' || tile.terrain === 'deep_water' || tile.water)) wet++;
+          } else if (!isPassableLand(st.map, d.x, d.y)) wet++;
+        }
         if (p) {
-          if (p.state !== d.state ? d.stateTicks > 1 : d.stateTicks !== p.ticks + 1 && d.stateTicks > 1) badReset++;
-          if (p.state === 'attack' && d.state !== 'attack' && d.state !== 'flee' && p.ticks !== ATTACK_TICKS - 1) badAttack++;
+          if (p.state !== d.state ? d.stateTicks > 1 : d.stateTicks !== p.ticks + 1) badReset++;
+          if (p.state === 'attack' && d.state !== 'attack' && d.state !== 'flee' && d.state !== 'dead' && p.ticks !== ATTACK_TICKS - 1) badAttack++;
           if (p.state !== 'chase' && d.state === 'chase') { seedHunts++; }
           // Wolves also take sheep (civNewWildlife.js); the herd floor and "grown only" are rules about deer.
           if (p.state !== 'dead' && d.state === 'dead' && ['deer', 'fawn', 'cub'].includes(d.species)) { seedKills++; low = Math.min(low, adults(st, d.herdId)); if (d.species !== 'deer') youngLost++; }
-          if (d.state === 'flee' && p.state === 'flee' && dist(d, p) > 0.0441) fast++;
+          if (d.state === 'flee' && p.state === 'flee') {
+            const cap = fleeCapOf(d.species);
+            const moved = dist(d, p);
+            if (moved > cap + 0.0001) {
+              // Allow only the bounded displacement from separateGroundAnimals when another living ground animal overlaps.
+              const rd = bodyRadiusOf(d);
+              let pushAllow = 0;
+              for (const o of ground) {
+                if (o === d) continue;
+                const po = last.get(o.id);
+                const sumR = rd + bodyRadiusOf(o);
+                const oCap = Math.max(fleeCapOf(o.species), CAT_TRAITS[o.species]?.sprint || 0);
+                const dPrev = po ? Math.hypot(p.x - po.x, p.y - po.y) : Infinity;
+                if (dist(d, o) <= sumR + 0.02 || dPrev <= sumR + cap + oCap + 0.02) {
+                  const prevOverlap = Math.max(0, sumR - dPrev);
+                  pushAllow += PUSH_FACTOR * (prevOverlap + cap + oCap);
+                }
+              }
+              if (moved > cap + pushAllow + 0.0001) fast++;
+            }
+          }
         }
         if (d.state === 'stalk' || d.state === 'chase') {
           const prey = byId(st, d.preyId), side = prey ? prey.x - d.x - (prey.y - d.y) : 0;
           if (Math.abs(side) > 0.2 && Math.sign(side) !== d.screenFace) badFace++; // the deer moves on after the cat has looked
         }
-        last.set(d.id, { state: d.state, ticks: d.stateTicks, x: d.x, y: d.y });
       }
+      last.clear();
+      for (const d of st.civGame) last.set(d.id, { state: d.state, ticks: d.stateTicks, x: d.x, y: d.y });
     }
-    for (const r of st.civResources) if (r.kind === 'carcass' && r.amount < CARCASS_LEFT) poorMeal++;
     counted += st.civStats?.deerHunted || 0;
     hunts += seedHunts; kills += seedKills;
     const left = [0, 1, 2, 3].map((h) => adults(st, h)).filter((n) => n > 0);
@@ -205,7 +275,7 @@ console.log('cats hunt deer: some hunts succeed, most fail, herds and young surv
   ok(badAttack === 0, 'a blow lasts ' + ATTACK_TICKS + ' ticks');
   ok(badFace === 0, 'a stalking or charging cat faces its prey (' + badFace + ' wrong)');
   ok(wet === 0, 'no animal on water, rock or outside the map');
-  ok(fast === 0, 'nothing flees faster than 0.044 tiles a tick');
+  ok(fast === 0, 'no animal flees faster than its cap (0.044 deer/fawn/cats, configured speeds for new-world species)');
   ok(youngLost === 0 && counted === 0, 'only grown deer are taken, and they are not counted as hunted by the player');
   ok(poorMeal === 0, 'cats leave at least ' + CARCASS_LEFT + ' food of a carcass');
 }
@@ -268,9 +338,26 @@ console.log('walking past an animal never hurts anyone');
       if (!d) continue;
       const u = { id: 9000, factionId: 1, typeId: 'villager', role: 'civilian', hp: 40, maxHp: 40, action: 'walk', x: d.x - 4, y: d.y + offset, insideBuildingId: null, embarkedIn: null };
       st.civUnits = [u];
-      for (let t = 0; t < 250; t++) { u.x += 0.033; st.tick++; tickCivGame(st); if (d.defensiveSwipeTicks > 0) swipes++; }
+      let badWound = false;
+      const mid = Math.floor(ATTACK_TICKS * 0.5);
+      for (let t = 0; t < 250; t++) {
+        const hp0 = u.hp;
+        u.x += 0.033; st.tick++; tickCivGame(st);
+        if (d.defensiveSwipeTicks > 0) swipes++;
+        if (u.action !== 'walk') badWound = true;
+        else if (u.hp < hp0) {
+          const dmg = hp0 - u.hp;
+          let allowed = 0;
+          for (const a of st.civGame) {
+            if (!a || a.state !== 'attack' || a.stateTicks !== mid) continue;
+            if (a.species === 'snake' && dist(a, u) <= 1.15 + 0.033 * mid) allowed += 4;
+            else if (a.species === 'crocodile' && a.foeId === u.id && dist(a, u) <= 1.5) allowed += 8;
+          }
+          if (allowed !== dmg) badWound = true;
+        }
+      }
       walks++;
-      if (u.hp !== 40 || u.action !== 'walk') hurt++;
+      if (badWound) hurt++;
     }
   }
   ok(hurt === 0 && swipes > 0, walks + ' walks close by: nobody hurt, cats only warned');

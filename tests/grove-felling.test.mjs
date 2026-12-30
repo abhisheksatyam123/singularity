@@ -3,6 +3,8 @@
 import { Game } from '../js/simulation/core/game.js';
 import { tickCivGathering } from '../js/simulation/civ/economy/civGathering.js';
 import { getTreeGrove, materializeTreeResource, CHOP_TICKS_PER_TRUNK, FALL_TICKS, groveIsShore } from '../js/simulation/civ/economy/civTrees.js';
+import { tickCivTreeRegrowth, TREE_REGROW_REST_TICKS } from '../js/simulation/civ/economy/civMining.js';
+import { stateChecksum } from '../js/simulation/core/save/stateChecksum.js';
 import { groveTrunkCount } from '../js/simulation/civ/economy/groveTrunks.js';
 import { spawnCivUnit } from '../js/simulation/civ/units/civUnits.js';
 
@@ -118,6 +120,56 @@ console.log('untouched virtual grove omits cut; old-save record handled');
   st.civTrees={...(st.civTrees||{}),[tx+','+ty]:{amount:Math.floor(g.maxAmount/2),maxAmount:g.maxAmount,stage:2,trees:2,materializedId:null}}; // new store obj -> index rebuilds (as on save load)
   const g2=getTreeGrove(st,tx,ty);
   ok(g2.cut && g2.cut.remaining>=1 && g2.cut.hits===0 && g2.cut.fallTick===null,'legacy rec -> cut derived, remaining>=1 ('+(g2.cut&&g2.cut.remaining)+')');
+}
+
+console.log('mid-chop save/reload preserves lastHarvestTick and rest window');
+{
+  const { st, u, res } = world(42);
+  u.targetResourceId = res.id; u.action = 'walk'; u.carryAmt = 0;
+  for (let i = 0; i < 120; i++) {
+    st.tick++;
+    if (u.carryAmt > 0) u.carryAmt = 0;
+    tickCivGathering(st);
+  }
+  const key = res.treeTileX + ',' + res.treeTileY;
+  const savedAt = st.tick;
+  const amtAtSave = res.amount;
+  const liveRec = st.civTrees[key];
+  ok(liveRec && liveRec.lastHarvestTick > 0, 'civTrees stores lastHarvestTick mid-chop (' + (liveRec && liveRec.lastHarvestTick) + ')');
+
+  // Save and reload mid-chop; both games must agree before and after stepping past the rest window.
+  const reloaded = Game.deserialize(JSON.stringify(st)).state;
+  const reRes = reloaded.civResources.find((r) => r && r.isTreeGrove && r.treeTileX === res.treeTileX && r.treeTileY === res.treeTileY);
+  ok(reRes && reRes.lastHarvestTick === res.lastHarvestTick, 'reloaded resource keeps lastHarvestTick');
+  ok(reloaded.civTrees[key]?.lastHarvestTick === liveRec.lastHarvestTick, 'reloaded civTrees keeps lastHarvestTick');
+  ok(stateChecksum(st) === stateChecksum(reloaded), 'live and reloaded checksums match mid-chop');
+
+  // While within TREE_REGROW_REST_TICKS, regrowth is skipped on both.
+  st.tick = savedAt + TREE_REGROW_REST_TICKS - 1;
+  reloaded.tick = st.tick;
+  tickCivTreeRegrowth(st);
+  tickCivTreeRegrowth(reloaded);
+  ok(res.amount === amtAtSave && reRes.amount === amtAtSave, 'no regrowth during rest window');
+
+  // Unmaterialized grove record retains lastHarvestTick and skips regrowth until rested.
+  reRes.amount = 0;
+  const unmat = reloaded.civTrees[key];
+  unmat.amount = 40;
+  unmat.materializedId = null;
+  unmat.lastHarvestTick = savedAt;
+  reloaded.civResources = reloaded.civResources.filter((r) => r !== reRes);
+  reloaded.tick = savedAt + TREE_REGROW_REST_TICKS - 1;
+  tickCivTreeRegrowth(reloaded);
+  ok(reloaded.civTrees[key].amount === 40 && reloaded.civTrees[key].lastHarvestTick === savedAt, 'unmaterialized grove keeps lastHarvestTick and waits');
+  reloaded.tick = savedAt + TREE_REGROW_REST_TICKS;
+  tickCivTreeRegrowth(reloaded);
+  ok(reloaded.civTrees[key].amount > 40, 'unmaterialized grove regrows after rest window (' + reloaded.civTrees[key].amount + ')');
+
+  // Old save record without lastHarvestTick still regrows immediately.
+  delete reloaded.civTrees[key].lastHarvestTick;
+  const amtBefore = reloaded.civTrees[key].amount;
+  tickCivTreeRegrowth(reloaded);
+  ok(reloaded.civTrees[key].amount > amtBefore, 'legacy record without lastHarvestTick still regrows');
 }
 
 console.log(pass+' passed, '+fail+' failed');

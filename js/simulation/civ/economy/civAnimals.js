@@ -204,8 +204,11 @@ function separatePair(map, a, b) {
   }
   const overlap = min - dist, half = overlap * 0.5;
   // Head-on movers sidestep to opposite sides so they pass one another instead of deadlocking.
-  const closing = (a.vx - b.vx) * dx + (a.vy - b.vy) * dy > 1e-6;
-  const signs = closing ? [1, -1] : [0];
+  // Pick the tangent matching the closing velocity so the sidestep cannot cancel the step into a fixed point.
+  const rvx = a.vx - b.vx, rvy = a.vy - b.vy;
+  const closing = rvx * dx + rvy * dy > 1e-6;
+  const pref = (rvx * (-dy) + rvy * dx) < 0 ? -1 : 1;
+  const signs = closing ? [pref, -pref] : [0];
   for (let k = 0; k < signs.length; k++) {
     const side = signs[k] * overlap * 0.3;
     const px = -dy * side, py = dx * side;

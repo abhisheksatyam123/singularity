@@ -35,6 +35,8 @@ export const QUARRY_TECH_UNLOCKS = Object.freeze({
 
 export const TREE_REGROW_INTERVAL_TICKS = 480; // 5 game days
 export const TREE_REGROW_AMOUNT = 18;
+// Skip regrowth for 5 game days after the last chop/collect tick so active felling & hauls never regrow mid-tree.
+export const TREE_REGROW_REST_TICKS = 480;
 export const TREE_REGROW_BUILDING_BUFFER = 2;
 
 const BASE_GATHER_RATE = 0.4;
@@ -270,18 +272,21 @@ export function tickCivTreeRegrowth(state) {
     if (r && r.isTreeGrove) resById.set(r.id, r);
   }
 
+  const tick = Number(state.tick) || 0;
   for (const key of Object.keys(store)) {
     const rec = store[key];
     if (!rec || rec.stage === -1) continue; // never regrow explicitly cleared land (farms, buildings)
     const maxAmount = Number(rec.maxAmount) || 0;
     const curAmount = Number(rec.amount) || 0;
     if (maxAmount <= 0 || curAmount >= maxAmount) continue;
+    const existingRes = rec.materializedId != null ? resById.get(rec.materializedId) : null;
+    const lastHarvest = Number(existingRes?.lastHarvestTick ?? rec.lastHarvestTick) || 0;
+    if (lastHarvest > 0 && tick - lastHarvest < TREE_REGROW_REST_TICKS) continue;
     const parsed = parseTreeKey(key);
     if (!parsed) continue;
     if (!isTileClearForRegrowth(state, parsed.tx, parsed.ty, buildings)) continue;
 
     const nextAmount = Math.min(maxAmount, curAmount + TREE_REGROW_AMOUNT);
-    const existingRes = rec.materializedId != null ? resById.get(rec.materializedId) : null;
     // A felled tree that grows back stands again: drop the "no trunks left" cutting state.
     if (rec.cut && !(rec.cut.remaining > 0)) {
       rec.cut = null;

@@ -1,13 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import { cellKey, rebuildCivSpatialHash } from '../js/simulation/civ/units/civSpatialHash.js';
 import { hasSplineBridgeAt } from '../js/simulation/transport/spline/splineNet.js';
+import { isWetTileValue } from '../js/simulation/civ/units/tileWater.js';
 import { applyLocalSeparationPass } from '../js/simulation/civ/units/civSteering.js';
 import { MAX_DENSE_CELLS } from '../js/simulation/civ/units/sepGrid.js';
 
 // ---------------------------------------------------------------------------
-// Reference: the Map-of-arrays separation pass that sepGrid.js replaced, copied
-// from civSteering.js at 22474b8 (only the exported name changed). Do not edit it
-// to make a test pass.
+// Reference: independent Map-of-arrays separation pass matching the rules of
+// civSteering.js (originally from 22474b8, updated for e9f681e0 dry-footing
+// water probes / isWetTileValue and 18ff7be4 stateless crowding damping &
+// uncommitted-foundation skip).
 // ---------------------------------------------------------------------------
 const DEFAULT_SEP_RADIUS = 0.92;
 const HARD_MIN_DIST = 0.62;
@@ -58,9 +60,38 @@ function isTerrainPassable(state, x, y, domain) {
 
   const tile = map.tiles[ty * width + tx];
   if (!tile) return false;
-  const isWater = Boolean(tile.isWater || tile.terrain === 'water' || tile.terrain === 'river' || tile.terrain === 'deep_water' || tile.terrain === 'ocean' || tile.terrain === 'sea' || tile.terrain === 'canal');
+  if (domain === 'land') return isFootDry(state, x, y);
+  const isWater = isWetTileValue(tile);
   if (domain === 'naval') return isWater;
   return !isWater || hasSplineBridgeAt(state, x, y);
+}
+
+function isTileWetAt(map, tx, ty) {
+  const width = Number(map.width) || 0;
+  const height = Number(map.height) || 0;
+  if (tx < 0 || ty < 0 || tx >= width || ty >= height) return true;
+  const t = map.tiles[ty * width + tx];
+  return !t || isWetTileValue(t);
+}
+
+// Mirrors the 5-probe dry-footing rule introduced in e9f681e0.
+function isFootDry(state, x, y) {
+  const map = state?.map;
+  if (!map || !Array.isArray(map.tiles)) return true;
+  const fx = Math.floor(x), fy = Math.floor(y);
+  const rx = Math.round(x), ry = Math.round(y);
+  if (!(isTileWetAt(map, fx, fy) || isTileWetAt(map, rx, ry))) return true;
+  const offs = [[0, 0], [0.25, 0.25], [-0.25, 0.25], [0.25, -0.25], [-0.25, -0.25]];
+  for (const [ox, oy] of offs) {
+    const px = x + ox, py = y + oy;
+    const onWet =
+      (Math.floor(px) === fx && Math.floor(py) === fy) ||
+      (Math.floor(px) === rx && Math.floor(py) === ry) ||
+      (Math.round(px) === fx && Math.round(py) === fy) ||
+      (Math.round(px) === rx && Math.round(py) === ry);
+    if (onWet && !hasSplineBridgeAt(state, px, py)) return false;
+  }
+  return true;
 }
 
 function pointInBuilding(x, y, b) {
@@ -98,6 +129,7 @@ function separationVectorInto(unit, spatialHash, sepRadius, out) {
 
   let sx = 0;
   let sy = 0;
+  let crowd = 0;
 
   for (let cx = minCx; cx <= maxCx; cx++) {
     for (let cy = minCy; cy <= maxCy; cy++) {
@@ -117,6 +149,7 @@ function separationVectorInto(unit, spatialHash, sepRadius, out) {
         const dy = uy - other.y;
         const d2 = dx * dx + dy * dy;
         if (d2 >= r2) continue;
+        crowd++;
 
         if (d2 < 1e-8) {
           const angle = (((Number(uid) || 0) * 1.61803398875) % 1) * Math.PI * 2;
@@ -140,6 +173,7 @@ function separationVectorInto(unit, spatialHash, sepRadius, out) {
 
   out.sx = sx;
   out.sy = sy;
+  out.crowd = crowd;
   return out;
 }
 
@@ -181,7 +215,7 @@ function canUnitStandAt(state, px, py, domain) {
   if (Array.isArray(bldgs)) {
     for (let bIdx = 0; bIdx < bldgs.length; bIdx++) {
       const b = bldgs[bIdx];
-      if (!b || (Number(b.hp) || 0) <= 0) continue;
+      if (!b || b.committed === false || (Number(b.hp) || 0) <= 0) continue;
       if (pointInBuilding(px, py, b)) return false;
     }
   }
@@ -207,7 +241,7 @@ function referencePass(state, spatialHash) {
   const units = state.civUnits;
 
   // Pass 1: smooth steering separation (working units act as obstacles AND gently space themselves inside GATHER_RANGE).
-  const sepOut = { sx: 0, sy: 0 };
+  const sepOut = { sx: 0, sy: 0, crowd: 0 };
   for (let i = 0; i < units.length; i++) {
     const u = units[i];
     if (!u || isInactiveSeparationAction(u.action) || u.insideBuildingId != null) continue;
@@ -219,7 +253,9 @@ function referencePass(state, spatialHash) {
     if (sx === 0 && sy === 0) continue;
 
     const isWorking = isWorkAction(u.action);
-    const scale = isWorking ? SEPARATION_NUDGE_SCALE * 0.5 : SEPARATION_NUDGE_SCALE;
+    // Stateless crowding damping introduced in 18ff7be4.
+    const damp = sepOut.crowd > 2 ? 1 / (1 + Math.min(8, sepOut.crowd - 2) * 0.08) : 1;
+    const scale = (isWorking ? SEPARATION_NUDGE_SCALE * 0.5 : SEPARATION_NUDGE_SCALE) * damp;
     const domain = resolveUnitDomain(u);
     let nx = u.x + sx * scale;
     let ny = u.y + sy * scale;

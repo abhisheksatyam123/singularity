@@ -11,7 +11,11 @@ const ok = (cond, name, info = '') => { if (!cond) failures++; console.log((cond
 function run(tool, files) {
   const dir = mkdtempSync(join(tmpdir(), 'tt-checks-'));
   try {
-    cpSync(join(REPO, 'tools/checks'), join(dir, 'tools/checks'), { recursive: true });
+    // Exclude standalone repo checker check-civ-config.js (its relative imports target real js/config/civ/).
+    cpSync(join(REPO, 'tools/checks'), join(dir, 'tools/checks'), {
+      recursive: true,
+      filter: (src) => !src.endsWith('check-civ-config.js'),
+    });
     for (const f of ['check-boundaries.js', 'check-imports.js', 'check-size.js', 'lint.js']) cpSync(join(REPO, 'tools', f), join(dir, 'tools', f));
     for (const f of ['lint-baseline.txt', 'boundaries-allow.txt', 'cycles-allow.txt']) writeFileSync(join(dir, 'tools/checks', f), '');
     cpSync(join(REPO, '.oxlintrc.json'), join(dir, '.oxlintrc.json'));

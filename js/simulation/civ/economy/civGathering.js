@@ -18,6 +18,7 @@ import {
   computeFactionPopStats,
   snapLandUnitToLand,
   slideAlongShore,
+  getUnitDomain,
 } from '../units/civUnits.js';
 import { getDayHour, isNightHour } from '../../world/dayCycle.js';
 import { getFactionWonderBonuses } from './civWonders.js';
@@ -961,7 +962,11 @@ function tickCivGatheringInner(state) {
             state.civTerritoryDirty = true;
             invalidateCivPathCache(state);
             computeFactionPopStats(state, b.factionId);
-            stepOutOf(state, u, b);
+            for (const other of state.civUnits) {
+              if (other.action !== 'dead' && other.insideBuildingId == null && other.embarkedIn == null && getUnitDomain(other) === 'land') {
+                stepOutOf(state, other, b);
+              }
+            }
             const next = moveOnFromSite(state, u);
             if (!(isPalisade(b) && next && isPalisade(next))) { // a wall line is announced once, not post by post
               pushFloatingEvent(state, { kind: 'build', text: 'Built ' + (CIV_BUILDING_BY_ID[b.typeId]?.name || b.typeId), x: b.x, y: b.y, tick });

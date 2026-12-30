@@ -759,7 +759,7 @@ export function createSnapshotApplier(mirror) {
       holder[name] = mergeValue(holder[name], r.values[i + 1]);
     }
     if (r.territory) {
-      mirror.civTerritory = new Int32Array(r.territory); // new typed array: avoids Array.from boxing; border cache keys on ref
+      mirror.civTerritory = Array.from(new Int32Array(r.territory)); // plain Array matches sim, JSON save/load & Array.isArray checks; border cache keys on ref
       mirror.civTerritoryDirty = false;
     }
     if (r.sfx.items.length) {

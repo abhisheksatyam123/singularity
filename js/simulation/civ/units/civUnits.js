@@ -13,7 +13,7 @@ import { getUnitSkillSpeedMult, unitIgnoresTerrain } from '../combat/civSkillEff
 import { livestockNeed } from '../../../config/civ/livestock.js';
 import { ensureFactionLivestock, livestockCount, refundLivestock } from '../economy/civLivestock.js';
 import { TICKS_PER_DAY } from '../../core/constants.js';
-import { CAT_SPECIES, isHuntable } from '../../../config/civ/wildlife.js';
+import { isHuntable } from '../../../config/civ/wildlife.js';
 import { materializeTreeResource } from '../economy/civTrees.js';
 import { CIV_UNIT_BY_ID, CIV_BUILDING_BY_ID } from '../../../config/civ/civUnits.js';
 import {
@@ -338,7 +338,7 @@ export function gatherActionForResource(resType) {
  * @param {object} unit
  * @param {object} order
  */
-function getUnitDomain(unit) {
+export function getUnitDomain(unit) {
   const def = lookupById(CIV_UNIT_BY_ID, unit?.typeId);
   const role = unit?.role || def?.role;
   if (role === 'naval') return 'naval';
@@ -546,7 +546,7 @@ function applyOrderToUnit(state, unit, order, skipPath = false) {
         let bestD = Infinity;
         for (let i = 0; i < deerList.length; i++) {
           const d = deerList[i];
-          if (!isHuntable(d) || CAT_SPECIES.has(d.species)) continue; // cats fight back: only when named
+          if (!isHuntable(d) || d.species !== 'deer') continue; // tame stock and dangerous animals: only when named
           const dist = Math.hypot(d.x - unit.x, d.y - unit.y);
           if (dist < bestD) {
             bestD = dist;
@@ -674,6 +674,13 @@ function planPath(state, u) {
     delete u.pathPending;
     u.waypoints = path;
     u.waypointIdx = 0;
+    if (deterministicCivPaths(state) && !path.deferred) {
+      const last = path[path.length - 1];
+      if (last && Number.isFinite(last.x) && Number.isFinite(last.y)) {
+        u.targetX = last.x;
+        u.targetY = last.y;
+      }
+    }
   }
 }
 
@@ -1393,7 +1400,7 @@ export function issueUnitOrder(state, unitIds, order) {
     Number.isFinite(orderX) &&
     Number.isFinite(orderY);
 
-  let heading = 0;
+  let heading = 0, cx = 0, cy = 0; // direction of travel and centre of the squad
   const formation = UNIT_FORMATIONS.includes(order.formation) ? order.formation : 'box';
   if (useFormation) {
     let sumX = 0;
@@ -1402,8 +1409,8 @@ export function issueUnitOrder(state, unitIds, order) {
       sumX += validUnits[i].x;
       sumY += validUnits[i].y;
     }
-    const cx = sumX / validUnits.length;
-    const cy = sumY / validUnits.length;
+    cx = sumX / validUnits.length;
+    cy = sumY / validUnits.length;
     const dx = orderX - cx;
     const dy = orderY - cy;
     if (dx * dx + dy * dy > 1e-4) {
@@ -1442,7 +1449,8 @@ export function issueUnitOrder(state, unitIds, order) {
         if (ta !== tb) return ta - tb;
         return (Number(validUnits[ia].id) || 0) - (Number(validUnits[ib].id) || 0);
       });
-      // Partition slots sequentially per tier, then pick closest unused slot (no crossing paths).
+      // Partition slots sequentially per tier, then pick the unused slot closest to the unit's place in the squad
+      // as it stands now. (Measured from afar, the first units would take the near slots and block the rest.)
       let slotCursor = 0;
       let startIdx = 0;
       while (startIdx < n) {
@@ -1458,10 +1466,8 @@ export function issueUnitOrder(state, unitIds, order) {
           let bestD2 = Infinity;
           for (let s = sliceStart; s < sliceEnd; s++) {
             if (slots[s].used) continue;
-            const wx = orderX + slots[s].dx;
-            const wy = orderY + slots[s].dy;
-            const ddx = wx - u.x;
-            const ddy = wy - u.y;
+            const ddx = slots[s].dx - (u.x - cx);
+            const ddy = slots[s].dy - (u.y - cy);
             const d2 = ddx * ddx + ddy * ddy;
             if (d2 < bestD2) { bestD2 = d2; bestS = s; }
           }
@@ -1499,7 +1505,9 @@ export function issueUnitOrder(state, unitIds, order) {
             snapToReachable: true,
           });
           if (Array.isArray(groupPath) && groupPath.length > 0 && !groupPath.deferred) {
-            sharedWaypoints = groupPath;
+            // Without its last point: from there each unit goes to his own slot. Through the common centre
+            // the squad would jam.
+            sharedWaypoints = groupPath.slice(0, -1);
           }
         }
       }

@@ -319,7 +319,7 @@ describe('0 A.D. T2: tileDiff, snapshot TypedArray territory & UX QoL', () => {
     expect(diff.changes(map).length).toBe(4);
   });
 
-  test('snapshot transfers territory as Int32Array without Array.from boxing', () => {
+  test('snapshot sends territory as a buffer and the mirror holds a plain array, as the sim does', () => {
     const state = {
       tick: 1,
       civUnits: [],
@@ -339,8 +339,8 @@ describe('0 A.D. T2: tileDiff, snapshot TypedArray territory & UX QoL', () => {
     expect(pkt1.message.reliable.territory).toBeInstanceOf(ArrayBuffer);
     applier.receive(pkt1.message);
     applier.commit();
-    expect(mirror.civTerritory).toBeInstanceOf(Int32Array);
-    expect(Array.from(mirror.civTerritory)).toEqual([0, 1, 1, 2, 0, 2]);
+    // A typed array would be saved as an object, and loading would then drop the territory.
+    expect(JSON.parse(JSON.stringify(mirror.civTerritory))).toEqual([0, 1, 1, 2, 0, 2]);
 
     // Unchanged territory sends null.
     const pkt2 = packer.pack();

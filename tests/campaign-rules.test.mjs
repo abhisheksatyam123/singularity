@@ -197,7 +197,9 @@ attempt('skirmish trade', () => {
   g.civLoadSkirmishPreset({ presetId: 'continental_divide' });
   for (let i = 0; i < 900; i++) g.step();
   const f = g.state.civFactions[1].stockpile;
-  check('rival trade income as before ea86e26', Math.round(f.gold) === 2056 && Math.round(f.wood) === 685, f.gold + ' ' + f.wood);
+  // Raw stockpile shifted across intended commits: e9f681e0 (+10w), 15ea767f (archery_range tech-gated -> built market,
+  // 77 naval trades vs 76: 2082g/770w), b176213a (AI bridge spend -60w/-80s at t=894 -> 2082g/710w).
+  check('rival trade income as before ea86e26', Math.round(f.gold) === 2082 && Math.round(f.wood) === 710, f.gold + ' ' + f.wood);
 });
 attempt('new campaign', () => {
   const s = campaign(0, null).state;

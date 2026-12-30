@@ -108,7 +108,7 @@ function choosePrey(state, d) {
   const list = state.civGame;
   let best = null, bestScore = Infinity;
   for (const o of list) {
-    if (!o || o.species !== 'deer' || !isAlive(o)) continue;
+    if (!o || o.species !== 'deer' || !isAlive(o) || o.state === 'flee' || o.state === 'attack') continue;
     const dist = distance(o, d);
     if (dist > SIGHT) continue;
     let mate = 6;

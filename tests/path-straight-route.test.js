@@ -106,3 +106,11 @@ test('exact corners and off-map endpoints preserve campaign footing', () => {
   expect(findCivUnitPath(state, -1, 1, 22, 1)).toEqual([{ x: 0.25, y: 1.25 }, { x: 22, y: 1 }]);
   expect(findCivUnitPath(state, 1, 1, 25, 1)).toEqual([{ x: 23.25, y: 1.25 }]);
 });
+
+test('short campaign step (<= 2.5 tiles) detours around a completed wall', () => {
+  const state = world();
+  state.civBuildings.push({ id: 9, factionId: 1, typeId: 'palisade_wall', x: 10, y: 5, w: 1, h: 1, hp: 250, maxHp: 250, committed: true, completed: true });
+  const path = findCivUnitPath(state, 9.5, 5.5, 11.5, 5.5);
+  expect(path.length).toBeGreaterThan(1);
+  expect(path.some((wp) => wp.y !== 5.5)).toBe(true);
+});

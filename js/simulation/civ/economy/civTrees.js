@@ -79,6 +79,7 @@ function initCut(state, res) {
 export function workTree(state, res, unit, work, capacity) {
   const cut = initCut(state, res);
   const tick = state.tick || 0;
+  res.lastHarvestTick = tick;
   if (cut.fallTick == null) {
     cut.dir = res.x - res.y < unit.x - unit.y ? -1 : 1;
     cut.hits = Math.min(1, cut.hits + work / CHOP_TICKS_PER_TRUNK);
@@ -421,13 +422,17 @@ export function materializeTreeResource(state, tx, ty) {
     if (ex) { initCut(state, ex); return ex; }
   }
   if (!Array.isArray(state.civResources)) state.civResources = [];
+  const prev = treeRecordAt(state, tx, ty);
   const res = {
     id: allocResourceId(state), type: 'wood', x: tx, y: ty, amount: g.amount, maxAmount: g.maxAmount,
     isTreeGrove: true, treeTileX: tx, treeTileY: ty, species: g.species, seed: g.seed,
   };
+  if (prev && Number(prev.lastHarvestTick) > 0) res.lastHarvestTick = Number(prev.lastHarvestTick);
   initCut(state, res);
   state.civResources.push(res);
-  setTreeRecord(state, tx, ty, { amount: g.amount, maxAmount: g.maxAmount, stage: g.stage, trees: g.trees, materializedId: res.id, cut: res.cut });
+  const rec = { amount: g.amount, maxAmount: g.maxAmount, stage: g.stage, trees: g.trees, materializedId: res.id, cut: res.cut };
+  if (res.lastHarvestTick > 0) rec.lastHarvestTick = res.lastHarvestTick;
+  setTreeRecord(state, tx, ty, rec);
   return res;
 }
 
@@ -442,6 +447,8 @@ export function syncHarvestedTree(state, res) {
   const base = tile ? baseTrees(tile) : 3;
   const baseStored = prev.baseTrees || base;
   const rec = { amount, maxAmount, stage, trees: treesForStage(stage, baseStored), baseTrees: baseStored, materializedId: amount > 0 ? res.id : null };
+  const lastHarvestTick = Number(res.lastHarvestTick ?? prev.lastHarvestTick) || 0;
+  if (lastHarvestTick > 0) rec.lastHarvestTick = lastHarvestTick;
   rec.cut = initCut(state, res);
   if (!amount) rec.cut.remaining = 0;
   setTreeRecord(state, tx, ty, rec);
