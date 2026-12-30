@@ -1,7 +1,7 @@
 /** Lazy-loaded sim modules (war stats, victory) and the snapshots read through them. No DOM. */
 
-import { PLAYER_FACTION_ID } from './data.js';
 import { formatVictoryDuration, getFactionBadgeMeta } from './format.js';
+import { viewerFactionId } from '../../../renderer/civ/viewerFaction.js';
 
 export let warStatsModPromise = null;
 export let warStatsMod = null;
@@ -29,7 +29,7 @@ export function readWarStatsFallback(state) {
     const rec = byId[f.id] || byId[String(f.id)] || {};
     list.push({
       factionId: f.id,
-      name: f.name || (f.id === PLAYER_FACTION_ID ? 'Player' : `Faction #${f.id}`),
+      name: f.name || (f.id === viewerFactionId() ? 'Player' : `Faction #${f.id}`),
       color: getFactionBadgeMeta(f.id, f.color).color,
       kills: Number(rec.kills) || 0,
       deaths: Number(rec.deaths) || 0,
@@ -117,7 +117,7 @@ export function readVictorySummarySnapshot(state) {
   return {
     over: Boolean(v),
     winnerFactionId: v?.winnerFactionId ?? null,
-    winnerName: winnerFaction?.name || (v?.winnerFactionId === PLAYER_FACTION_ID ? 'Player' : v?.winnerFactionId != null ? `Faction #${v.winnerFactionId}` : null),
+    winnerName: winnerFaction?.name || (v?.winnerFactionId === viewerFactionId() ? 'Player' : v?.winnerFactionId != null ? `Faction #${v.winnerFactionId}` : null),
     winnerColor: winnerFaction?.color || '#fde047',
     victoryType: v?.victoryType || null,
     summary: v?.summary || '',

@@ -10,9 +10,10 @@ import {
 } from '../../../../config/civ/civUnits.js';
 import { BASE_TPS } from '../../../core/loop.js';
 import { makeCampaignCommandButton } from '../commandButton.js';
-import { BUILDING_BY_ID, PLAYER_FACTION_ID, RES_ICON_BY_ID, UNIT_BY_ID } from '../data.js';
+import { BUILDING_BY_ID, RES_ICON_BY_ID, UNIT_BY_ID } from '../data.js';
 import { capitalize, formatUnitAction, getFactionBadgeMeta } from '../format.js';
 import { appendIllustratedUnitIcon } from '../portraits.js';
+import { viewerFactionId } from '../../../../renderer/civ/viewerFaction.js';
 
 export function createCampaignUnitHeader(ctx, { orders, setCampaignBuildTab }) {
   const { rtsController } = ctx;
@@ -285,7 +286,7 @@ export function createCampaignUnitHeader(ctx, { orders, setCampaignBuildTab }) {
     if (hasOrderHandler) {
       const ids = selectedUnits.map((u) => u.id).filter((id) => Number.isFinite(Number(id)));
       const anchor = selectedUnits[0];
-      const playerFid = faction?.id ?? PLAYER_FACTION_ID;
+      const playerFid = faction?.id ?? viewerFactionId();
       const distTo = (x, y) => Math.hypot((Number(x) || 0) - (Number(anchor?.x) || 0), (Number(y) || 0) - (Number(anchor?.y) || 0));
 
       // Nearest live resource node to the first selected unit (same

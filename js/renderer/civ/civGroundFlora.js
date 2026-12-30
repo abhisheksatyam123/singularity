@@ -12,10 +12,10 @@ import { collectMovers, leanFrame, partAt, swayLevel, windLevel } from './plantS
 import { treeWindTime } from './civTreeArt.js';
 import { isReduceMotion } from '../transport/vehicleFx.js';
 import { isUnitStealthedTo } from '../../simulation/civ/combat/civNaval.js';
+import { viewerFactionId } from './viewerFaction.js';
 
 /** Below this zoom a one art-pixel lean is not visible, so plants stay upright. */
 export const SWAY_MIN_ZOOM = 0.7;
-const PLAYER_FACTION_ID = 1;
 
 /** Upright or leaning frame of one plant; `u`, `v` are its tile position. */
 function swayFrame(level, u, v, time, moving, flip) {
@@ -233,7 +233,7 @@ export function drawGroundFloraPass(gi, ctx, state, bounds, projectFn, zoom, _wi
   const sway = zoom >= SWAY_MIN_ZOOM && !isReduceMotion();
   const time = _windT > 0 ? _windT : treeWindTime();
   const moving = sway && collectMovers(state, bounds,
-    (u) => u.factionId !== PLAYER_FACTION_ID && isUnitStealthedTo(u, PLAYER_FACTION_ID, state), drawList);
+    (u) => u.factionId !== viewerFactionId() && isUnitStealthedTo(u, viewerFactionId(), state), drawList);
 
   for (let cy = cy0; cy <= cy1; cy++) {
     for (let cx = cx0; cx <= cx1; cx++) {

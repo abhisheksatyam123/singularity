@@ -84,11 +84,11 @@ import { isReduceMotion } from '../transport/vehicleFx.js';
 import { isUnitStealthedTo } from '../../simulation/civ/combat/civNaval.js';
 import { tileToScreen, screenToTileFloat, TILE_W, HALF_W, HALF_H, HEIGHT_STEP } from '../core/iso.js';
 import { CIV_UNIT_BY_ID, GENERAL_AURA_RADIUS, SHAMAN_HEALING_PULSE } from '../../config/civ/civUnits.js';
+import { viewerFactionId } from './viewerFaction.js';
 
 const HIGH_DENSITY_UNIT_COUNT = 250;
 const ULTRA_DENSITY_UNIT_COUNT = 500;
 
-const PLAYER_FACTION_ID = 1;
 const DEFAULT_FACTION_COLOR = '#3b82f6';
 
 const FACTION_DEFAULT_COLORS = Object.freeze({
@@ -217,7 +217,7 @@ function gpuAddSupportAuras(gi, state, camera, heights, zoom, tileBounds, viewW,
     else if (u.typeId === 'chieftain') { r = GENERAL_AURA_RADIUS; slot = slots.chieftain; }
     else continue;
     if (!u || u.action === 'dead' || u.action === 'riding' || u.insideBuildingId != null) continue;
-    if (u.factionId !== PLAYER_FACTION_ID && isUnitStealthedTo(u, PLAYER_FACTION_ID, state)) continue;
+    if (u.factionId !== viewerFactionId() && isUnitStealthedTo(u, viewerFactionId(), state)) continue;
     if (!Number.isFinite(u.x) || !Number.isFinite(u.y) || !Number.isFinite(r)) continue;
     if (isTileOutsideBounds(tileBounds, u.x, u.y)) continue;
     const sp = projectTile(state, camera, heights, u.x, u.y);
@@ -1826,7 +1826,7 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
       entity: drawObj,
       factionId: b.factionId,
       isSelected,
-      footprint: isSelected && isOwnSelectableBuilding(b, PLAYER_FACTION_ID)
+      footprint: isSelected && isOwnSelectableBuilding(b, viewerFactionId())
         ? (getBuildingFootprintCorners(b) || []).map((c) => projectTile(state, camera, heights, c.x, c.y))
         : null,
       eraIndex: era,
@@ -1845,7 +1845,7 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
   for (let i = 0; i < units.length; i++) {
     const u = units[i];
     if (!u || u.action === 'riding' || u.insideBuildingId != null) continue;
-    if (u.factionId !== PLAYER_FACTION_ID && isUnitStealthedTo(u, PLAYER_FACTION_ID, state)) continue;
+    if (u.factionId !== viewerFactionId() && isUnitStealthedTo(u, viewerFactionId(), state)) continue;
     if (!Number.isFinite(u.x) || !Number.isFinite(u.y)) continue;
     const motion = civDisplayState(u);
     const ux = motion ? motion.px : u.x, uy = motion ? motion.py : u.y;
@@ -2221,7 +2221,7 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
       const body = unitBodyScale(item.entity.typeId), bodyZoom = zoom * body;
       const unitLodStep = civUnitLodStep(bodyZoom, unitThreshold, item.entity);
       const bodyY = item.sy - (item.entity.action === 'dead' ? 0 : flightLift(item.entity.typeId) * zoom); // overlays follow a flyer
-      if (!(item.kept && drawKept(gi, item.kept, item.entity, item.sx, item.sy, zoom, tick, item.factionId === PLAYER_FACTION_ID ? xrayUnits : null, unitNight, state)) && !(gi && gpuAddUnit(gi, item.entity, item.sx, item.sy, zoom, factionColor, tick, unitEraIndex, item.factionId === PLAYER_FACTION_ID ? xrayUnits : null, frameNow, unitLodStep, body, state, unitNight))) {
+      if (!(item.kept && drawKept(gi, item.kept, item.entity, item.sx, item.sy, zoom, tick, item.factionId === viewerFactionId() ? xrayUnits : null, unitNight, state)) && !(gi && gpuAddUnit(gi, item.entity, item.sx, item.sy, zoom, factionColor, tick, unitEraIndex, item.factionId === viewerFactionId() ? xrayUnits : null, frameNow, unitLodStep, body, state, unitNight))) {
         if (!gi && isFlyer(item.entity.typeId)) drawFlightShadow(null, ctx, item.entity.typeId, item.sx, item.sy, zoom);
         drawCivUnitLod(ctx, item.sx, bodyY, bodyZoom, item.entity, factionColor, tick, unitThreshold, unitEraIndex);
       }
@@ -2522,8 +2522,7 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
 
   // Last-seen enemy building silhouettes in fog-of-war shroud (safe no-op when FoW off).
   if (state?.settings?.fogOfWar) {
-    const viewerFactionId = resolveViewerFactionId(state, overlayState?.viewerFactionId ?? viewport?.viewerFactionId);
-    drawGhostBuildings(ctx, camera, state, viewerFactionId, { heights, tileBounds });
+    drawGhostBuildings(ctx, camera, state, viewerFactionId(), { heights, tileBounds });
   }
 
   // -------------------------------------------------------------------------
@@ -2595,21 +2594,6 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
 }
 
 /**
- * Resolve the viewer faction ID for FoW overlays (explicit override > player faction > 1).
- * @param {any} state
- * @param {number|string|null|undefined} explicitId
- * @returns {number|string}
- */
-function resolveViewerFactionId(state, explicitId) {
-  if (explicitId != null) return explicitId;
-  if (state?.playerFactionId != null) return state.playerFactionId;
-  const pf = Array.isArray(state?.civFactions)
-    ? state.civFactions.find((f) => f && f.isPlayer)
-    : null;
-  return pf?.id ?? 1;
-}
-
-/**
  * Collect selected unit and building IDs for range-ring overlay hooks.
  * Pure helper; returns an empty array when nothing is selected or disabled.
  * @param {any} state
@@ -2651,21 +2635,21 @@ export function collectSelectedRangeEntityIds(state, overlayState = null) {
 }
 
 /**
- * Extract ghost building snapshots for `viewerFactionId` from `state._civLos?.ghostBuildings`.
+ * Extract ghost building snapshots for `viewerId` from `state._civLos?.ghostBuildings`.
  * Defensively handles `Map<factionId, Map|Object|Array>` and plain-object fallbacks.
  * @param {any} raw
- * @param {number|string} viewerFactionId
+ * @param {number|string} viewerId
  * @returns {Array<object>}
  */
-function readGhostSnapshots(raw, viewerFactionId) {
+function readGhostSnapshots(raw, viewerId) {
   if (!raw || typeof raw !== 'object') return [];
   let bucket = null;
   if (raw instanceof Map) {
-    bucket = raw.get(viewerFactionId) ?? raw.get(Number(viewerFactionId)) ?? raw.get(String(viewerFactionId)) ?? null;
+    bucket = raw.get(viewerId) ?? raw.get(Number(viewerId)) ?? raw.get(String(viewerId)) ?? null;
   } else if (Array.isArray(raw)) {
     return raw.filter((s) => s && typeof s === 'object');
   } else {
-    bucket = raw[viewerFactionId] ?? raw[String(viewerFactionId)] ?? null;
+    bucket = raw[viewerId] ?? raw[String(viewerId)] ?? null;
   }
   if (!bucket || typeof bucket !== 'object') return [];
   if (bucket instanceof Map) return Array.from(bucket.values()).filter((s) => s && typeof s === 'object');
@@ -2690,15 +2674,15 @@ function projectGhostPoint(state, camera, heights, tx, ty) {
  * @param {CanvasRenderingContext2D | null | undefined} ctx
  * @param {any} cam
  * @param {any} state
- * @param {number|string} [viewerFactionId=1]
+ * @param {number|string} [viewerId=1]
  * @param {{ heights?: any, tileBounds?: any, alpha?: number, showLabels?: boolean }} [opts]
  * @returns {number} number of ghost silhouettes rendered
  */
-export function drawGhostBuildings(ctx, cam, state, viewerFactionId = 1, opts = null) {
+export function drawGhostBuildings(ctx, cam, state, viewerId = 1, opts = null) {
   if (!ctx || !cam || !state?.settings?.fogOfWar) return 0;
   const rawGhosts = state._civLos?.ghostBuildings;
   if (!rawGhosts) return 0;
-  const snaps = readGhostSnapshots(rawGhosts, viewerFactionId);
+  const snaps = readGhostSnapshots(rawGhosts, viewerId);
   if (snaps.length === 0) return 0;
 
   const zoom = Number(cam.zoom) || 1;

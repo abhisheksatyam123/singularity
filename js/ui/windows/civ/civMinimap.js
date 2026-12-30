@@ -9,8 +9,8 @@
 
 import { CIV_BUILDING_BY_ID } from '../../../config/civ/civUnits.js';
 import { isUnitStealthedTo } from '../../../simulation/civ/combat/civNaval.js';
+import { viewerFactionId } from '../../../renderer/civ/viewerFaction.js';
 
-const PLAYER_FACTION_ID = 1;
 
 const MINIMAP_W = 176;
 const MINIMAP_H = 132;
@@ -393,7 +393,7 @@ export function createCivMinimap(container, game = null, renderer = null) {
     for (let i = 0; i < units.length; i++) {
       const u = units[i];
       if (!u || u.action === 'dead') continue;
-      if (u.factionId !== PLAYER_FACTION_ID && isUnitStealthedTo(u, PLAYER_FACTION_ID, state)) continue;
+      if (u.factionId !== viewerFactionId() && isUnitStealthedTo(u, viewerFactionId(), state)) continue;
       aliveCount++;
       const ux = (Number(u.x) || 0) * sx;
       const uy = (Number(u.y) || 0) * sy;
@@ -455,7 +455,7 @@ export function createCivMinimap(container, game = null, renderer = null) {
     const curTick = Number(state?.tick) || 0;
     const rawFlares = Array.isArray(state?.civAlertFlares) && state.civAlertFlares.length > 0
       ? state.civAlertFlares
-      : (state?._civAttackAlerts?.byFaction?.get?.(PLAYER_FACTION_ID) || null);
+      : (state?._civAttackAlerts?.byFaction?.get?.(viewerFactionId()) || null);
     const flareList = Array.isArray(rawFlares) ? rawFlares : (Array.isArray(rawFlares?.events) ? rawFlares.events : null);
     if (flareList && flareList.length > 0) {
       const pulse = 3 + ((curTick % 24) / 24) * 8;
@@ -465,7 +465,7 @@ export function createCivMinimap(container, game = null, renderer = null) {
       for (let i = flareList.length - 1; i >= 0 && drawn < MAX_MINIMAP_FLARES; i--) {
         const a = flareList[i];
         if (!a || !Number.isFinite(a.x) || !Number.isFinite(a.y)) continue;
-        if (a.factionId != null && a.factionId !== PLAYER_FACTION_ID) continue;
+        if (a.factionId != null && a.factionId !== viewerFactionId()) continue;
         if (a.expiresTick != null && a.expiresTick <= curTick) continue;
         ctx.strokeStyle = a.kind === 'economy' || a.kind === 'villager' ? '#f59e0b' : '#ef4444';
         ctx.beginPath();

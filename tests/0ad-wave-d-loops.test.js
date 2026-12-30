@@ -1,3 +1,4 @@
+import { setViewerFaction } from '../js/renderer/civ/viewerFaction.js';
 import { describe, expect, test } from 'bun:test';
 
 import {
@@ -126,10 +127,11 @@ describe('Wave D T2: live loop hooks (ghost buildings, GPU LOS, music bridge, ra
   });
 
   test('resolveViewerLosMask and syncRendererTerrainLos respect FoW toggle and pass mask', () => {
-    expect(resolveViewerLosMask({ playerFactionId: 1 })).toBe(1);
-    expect(resolveViewerLosMask({ playerFactionId: 3 })).toBe(4);
-    expect(resolveViewerLosMask({ civFactions: [{ id: 2, isPlayer: true }] })).toBe(2);
-    expect(resolveViewerLosMask({ playerFactionId: 1 }, 6)).toBe(6);
+    expect(resolveViewerLosMask({})).toBe(1);
+    setViewerFaction(3);
+    expect(resolveViewerLosMask({})).toBe(4);
+    setViewerFaction(null);
+    expect(resolveViewerLosMask({}, 6)).toBe(6);
 
     const calls = [];
     const fakeSync = (pass, state, mask) => { calls.push({ pass, state, mask }); return true; };
@@ -147,8 +149,10 @@ describe('Wave D T2: live loop hooks (ghost buildings, GPU LOS, music bridge, ra
     expect(calls.length).toBe(0);
 
     // FoW on -> calls syncFn with resolved viewer mask
-    const activeState = { settings: { fogOfWar: true }, playerFactionId: 2, _civLos: { grid: new Uint8Array(4), width: 2, height: 2 } };
+    const activeState = { settings: { fogOfWar: true }, _civLos: { grid: new Uint8Array(4), width: 2, height: 2 } };
+    setViewerFaction(2);
     expect(syncRendererTerrainLos(disabledPass, activeState, 0, fakeSync)).toBe(true);
+    setViewerFaction(null);
     expect(calls.length).toBe(1);
     expect(calls[0].mask).toBe(2);
   });

@@ -66,6 +66,7 @@ const LOADERS = {
   companyInfrastructure: () => import('./company/companyInfrastructure.js').then((m) => m.openCompanyInfrastructure),
   extraViewport: () => import('./system/extraViewportWindow.js').then((m) => m.openExtraViewport),
   routeWizard: () => import('./transport/routeWizard.js').then((m) => m.openRouteWizard),
+  lanLobby: () => import('./system/lanLobby.js').then((m) => m.openLanLobby),
   mpLobby: () => import('./system/mpLobby.js').then((m) => m.openMpLobby),
   mpChat: () => import('./system/mpChat.js').then((m) => m.openMpChat),
   mpScoreboard: () => import('./system/mpScoreboard.js').then((m) => m.openMpScoreboard),

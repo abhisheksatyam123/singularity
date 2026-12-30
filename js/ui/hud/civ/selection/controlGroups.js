@@ -1,7 +1,7 @@
 /** Control group pills (Ctrl+1..5) in the selection header. */
 
 import { playCivSfx } from '../../../../audio/civSfx.js';
-import { PLAYER_FACTION_ID } from '../data.js';
+import { viewerFactionId } from '../../../../renderer/civ/viewerFaction.js';
 
 export function createControlGroups(ctx) {
   const { rtsController } = ctx;
@@ -22,7 +22,7 @@ export function createControlGroups(ctx) {
     const ids = Array.isArray(sel?.selectedUnitIds) ? sel.selectedUnitIds : [];
     const units = Array.isArray(state.civUnits) ? state.civUnits : [];
     const aliveSet = new Set(
-      units.filter((u) => u && u.factionId === PLAYER_FACTION_ID && u.action !== 'dead').map((u) => u.id)
+      units.filter((u) => u && u.factionId === viewerFactionId() && u.action !== 'dead').map((u) => u.id)
     );
     const cleanIds = ids.filter((id) => aliveSet.has(id));
     if (cleanIds.length === 0) return;
@@ -38,7 +38,7 @@ export function createControlGroups(ctx) {
     const rawIds = Array.isArray(store?.[String(groupNum)]) ? store[String(groupNum)] : [];
     const units = Array.isArray(state.civUnits) ? state.civUnits : [];
     const aliveSet = new Set(
-      units.filter((u) => u && u.factionId === PLAYER_FACTION_ID && u.action !== 'dead').map((u) => u.id)
+      units.filter((u) => u && u.factionId === viewerFactionId() && u.action !== 'dead').map((u) => u.id)
     );
     const aliveIds = rawIds.filter((id) => aliveSet.has(id));
     if (store && aliveIds.length !== rawIds.length) ctx.game.civSetControlGroup(groupNum, aliveIds);
@@ -53,7 +53,7 @@ export function createControlGroups(ctx) {
     const store = getControlGroupsStore(state);
     const units = Array.isArray(state?.civUnits) ? state.civUnits : [];
     const aliveSet = new Set(
-      units.filter((u) => u && u.factionId === PLAYER_FACTION_ID && u.action !== 'dead').map((u) => u.id)
+      units.filter((u) => u && u.factionId === viewerFactionId() && u.action !== 'dead').map((u) => u.id)
     );
     for (let g = 1; g <= 5; g++) {
       const entry = cgButtons.get(g);

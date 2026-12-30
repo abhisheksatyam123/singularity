@@ -745,3 +745,12 @@
 .duel-box { width: 100%; box-sizing: border-box; resize: none; padding: 8px 10px; background: #0e1919; border: 1px solid #647a6f; border-radius: 9px; color: #e2efe8; font: 12px/1.35 monospace; }
 .duel-code-sm { opacity: .82; user-select: all; }
 .duel-link { padding: 8px 12px; background: #0e1919; border: 1px solid #3c5752; border-radius: 9px; color: #b9e4d7; font: 600 14px/1.3 ui-monospace, monospace; word-break: break-all; user-select: all; }
+
+/* Local game: invite links and reply codes */
+.lan-code {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  font-size: 11px;
+  word-break: break-all;
+}

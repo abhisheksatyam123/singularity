@@ -4,8 +4,8 @@
  * `refresh` is the HUD's own update(); the composer assigns it.
  */
 
-import { PLAYER_FACTION_ID } from './data.js';
 import { createModalStack } from './modalStack.js';
+import { viewerFaction } from '../../../renderer/civ/viewerFaction.js';
 
 export function createHudContext({ game, renderer, rtsController, splineBuildTool, onToolClear, onToolbarRefresh }) {
   const ctx = {
@@ -26,9 +26,7 @@ export function createHudContext({ game, renderer, rtsController, splineBuildToo
     /** Shared by the two "idle villager" buttons. */
     idleCycleIndex: 0,
     getPlayerFaction() {
-      const factions = ctx.game?.state?.civFactions;
-      if (!Array.isArray(factions)) return null;
-      return factions.find((f) => f && (f.id === PLAYER_FACTION_ID || f.isPlayer)) || factions[0] || null;
+      return viewerFaction(ctx.game?.state);
     },
   };
   return ctx;

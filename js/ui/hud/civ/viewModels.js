@@ -1,8 +1,9 @@
 /** Pure view models read from the sim state. No DOM. */
 
 import { CIV_TECHS } from '../../../config/civ/civRtsEras.js';
-import { BUILDING_BY_ID, PLAYER_FACTION_ID, UNIT_BY_ID } from './data.js';
+import { BUILDING_BY_ID, UNIT_BY_ID } from './data.js';
 import { isMilitaryUnit } from './format.js';
+import { isRivalFaction, viewerFactionId } from '../../../renderer/civ/viewerFaction.js';
 
 export function findBestEnemyTarget(state, originX, originY, { preferPriorityBuilding = false } = {}) {
   const blds = Array.isArray(state?.civBuildings) ? state.civBuildings : [];
@@ -15,7 +16,7 @@ export function findBestEnemyTarget(state, originX, originY, { preferPriorityBui
     let bestAnyBldDist = Infinity;
     for (let i = 0; i < blds.length; i++) {
       const b = blds[i];
-      if (!b || b.factionId === PLAYER_FACTION_ID || (b.hp !== undefined && b.hp <= 0)) continue;
+      if (!b || b.factionId === viewerFactionId() || (b.hp !== undefined && b.hp <= 0)) continue;
       const d = Math.hypot((b.x || 0) - originX, (b.y || 0) - originY);
       const bDef = BUILDING_BY_ID[b.typeId];
       const isPriority = b.typeId === 'civic_center'
@@ -43,7 +44,7 @@ export function findBestEnemyTarget(state, originX, originY, { preferPriorityBui
   let bestUnitDist = Infinity;
   for (let i = 0; i < units.length; i++) {
     const u = units[i];
-    if (!u || u.factionId === PLAYER_FACTION_ID || u.action === 'dead') continue;
+    if (!u || u.factionId === viewerFactionId() || u.action === 'dead') continue;
     const d = Math.hypot((u.x || 0) - originX, (u.y || 0) - originY);
     if (d < bestUnitDist) {
       bestUnitDist = d;
@@ -55,7 +56,7 @@ export function findBestEnemyTarget(state, originX, originY, { preferPriorityBui
   let bestBldDist = Infinity;
   for (let i = 0; i < blds.length; i++) {
     const b = blds[i];
-    if (!b || b.factionId === PLAYER_FACTION_ID || (b.hp !== undefined && b.hp <= 0)) continue;
+    if (!b || b.factionId === viewerFactionId() || (b.hp !== undefined && b.hp <= 0)) continue;
     const d = Math.hypot((b.x || 0) - originX, (b.y || 0) - originY);
     if (d < bestBldDist) {
       bestBldDist = d;
@@ -83,9 +84,9 @@ export function findBestEnemyTarget(state, originX, originY, { preferPriorityBui
 export function readDiplomacyRelation(state, rival) {
   const rid = rival?.id;
   const diplo = state?.civDiplomacy;
-  const keyA = `${PLAYER_FACTION_ID}:${rid}`;
-  const keyB = `${rid}:${PLAYER_FACTION_ID}`;
-  const keyMinMax = PLAYER_FACTION_ID < rid ? keyA : keyB;
+  const keyA = `${viewerFactionId()}:${rid}`;
+  const keyB = `${rid}:${viewerFactionId()}`;
+  const keyMinMax = viewerFactionId() < rid ? keyA : keyB;
 
   let status = 'neutral';
   let tradePact = false;
@@ -103,7 +104,7 @@ export function readDiplomacyRelation(state, rival) {
     diplo?.[keyMinMax] ??
     diplo?.[keyA] ??
     diplo?.[rid] ??
-    rival?.diplomacy?.[PLAYER_FACTION_ID] ??
+    rival?.diplomacy?.[viewerFactionId()] ??
     null;
 
   if (typeof rec === 'string') {
@@ -141,7 +142,7 @@ export function computeVictoryPaths(state, faction) {
   let singSub = 'Research Singularity Core & complete Singularity Core Site';
   if (!Number.isFinite(singPct)) {
     const hasTech = unlockedSet.has('singularity_core');
-    const site = buildings.find((b) => b && b.factionId === PLAYER_FACTION_ID && b.typeId === 'singularity_core_site');
+    const site = buildings.find((b) => b && b.factionId === viewerFactionId() && b.typeId === 'singularity_core_site');
     if (site && site.completed) {
       singPct = 100;
       singSub = 'Singularity Core online!';
@@ -164,7 +165,7 @@ export function computeVictoryPaths(state, faction) {
   let conqSub = 'Defeat all rival Civic Centers';
   if (!Number.isFinite(conqPct)) {
     const rivals = factions.filter((f) => {
-      if (!f || f.id === PLAYER_FACTION_ID || f.isPlayer) return false;
+      if (!isRivalFaction(f)) return false;
       return readDiplomacyRelation(state, f).status !== 'alliance';
     });
     if (rivals.length === 0) {
@@ -193,7 +194,7 @@ export function computeVictoryPaths(state, faction) {
     if (owners && typeof owners.length === 'number' && owners.length > 0) {
       let playerTiles = 0;
       for (let i = 0; i < owners.length; i++) {
-        if (owners[i] === PLAYER_FACTION_ID) playerTiles++;
+        if (owners[i] === viewerFactionId()) playerTiles++;
       }
       const share = (playerTiles / owners.length) * 100;
       terrPct = Math.min(100, Math.round((share / 65) * 100));
@@ -225,14 +226,14 @@ export function computeVictoryPaths(state, faction) {
   const victoryType = vic.victoryType || vic.type || vic.path || null;
 
   // 5. Wonder Victory (wonderPoints / wonderTarget)
-  const rawWonderTarget = Number(vic.wonderTarget ?? vic.progress?.wonderTarget ?? vic.factions?.[PLAYER_FACTION_ID]?.wonderTarget);
+  const rawWonderTarget = Number(vic.wonderTarget ?? vic.progress?.wonderTarget ?? vic.factions?.[viewerFactionId()]?.wonderTarget);
   const wonderTarget = Number.isFinite(rawWonderTarget) && rawWonderTarget > 0 ? rawWonderTarget : 6;
-  let wonderPoints = Number(vic.wonderPoints ?? vic.progress?.wonderPoints ?? vic.factions?.[PLAYER_FACTION_ID]?.wonderPoints);
+  let wonderPoints = Number(vic.wonderPoints ?? vic.progress?.wonderPoints ?? vic.factions?.[viewerFactionId()]?.wonderPoints);
   if (!Number.isFinite(wonderPoints)) {
     wonderPoints = 0;
     for (let i = 0; i < buildings.length; i++) {
       const b = buildings[i];
-      if (!b || b.factionId !== PLAYER_FACTION_ID || !b.completed) continue;
+      if (!b || b.factionId !== viewerFactionId() || !b.completed) continue;
       if (b.hp !== undefined && b.hp <= 0) continue;
       const bDef = BUILDING_BY_ID[b.typeId];
       if (bDef?.isWonder || bDef?.category === 'wonder' || String(b.typeId || '').startsWith('wonder_')) {
@@ -318,7 +319,7 @@ export function countFleetAndUnits(state) {
     } else if (uRole === 'naval' || uClass === 'naval' || uAnim === 'naval_oar' || uAnim === 'naval_sail' || uAnim === 'naval_steel') {
       activeShips++;
     }
-    if (u.factionId === PLAYER_FACTION_ID) {
+    if (u.factionId === viewerFactionId()) {
       playerUnits++;
       if (uRole === 'civilian') playerVillagers++;
       else playerSoldiers++;
@@ -347,7 +348,7 @@ export function nearestPlayerVillager(state, tx, ty) {
   let bestScore = Infinity;
   for (let i = 0; i < units.length; i++) {
     const u = units[i];
-    if (!u || u.factionId !== PLAYER_FACTION_ID || u.typeId !== 'villager' || u.action === 'dead') continue;
+    if (!u || u.factionId !== viewerFactionId() || u.typeId !== 'villager' || u.action === 'dead') continue;
     const d = Math.hypot(u.x - tx, u.y - ty) + (u.action === 'idle' ? 0 : 1000);
     if (d < bestScore) { bestScore = d; best = u; }
   }
@@ -359,15 +360,13 @@ export function nearestPlayerVillager(state, tx, ty) {
  * unit.selected), which drives the campaign selection panel without the RTS controller.
  */
 export function harvestCampaignSelection(state) {
-  const pfId = (Array.isArray(state.civFactions)
-    ? state.civFactions.find((f) => f && f.isPlayer)?.id
-    : undefined) ?? PLAYER_FACTION_ID;
+  const pfId = viewerFactionId();
   const aliveById = new Map();
   const stateUnits = Array.isArray(state.civUnits) ? state.civUnits : [];
   for (let i = 0; i < stateUnits.length; i++) {
     const u = stateUnits[i];
     if (!u || u.action === 'dead') continue;
-    if (u.factionId === pfId || u.factionId === PLAYER_FACTION_ID) aliveById.set(u.id, u);
+    if (u.factionId === pfId) aliveById.set(u.id, u);
   }
   const seen = new Set();
   const harvested = [];

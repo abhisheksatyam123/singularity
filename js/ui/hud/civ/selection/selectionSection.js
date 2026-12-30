@@ -2,8 +2,8 @@
 
 import { playCivSfx } from '../../../../audio/civSfx.js';
 import { focusCameraOnTile } from '../camera.js';
-import { PLAYER_FACTION_ID } from '../data.js';
 import { isMilitaryUnit } from '../format.js';
+import { viewerFactionId } from '../../../../renderer/civ/viewerFaction.js';
 
 export function createSelectionSection(ctx, { cgStrip }) {
   const { renderer, rtsController } = ctx;
@@ -28,7 +28,7 @@ export function createSelectionSection(ctx, { cgStrip }) {
     const armyIds = [];
     for (let i = 0; i < units.length; i++) {
       const u = units[i];
-      if (!u || u.factionId !== PLAYER_FACTION_ID || u.action === 'dead') continue;
+      if (!u || u.factionId !== viewerFactionId() || u.action === 'dead') continue;
       if (isMilitaryUnit(u)) armyIds.push(u.id);
     }
     if (armyIds.length === 0) return;
@@ -54,7 +54,7 @@ export function createSelectionSection(ctx, { cgStrip }) {
     }
     const units = Array.isArray(ctx.game?.state?.civUnits) ? ctx.game.state.civUnits : [];
     const idleVillagers = units.filter(
-      (u) => u && u.factionId === PLAYER_FACTION_ID && u.typeId === 'villager' && u.action === 'idle',
+      (u) => u && u.factionId === viewerFactionId() && u.typeId === 'villager' && u.action === 'idle',
     );
     if (idleVillagers.length === 0) return;
     const target = idleVillagers[ctx.idleCycleIndex % idleVillagers.length];

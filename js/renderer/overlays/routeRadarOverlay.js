@@ -5,6 +5,7 @@
 import { getEraRadarLenses, getEraSpecForState } from '../../config/progression/eraRegistry.js';
 import { tileToScreen, HALF_W, HALF_H } from '../core/iso.js';
 import { CIV_BUILDING_BY_ID } from '../../config/civ/civUnits.js';
+import { viewerFactionId } from '../civ/viewerFaction.js';
 
 const KIND_VEHICLES = {
   road: ['road', 'cart', 'truck', 'bus', 'autonomous', 'wagon', 'chariot'],
@@ -179,7 +180,7 @@ function toScreen(renderer, cam, p) {
 }
 
 function playerId(state) {
-  return state?.civFactions?.find?.((f) => f?.isPlayer)?.id ?? 1;
+  return viewerFactionId();
 }
 
 const MAX_CIV_LINES = 60;

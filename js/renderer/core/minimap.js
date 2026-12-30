@@ -10,8 +10,8 @@ import { CITY_BUILDING_BY_ID } from '../../config/city/cityBuildings.js';
 import { isReduceMotion } from '../transport/vehicleFx.js';
 import { CIV_BUILDING_BY_ID } from '../../config/civ/civUnits.js';
 import { isUnitStealthedTo } from '../../simulation/civ/combat/civNaval.js';
+import { viewerFactionId } from '../civ/viewerFaction.js';
 
-const PLAYER_FACTION_ID = 1;
 const CIV_FACTION_DEFAULT_COLORS = Object.freeze({
   1: '#3b82f6',
   2: '#ef4444',
@@ -401,7 +401,7 @@ export class Minimap {
     }
 
     // Dynamic viewer faction ID (player faction)
-    const viewerFactionId = (Array.isArray(st.civFactions) ? st.civFactions.find((f) => f && f.isPlayer)?.id : null) ?? PLAYER_FACTION_ID;
+    const me = viewerFactionId();
 
     // Civ-RTS buildings (centered on footprint in tile space; Wonders deferred to crisp screen space)
     const wonderSpots = [];
@@ -433,7 +433,7 @@ export class Minimap {
       for (let i = 0; i < civUnits.length; i++) {
         const u = civUnits[i];
         if (!u || u.action === 'dead' || (u.hp !== undefined && u.hp <= 0)) continue;
-        if (u.factionId !== viewerFactionId && u.factionId !== 'player' && isUnitStealthedTo(u, viewerFactionId, st)) continue;
+        if (u.factionId !== me && isUnitStealthedTo(u, me, st)) continue;
         const ux = Number(u.x);
         const uy = Number(u.y);
         if (!Number.isFinite(ux) || !Number.isFinite(uy)) continue;

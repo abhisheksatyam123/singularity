@@ -7,11 +7,11 @@ import {
   FACTION_BADGE_META,
   FIREARMS_UNIT_IDS,
   MOUNTED_UNIT_IDS,
-  PLAYER_FACTION_ID,
   RES_ICON_BY_ID,
   TECH_BY_ID,
   UNIT_BY_ID,
 } from './data.js';
+import { viewerFactionId } from '../../../renderer/civ/viewerFaction.js';
 
 export function getFactionBadgeMeta(factionId, explicitColor = null) {
   const fid = Number(factionId) || 1;
@@ -169,7 +169,7 @@ export function computePlayerPop(state, faction) {
   let pop = 0;
   for (let i = 0; i < units.length; i++) {
     const u = units[i];
-    if (!u || u.factionId !== PLAYER_FACTION_ID || u.action === 'dead') continue;
+    if (!u || u.factionId !== viewerFactionId() || u.action === 'dead') continue;
     const def = UNIT_BY_ID[u.typeId];
     pop += Number(def?.popCost) || 1;
   }
@@ -181,7 +181,7 @@ export function computePlayerPop(state, faction) {
   }
   for (let i = 0; i < buildings.length; i++) {
     const b = buildings[i];
-    if (!b || b.factionId !== PLAYER_FACTION_ID || !b.completed) continue;
+    if (!b || b.factionId !== viewerFactionId() || !b.completed) continue;
     if (b.hp !== undefined && b.hp <= 0) continue;
     const def = BUILDING_BY_ID[b.typeId];
     cap += Number(def?.popCap) || 0;

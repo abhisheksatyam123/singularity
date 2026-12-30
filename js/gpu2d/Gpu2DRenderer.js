@@ -73,14 +73,7 @@ import { TerrainGpuPass, syncTerrainLosFromState } from './terrainGpu.js';
  */
 export function resolveViewerLosMask(state, viewerMask) {
   if (Number.isFinite(viewerMask) && viewerMask > 0) return viewerMask >>> 0;
-  let playerFactionId = Number(state?.playerFactionId);
-  if (!Number.isFinite(playerFactionId) || playerFactionId < 1) {
-    const pf = Array.isArray(state?.civFactions)
-      ? state.civFactions.find((f) => f && f.isPlayer)
-      : null;
-    playerFactionId = Number(pf?.id) || 1;
-  }
-  return playerFactionId >= 1 && playerFactionId <= 31 ? ((1 << (playerFactionId - 1)) >>> 0) : 1;
+  return (1 << (viewerFactionId() - 1)) >>> 0;
 }
 
 /**
@@ -108,6 +101,7 @@ import { netDrawsSurface } from '../renderer/net/drawTile.js';
 import { packActive } from '../renderer/pack/state.js';
 import { campaignCivEraIndex } from '../simulation/civ/economy/campaignCiv.js';
 import { createWebGpu2DBackend, WebGpuUnavailableError } from './webgpuBackend.js';
+import { viewerFactionId } from '../renderer/civ/viewerFaction.js';
 
 const DEMAND_EVENTS = ['pointermove', 'pointerdown', 'pointerup', 'keydown', 'keyup', 'wheel', 'touchstart', 'touchmove', 'resize', 'contextmenu'];
 

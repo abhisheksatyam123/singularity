@@ -68,9 +68,11 @@ import { screenshotCanvas } from './ui/core/screenshot.js';
 import { renderExtras } from './ui/core/extraViewport.js';
 import { initLogger, logger } from './ui/core/logger.js';
 import { helpDismissed } from './ui/prefs/helpPrefs.js';
+import { watchInviteLinks } from './ui/windows/system/lanLobby.js';
 import { createMultiplayerController, createMpHud } from './ui/hud/mpHud.js';
 import { getRoomCodeFromUrl } from './net/mpProtocol.js';
 import { mountBattleLabBanner } from './ui/hud/battleLabBanner.js';
+import { viewerFaction, viewerFactionId } from './renderer/civ/viewerFaction.js';
 
 const WINDOW_REFRESH_MS = 250;
 const STATUS_REFRESH_MS = 200;
@@ -115,9 +117,7 @@ function syncCampaignMinimapFrame(app) {
   const state = app?.game?.state;
   let theme = null;
   if (state?.history10k?.enabled) {
-    const pf = Array.isArray(state.civFactions)
-      ? state.civFactions.find((f) => f && f.isPlayer)
-      : null;
+    const pf = viewerFaction(state);
     const raw = Number(pf?.eraIndex);
     const eraIndex = Number.isFinite(raw) ? Math.max(0, Math.trunc(raw)) : 0;
     theme = eraIndex <= 1 ? 'wood' : eraIndex <= 4 ? 'iron' : 'glass';
@@ -281,10 +281,8 @@ async function main() {
     completedGoals: countCompletedGoals(game.state),
     supplyTier: supplyMilestoneTier(game.state),
   };
-  const mp = createMultiplayerController(app);
-  app.mp = mp;
-  const mpHud = createMpHud(app, $('viewport'));
-  app.mpHud = mpHud;
+  app.mp = createMultiplayerController(app);
+  app.mpHud = createMpHud(app, $('viewport'));
   const cityHud = createCityHud(app, $('viewport'));
   let civRtsHud = null;
   const rtsController = createRtsSelectController({
@@ -302,12 +300,9 @@ async function main() {
   const centerOnCivCapital = (targetGame) => {
     const st = targetGame?.state;
     if (!st) return false;
-    const pf = Array.isArray(st.civFactions)
-      ? st.civFactions.find((f) => f && (f.isPlayer || f.id === 1 || f.id === 'player'))
-      : null;
-    const playerFid = pf?.id ?? 1;
+    const pf = viewerFaction(st);
     const cc = Array.isArray(st.civBuildings)
-      ? st.civBuildings.find((b) => b && (b.factionId === playerFid || b.factionId === 1 || b.factionId === 'player') && b.typeId === 'civic_center')
+      ? st.civBuildings.find((b) => b && b.factionId === viewerFactionId() && b.typeId === 'civic_center')
       : null;
     if (cc) {
       app.centerOn(cc.x + (Number(cc.w) || 3) * 0.5, cc.y + (Number(cc.h) || 3) * 0.5);
@@ -708,7 +703,7 @@ async function main() {
   const campaignWorker = () => {
     const g = app.game;
     if (g === campaignGame || source === 'battle' || crashes > 1 || !g?.state?.history10k?.enabled || !g.state.settings?.civRtsMode ||
-      query.get('simworker') === '0' || query.has('room') || mp.isActiveGame?.() || typeof Worker !== 'function') return;
+      query.get('simworker') === '0' || query.has('room') || app.mp.isActiveGame?.() || typeof Worker !== 'function') return;
     if (saveHeld()) return; // a sliced save is reading the state
     campaignGame = g;
     simWorker = createSimWorkerClient({
@@ -731,20 +726,20 @@ async function main() {
   trace('main: starting loop');
   const loop = startLoop({
     getGame: () => app.game,
-    getSpeed: () => (unitSpriteHold || !renderer.gpuUsable ? 0 : app.effectiveSpeed()),
+    getSpeed: () => (unitSpriteHold || !renderer.gpuUsable ? 0 : app.effectiveSpeed() * app.mp.getPace()),
     getExternalSim: () => {
       if (!simWorker && app.effectiveSpeed() > 0 && !unitSpriteHold && !titleMenuOpen()) campaignWorker();
-      if (simWorker?.active && mp.isActiveGame?.()) simWorker.dispose(); // multiplayer runs on the main thread
+      if (simWorker?.active && app.mp.isActiveGame?.()) simWorker.dispose(); // multiplayer runs on the main thread
       return simWorker?.active ? simWorker : null;
     },
-    onBeforeStep: (tick) => mp.onBeforeStep(tick),
+    onBeforeStep: (tick) => app.mp.onBeforeStep(tick),
     onAfterStep: (state) => tickMultiCoreWorkers(state, app.simWorkerPool),
-    getMaxTick: () => mp.getMaxTick(),
+    getMaxTick: () => app.mp.getMaxTick(),
     maxSimMs: 30,
     onFrameError: (err) => reportError(err, 'frame'), // telemetry: render errors reach the host automatically
     onError: reportSimError,
     frame(dt, now) {
-      if (titleMenuOpen() && !mp.isActiveGame?.()) return; // the illustrated title covers the entire world
+      if (titleMenuOpen() && !app.mp.isActiveGame?.()) return; // the illustrated title covers the entire world
       if (checkUnitSpriteGate()) return;
       battleStats?.frame(now, app.game.state, app.effectiveSpeed(), document.hidden);
       input.update(dt);
@@ -768,7 +763,7 @@ async function main() {
       if (now - app.simCache.hudAt >= 250) {
         app.simCache.hudAt = now;
         if (!app.game.state.history10k?.enabled) cityHud.update();
-        mpHud.update();
+        app.mpHud.update();
         civRtsHud.update();
         refreshSingularityHud();
         syncCampaignMinimapFrame(app);
@@ -861,7 +856,9 @@ async function main() {
   app.dispose = dispose;
 
   const urlRoomCode = typeof getRoomCodeFromUrl === 'function' ? getRoomCodeFromUrl() : new URLSearchParams(location.search).get('room');
-  if (urlRoomCode) {
+  if (watchInviteLinks(app, signal)) {
+    // the lobby is open
+  } else if (urlRoomCode) {
     app.open('mpLobby', { roomCode: urlRoomCode });
   } else if (source === 'autosave') {
     // F11: a restored autosave opens the title menu like a plain boot; Continue resumes the running game (no reload)

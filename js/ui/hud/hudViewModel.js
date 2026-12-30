@@ -14,6 +14,7 @@ import { formatClockTime, getDayHour, getDayPhase } from '../../simulation/world
 import { campaignMatch } from '../../simulation/progression/campaignMatch.js';
 import { unlockRefusal } from '../../simulation/progression/unlocks.js';
 import { campaignBuildCost } from '../../simulation/civ/progression/techGates.js';
+import { viewerFaction } from '../../renderer/civ/viewerFaction.js';
 
 /** Default fleet cap per era when explicit cap/settings are absent. */
 const DEFAULT_FLEET_CAP_BY_ERA = Object.freeze([12, 20, 30, 45, 80, 150, 300, 500]);
@@ -61,12 +62,7 @@ function unwrapState(game) {
 
 /** Resolve the player civilization faction from `state.civFactions`. */
 function selectPlayerFaction(state) {
-  const factions = Array.isArray(state.civFactions) ? state.civFactions : null;
-  if (!factions || !factions.length) return null;
-  return factions.find((f) => f && f.isPlayer)
-    || factions.find((f) => f && f.id === 1)
-    || factions[0]
-    || null;
+  return viewerFaction(state);
 }
 
 /** Resolve the active company object (supports single-player `state.company` or `state.companies`). */

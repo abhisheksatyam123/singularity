@@ -16,6 +16,7 @@ import {
 import { getDayHour } from '../../simulation/world/dayCycle.js';
 import { tileToScreen } from '../core/iso.js';
 import { drawSplineVehicleModel } from './splineVehicleModels.js';
+import { viewerFaction } from '../civ/viewerFaction.js';
 
 const DEFAULT_SAMPLES = 24;
 
@@ -39,7 +40,7 @@ function computeNightAlpha(state) {
  */
 function resolveEraIndex(state) {
   if (Array.isArray(state?.civFactions) && state.civFactions.length > 0) {
-    const player = state.civFactions.find((f) => f && f.isPlayer) || state.civFactions[0];
+    const player = viewerFaction(state);
     if (Number.isFinite(player?.eraIndex)) return player.eraIndex;
   }
   if (Number.isFinite(state?.eraIndex)) return state.eraIndex;

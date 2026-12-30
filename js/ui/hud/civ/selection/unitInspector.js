@@ -1,7 +1,7 @@
 /** Live inspector for exactly one selected unit, with its contextual actions. */
 
 import { playCivSfx } from '../../../../audio/civSfx.js';
-import { PLAYER_FACTION_ID, RES_ICON_BY_ID, UNIT_BY_ID } from '../data.js';
+import { RES_ICON_BY_ID, UNIT_BY_ID } from '../data.js';
 import {
   capitalize,
   formatUnitAction,
@@ -11,6 +11,7 @@ import {
   isUnitLowSupply,
 } from '../format.js';
 import { findBestEnemyTarget } from '../viewModels.js';
+import { isRivalFaction, viewerFactionId } from '../../../../renderer/civ/viewerFaction.js';
 
 export function renderUnit(ctx, view) {
   const {
@@ -123,7 +124,7 @@ export function renderUnit(ctx, view) {
       let bestBldDist = Infinity;
       for (let i = 0; i < allBlds.length; i++) {
         const b = allBlds[i];
-        if (!b || b.factionId === PLAYER_FACTION_ID || (b.hp !== undefined && b.hp <= 0)) continue;
+        if (!b || b.factionId === viewerFactionId() || (b.hp !== undefined && b.hp <= 0)) continue;
         const d = Math.hypot((b.x || 0) - (singleUnit.x || 0), (b.y || 0) - (singleUnit.y || 0));
         if (d < bestBldDist) { bestBldDist = d; nearestEnemyBld = b; }
       }
@@ -131,12 +132,12 @@ export function renderUnit(ctx, view) {
       let bestUnitDist = Infinity;
       for (let i = 0; i < allUnits.length; i++) {
         const u = allUnits[i];
-        if (!u || u.factionId === PLAYER_FACTION_ID || u.action === 'dead') continue;
+        if (!u || u.factionId === viewerFactionId() || u.action === 'dead') continue;
         const d = Math.hypot((u.x || 0) - (singleUnit.x || 0), (u.y || 0) - (singleUnit.y || 0));
         if (d < bestUnitDist) { bestUnitDist = d; nearestEnemyUnit = u; }
       }
       const rivalFactions = Array.isArray(state?.civFactions)
-        ? state.civFactions.filter((f) => f && f.id !== PLAYER_FACTION_ID && !f.isPlayer)
+        ? state.civFactions.filter(isRivalFaction)
         : [];
       const targetFactionId = nearestEnemyBld?.factionId ?? nearestEnemyUnit?.factionId ?? rivalFactions[0]?.id ?? null;
 
@@ -201,7 +202,7 @@ export function renderUnit(ctx, view) {
       let bestFriendDist = Infinity;
       for (let i = 0; i < allUnits.length; i++) {
         const u = allUnits[i];
-        if (!u || u.id === singleUnit.id || u.factionId !== PLAYER_FACTION_ID || u.action === 'dead') continue;
+        if (!u || u.id === singleUnit.id || u.factionId !== viewerFactionId() || u.action === 'dead') continue;
         const uTypeDef = UNIT_BY_ID[u.typeId];
         if (uTypeDef?.isNaval || uTypeDef?.isAir) continue;
         const d = Math.hypot((u.x || 0) - (singleUnit.x || 0), (u.y || 0) - (singleUnit.y || 0));

@@ -27,7 +27,7 @@ import { siteAtTile, siteOrderPayload, selectedBuilderIds, readSites, workerOrde
 import { campaignActive } from '../../simulation/industry/campaignIndustries.js';
 import { getUnitHpBarLayout, estimateBuildingRoofHeight } from '../../renderer/civ/civMarkers.js';
 import { flightLift, isFlyer } from '../../renderer/civ/airAndWater.js';
-export const PLAYER_FACTION_ID = 1;
+import { viewerFactionId } from '../../renderer/civ/viewerFaction.js';
 
 function pickAnimalAtPoint(state, renderer, p, tile, accept, touchPad = false) {
   const list = state?.civGame;
@@ -238,7 +238,8 @@ function isEditableEl(target) {
  *   }) => void,
  * }} opts
  */
-export function createRtsSelectController({ game, renderer, onSelectionChange, playerFactionId = PLAYER_FACTION_ID } = {}) {
+export function createRtsSelectController({ game, renderer, onSelectionChange, playerFactionId: fixedFactionId } = {}) {
+  let playerFactionId = fixedFactionId ?? viewerFactionId(); // read again in setGame
   let currentGame = game || null;
   /** @type {number[]} */
   let selectedUnitIds = [];
@@ -653,6 +654,7 @@ export function createRtsSelectController({ game, renderer, onSelectionChange, p
   };
 
   const setGame = (nextGame) => {
+    playerFactionId = fixedFactionId ?? viewerFactionId();
     currentGame = nextGame || null;
     selectedUnitIds = [];
     selectedBuildingId = null;

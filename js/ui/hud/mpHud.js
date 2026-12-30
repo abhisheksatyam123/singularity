@@ -7,7 +7,7 @@
  *   `installMultiplayerInterceptor`, `createMultiplayerController`, `createMpHud`)
  *   for backward compatibility with existing callers and tests.
  */
-import { buildInviteUrl } from '../../net/mpProtocol.js';
+import { GAME_MODES, buildInviteUrl } from '../../net/mpProtocol.js';
 import {
   MP_INTERCEPT_COMMANDS,
   defaultWsUrl,
@@ -42,6 +42,18 @@ export function createMultiplayerController(app, opts = {}) {
   });
 }
 
+/**
+ * Replace the connection of the app, e.g. by direct ones for a local game; null goes back to the server client.
+ * @param {import('../core/app.js').App} app
+ */
+export function useRoomClient(app, netClient) {
+  const container = app.mpHud.el.parentElement;
+  app.mpHud.destroy();
+  app.mp.destroy();
+  app.mp = createMultiplayerController(app, netClient ? { netClient } : {});
+  app.mpHud = createMpHud(app, container);
+}
+
 /** Copy text to clipboard with execCommand fallback. */
 async function copyText(text) {
   try {
@@ -73,11 +85,18 @@ async function copyText(text) {
  */
 export function createMpHud(app, container) {
   const dotEl = el('span.mp-hud-dot', { 'aria-hidden': 'true' });
+  const isLocalGame = () => app.mp?.getState?.().config?.gameMode === GAME_MODES.LAN_RTS;
+  const leave = () => {
+    const local = isLocalGame();
+    app.mp?.leaveRoom?.();
+    if (local) location.assign(location.pathname); // the match cannot go on alone: back to the title
+  };
   const codeText = el('span.mono');
   const codeBtn = el('button.mp-hud-code', {
     type: 'button',
     title: 'Click to copy multiplayer invite link',
     onclick: async () => {
+      if (isLocalGame()) return;
       const code = app.mp?.getRoomCode?.();
       if (!code) return;
       const url = buildInviteUrl(code);
@@ -89,7 +108,7 @@ export function createMpHud(app, container) {
   const playersEl = el('button.mp-hud-meta', {
     type: 'button',
     title: 'Open Play with Friends lobby',
-    onclick: () => app.open('mpLobby'),
+    onclick: () => { if (!isLocalGame()) app.open('mpLobby'); },
   });
   const pingEl = el('span.mp-hud-ping.mono', { title: 'Round-trip latency to multiplayer server' });
 
@@ -118,14 +137,16 @@ export function createMpHud(app, container) {
     type: 'button',
     title: 'Leave multiplayer room',
     text: 'Leave',
-    onclick: () => app.mp?.leaveRoom?.(),
+    onclick: leave,
   });
+  /** Local game: what the match waits for, or why it stopped. */
+  const waitEl = el('span.mp-hud-meta', { role: 'status', hidden: true });
 
   const root = el('div#mp-hud', {
     role: 'region',
     'aria-label': 'Multiplayer status',
     hidden: true,
-  }, codeBtn, playersEl, pingEl, scoreBtn, chatBtn, leaveBtn);
+  }, codeBtn, playersEl, waitEl, pingEl, scoreBtn, chatBtn, leaveBtn);
 
   container.appendChild(root);
 
@@ -215,7 +236,10 @@ export function createMpHud(app, container) {
     root.hidden = false;
     const st = mp.getState();
     const code = mp.getRoomCode() || '------';
-    setText(codeText, code);
+    setText(codeText, isLocalGame() ? 'Local game' : code);
+    const wait = mp.getStopReason() || (mp.getWaitingFor() ? 'Waiting for ' + mp.getWaitingFor() + '…' : '');
+    waitEl.hidden = !wait;
+    setText(waitEl, wait);
 
     const co = app.game?.state ? companyById(app.game.state, app.localCompanyId ?? null) : null;
     const players = Array.isArray(st.players) ? st.players : [];
@@ -252,6 +276,7 @@ export function createMpHud(app, container) {
   };
 
   const unsub = app.mp?.subscribe ? app.mp.subscribe(update) : null;
+  const timer = setInterval(() => { if (isLocalGame()) update(); }, 500); // waiting has no event
   update();
 
   return {
@@ -262,6 +287,7 @@ export function createMpHud(app, container) {
     destroy() {
       hideVictoryBanner();
       if (typeof unsub === 'function') unsub();
+      clearInterval(timer);
       root.remove();
     },
   };

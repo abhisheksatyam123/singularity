@@ -22,6 +22,7 @@ import { loadNewGameSettings, carryOverNewGameSettings } from '../prefs/newGameP
 import { loadGamePrefs } from '../prefs/gamePrefs.js';
 import { logger } from './logger.js';
 import { unlockAutosaveSlot } from './save/autosaveGuard.js';
+import { setViewerFaction } from '../../renderer/civ/viewerFaction.js';
 import { parseState } from '../../simulation/core/save/save.js';
 import { ISSUE_INVALIDATING_COMMANDS } from '../../simulation/core/commandBus.js';
 import { subscribeAppEvents, unsubscribeAppEvents } from './appEvents.js';
@@ -68,6 +69,13 @@ export class App {
     return this.renderer.camera;
   }
 
+  /** Faction this browser plays in a LAN match, else null (set by js/net/mpSession.js). */
+  get localFactionId() { return this._localFactionId; }
+  set localFactionId(id) {
+    this._localFactionId = id ?? null;
+    setViewerFaction(id);
+  }
+
   constructor(o) {
     this.game = o.game;
     watchIssueCommands(this.game);
@@ -101,6 +109,7 @@ export class App {
     this._lastIncomeSoundAt = -Infinity;
     this.mp = null;
     this.localCompanyId = null;
+    this.localFactionId = null;
     this.onMonth = () => {};
     this.subscribe();
     if (typeof window !== 'undefined') window.__app = this;
@@ -206,9 +215,9 @@ export class App {
     if (openTech && game.state.history10k?.enabled) document.dispatchEvent(new CustomEvent('campaign-open-tech', { detail: {} })); // Singularity campaign opens the Tech Tree
   }
 
-  /** True when connected to a multiplayer room as a non-host guest (skips local autosave). */
+  /** True as a guest in a multiplayer room and in a local game: no autosave, the match cannot go on from it alone. */
   isMultiplayerGuest() {
-    return !!(this.mp && typeof this.mp.isGuest === 'function' && this.mp.isGuest());
+    return !!this.game?.state?.civLan || !!(this.mp && typeof this.mp.isGuest === 'function' && this.mp.isGuest());
   }
 
   /**

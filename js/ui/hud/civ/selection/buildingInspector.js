@@ -8,7 +8,6 @@ import {
   BUILDING_BY_ID,
   ERA_BY_ID,
   EXTRA_TRAIN_UNITS_BY_BUILDING,
-  PLAYER_FACTION_ID,
   TECH_BY_ID,
   UNIT_BY_ID,
 } from '../data.js';
@@ -23,6 +22,7 @@ import {
 import { appendCostChips, appendIllustratedBuildingIcon } from '../icons.js';
 import { appendIllustratedUnitIcon } from '../portraits.js';
 import { findBestEnemyTarget } from '../viewModels.js';
+import { viewerFactionId } from '../../../../renderer/civ/viewerFaction.js';
 
 const GATE_BUILDING_IDS = new Set(['wall_gate', 'palisade_gate', 'gatehouse']);
 const GATE_MODE_OPTIONS = Object.freeze([
@@ -74,7 +74,7 @@ export function renderBuilding(ctx, view) {
   } = view;
 
     const def = BUILDING_BY_ID[bld.typeId];
-    const playerFactionId = faction?.id ?? PLAYER_FACTION_ID;
+    const playerFactionId = faction?.id ?? viewerFactionId();
     const isPlayerOwned = bld.factionId === playerFactionId;
     const maxHp = Number(bld.maxHp ?? def?.hp) || 100;
     const curHp = Math.max(0, Math.round(Number(bld.hp ?? maxHp)));

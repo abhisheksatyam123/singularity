@@ -2,9 +2,9 @@
 
 import { playCivSfx } from '../../../../audio/civSfx.js';
 import { CIV_ERAS } from '../../../../config/civ/civRtsEras.js';
-import { PLAYER_FACTION_ID } from '../data.js';
 import { capitalize, getFactionBadgeMeta } from '../format.js';
 import { computeVictoryPaths, readDiplomacyRelation } from '../viewModels.js';
+import { isRivalFaction, viewerFactionId } from '../../../../renderer/civ/viewerFaction.js';
 
 export function createDiplomacyModal(ctx) {
   const { getPlayerFaction } = ctx;
@@ -74,7 +74,7 @@ export function createDiplomacyModal(ctx) {
     const state = ctx.game?.state;
     const faction = getPlayerFaction();
     const factions = Array.isArray(state?.civFactions) ? state.civFactions : [];
-    const rivals = factions.filter((f) => f && f.id !== PLAYER_FACTION_ID && !f.isPlayer);
+    const rivals = factions.filter(isRivalFaction);
     const victory = computeVictoryPaths(state, faction);
 
     const pStock = faction?.stockpile || {};
@@ -227,28 +227,28 @@ export function createDiplomacyModal(ctx) {
         const setDiploState = (nextState) => {
           if (canDispatch) {
             ctx.game.dispatch('civSetDiplomacy', {
-              factionA: PLAYER_FACTION_ID,
+              factionA: viewerFactionId(),
               factionB: rival.id,
-              factionId: PLAYER_FACTION_ID,
+              factionId: viewerFactionId(),
               targetFactionId: rival.id,
               stance: nextState,
               state: nextState,
             });
           } else {
-            ctx.game?.civSetDiplomacy?.(PLAYER_FACTION_ID, rival.id, nextState);
+            ctx.game?.civSetDiplomacy?.(viewerFactionId(), rival.id, nextState);
           }
         };
 
         const sendTribute = (resource, amount = 100) => {
           if (canDispatch) {
             ctx.game.dispatch('civSendTribute', {
-              fromFactionId: PLAYER_FACTION_ID,
+              fromFactionId: viewerFactionId(),
               toFactionId: rival.id,
               resource,
               amount,
             });
           } else {
-            ctx.game?.civSendTribute?.(PLAYER_FACTION_ID, rival.id, resource, amount);
+            ctx.game?.civSendTribute?.(viewerFactionId(), rival.id, resource, amount);
           }
         };
 
@@ -258,7 +258,7 @@ export function createDiplomacyModal(ctx) {
           makeActionBtn('Ally', () => setDiploState('alliance'), !canSetDiplo || rel.status === 'alliance', { diploAction: 'ally' }),
           makeActionBtn(
             rel.tradePact ? 'End Trade Pact' : 'Toggle Trade Pact',
-            () => ctx.game?.civToggleTradePact?.(PLAYER_FACTION_ID, rival.id),
+            () => ctx.game?.civToggleTradePact?.(viewerFactionId(), rival.id),
             !canToggleTrade || rel.status === 'war',
           ),
         );

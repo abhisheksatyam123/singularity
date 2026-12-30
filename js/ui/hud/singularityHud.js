@@ -28,6 +28,7 @@ import {
   allowedFarmTilesNear,
   ageGateStatus,
 } from './livestockUi.js';
+import { viewerFactionId } from '../../renderer/civ/viewerFaction.js';
 // Unified era-themed Singularity HUD shell. Pure DOM; consumes a plain snapshot.
 // Earliest plausible calendar year per era index; the displayed year never precedes it.
 export { ERA_START_YEAR };
@@ -325,7 +326,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
       default: return TASKS[u.action] || cap(u.action || 'idle');
     }
   }
-  const mine = (o) => o && (o.factionId == null || o.factionId === 1);
+  const mine = (o) => o && (o.factionId == null || o.factionId === viewerFactionId());
   /** Group summary helpers: "3 Villagers, 2 Spearmen" and "Chopping Wood 3 · Idle 2" (never one unit's task). */
   function tally(list, keyOf) {
     const m = new Map();
@@ -542,7 +543,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
   function nearestVillager(state, x, y) {
     let best = null, bd = Infinity;
     for (const u of state.civUnits || []) {
-      if (!u || u.factionId !== 1 || u.typeId !== 'villager' || u.action === 'dead') continue;
+      if (!u || u.factionId !== viewerFactionId() || u.typeId !== 'villager' || u.action === 'dead') continue;
       const d = Math.hypot(u.x - x, u.y - y) + (u.action === 'idle' ? 0 : 1000);
       if (d < bd) { bd = d; best = u; }
     }
@@ -565,7 +566,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
   function updateStoreBanner() {
     const state = getGame?.()?.state;
     let full = false;
-    if (state?.history10k?.enabled && (state.civUnits || []).some((u) => u.factionId === 1 && u.typeId === 'villager' && u.action === 'idle')) {
+    if (state?.history10k?.enabled && (state.civUnits || []).some((u) => u.factionId === viewerFactionId() && u.typeId === 'villager' && u.action === 'idle')) {
       const room = getStorageRoom(state, 1);
       full = ['wood', 'food', 'stone'].every((k) => !(room[k] > 0));
     }
@@ -704,7 +705,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
       if (sel.lastFarmFeedback?.message && Date.now() - (sel.lastFarmFeedback.at || 0) < 4000) {
         hint = sel.lastFarmFeedback.message;
       } else {
-        const cc = (state.civBuildings || []).find((b) => b && b.factionId === 1 && (b.typeId === 'civic_center' || b.typeId === 'town_center') && b.hp > 0);
+        const cc = (state.civBuildings || []).find((b) => b && b.factionId === viewerFactionId() && (b.typeId === 'civic_center' || b.typeId === 'town_center') && b.hp > 0);
         const openCount = cc ? allowedFarmTilesNear(state, cc.x + 1, cc.y + 1, 6, 1).length : 0;
         hint = openCount ? 'Farm: tap cleared land (' + openCount + ' open nearby). Press Done to exit.' : 'Farm: no cleared land near camp. Clear trees first.';
       }
@@ -741,7 +742,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
       setText(btnPlanBuild, plan.count ? 'Build ' + plan.count + (plan.missing ? ' of ' + plan.free : '') + ' (' + plan.wood + ' wood)' : 'Build');
     }
     btnConfirm.disabled = !(place && place.ok);
-    const idleN = (state.civUnits || []).filter((u) => u && u.factionId === 1 && u.typeId === 'villager' && u.action === 'idle').length;
+    const idleN = (state.civUnits || []).filter((u) => u && u.factionId === viewerFactionId() && u.typeId === 'villager' && u.action === 'idle').length;
     setText(btnIdle, 'Idle Villagers' + (idleN ? ' (' + idleN + ')' : ''));
   }
   let inspModel = null;
@@ -842,7 +843,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
         }
       }
       else if (act === 'villagers') {
-        const ids = (state?.civUnits || []).filter((u) => u && u.factionId === 1 && u.typeId === 'villager' && u.action !== 'dead').map((u) => u.id);
+        const ids = (state?.civUnits || []).filter((u) => u && u.factionId === viewerFactionId() && u.typeId === 'villager' && u.action !== 'dead').map((u) => u.id);
         if (ids.length) rts?.selectUnits?.(ids);
       } else if (act === 'send') {
         const v = nearestVillager(state, m.tx, m.ty);

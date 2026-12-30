@@ -16,7 +16,7 @@ import { createCampaignOrders } from '../../hud/civ/campaignOrders.js';
 import { createChronicle } from '../../hud/civ/chronicle.js';
 import { createCommandBar } from '../../hud/civ/commandBar.js';
 import { createHudContext } from '../../hud/civ/context.js';
-import { HUD_BUILDING_BY_ID, PLAYER_FACTION_ID } from '../../hud/civ/data.js';
+import { HUD_BUILDING_BY_ID } from '../../hud/civ/data.js';
 import { createEscapeHandler } from '../../hud/civ/escapeKey.js';
 import { createHeadlessHud } from '../../hud/civ/headless.js';
 import { createDiplomacyModal } from '../../hud/civ/modals/diplomacy.js';
@@ -35,6 +35,7 @@ import { createSfxPlayer } from '../../hud/civ/sfx.js';
 import { createStartBuild } from '../../hud/civ/startBuild.js';
 import { createTopBar } from '../../hud/civ/topBar.js';
 import { countFleetAndUnits, harvestCampaignSelection } from '../../hud/civ/viewModels.js';
+import { viewerFactionId } from '../../../renderer/civ/viewerFaction.js';
 
 /**
  * Create the Civilization + RTS HUD overlay, command bar, live inspector,
@@ -85,7 +86,7 @@ export function createCivRtsHud({ game, renderer, rtsController, splineBuildTool
 
   function cycleIdleMilitary() {
     const state = ctx.game?.state;
-    const factionId = getPlayerFaction()?.id ?? PLAYER_FACTION_ID;
+    const factionId = getPlayerFaction()?.id ?? viewerFactionId();
     const idleMil = getIdleMilitaryUnits(state, factionId);
     if (idleMil.length === 0) return null;
     const idx = ctx.idleMilitaryCycleIndex % idleMil.length;

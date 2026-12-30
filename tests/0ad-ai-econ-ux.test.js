@@ -431,7 +431,7 @@ describe('0 A.D. Wave A/B regressions (B1, B2, B4, B9, B10, checksum, LOS bridge
   test('B2: civMinimap reads serializable civAlertFlares and falls back to live _civAttackAlerts', () => {
     const src = fs.readFileSync('js/ui/windows/civ/civMinimap.js', 'utf8');
     expect(src).toContain('state?.civAlertFlares');
-    expect(src).toContain('state?._civAttackAlerts?.byFaction?.get?.(PLAYER_FACTION_ID)');
+    expect(src).toContain('state?._civAttackAlerts?.byFaction?.get?.(viewerFactionId())');
     expect(src).not.toContain('const simAlerts = state?._civAttackAlerts;\n    if (Array.isArray(simAlerts)');
   });
 

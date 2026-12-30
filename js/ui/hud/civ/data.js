@@ -3,7 +3,6 @@
 import { CIV_ERAS, CIV_RESOURCES, CIV_TECHS } from '../../../config/civ/civRtsEras.js';
 import { CIV_BUILDINGS, CIV_UNIT_TYPES } from '../../../config/civ/civUnits.js';
 
-export const PLAYER_FACTION_ID = 1;
 
 export const FACTION_BADGE_META = Object.freeze({
   1: { name: 'Blue', badge: '🔵', color: '#2563eb' },

@@ -6,9 +6,9 @@ import {
   BUILDING_BY_ID,
   ERA_BY_ID,
   HUD_BUILDING_BY_ID,
-  PLAYER_FACTION_ID,
   UNIT_BY_ID,
 } from '../data.js';
+import { viewerFactionId } from '../../../../renderer/civ/viewerFaction.js';
 
 export function createUnifiedStrip(ctx) {
   const { rtsController, splineBuildTool, onToolClear, onToolbarRefresh, getPlayerFaction } = ctx;
@@ -79,7 +79,7 @@ export function createUnifiedStrip(ctx) {
       kind,
       vehicleType,
       modelId: resolvedModelId,
-      factionId: PLAYER_FACTION_ID,
+      factionId: viewerFactionId(),
       name: label,
       startNodeId: seg.fromNodeId ?? seg.a,
       destNodeId: seg.toNodeId ?? seg.b,
@@ -106,7 +106,7 @@ export function createUnifiedStrip(ctx) {
     const unlockedSet = new Set(Array.isArray(faction.unlockedTechs) ? faction.unlockedTechs : []);
     const buildings = Array.isArray(state.civBuildings) ? state.civBuildings : [];
     const playerBuildings = buildings.filter(
-      (b) => b && b.factionId === PLAYER_FACTION_ID && b.completed && (Number(b.hp) || 0) > 0,
+      (b) => b && b.factionId === viewerFactionId() && b.completed && (Number(b.hp) || 0) > 0,
     );
 
     let chosenTypeId = null;
@@ -222,7 +222,7 @@ export function createUnifiedStrip(ctx) {
       const res = ctx.game.buildUnifiedBridgeSegment(
         { x: cx - 3, y: cy, z: 1 },
         { x: cx + 3, y: cy, z: 1 },
-        { kind: 'road', isBridge: true, elevated: true, factionId: PLAYER_FACTION_ID },
+        { kind: 'road', isBridge: true, elevated: true, factionId: viewerFactionId() },
       );
       if (res && res.ok !== false) {
         playCivSfx('order');
@@ -236,7 +236,7 @@ export function createUnifiedStrip(ctx) {
   });
   const uSpawnPlaneBtn = makeUnifiedActionBtn('spawn-cargo-plane', 'transit', 'Spawn Cargo Plane', 'Spawn a Cargo Plane or arm Airfield/Airport placement', () => {
     if (typeof ctx.game?.spawnUnifiedAirOrNavalCraft === 'function') {
-      const res = ctx.game.spawnUnifiedAirOrNavalCraft({ kind: 'air', craftType: 'cargo_plane', factionId: PLAYER_FACTION_ID });
+      const res = ctx.game.spawnUnifiedAirOrNavalCraft({ kind: 'air', craftType: 'cargo_plane', factionId: viewerFactionId() });
       if (res && res.ok !== false) {
         playCivSfx('order');
         ctx.refresh();
@@ -245,7 +245,7 @@ export function createUnifiedStrip(ctx) {
     }
     splineBuildTool?.disarm?.();
     const blds = Array.isArray(ctx.game?.state?.civBuildings) ? ctx.game.state.civBuildings : [];
-    const hasAirfield = blds.some((b) => b && b.factionId === PLAYER_FACTION_ID && b.completed && (Number(b.hp) || 0) > 0 && b.typeId === 'military_airfield');
+    const hasAirfield = blds.some((b) => b && b.factionId === viewerFactionId() && b.completed && (Number(b.hp) || 0) > 0 && b.typeId === 'military_airfield');
     if (hasAirfield || (Array.isArray(ctx.game?.state?.airports) && ctx.game.state.airports.length > 0)) {
       ctx.game?.setTool?.('airport');
     } else if (BUILDING_BY_ID.military_airfield) {
@@ -258,7 +258,7 @@ export function createUnifiedStrip(ctx) {
   });
   const uSpawnShipBtn = makeUnifiedActionBtn('spawn-cargo-ship', 'transit', 'Spawn Cargo Ship', 'Spawn a Cargo Ship or arm Shipyard/Dock placement', () => {
     if (typeof ctx.game?.spawnUnifiedAirOrNavalCraft === 'function') {
-      const res = ctx.game.spawnUnifiedAirOrNavalCraft({ kind: 'naval', craftType: 'cargo_ship', factionId: PLAYER_FACTION_ID });
+      const res = ctx.game.spawnUnifiedAirOrNavalCraft({ kind: 'naval', craftType: 'cargo_ship', factionId: viewerFactionId() });
       if (res && res.ok !== false) {
         playCivSfx('order');
         ctx.refresh();
@@ -267,7 +267,7 @@ export function createUnifiedStrip(ctx) {
     }
     splineBuildTool?.disarm?.();
     const blds = Array.isArray(ctx.game?.state?.civBuildings) ? ctx.game.state.civBuildings : [];
-    const shipyard = blds.find((b) => b && b.factionId === PLAYER_FACTION_ID && b.completed && (Number(b.hp) || 0) > 0 && b.typeId === 'shipyard');
+    const shipyard = blds.find((b) => b && b.factionId === viewerFactionId() && b.completed && (Number(b.hp) || 0) > 0 && b.typeId === 'shipyard');
     if (shipyard && typeof ctx.game?.civTrain === 'function') {
       const res = ctx.game.civTrain(shipyard.id, 'transport_ship');
       if (res && res.ok !== false) {

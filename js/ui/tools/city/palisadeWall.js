@@ -7,8 +7,8 @@
 import { lTiles } from '../geometry.js';
 import { selectedBuilderIds } from './siteOrders.js';
 import { CIV_BUILDING_BY_ID } from '../../../config/civ/civUnits.js';
+import { viewerFactionId } from '../../../renderer/civ/viewerFaction.js';
 
-const PLAYER = 1;
 
 /** @param {import('../../core/app.js').App} app */
 export function createPalisadeWallTool(app) {
@@ -27,7 +27,7 @@ export function createPalisadeWallTool(app) {
    */
   let memo = { key: '', plan: null };
   function plan() {
-    const st = app.game?.state, stock = Number(st?.civFactions?.find((f) => f.id === PLAYER)?.stockpile?.wood) || 0;
+    const st = app.game?.state, stock = Number(st?.civFactions?.find((f) => f.id === viewerFactionId())?.stockpile?.wood) || 0;
     const key = (start ? start.x + ',' + start.y : '') + '|' + (end ? end.x + ',' + end.y : '') + '|' + revision + '|' + Math.floor(stock / wood) + '|' + (st?.civBuildings?.length || 0);
     if (memo.key !== key || memo.state !== st) memo = { key, state: st, plan: survey(stock) }; // asked for every frame
     return memo.plan;
@@ -88,7 +88,7 @@ export function createPalisadeWallTool(app) {
     clear() { runs = []; start = end = null; changed(); },
     /** Pay for the plan and send the selected villagers, spread along the line. */
     build() {
-      const { tiles } = plan(), game = app.game, ids = selectedBuilderIds(game.state, PLAYER);
+      const { tiles } = plan(), game = app.game, ids = selectedBuilderIds(game.state, viewerFactionId());
       if (!ids.length) return { ok: false, error: 'Select villagers first' };
       const sites = [];
       for (const t of tiles) {
@@ -98,7 +98,8 @@ export function createPalisadeWallTool(app) {
         else if (r?.reason === 'insufficient_resources') break;
       }
       if (!sites.length) return { ok: false, error: 'Nothing to build here' };
-      ids.forEach((id, i) => game.civOrder([id], { type: 'build', buildingId: sites[Math.floor((i * sites.length) / ids.length)].id }));
+      // Multiplayer: the sites exist when the order is due; the villagers then go from one to the next by themselves.
+      if (sites.every(Boolean)) ids.forEach((id, i) => game.civOrder([id], { type: 'build', buildingId: sites[Math.floor((i * sites.length) / ids.length)].id }));
       this.clear();
       return { ok: true, count: sites.length };
     },

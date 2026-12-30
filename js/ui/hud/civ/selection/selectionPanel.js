@@ -2,12 +2,13 @@
 
 import { onPaintedManifestLoaded } from '../../../../renderer/core/paintedSprites.js';
 import { getTreeGrove } from '../../../../simulation/civ/economy/civTrees.js';
-import { BUILDING_BY_ID, PLAYER_FACTION_ID } from '../data.js';
+import { BUILDING_BY_ID } from '../data.js';
 import { isUnitLowSupply } from '../format.js';
 import { renderBuilding } from './buildingInspector.js';
 import { renderGroup } from './groupSummary.js';
 import { renderPlacement } from './placementCard.js';
 import { renderUnit } from './unitInspector.js';
+import { viewerFactionId } from '../../../../renderer/civ/viewerFaction.js';
 
 export function createSelectionPanel(ctx, {
   selSection, selBody, orders, renderTreeInspector, renderResourceInspector,
@@ -92,7 +93,7 @@ export function createSelectionPanel(ctx, {
     // damaged own buildings, any live resource node, and carried cargo.
     let campaignCmdSig = '';
     if (isCampaignSel && selectedUnits.length > 0) {
-      const pfIdForSig = faction?.id ?? PLAYER_FACTION_ID;
+      const pfIdForSig = faction?.id ?? viewerFactionId();
       let damagedCountSig = 0;
       const allBldsSig = Array.isArray(state?.civBuildings) ? state.civBuildings : [];
       for (let i = 0; i < allBldsSig.length; i++) {

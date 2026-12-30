@@ -7,7 +7,7 @@ import { campaignMatch } from '../../../simulation/progression/campaignMatch.js'
 import { formatClockTime, getDayHour, getDayPhase } from '../../../simulation/world/dayCycle.js';
 import { openCivModelViewer } from '../../windows/civ/civModelViewer.js';
 import { focusCameraOnTile } from './camera.js';
-import { PHASE_ICON, PHASE_LABEL, PLAYER_FACTION_ID, TECH_BY_ID } from './data.js';
+import { PHASE_ICON, PHASE_LABEL, TECH_BY_ID } from './data.js';
 import {
   canAfford,
   computePlayerPop,
@@ -15,6 +15,7 @@ import {
   formatCostCompact,
   getFactionBadgeMeta,
 } from './format.js';
+import { viewerFactionId } from '../../../renderer/civ/viewerFaction.js';
 
 export function createTopBar(ctx, { chronicleButton: chronicleBtn }) {
   const { renderer, rtsController, getPlayerFaction } = ctx;
@@ -112,7 +113,7 @@ export function createTopBar(ctx, { chronicleButton: chronicleBtn }) {
     }
     const units = Array.isArray(ctx.game?.state?.civUnits) ? ctx.game.state.civUnits : [];
     const idleVillagers = units.filter(
-      (u) => u && u.factionId === PLAYER_FACTION_ID && u.typeId === 'villager' && u.action === 'idle',
+      (u) => u && u.factionId === viewerFactionId() && u.typeId === 'villager' && u.action === 'idle',
     );
     if (idleVillagers.length === 0) return;
     const target = idleVillagers[ctx.idleCycleIndex % idleVillagers.length];
@@ -169,7 +170,7 @@ export function createTopBar(ctx, { chronicleButton: chronicleBtn }) {
     }
     const fn = ctx.game.civAdvanceEra;
     if (typeof fn !== 'function') return;
-    const res = fn.length >= 1 ? fn.call(ctx.game, PLAYER_FACTION_ID) : fn.call(ctx.game);
+    const res = fn.length >= 1 ? fn.call(ctx.game, viewerFactionId()) : fn.call(ctx.game);
     if (res && res.ok !== false) {
       const idx = Number(res.eraIndex ?? getPlayerFaction()?.eraIndex) || 0;
       playCivSfx('era_up', { eraIndex: idx });
@@ -260,6 +261,9 @@ export function createTopBar(ctx, { chronicleButton: chronicleBtn }) {
     const stockpile = faction?.stockpile || {};
     const inCampaign = campaignMatch(state);
 
+    // Not in a local game: everybody is at war, and nobody may swap the world for another one.
+    for (const btn of [diploBtn, skirmishBtn, massWarBtn]) btn.hidden = Boolean(state?.civLan);
+
     // 1. Update resource stockpile pills (campaign hides science entirely)
     for (let i = 0; i < CIV_RESOURCES.length; i++) {
       const res = CIV_RESOURCES[i];
@@ -293,8 +297,8 @@ export function createTopBar(ctx, { chronicleButton: chronicleBtn }) {
     if (activeMilFactions.length >= 2) {
       battlePill.hidden = false;
       if (activeMilFactions.length === 2) {
-        const blueCount = milByFaction.get(PLAYER_FACTION_ID) || 0;
-        const rival = activeMilFactions.find(([fid]) => fid !== PLAYER_FACTION_ID);
+        const blueCount = milByFaction.get(viewerFactionId()) || 0;
+        const rival = activeMilFactions.find(([fid]) => fid !== viewerFactionId());
         const rivalMeta = getFactionBadgeMeta(rival?.[0] ?? 2);
         battlePill.textContent = `🔵 ${blueCount} vs ${rivalMeta.badge} ${rival?.[1] || 0}`;
       } else {

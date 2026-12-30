@@ -9,7 +9,15 @@
  */
 import { DUEL_PORT } from '../../../net/duelProtocol.js';
 import { el, clear } from '../../core/dom.js';
-import { COMPANY_COLOURS, DEFAULT_PLAYER_COLOUR } from '../../../simulation/company/companyColour.js';
+import { DEFAULT_PLAYER_COLOUR } from '../../../simulation/company/companyColour.js';
+import {
+  buildColourSwatches,
+  copyText as copyInvite,
+  loadSavedColour,
+  loadSavedName,
+  savePlayerColour,
+  savePlayerName,
+} from './lobbyShared.js';
 import { companyById } from '../../../simulation/core/owner.js';
 import { getCurrentTechAge } from '../../../simulation/progression/techTree.js';
 import { initMpVictory, getMpStandings } from '../../../simulation/company/mpVictory.js';
@@ -18,9 +26,6 @@ import { SINGULARITY_SCENARIO_ID } from '../../prefs/newGamePrefs.js';
 import { companyValue } from '../../hud/statusbar.js';
 import { money } from '../../core/format.js';
 import { buildInviteUrl, getRoomCodeFromUrl } from '../../../net/mpProtocol.js';
-
-const STORAGE_NAME_KEY = 'tt.mp.playerName';
-const STORAGE_COLOUR_KEY = 'tt.mp.playerColour';
 
 // One game: multiplayer always plays the Stone Age scenario (seed supplied by the host config below).
 const GAME_MODES = [
@@ -37,57 +42,6 @@ function victoryModeSummary(mode, target) {
   if (mode === 'age6') return 'First to Age VI';
   if (mode === 'net_worth') return `Net Worth Race (${money(target || DEFAULT_VICTORY_TARGET)})`;
   return 'Sandbox';
-}
-
-function loadSavedName() {
-  try {
-    const v = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_NAME_KEY) : null;
-    return v && v.trim() ? v.trim().slice(0, 24) : 'Player';
-  } catch {
-    return 'Player';
-  }
-}
-
-function savePlayerName(name) {
-  try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_NAME_KEY, name);
-  } catch { /* ignore */ }
-}
-
-function loadSavedColour() {
-  try {
-    const v = typeof localStorage !== 'undefined' ? localStorage.getItem(STORAGE_COLOUR_KEY) : null;
-    if (v && COMPANY_COLOURS.some((c) => c.hex === v)) return v;
-  } catch { /* ignore */ }
-  return DEFAULT_PLAYER_COLOUR;
-}
-
-function savePlayerColour(hex) {
-  try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_COLOUR_KEY, hex);
-  } catch { /* ignore */ }
-}
-
-async function copyInvite(text) {
-  try {
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch { /* fallback below */ }
-  try {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    const ok = document.execCommand('copy');
-    ta.remove();
-    return ok;
-  } catch {
-    return false;
-  }
 }
 
 function defaultHostConfig() {
@@ -196,29 +150,10 @@ export function openMpLobby(app, arg) {
           },
         }));
 
-        const swatchWrap = el('div.mp-swatches', { role: 'radiogroup', 'aria-label': 'Company colour' });
-        for (const c of COMPANY_COLOURS) {
-          const active = c.hex === playerColour;
-          const sw = el(`button.mp-swatch${active ? '.is-selected' : ''}`, {
-            type: 'button',
-            title: c.name,
-            'aria-label': c.name,
-            'aria-checked': String(active),
-            role: 'radio',
-            style: { background: c.hex },
-            onclick: () => {
-              playerColour = c.hex;
-              savePlayerColour(c.hex);
-              for (const node of swatchWrap.children) {
-                const match = node.dataset.hex === c.hex;
-                node.classList.toggle('is-selected', match);
-                node.setAttribute('aria-checked', String(match));
-              }
-            },
-          });
-          sw.dataset.hex = c.hex;
-          swatchWrap.appendChild(sw);
-        }
+        const swatchWrap = buildColourSwatches(playerColour, (hex) => {
+          playerColour = hex;
+          savePlayerColour(hex);
+        }, 'Company colour');
 
         const createBtn = el('button.btn.primary.mp-create-btn', {
           type: 'button',
@@ -271,6 +206,10 @@ export function openMpLobby(app, arg) {
         });
 
         clear(root);
+        root.append(el('div.mp-card', null,
+          el('div.mp-card-title', { text: 'Local game · 2 to 8 players' }),
+          el('p.muted.small', { text: 'Everybody against everybody in the same network. The browsers connect directly, without a game server.' }),
+          el('button.btn.primary', { type: 'button', text: 'Host or join a local game', onclick: () => { app.wm.close('mpLobby'); app.open('lanLobby'); } })));
         // On static LAN ports, launch the device-hosted WebRTC duel directly (no game server required).
         if (['8088', '8449', '8450'].includes(location.port)) {
           const href = location.protocol === 'https:'

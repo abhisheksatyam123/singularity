@@ -1,8 +1,9 @@
 /** Formation and stance buttons under a unit selection. */
 
 import { playCivSfx } from '../../../../audio/civSfx.js';
-import { FORMATION_OPTIONS, PLAYER_FACTION_ID, STANCE_OPTIONS } from '../data.js';
+import { FORMATION_OPTIONS, STANCE_OPTIONS } from '../data.js';
 import { isMilitaryUnit } from '../format.js';
+import { viewerFactionId } from '../../../../renderer/civ/viewerFaction.js';
 
 const STANCE_TITLES = Object.freeze({
   aggressive: 'Engage nearby enemies and pursue',
@@ -109,7 +110,7 @@ export function createFormationStance(ctx) {
 
     block.append(fRow, sRow);
 
-    const playerFactionId = ctx.getPlayerFaction?.()?.id ?? PLAYER_FACTION_ID;
+    const playerFactionId = ctx.getPlayerFaction?.()?.id ?? viewerFactionId();
     const garrisonable = milUnits.filter((u) => u.factionId === playerFactionId && u.insideBuildingId == null && u.action !== 'dead');
     const hasGarrisonCmd = typeof ctx.game?.civGarrison === 'function'
       || typeof ctx.game?.civOrder === 'function'
