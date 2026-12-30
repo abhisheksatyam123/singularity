@@ -12,6 +12,23 @@ export const TRANSPORT_MAX_PASSENGERS = 6;
 export const BOARDING_RANGE = 4.5;
 export const SUBMARINE_DETECT_RADIUS = 9;
 export const SUBMARINE_REVEAL_TICKS = 45;
+/** 0 A.D. GarrisonHolder `EjectHealth` ratio: transports below this HP% refuse new boarding. */
+export const TRANSPORT_EJECT_HEALTH_PCT = 0.25;
+
+// Reusable module-level scratch buffers (cleared after use; zero per-tick GC in land battles).
+const _subsScratch = [];
+const _detectorsScratch = [];
+const _revealedScratch = new Set();
+const _unitByIdScratch = new Map();
+const _alivePassengersScratch = [];
+
+function arraysEqual(a, b) {
+  if (!Array.isArray(a) || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
 
 const SONAR_DETECTOR_UNIT_TYPES = new Set(['destroyer', 'aircraft_carrier', 'spy']);
 const SONAR_DETECTOR_BUILDING_TYPES = new Set(['air_defense_turret', 'civic_center']);
@@ -134,6 +151,9 @@ export function embarkUnitIntoTransport(state, unitId, transportId) {
   }
   if (transport.typeId !== 'transport_ship') {
     return { ok: false, reason: 'not_a_transport' };
+  }
+  if (Number.isFinite(transport.maxHp) && transport.maxHp > 0 && (Number(transport.hp) || 0) / transport.maxHp < TRANSPORT_EJECT_HEALTH_PCT) {
+    return { ok: false, reason: 'transport_damaged' };
   }
   if (unit.id === transport.id || isNavalOrAirUnit(unit)) {
     return { ok: false, reason: 'invalid_passenger_type' };
@@ -324,22 +344,31 @@ export function updateSubmarineStealth(state) {
   const units = state?.civUnits;
   if (!Array.isArray(units) || units.length === 0) return;
 
+  // Zero-alloc skip-when-idle fast path: land/surface battles have no alive submarines.
+  let hasSub = false;
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i];
+    if (u && u.typeId === 'submarine' && u.action !== 'dead' && (Number(u.hp) || 0) > 0) {
+      hasSub = true;
+      break;
+    }
+  }
+  if (!hasSub) return;
+
   const tick = Number.isFinite(state?.tick) ? state.tick : 0;
   const detectR2 = SUBMARINE_DETECT_RADIUS * SUBMARINE_DETECT_RADIUS;
-  const detectors = [];
-  const subs = [];
+  _detectorsScratch.length = 0;
+  _subsScratch.length = 0;
 
   for (let i = 0; i < units.length; i++) {
     const u = units[i];
     if (!u || u.action === 'dead' || (Number(u.hp) || 0) <= 0) continue;
     if (u.typeId === 'submarine') {
-      subs.push(u);
+      _subsScratch.push(u);
     } else if (SONAR_DETECTOR_UNIT_TYPES.has(u.typeId)) {
-      detectors.push({ factionId: u.factionId, x: u.x, y: u.y });
+      _detectorsScratch.push(u);
     }
   }
-
-  if (subs.length === 0) return;
 
   const buildings = state?.civBuildings;
   if (Array.isArray(buildings)) {
@@ -347,42 +376,54 @@ export function updateSubmarineStealth(state) {
       const b = buildings[i];
       if (!b || !b.completed || (Number(b.hp) || 0) <= 0) continue;
       if (!SONAR_DETECTOR_BUILDING_TYPES.has(b.typeId)) continue;
-      const cx = (Number(b.x) || 0) + (Number(b.w) || 1) * 0.5;
-      const cy = (Number(b.y) || 0) + (Number(b.h) || 1) * 0.5;
-      detectors.push({ factionId: b.factionId, x: cx, y: cy });
+      _detectorsScratch.push(b);
     }
   }
 
   const factions = Array.isArray(state?.civFactions) ? state.civFactions : [];
 
-  for (let i = 0; i < subs.length; i++) {
-    const sub = subs[i];
+  for (let i = 0; i < _subsScratch.length; i++) {
+    const sub = _subsScratch[i];
     sub.isSubmerged = true;
-    const revealed = new Set();
+    _revealedScratch.clear();
 
     const attackRevealed = Number.isFinite(sub.revealedUntilTick) && sub.revealedUntilTick > tick;
     if (attackRevealed) {
       for (let f = 0; f < factions.length; f++) {
         const fac = factions[f];
         if (fac && fac.id !== sub.factionId) {
-          revealed.add(fac.id);
+          _revealedScratch.add(fac.id);
         }
       }
     }
 
-    for (let d = 0; d < detectors.length; d++) {
-      const det = detectors[d];
+    for (let d = 0; d < _detectorsScratch.length; d++) {
+      const det = _detectorsScratch[d];
       if (det.factionId === sub.factionId) continue;
       if (!areFactionsHostile(state, det.factionId, sub.factionId)) continue;
-      const dx = det.x - sub.x;
-      const dy = det.y - sub.y;
+      const isBldg = det.w !== undefined || det.h !== undefined;
+      const dx = (isBldg ? (Number(det.x) || 0) + (Number(det.w) || 1) * 0.5 : det.x) - sub.x;
+      const dy = (isBldg ? (Number(det.y) || 0) + (Number(det.h) || 1) * 0.5 : det.y) - sub.y;
       if (dx * dx + dy * dy <= detectR2) {
-        revealed.add(det.factionId);
+        _revealedScratch.add(det.factionId);
       }
     }
 
-    sub.revealedToFactions = Array.from(revealed);
+    const prev = sub.revealedToFactions;
+    if (Array.isArray(prev) && prev.length === _revealedScratch.size) {
+      let same = true;
+      for (let k = 0; k < prev.length; k++) {
+        if (!_revealedScratch.has(prev[k])) { same = false; break; }
+      }
+      if (!same) sub.revealedToFactions = Array.from(_revealedScratch);
+    } else {
+      sub.revealedToFactions = Array.from(_revealedScratch);
+    }
   }
+
+  _subsScratch.length = 0;
+  _detectorsScratch.length = 0;
+  _revealedScratch.clear();
 }
 
 export function tickCivNaval(state) {
@@ -390,10 +431,22 @@ export function tickCivNaval(state) {
   const units = state?.civUnits;
   if (!Array.isArray(units) || units.length === 0) return;
 
-  const unitById = new Map();
+  // Zero-alloc skip-when-idle fast path: land battles have no loaded transports or embarked units.
+  let hasWork = false;
   for (let i = 0; i < units.length; i++) {
     const u = units[i];
-    if (u) unitById.set(u.id, u);
+    if (!u) continue;
+    if (u.embarkedIn != null || (u.typeId === 'transport_ship' && Array.isArray(u.passengers) && u.passengers.length > 0)) {
+      hasWork = true;
+      break;
+    }
+  }
+  if (!hasWork) return;
+
+  _unitByIdScratch.clear();
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i];
+    if (u) _unitByIdScratch.set(u.id, u);
   }
 
   for (let i = 0; i < units.length; i++) {
@@ -405,7 +458,7 @@ export function tickCivNaval(state) {
     if (transportDead) {
       const shore = findNearestPassableLand(state, t.x, t.y, 4);
       for (let p = 0; p < t.passengers.length; p++) {
-        const u = unitById.get(t.passengers[p]);
+        const u = _unitByIdScratch.get(t.passengers[p]);
         if (!u) continue;
         u.embarkedIn = null;
         u.vx = 0;
@@ -430,9 +483,9 @@ export function tickCivNaval(state) {
       continue;
     }
 
-    const alivePassengers = [];
+    _alivePassengersScratch.length = 0;
     for (let p = 0; p < t.passengers.length; p++) {
-      const u = unitById.get(t.passengers[p]);
+      const u = _unitByIdScratch.get(t.passengers[p]);
       if (!u || u.action === 'dead' || (Number(u.hp) || 0) <= 0) {
         if (u) u.embarkedIn = null;
         continue;
@@ -445,16 +498,18 @@ export function tickCivNaval(state) {
       u.targetX = null;
       u.targetY = null;
       u.action = 'riding';
-      alivePassengers.push(u.id);
+      _alivePassengersScratch.push(u.id);
     }
-    t.passengers = alivePassengers;
+    if (!arraysEqual(t.passengers, _alivePassengersScratch)) {
+      t.passengers = _alivePassengersScratch.slice();
+    }
   }
 
   // Clean up any orphaned embarked units whose transport was pruned from state.civUnits.
   for (let i = 0; i < units.length; i++) {
     const u = units[i];
     if (!u || u.embarkedIn == null) continue;
-    const t = unitById.get(u.embarkedIn);
+    const t = _unitByIdScratch.get(u.embarkedIn);
     if (!t || t.action === 'dead' || (Number(t.hp) || 0) <= 0) {
       u.embarkedIn = null;
       const shore = findNearestPassableLand(state, u.x, u.y, 4);
@@ -469,4 +524,7 @@ export function tickCivNaval(state) {
       }
     }
   }
+
+  _unitByIdScratch.clear();
+  _alivePassengersScratch.length = 0;
 }

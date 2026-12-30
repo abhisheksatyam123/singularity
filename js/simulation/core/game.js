@@ -1,4 +1,5 @@
 import { clearTreesInFootprint } from '../civ/economy/civTrees.js';
+import { markFoundationUncommitted, cancelCivBuilding, setBuildingGateMode } from '../civ/economy/civFoundations.js';
 import { buildViaduct } from '../transport/build/viaduct.js';
 import { isTropic } from '../world/climate.js';
 /**
@@ -1104,12 +1105,16 @@ export class Game {
           }
         }
         if (def.requiresNearWater) {
-          let mapHasWater = false;
-          for (let i = 0; i < map.tiles.length; i++) {
-            if (map.tiles[i] && map.tiles[i].terrain === 'water') {
-              mapHasWater = true;
-              break;
+          let mapHasWater = map._hasWater;
+          if (mapHasWater === undefined) {
+            mapHasWater = false;
+            for (let i = 0; i < map.tiles.length; i++) {
+              if (map.tiles[i] && map.tiles[i].terrain === 'water') {
+                mapHasWater = true;
+                break;
+              }
             }
+            Object.defineProperty(map, '_hasWater', { value: mapHasWater, writable: true, configurable: true, enumerable: false });
           }
           if (mapHasWater) {
             let nearWater = false;
@@ -1165,6 +1170,7 @@ export class Game {
     clearTreesInFootprint(this.state, bx, by, bw, bh);
     if (replaced.size) this.state.civBuildings = existingBuildings.filter((eb) => !replaced.has(eb));
     const b = placeCivBuilding(this.state, { factionId, typeId, x, y, completed: false, orientation });
+    if (b) markFoundationUncommitted(b, cost);
     if (builders.length) {
       issueUnitOrder(this.state, builders.map((u) => u.id), { type: 'build', buildingId: b.id });
       this.state.civTerritoryDirty = true;
@@ -1191,6 +1197,21 @@ export class Game {
   civTrain(buildingId, typeId) { return trainCivUnit(this.state, buildingId, typeId); }
   /** Cancel one queued recruit (default: the last): its resources and animals come back. */
   civCancelTrain(buildingId, index = -1) { return cancelCivUnitTraining(this.state, buildingId, index); }
+  /** Cancel an unfinished building site and refund its unbuilt cost snapshot. */
+  civCancelBuilding(buildingId, opts) { return cancelCivBuilding(this.state, buildingId, opts); }
+  /** Set or clear a production building's auto-queued unit type (command-routed for worker/MP sync). */
+  civSetAutoQueue(buildingId, typeId) {
+    const list = this.state?.civBuildings;
+    if (!Array.isArray(list)) return { ok: false, reason: 'no_buildings' };
+    const b = list.find((item) => item && item.id === buildingId);
+    if (!b || (b.hp !== undefined && b.hp <= 0)) return { ok: false, reason: 'building_not_found' };
+    const next = typeof typeId === 'string' && typeId.length > 0 ? typeId : null;
+    if (next) b.autoQueueTypeId = next;
+    else delete b.autoQueueTypeId;
+    return { ok: true, buildingId: b.id, autoQueueTypeId: next };
+  }
+  /** Switch a gate building between 'auto', 'open', and 'locked'. */
+  civSetGateMode(buildingId, mode, opts) { return setBuildingGateMode(this.state, buildingId, mode, opts); }
   /** Send the nearest of these villagers to tame a wild animal. */
   civTameAnimal(unitIds, animalId, factionId = 1) { return orderTameAnimal(this.state, factionId, unitIds, animalId); }
   /** Turn a cleared tile near home into farmland that villagers can work. */
@@ -1376,7 +1397,8 @@ export class Game {
   /** Load a tactical Civ+RTS skirmish map preset (`continental_divide`, `archipelago_straits`, `highland_crossroads`, `mass_war_arena`). */
   civLoadSkirmishPreset(opts = {}) {
     const presetId = typeof opts === 'string' ? opts : opts?.presetId;
-    return applyCivSkirmishPreset(this.state, presetId);
+    const presetOpts = opts && typeof opts === 'object' ? opts : null;
+    return applyCivSkirmishPreset(this.state, presetId, presetOpts);
   }
   /** Launch a strategic missile from a completed missile silo toward (x, y). */
   civLaunchMissile(siloIdOrOpts = {}, x, y) {

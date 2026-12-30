@@ -13,7 +13,18 @@ import {
   initCivState,
   allocCivId,
   getFactionTechMultipliers,
+  getStanceRules,
+  GARRISON_EJECT_HP_RATIO,
+  GARRISON_HEAL_PER_SECOND,
+  ungarrisonBuilding,
 } from '../units/civUnits.js';
+import {
+  ALERT_PRIORITY_BUILDING,
+  ALERT_PRIORITY_CITY,
+  ALERT_PRIORITY_UNIT,
+  recordAttackAlert,
+} from './civAttackAlerts.js';
+import { createRng } from '../../core/rng.js';
 import {
   CELL_SIZE,
   createCivSpatialHash,
@@ -51,6 +62,99 @@ import {
 } from './civSkillEffects.js';
 
 const MAX_SFX_QUEUE = 20;
+const ARMOR_LUT_MAX = 64;
+const ARMOR_MULT_LUT = Float32Array.from({ length: ARMOR_LUT_MAX + 1 }, (_, k) => Math.pow(0.9, k));
+const VIOLENT_EXTRA_AGGRO = 8;
+const GARRISON_HEAL_INTERVAL_TICKS = 20;
+const PASSIVE_FLEE_DIST = 6;
+const DAMAGE_CHANNELS = ['hack', 'pierce', 'siege'];
+
+// Reusable zero-alloc combat query scratch arrays.
+const combatQueryBuf = [];
+const volleyEnemyBuf = [];
+const volleyTopBuf = [];
+const monkHealedScratch = new Set();
+const singleBuildingMapScratch = new Map();
+const volleyUnitByIdScratch = new Map();
+const combatScratch = {
+  unitById: new Map(),
+  generalsByFaction: new Map(),
+  monksByFaction: new Map(),
+  shamansByFaction: new Map(),
+  chieftainsByFaction: new Map(),
+  fightersByFaction: new Map(),
+  buildingById: new Map(),
+  factionById: new Map(),
+  techModCache: new Map(),
+  multCache: new Map(),
+  generalAuraUnitIds: new Set(),
+  guardCapByFaction: new Map(),
+  guardsByChiefId: new Map(),
+  listPool: [],
+  ctx: {
+    state: null, activeHash: null, enemyGrid: null, friendly: null, buildingIndex: null,
+    unitById: null, buildingById: null, factionById: null, getTechMods: null, getMults: null,
+    generalsByFaction: null, monksByFaction: null, shamansByFaction: null, chieftainsByFaction: null, fightersByFaction: null,
+    generalAuraUnitIds: null,
+    def: null, stance: null, stanceRules: null, range: 0, postX: 0, postY: 0,
+    targetUnit: null, targetBuilding: null,
+  },
+};
+
+function clearFactionListMap(map) {
+  for (const list of map.values()) {
+    list.length = 0;
+    combatScratch.listPool.push(list);
+  }
+  map.clear();
+}
+
+function pushToFactionList(map, factionId, unit) {
+  let list = map.get(factionId);
+  if (!list) {
+    list = combatScratch.listPool.length > 0 ? combatScratch.listPool.pop() : [];
+    map.set(factionId, list);
+  }
+  list.push(unit);
+}
+
+/**
+ * Exponential armor multiplier (0 A.D. `0.9^armor` curve) from precomputed Float32Array LUT.
+ * Zero `Math.pow` calls in the hot loop for armor in [0..64].
+ * @param {number} armor
+ * @returns {number}
+ */
+export function getArmorMultiplier(armor) {
+  const a = Number(armor) || 0;
+  if (a <= 0) return 1.0;
+  const idx = a | 0;
+  if (idx === a && idx <= ARMOR_LUT_MAX) return ARMOR_MULT_LUT[idx];
+  return Math.pow(0.9, a);
+}
+
+/**
+ * Apply exponential armor mitigation to scalar or 3-channel damage (`hack`, `pierce`, `siege`).
+ * Backward-compatible when `damageChannels` or `targetRes` are omitted.
+ * @param {number} scalarDamage
+ * @param {number} scalarArmor
+ * @param {Record<string, number>|null} [damageChannels=null]
+ * @param {Record<string, number>|null} [targetRes=null]
+ * @returns {number}
+ */
+export function computeExponentialDamage(scalarDamage, scalarArmor, damageChannels = null, targetRes = null) {
+  if (damageChannels && typeof damageChannels === 'object') {
+    let total = 0;
+    for (let i = 0; i < DAMAGE_CHANNELS.length; i++) {
+      const ch = DAMAGE_CHANNELS[i];
+      const raw = Number(damageChannels[ch]) || 0;
+      if (raw <= 0) continue;
+      const res = targetRes && Number.isFinite(targetRes[ch]) ? targetRes[ch] : scalarArmor;
+      total += raw * getArmorMultiplier(res);
+    }
+    return total;
+  }
+  return scalarDamage * getArmorMultiplier(scalarArmor);
+}
 const MAX_FLOATING_EVENTS = 40;
 const MAX_VFX_EVENTS = 120;
 const VFX_TICK_DT_SEC = 1 / 20;
@@ -596,6 +700,9 @@ function applyUnitDamage(
     isKill,
     targetUnit.role || targetUnit.typeId || 'unknown',
   );
+  if (attackerFactionId != null && targetUnit.factionId != null && dealt > 0) {
+    recordAttackAlert(state, targetUnit.factionId, targetUnit.x, targetUnit.y, ALERT_PRIORITY_UNIT, dealt, targetUnit.id);
+  }
 
   if (targetUnit.hp <= 0) {
     targetUnit.hp = 0;
@@ -636,7 +743,19 @@ function applyUnitDamage(
  * faction, so nobody is credited with a kill and the victim does not turn on a unit.
  */
 export function applyAnimalDamage(state, targetUnit, damage) {
-  applyUnitDamage(state, targetUnit, damage, null, null, new Map(), new Map((state.civBuildings || []).map((b) => [b?.id, b])));
+  singleBuildingMapScratch.clear();
+  if (targetUnit && targetUnit.homeBuildingId != null && Array.isArray(state.civBuildings)) {
+    const blds = state.civBuildings;
+    for (let i = 0; i < blds.length; i++) {
+      const b = blds[i];
+      if (b && b.id === targetUnit.homeBuildingId) {
+        singleBuildingMapScratch.set(b.id, b);
+        break;
+      }
+    }
+  }
+  applyUnitDamage(state, targetUnit, damage, null, null, singleBuildingMapScratch, singleBuildingMapScratch);
+  singleBuildingMapScratch.clear();
   pushVfxEvent(state, 'hit_spark', targetUnit.x, targetUnit.y, '#fde047', 0.65, 0.25);
   queueSfx(state, 'melee', targetUnit.x, targetUnit.y);
 }
@@ -649,10 +768,26 @@ export function applyAnimalDamage(state, targetUnit, damage) {
  * @param {object} attacker
  */
 function maybeStartRetaliation(unit, attacker) {
-  if (!unit || !attacker || unit.role !== 'civilian') return;
+  if (!unit || !attacker) return;
   if (attacker.action === 'dead' || attacker.factionId === unit.factionId) return;
-  if (unit.targetUnitId != null || unit.forceMove === true) return;
   if (unit.insideBuildingId != null || unit.embarkedIn != null || unit.action === 'riding') return;
+  const rules = getStanceRules(unit.stance);
+  if (rules.fleeOnHit) {
+    // Passive units flee directly away from the attacker without retaliating.
+    const dx = unit.x - attacker.x;
+    const dy = unit.y - attacker.y;
+    const len = Math.hypot(dx, dy) || 1;
+    unit.targetUnitId = null;
+    unit.targetBuildingId = null;
+    unit.targetX = unit.x + (dx / len) * PASSIVE_FLEE_DIST;
+    unit.targetY = unit.y + (dy / len) * PASSIVE_FLEE_DIST;
+    unit.waypoints = null;
+    unit.waypointIdx = 0;
+    unit.action = 'walk';
+    return;
+  }
+  if (!rules.retaliate || unit.role !== 'civilian') return;
+  if (unit.targetUnitId != null || unit.forceMove === true) return;
   if (!((Number(CIV_UNIT_BY_ID[unit.typeId]?.attack) || 0) > 0)) return;
   unit.targetUnitId = attacker.id;
   unit.retaliating = true;
@@ -698,22 +833,32 @@ function applyWarElephantSplash(
   factionById,
   buildingById,
 ) {
-  const splashDamage = Math.max(1, Math.round(baseDamage * WAR_ELEPHANT_SPLASH_RATIO));
+  const r = WAR_ELEPHANT_SPLASH_RADIUS;
+  const r2 = r * r;
+  const px = primaryTarget.x;
+  const py = primaryTarget.y;
   const nearby = queryUnitsInRadius(
     spatialHash,
-    primaryTarget.x,
-    primaryTarget.y,
-    WAR_ELEPHANT_SPLASH_RADIUS,
+    px,
+    py,
+    r,
     (other) =>
       other &&
       other.id !== primaryTarget.id &&
       other.action !== 'dead' &&
       hostileCached(state, attackerFactionId, other.factionId),
+    combatQueryBuf,
   );
   for (let i = 0; i < nearby.length; i++) {
+    const other = nearby[i];
+    const dx = other.x - px;
+    const dy = other.y - py;
+    // 0 A.D. quadratic circular splash falloff: `1 - d^2 / r^2`
+    const falloff = Math.max(0.25, 1 - (dx * dx + dy * dy) / r2);
+    const splashDamage = Math.max(1, Math.round(baseDamage * WAR_ELEPHANT_SPLASH_RATIO * falloff));
     applyUnitDamage(
       state,
-      nearby[i],
+      other,
       splashDamage,
       attackerFactionId,
       generalAuraUnitIds,
@@ -732,13 +877,64 @@ function applyWarElephantSplash(
  * @param {number|string} attackerFactionId
  * @param {Map<number, object>} buildingById
  */
+/**
+ * Health-weighted building capture damage (0 A.D. `helpers/Attack.js:175-183`):
+ * `capture = raw * 0.9^res / (0.1 + 0.9 * hp/maxHp)` — softened buildings capture up to 10× faster.
+ * @param {object} state
+ * @param {object} building
+ * @param {number} capturePower
+ * @param {number|string} attackerFactionId
+ * @param {number} [captureResistance=0]
+ * @returns {boolean} True if ownership flipped.
+ */
+export function applyBuildingCaptureDamage(state, building, capturePower, attackerFactionId, captureResistance = 0) {
+  if (!building || (Number(building.hp) || 0) <= 0 || building.factionId === attackerFactionId) return false;
+  const maxHp = Math.max(1, Number(building.maxHp) || 1000);
+  const hpRatio = Math.max(0, Math.min(1, (Number(building.hp) || 0) / maxHp));
+  const eff = capturePower * getArmorMultiplier(captureResistance) / (0.1 + 0.9 * hpRatio);
+  const maxCap = Math.max(1, Number(building.maxCapturePoints) || Math.round(maxHp * 0.5));
+  if (!Number.isFinite(building.capturePoints)) building.capturePoints = maxCap;
+  building.capturePoints -= eff;
+  if (building.capturePoints <= 0) {
+    building.factionId = attackerFactionId;
+    building.capturePoints = Math.round(maxCap * 0.5);
+    ungarrisonBuilding(state, building);
+    state.civTerritoryDirty = true;
+    if (state.civRts && typeof state.civRts === 'object') state.civRts.territoryDirty = true;
+    if (building.typeId === 'civic_center') recordCityCapture(state, attackerFactionId);
+    return true;
+  }
+  return false;
+}
+
 function applyBuildingDamage(state, building, damage, attackerFactionId, buildingById, armorBonus = 0) {
   if (!building || (Number(building.hp) || 0) <= 0) return;
-  const effDmg = armorBonus > 0 ? Math.max(1, damage - armorBonus) : damage;
+  const effDmg = armorBonus > 0 ? Math.max(1, Math.round(damage * getArmorMultiplier(armorBonus))) : damage;
   building.hp = (Number(building.hp) || 0) - effDmg;
 
+  const bx = (Number(building.x) || 0) + (Number(building.w) || 1) * 0.5;
+  const by = (Number(building.y) || 0) + (Number(building.h) || 1) * 0.5;
+  const alertPrio = building.typeId === 'civic_center' ? ALERT_PRIORITY_CITY : ALERT_PRIORITY_BUILDING;
+  if (attackerFactionId != null && building.factionId != null && effDmg > 0) {
+    recordAttackAlert(state, building.factionId, bx, by, alertPrio, effDmg, building.id);
+  }
+
+  // 0 A.D. GarrisonHolder eject-health gate: eject sheltered units once structure drops below 20% HP.
+  const maxHp = Number(building.maxHp) || 1;
+  if (building.hp > 0 && building.hp <= maxHp * GARRISON_EJECT_HP_RATIO && Array.isArray(building.garrisonIds) && building.garrisonIds.length > 0) {
+    ungarrisonBuilding(state, building);
+  }
+
   if (building.hp <= 0) {
-    if (building.typeId === 'civic_center') {
+    ungarrisonBuilding(state, building);
+    if (building.typeId === 'civic_center' && state.settings?.captureBuildings) {
+      // Opt-in continuous capture mode: restore HP threshold and finish via capture points.
+      building.hp = Math.max(1, Math.round((Number(building.maxHp) || 1500) * 0.1));
+      applyBuildingCaptureDamage(state, building, Number(building.maxCapturePoints) || 1000, attackerFactionId, 0);
+      state.civTerritoryDirty = true;
+      if (!state.civRts || typeof state.civRts !== 'object') state.civRts = {};
+      state.civRts.territoryDirty = true;
+    } else if (building.typeId === 'civic_center') {
       building.factionId = attackerFactionId;
       building.hp = Math.max(
         1,
@@ -1047,12 +1243,15 @@ export function tickCivCombat(state, spatialHash) {
 // Builds the unit-by-id table and the per-faction support lists. Also MUTATES units: a dead, garrisoned,
 // riding or embarked unit loses its shaman cast / heal-lock fields here.
 function indexUnitsAndClearStaleShamanState(state) {
-  const unitById = new Map();
-  const generalsByFaction = new Map();
-  const monksByFaction = new Map();
-  const shamansByFaction = new Map();
-  const chieftainsByFaction = new Map();
-  const fightersByFaction = new Map();
+  const {
+    unitById, generalsByFaction, monksByFaction, shamansByFaction, chieftainsByFaction, fightersByFaction,
+  } = combatScratch;
+  unitById.clear();
+  clearFactionListMap(generalsByFaction);
+  clearFactionListMap(monksByFaction);
+  clearFactionListMap(shamansByFaction);
+  clearFactionListMap(chieftainsByFaction);
+  fightersByFaction.clear();
 
   for (let i = 0; i < state.civUnits.length; i++) {
     const u = state.civUnits[i];
@@ -1065,34 +1264,12 @@ function indexUnitsAndClearStaleShamanState(state) {
     }
 
     if (u.typeId === 'general' || u.typeId === 'chieftain') {
-      let list = generalsByFaction.get(u.factionId);
-      if (!list) {
-        list = [];
-        generalsByFaction.set(u.factionId, list);
-      }
-      list.push(u);
-      if (u.typeId === 'chieftain') {
-        let chiefs = chieftainsByFaction.get(u.factionId);
-        if (!chiefs) {
-          chiefs = [];
-          chieftainsByFaction.set(u.factionId, chiefs);
-        }
-        chiefs.push(u);
-      }
+      pushToFactionList(generalsByFaction, u.factionId, u);
+      if (u.typeId === 'chieftain') pushToFactionList(chieftainsByFaction, u.factionId, u);
     } else if (u.typeId === 'monk') {
-      let list = monksByFaction.get(u.factionId);
-      if (!list) {
-        list = [];
-        monksByFaction.set(u.factionId, list);
-      }
-      list.push(u);
+      pushToFactionList(monksByFaction, u.factionId, u);
     } else if (u.typeId === 'shaman') {
-      let list = shamansByFaction.get(u.factionId);
-      if (!list) {
-        list = [];
-        shamansByFaction.set(u.factionId, list);
-      }
-      list.push(u);
+      pushToFactionList(shamansByFaction, u.factionId, u);
     }
     if (
       u.role !== 'civilian' && u.typeId !== 'shaman' && u.typeId !== 'chieftain' &&
@@ -1101,34 +1278,33 @@ function indexUnitsAndClearStaleShamanState(state) {
       fightersByFaction.set(u.factionId, (fightersByFaction.get(u.factionId) || 0) + 1);
     }
   }
-  return { unitById, generalsByFaction, monksByFaction, shamansByFaction, chieftainsByFaction, fightersByFaction };
+  return combatScratch;
 }
 
 function createCombatContext(state, spatialHash) {
   const activeHash = resolveSpatialHash(state, spatialHash);
   const enemyGrid = resolveFactionGrid(state);
   const friendly = resolveFriendlyQueries(state);
-  // Nothing in the combat phase places or moves a building, so one index lasts the whole tick.
   const buildingIndex = rebuildBuildingIndex(state);
 
-  // Build O(1) lookup tables and pre-index Generals & Monks once per tick.
   const {
     unitById, generalsByFaction, monksByFaction, shamansByFaction, chieftainsByFaction, fightersByFaction,
   } = indexUnitsAndClearStaleShamanState(state);
 
-  const buildingById = new Map();
+  const { buildingById, factionById, techModCache, multCache, generalAuraUnitIds, ctx } = combatScratch;
+  buildingById.clear();
   for (let i = 0; i < state.civBuildings.length; i++) {
     const b = state.civBuildings[i];
     if (b) buildingById.set(b.id, b);
   }
 
-  const factionById = new Map();
+  factionById.clear();
   for (let i = 0; i < state.civFactions.length; i++) {
     const f = state.civFactions[i];
     if (f) factionById.set(f.id, f);
   }
 
-  const techModCache = new Map();
+  techModCache.clear();
   const getTechMods = (factionId) => {
     let tm = techModCache.get(factionId);
     if (!tm) {
@@ -1137,7 +1313,7 @@ function createCombatContext(state, spatialHash) {
     }
     return tm;
   };
-  const multCache = new Map();
+  multCache.clear();
   const getMults = (factionId) => {
     let m = multCache.get(factionId);
     if (!m) {
@@ -1146,14 +1322,33 @@ function createCombatContext(state, spatialHash) {
     }
     return m;
   };
-  return {
-    state, activeHash, enemyGrid, friendly, buildingIndex, unitById, buildingById, factionById, getTechMods, getMults,
-    generalsByFaction, monksByFaction, shamansByFaction, chieftainsByFaction, fightersByFaction,
-    generalAuraUnitIds: new Set(),
-    // Scratch fields overwritten for each attacker; never persist them on a unit.
-    def: null, stance: null, range: 0, postX: 0, postY: 0,
-    targetUnit: null, targetBuilding: null,
-  };
+  generalAuraUnitIds.clear();
+
+  ctx.state = state;
+  ctx.activeHash = activeHash;
+  ctx.enemyGrid = enemyGrid;
+  ctx.friendly = friendly;
+  ctx.buildingIndex = buildingIndex;
+  ctx.unitById = unitById;
+  ctx.buildingById = buildingById;
+  ctx.factionById = factionById;
+  ctx.getTechMods = getTechMods;
+  ctx.getMults = getMults;
+  ctx.generalsByFaction = generalsByFaction;
+  ctx.monksByFaction = monksByFaction;
+  ctx.shamansByFaction = shamansByFaction;
+  ctx.chieftainsByFaction = chieftainsByFaction;
+  ctx.fightersByFaction = fightersByFaction;
+  ctx.generalAuraUnitIds = generalAuraUnitIds;
+  ctx.def = null;
+  ctx.stance = null;
+  ctx.stanceRules = null;
+  ctx.range = 0;
+  ctx.postX = 0;
+  ctx.postY = 0;
+  ctx.targetUnit = null;
+  ctx.targetBuilding = null;
+  return ctx;
 }
 
 function collectCommandAura(ctx) {
@@ -1171,7 +1366,8 @@ function assignChiefGuards(ctx) {
   // ordered manually far off). This runs before the combat loop so assignment does not depend on unit order.
   // Reserve about half of a small army as an independent fighting line so bodyguard rings never leave the
   // chief/protection detail as the only fighters (which would stall the line); large armies keep the 10 cap.
-  const guardCapByFaction = new Map();
+  const guardCapByFaction = combatScratch.guardCapByFaction;
+  guardCapByFaction.clear();
   for (const [factionId, chiefs] of chieftainsByFaction) {
     const n = fightersByFaction.get(factionId) || 0;
     // Always leave at least one independent fighter per faction when any fighter lives, even with several
@@ -1180,7 +1376,8 @@ function assignChiefGuards(ctx) {
     const cap = Math.min(baseCap, Math.floor((n - 1) / Math.max(1, chiefs.length)));
     guardCapByFaction.set(factionId, Math.max(0, cap));
   }
-  const guardsByChiefId = new Map();
+  const guardsByChiefId = combatScratch.guardsByChiefId;
+  guardsByChiefId.clear();
   for (let i = 0; i < state.civUnits.length; i++) {
     const u = state.civUnits[i];
     if (!u || u.guardChiefId == null) continue;
@@ -1276,7 +1473,8 @@ function applyHealingAuras(ctx) {
     }
   }
   // Monk healing aura (+6 HP/sec to injured friendly units within 4.5 tiles).
-  const monkHealedThisTick = new Set();
+  const monkHealedThisTick = monkHealedScratch;
+  monkHealedThisTick.clear();
   for (const [factionId, monks] of monksByFaction) {
     for (let i = 0; i < monks.length; i++) {
       const m = monks[i];
@@ -1347,12 +1545,16 @@ function tickCombatant(ctx, u) {
   ctx.stance = stance;
   ctx.postX = postX;
   ctx.postY = postY;
+  const stanceRules = getStanceRules(stance);
+  ctx.stanceRules = stanceRules;
   const aggroRadius =
-    stance === 'stand_ground'
+    stanceRules.standGround
       ? range
-      : stance === 'defensive'
+      : stanceRules.holdGround
         ? Math.max(range, DEFENSIVE_PURSUIT_RADIUS)
-        : Math.max(range + 4, 7);
+        : stanceRules.chaseBeyondLeash
+          ? Math.max(range + VIOLENT_EXTRA_AGGRO, 12)
+          : Math.max(range + 4, 7);
 
   if (!resolveAttackOrder(ctx, u, isCivilian)) return;
   acquireCombatTarget(ctx, u, isCivilian, aggroRadius);
@@ -1439,7 +1641,7 @@ function acquireCombatTarget(ctx, u, isCivilian, aggroRadius) {
     !genuineMoveOrder;
   if (guarding) {
     targetUnit = findGuardTarget(ctx, u, guardChief);
-  } else if (!isCivilian && !targetUnit && !targetBuilding) {
+  } else if (!isCivilian && !targetUnit && !targetBuilding && (ctx.stanceRules ? ctx.stanceRules.targetVisibleEnemies : true)) {
     targetUnit = findNearestEnemyUnit(state, enemyGrid, u.x, u.y, aggroRadius, u.factionId, activeHash.cellSize);
     if (!targetUnit && (u.attackMove || u.action === 'idle' || !u.playerOrdered)) {
       // Buildings may die or change faction during the combat loop; the lookup reads both live.
@@ -1565,6 +1767,7 @@ function pursueCombatTarget(ctx, u, isCivilian, tx, ty, dist) {
   // to its previous destination (simulation/civ/units/civUnits.js movement follows waypoints before targetX/targetY).
   if (!Number.isFinite(u.targetX) || !Number.isFinite(u.targetY) || Math.hypot(u.targetX - tx, u.targetY - ty) > 1) {
     u.waypoints = null;
+    u.waypointIdx = 0;
   }
   u.targetX = tx;
   u.targetY = ty;
@@ -1606,21 +1809,23 @@ function calculateAttackDamage(ctx, u) {
   const attackerTechMods = getTechMods(u.factionId);
   const defenderTechMods = targetUnit ? getTechMods(targetUnit.factionId) : getTechMods(targetBuilding?.factionId);
   const armorMitigation = armorPiercing ? 1 : (defenderTechMods?.militaryArmorMult || 1);
-  return Math.max(
-    1,
-    Math.round(
-      (baseAttack *
-        attackerMult.attackMult *
-        attackerTechMods.militaryAttackMult *
-        counterMult *
-        supplyMult *
-        generalOffenseMult *
-        veterancyMult *
-        skillAttackMult -
-        targetArmor) /
-        armorMitigation,
-    ),
+  const offMult =
+    attackerMult.attackMult *
+    attackerTechMods.militaryAttackMult *
+    counterMult *
+    supplyMult *
+    generalOffenseMult *
+    veterancyMult *
+    skillAttackMult;
+  const targetRes = targetUnit ? (CIV_UNIT_BY_ID[targetUnit.typeId]?.resistance || null) : (targetBuilding ? (CIV_BUILDING_BY_ID[targetBuilding.typeId]?.resistance || null) : null);
+  const mitigated = computeExponentialDamage(
+    baseAttack * offMult,
+    targetArmor,
+    def?.damageChannels || null,
+    armorPiercing ? null : targetRes,
   );
+  const finalDmg = def?.damageChannels ? mitigated * offMult : mitigated;
+  return Math.max(1, Math.round(finalDmg / armorMitigation));
 }
 
 function resolveCombatAttack(ctx, u, tx, ty) {
@@ -1639,6 +1844,24 @@ function resolveCombatAttack(ctx, u, tx, ty) {
     u.attackCooldown = Math.max(1, Math.round(u.attackCooldown * skillTrig.cooldownMult));
   }
   if (def?.projectileType) {
+    const projSpeed = projectileSpeedForType(def.projectileType);
+    let aimX = tx;
+    let aimY = ty;
+    // 0 A.D. linear lead prediction & distance-scaled deterministic spread for ranged/artillery shots.
+    if (targetUnit && (Number(targetUnit.vx) || Number(targetUnit.vy))) {
+      const tFlight = Math.min(1.5, Math.max(0.05, 1 / projSpeed));
+      aimX += (Number(targetUnit.vx) || 0) * tFlight * 0.5;
+      aimY += (Number(targetUnit.vy) || 0) * tFlight * 0.5;
+    }
+    const spreadCfg = Number(def.projectileSpread) || 0;
+    const isBallistic = def.ballistic === true || def.homing === false || spreadCfg > 0;
+    if (spreadCfg > 0 && state.rngState != null) {
+      const distToAim = Math.hypot(aimX - u.x, aimY - u.y);
+      const sigma = spreadCfg * distToAim * 0.01;
+      const rng = createRng(state);
+      aimX += (rng.next() * 2 - 1) * sigma;
+      aimY += (rng.next() * 2 - 1) * sigma;
+    }
     state.civProjectiles.push({
       id: allocCivId(state),
       factionId: u.factionId,
@@ -1647,11 +1870,13 @@ function resolveCombatAttack(ctx, u, tx, ty) {
       type: def.projectileType,
       fromX: u.x,
       fromY: u.y,
-      toX: tx,
-      toY: ty,
+      toX: aimX,
+      toY: aimY,
       progress: 0,
-      speed: projectileSpeedForType(def.projectileType),
+      speed: projSpeed,
       damage,
+      homing: !isBallistic,
+      ballistic: isBallistic,
       targetUnitId: targetUnit ? targetUnit.id : null,
       targetBuildingId: targetBuilding ? targetBuilding.id : null,
     });
@@ -1740,14 +1965,16 @@ function advanceCombatProjectiles(ctx) {
   for (let i = state.civProjectiles.length - 1; i >= 0; i--) {
     const p = state.civProjectiles[i];
     if (!p) {
-      state.civProjectiles.splice(i, 1);
+      const last = state.civProjectiles.pop();
+      if (i < state.civProjectiles.length) state.civProjectiles[i] = last;
       continue;
     }
 
     const speed = Number(p.speed) > 0 ? Number(p.speed) : 0.15;
     p.progress = (Number(p.progress) || 0) + speed;
 
-    if (p.targetUnitId != null) {
+    const isBallistic = p.ballistic === true || p.homing === false;
+    if (!isBallistic && p.targetUnitId != null) {
       const tu = unitById.get(p.targetUnitId);
       if (tu && tu.action !== 'dead') {
         p.toX = tu.x;
@@ -1759,7 +1986,8 @@ function advanceCombatProjectiles(ctx) {
       let didHit = false;
       if (p.targetUnitId != null) {
         const tu = unitById.get(p.targetUnitId);
-        if (tu && tu.action !== 'dead') {
+        const withinHit = !isBallistic || (tu && Math.hypot(tu.x - p.toX, tu.y - p.toY) <= 1.6);
+        if (tu && tu.action !== 'dead' && withinHit) {
           const attackerUnit = p.attackerId != null ? unitById.get(p.attackerId) : null;
           applyUnitDamage(
             state,
@@ -1791,7 +2019,8 @@ function advanceCombatProjectiles(ctx) {
           pushVfxEvent(state, 'hit_spark', p.toX, p.toY, '#fde047', 0.65, 0.25);
         }
       }
-      state.civProjectiles.splice(i, 1);
+      const last = state.civProjectiles.pop();
+      if (i < state.civProjectiles.length) state.civProjectiles[i] = last;
     }
   }
 }
@@ -1851,6 +2080,33 @@ export function tickDefensiveBuildingVolleys(state, unitGrid, nowTick, opts) {
     const baseAttack = Number(bDef?.attack) || 0;
     if (baseArrows <= 0 || baseAttack <= 0) continue;
 
+    // Passive garrison healing (0 A.D. GarrisonHolder.js:349-364) every 20 ticks, even with no enemies.
+    const trueGarrisonCount = Array.isArray(b.garrisonIds) ? b.garrisonIds.length : 0;
+    if (trueGarrisonCount > 0 && tick % GARRISON_HEAL_INTERVAL_TICKS === 0) {
+      let unitMap = opts?.unitById;
+      if (!unitMap) {
+        volleyUnitByIdScratch.clear();
+        const uList = state.civUnits || [];
+        for (let ui = 0; ui < uList.length; ui++) {
+          const uu = uList[ui];
+          if (uu) volleyUnitByIdScratch.set(uu.id, uu);
+        }
+        unitMap = volleyUnitByIdScratch;
+      }
+      const healAmt = Number(bDef?.garrisonHealPerSec) || GARRISON_HEAL_PER_SECOND;
+      for (let g = b.garrisonIds.length - 1; g >= 0; g--) {
+        const gu = unitMap.get(b.garrisonIds[g]);
+        if (!gu || gu.action === 'dead' || gu.insideBuildingId !== b.id) {
+          b.garrisonIds.splice(g, 1);
+          continue;
+        }
+        const mhp = Number(gu.maxHp) || 0;
+        if (mhp > 0 && (Number(gu.hp) || 0) < mhp) {
+          gu.hp = Math.min(mhp, (Number(gu.hp) || 0) + healAmt);
+        }
+      }
+    }
+
     if (b.attackCooldown > 0) b.attackCooldown -= 1;
     if ((Number(b.attackCooldown) || 0) > 0) continue;
 
@@ -1863,19 +2119,13 @@ export function tickDefensiveBuildingVolleys(state, unitGrid, nowTick, opts) {
         return false;
       }
       return (Number(u.hp) || 0) > 0 && hostileCached(state, b.factionId, u.factionId);
-    });
+    }, volleyEnemyBuf);
     if (enemies.length === 0) continue;
 
-    // Sort enemies closest-first so volleys prioritize nearest threats
-    enemies.sort((a, c) => {
-      const da = (a.x - bx) * (a.x - bx) + (a.y - by) * (a.y - by);
-      const dc = (c.x - bx) * (c.x - bx) + (c.y - by) * (c.y - by);
-      return da - dc;
-    });
-
-    let totalArrows = baseArrows;
-    {
-      const garrisonUnits = queryUnitsInRadius(grid, bx, by, GARRISON_SUPPORT_RADIUS, (u) => {
+    // Count nearby garrison support without sorting or allocating.
+    let supportCount = Array.isArray(b.garrisonIds) ? b.garrisonIds.length : 0;
+    if (supportCount < 3) {
+      const near = queryUnitsInRadius(grid, bx, by, GARRISON_SUPPORT_RADIUS, (u) => {
         if (!u || u.action === 'dead' || u.insideBuildingId != null || u.action === 'riding' || u.embarkedIn != null) {
           return false;
         }
@@ -1888,19 +2138,40 @@ export function tickDefensiveBuildingVolleys(state, unitGrid, nowTick, opts) {
           uDef?.unitClass === 'ranged' ||
           uDef?.role === 'ranged'
         );
-      });
-      const bonusArrows = garrisonUnits.length >= 3 ? 2 : garrisonUnits.length >= 1 ? 1 : 0;
-      totalArrows += bonusArrows;
+      }, combatQueryBuf);
+      supportCount += near.length;
+    }
+    const bonusArrows = supportCount >= 3 ? 2 : supportCount >= 1 ? 1 : 0;
+    const totalArrows = baseArrows + bonusArrows;
+
+    // Select up to `totalArrows` closest enemies in O(E * totalArrows) without allocating/sorting.
+    volleyTopBuf.length = 0;
+    const pickCount = Math.min(totalArrows, enemies.length);
+    for (let k = 0; k < pickCount; k++) {
+      let bestU = null;
+      let bestD2 = Infinity;
+      for (let ei = 0; ei < enemies.length; ei++) {
+        const cand = enemies[ei];
+        if (!cand) continue;
+        let already = false;
+        for (let t = 0; t < volleyTopBuf.length; t++) {
+          if (volleyTopBuf[t] === cand) { already = true; break; }
+        }
+        if (already) continue;
+        const d2 = (cand.x - bx) * (cand.x - bx) + (cand.y - by) * (cand.y - by);
+        if (d2 < bestD2) { bestD2 = d2; bestU = cand; }
+      }
+      if (bestU) volleyTopBuf.push(bestU);
     }
 
     b.attackCooldown = Math.max(1, Number(bDef?.attackCooldown) || DEFENSIVE_VOLLEY_INTERVAL_TICKS);
 
     const attackerMult = getMultsFn(b.factionId);
     for (let a = 0; a < totalArrows; a++) {
-      const targetUnit = enemies[a % enemies.length];
+      const targetUnit = volleyTopBuf[a % volleyTopBuf.length];
       const targetDef = CIV_UNIT_BY_ID[targetUnit.typeId];
       const targetArmor = (Number(targetDef?.armor) || 0) + getMultsFn(targetUnit.factionId).armorBonus;
-      const damage = Math.max(1, Math.round(baseAttack * attackerMult.attackMult - targetArmor));
+      const damage = Math.max(1, Math.round(computeExponentialDamage(baseAttack * attackerMult.attackMult, targetArmor)));
 
       state.civProjectiles.push({
         id: allocCivId(state),

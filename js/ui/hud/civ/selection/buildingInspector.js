@@ -21,6 +21,26 @@ import { appendCostChips, appendIllustratedBuildingIcon } from '../icons.js';
 import { appendIllustratedUnitIcon } from '../portraits.js';
 import { findBestEnemyTarget } from '../viewModels.js';
 
+/**
+ * Queue up to `count` units cleanly via the game's existing `civTrain` command.
+ * Stops at the first refusal (pop cap / resources / lock) with zero partial leaks.
+ */
+export function batchTrainUnits(game, buildingId, unitTypeId, count = 5) {
+  const n = Math.max(1, Math.min(20, Math.floor(Number(count) || 5)));
+  let queued = 0;
+  let lastResult = null;
+  if (!game || typeof game.civTrain !== 'function') {
+    return { queued: 0, lastResult: { ok: false, reason: 'no_train_fn' } };
+  }
+  for (let i = 0; i < n; i++) {
+    const res = game.civTrain(buildingId, unitTypeId);
+    lastResult = res;
+    if (!res || res.ok === false) break;
+    queued++;
+  }
+  return { queued, lastResult };
+}
+
 export function renderBuilding(ctx, view) {
   const {
     selBody,
@@ -410,7 +430,16 @@ export function renderBuilding(ctx, view) {
           tBtn.append(headRow, cEl);
         }
 
-        tBtn.addEventListener('click', () => {
+        tBtn.addEventListener('click', (ev) => {
+          if (ev?.shiftKey) {
+            const { queued } = batchTrainUnits(ctx.game, bld.id, uDef.id, 5);
+            if (queued > 0) {
+              playCivSfx('select');
+              ctx.invalidateSelection();
+              ctx.refresh();
+            }
+            return;
+          }
           const res = ctx.game?.civTrain?.(bld.id, uDef.id);
           if (res && res.ok !== false) {
             playCivSfx('select');
@@ -421,6 +450,45 @@ export function renderBuilding(ctx, view) {
         trainGrid.appendChild(tBtn);
       }
       selBody.appendChild(trainGrid);
+      if (trainable.length > 0 && bld.completed) {
+        const qolRow = document.createElement('div');
+        qolRow.className = 'civ-queue-qol-row';
+        const defaultType = bld.autoQueueTypeId && trainable.includes(bld.autoQueueTypeId)
+          ? bld.autoQueueTypeId
+          : trainable[0];
+        const batchBtn = document.createElement('button');
+        batchBtn.type = 'button';
+        batchBtn.className = 'civ-cmd-btn civ-batch-btn';
+        batchBtn.textContent = "×5 " + (UNIT_BY_ID[defaultType]?.name || defaultType);
+        batchBtn.title = 'Queue up to 5 units (or Shift+click any unit)';
+        batchBtn.addEventListener('click', () => {
+          const { queued } = batchTrainUnits(ctx.game, bld.id, defaultType, 5);
+          if (queued > 0) {
+            playCivSfx('select');
+            ctx.invalidateSelection();
+            ctx.refresh();
+          }
+        });
+        const autoBtn = document.createElement('button');
+        autoBtn.type = 'button';
+        const autoOn = Boolean(bld.autoQueueTypeId);
+        autoBtn.className = autoOn ? 'civ-cmd-btn civ-autoq-btn is-active' : 'civ-cmd-btn civ-autoq-btn';
+        autoBtn.textContent = autoOn ? "Auto: " + (UNIT_BY_ID[bld.autoQueueTypeId]?.name || bld.autoQueueTypeId) : "Auto-Queue: Off";
+        autoBtn.title = 'Automatically repeat training when queue empties';
+        const hasAutoCmd = typeof ctx.game?.civSetAutoQueue === 'function';
+        if (!hasAutoCmd) autoBtn.disabled = true;
+        autoBtn.addEventListener('click', () => {
+          if (typeof ctx.game?.civSetAutoQueue !== 'function') return;
+          const next = bld.autoQueueTypeId ? null : defaultType;
+          const res = ctx.game.civSetAutoQueue(bld.id, next);
+          if (res && res.ok === false) return;
+          playCivSfx('select');
+          ctx.invalidateSelection();
+          ctx.refresh();
+        });
+        qolRow.append(batchBtn, autoBtn);
+        selBody.appendChild(qolRow);
+      }
     } else {
       const hint = document.createElement('div');
       hint.className = 'civ-sel-hint';

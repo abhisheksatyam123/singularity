@@ -693,6 +693,7 @@ export function executeSpyAction(state, spyId, action, targetId, opts = {}) {
 
     if (stealable) {
       spyFaction.unlockedTechs.push(stealable);
+      spyFaction.techVersion = ((spyFaction.techVersion | 0) + 1);
       pushFloatingEvent(state, {
         type: 'spy_steal_tech',
         x: Number.isFinite(spy.x) ? spy.x : 0,

@@ -19,6 +19,7 @@ import { getFactionWonderBonuses } from '../economy/civWonders.js';
 import { ensureWarStats } from '../combat/civWarStats.js';
 import { getDiplomacyState, recordCivChronicle } from './civDiplomacy.js';
 import { campaignMatch, treasuryEarned } from '../../progression/campaignMatch.js';
+import { getTerritoryStats } from '../world/civTerritory.js';
 
 export const VICTORY_TYPES = Object.freeze([
   'singularity',
@@ -200,8 +201,12 @@ function pushChronicleEvent(state, entry) {
  * @returns {{ countsByFaction: Map<number|string, number>, totalClaimable: number }}
  */
 function computeTerritoryStats(state) {
+  const cached = getTerritoryStats(state);
+  if (cached) return cached;
   const countsByFaction = new Map();
-  const territory = Array.isArray(state?.civTerritory) ? state.civTerritory : [];
+  const territory = Array.isArray(state?.civTerritory) || ArrayBuffer.isView(state?.civTerritory)
+    ? state.civTerritory
+    : [];
   const tiles = Array.isArray(state?.map?.tiles) ? state.map.tiles : null;
 
   let ownedTotal = 0;

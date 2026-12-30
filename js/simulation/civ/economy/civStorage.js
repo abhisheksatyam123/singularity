@@ -91,3 +91,85 @@ export function getFactionStorageSummary(state, factionId) {
     Object.keys(caps).map((res) => [res, { have: Number(stock[res]) || 0, cap: Number(caps[res]) || 0 }]),
   );
 }
+
+// --- Dynamic Integer-Percent Barter Curve (inspired by 0 A.D. Barter.js) ---
+
+export const BARTER_BATCH_SIZE = 5;
+export const BARTER_SPREAD_PCT = 10;
+export const BARTER_STEP_PCT = 2;
+export const BARTER_MIN_PCT = 40;
+export const BARTER_MAX_PCT = 200;
+const BARTER_RESOURCES = Object.freeze(['food', 'wood', 'stone', 'iron', 'oil', 'gold']);
+
+/** Lazily initialize JSON-serializable integer-percent barter prices on `state.civBarterPrices`. */
+export function getBarterPriceState(state) {
+  if (!state || typeof state !== 'object') return {};
+  if (!state.civBarterPrices || typeof state.civBarterPrices !== 'object') {
+    state.civBarterPrices = { food: 100, wood: 100, stone: 100, iron: 100, oil: 100, gold: 100 };
+  }
+  return state.civBarterPrices;
+}
+
+/**
+ * Quote a barter exchange using integer-percent supply/demand pricing.
+ * Selling pushes a resource's price down (`-BARTER_STEP_PCT`); buying pushes it up (`+BARTER_STEP_PCT`).
+ * @param {object} state
+ * @param {string} sellRes
+ * @param {string} buyRes
+ * @param {number} [amount=BARTER_BATCH_SIZE]
+ * @returns {{ ok: boolean, give: number, receive: number, sellPct: number, buyPct: number }}
+ */
+export function barterExchangeRate(state, sellRes, buyRes, amount = BARTER_BATCH_SIZE) {
+  const give = Math.max(0, Math.floor(Number(amount) || 0));
+  if (give <= 0 || !sellRes || !buyRes || sellRes === buyRes) {
+    return { ok: false, give: 0, receive: 0, sellPct: 100, buyPct: 100 };
+  }
+  const prices = getBarterPriceState(state);
+  const baseSell = Math.max(BARTER_MIN_PCT, Math.min(BARTER_MAX_PCT, Number(prices[sellRes]) || 100));
+  const baseBuy = Math.max(BARTER_MIN_PCT, Math.min(BARTER_MAX_PCT, Number(prices[buyRes]) || 100));
+  const sellPct = Math.max(10, baseSell - BARTER_SPREAD_PCT);
+  const buyPct = Math.min(300, baseBuy + BARTER_SPREAD_PCT);
+  const receive = Math.max(1, Math.floor((give * sellPct) / buyPct));
+  return { ok: true, give, receive, sellPct, buyPct };
+}
+
+/**
+ * Execute an atomic market barter trade with storage-capacity clamping and price drift.
+ * Pure & deterministic.
+ */
+export function executeBarterTrade(state, factionId, sellRes, buyRes, amount = BARTER_BATCH_SIZE) {
+  const quote = barterExchangeRate(state, sellRes, buyRes, amount);
+  if (!quote.ok) return { ok: false, reason: 'invalid_trade' };
+  const faction = getCivFaction(state, factionId);
+  if (!faction) return { ok: false, reason: 'unknown_faction' };
+  if (!faction.stockpile || typeof faction.stockpile !== 'object') {
+    return { ok: false, reason: 'no_stockpile' };
+  }
+  const have = Number(faction.stockpile[sellRes]) || 0;
+  if (have < quote.give) return { ok: false, reason: 'insufficient_resource', have, need: quote.give };
+  const accepted = depositResources(state, factionId, buyRes, quote.receive);
+  if (accepted <= 0) return { ok: false, reason: 'storage_full' };
+  faction.stockpile[sellRes] = have - quote.give;
+
+  const prices = getBarterPriceState(state);
+  prices[sellRes] = Math.max(BARTER_MIN_PCT, (Number(prices[sellRes]) || 100) - BARTER_STEP_PCT);
+  prices[buyRes] = Math.min(BARTER_MAX_PCT, (Number(prices[buyRes]) || 100) + BARTER_STEP_PCT);
+  return { ok: true, give: quote.give, receive: accepted, sellPct: quote.sellPct, buyPct: quote.buyPct };
+}
+
+/** Gently drift barter prices 1% back toward 100 every `intervalTicks`. */
+export function tickBarterPrices(state, intervalTicks = 120) {
+  if (!state?.civBarterPrices) return false;
+  const interval = Math.max(1, Number(intervalTicks) || 120);
+  if ((Number(state.tick) || 0) % interval !== 0) return false;
+  const prices = state.civBarterPrices;
+  let changed = false;
+  for (let i = 0; i < BARTER_RESOURCES.length; i++) {
+    const res = BARTER_RESOURCES[i];
+    const p = Number(prices[res]);
+    if (!Number.isFinite(p) || p === 100) continue;
+    prices[res] = p < 100 ? p + 1 : p - 1;
+    changed = true;
+  }
+  return changed;
+}

@@ -757,7 +757,9 @@ async function main() {
       setWildlifeSoundSink(paused || document.hidden ? null : playWildlifeSound);
       try { renderer.render(dt, { paused }); }
       finally { setWildlifeSoundSink(null); }
-      recordFrame(renderer.perfFrame, performance.now() - tRender); // frontend telemetry (telemetry/perf.js)
+      const renderMs = performance.now() - tRender;
+      recordFrame(renderer.perfFrame, renderMs); // frontend telemetry (telemetry/perf.js)
+      civRtsHud?.perfOverlay?.recordFrame(renderMs, loop.stats?.simMsAvg || 0, app.game?.state, 0);
       renderExtras(dt, app.game); // extra viewports (throttled inside; see ui/core/extraViewport.js)
       updateCostReadout(app); // T43 construction cost readout (no-op unless a build tool previews)
       toolActionBar.update();

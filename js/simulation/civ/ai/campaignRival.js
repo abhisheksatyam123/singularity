@@ -1602,12 +1602,68 @@ function unstuckOwnUnits(state, ownUnits, capX, capY, aiState, nowTick) {
   return detoured;
 }
 
+const AI_ESCROW_KEYS = Object.freeze(['econ', 'military', 'tech', 'wonder']);
+const AI_ESCROW_RES = Object.freeze(['food', 'wood', 'stone', 'gold', 'iron']);
+
+/**
+ * Petra-inspired 4-bucket priority resource escrow (`econ`, `military`, `tech`, `wonder`).
+ * Caps each bucket at `firstCost + 0.6 * nextCost` and halves a bucket's effective
+ * priority once it can already afford its first item, preventing any single queue
+ * from starving economy, tech, or wonder progress.
+ * Pure & deterministic (sorts ties lexicographically by bucket key).
+ *
+ * @param {Record<string, number>} stockpile
+ * @param {Record<string, { priority: number, firstCost?: Record<string, number>, nextCost?: Record<string, number> }>} buckets
+ * @returns {Record<string, Record<string, number>>} allocated resource budgets per bucket
+ */
+export function allocateAiEscrow(stockpile, buckets) {
+  const out = { econ: {}, military: {}, tech: {}, wonder: {} };
+  if (!stockpile || !buckets) return out;
+  for (let rIdx = 0; rIdx < AI_ESCROW_RES.length; rIdx++) {
+    const res = AI_ESCROW_RES[rIdx];
+    const avail = Math.max(0, Number(stockpile[res]) || 0);
+    if (avail <= 0) continue;
+
+    // Build deterministic active list sorted by (effectivePriority desc, key asc).
+    const active = [];
+    let totalPrio = 0;
+    for (let kIdx = 0; kIdx < AI_ESCROW_KEYS.length; kIdx++) {
+      const key = AI_ESCROW_KEYS[kIdx];
+      const b = buckets[key];
+      if (!b || !(b.priority > 0)) continue;
+      const first = Math.max(0, Number(b.firstCost?.[res]) || 0);
+      const next = Math.max(0, Number(b.nextCost?.[res]) || 0);
+      const cap = first + 0.6 * next;
+      if (cap <= 0) continue;
+      const prev = Math.max(0, Number(b.saved?.[res]) || 0);
+      const effPrio = prev >= first && first > 0 ? b.priority * 0.5 : b.priority;
+      active.push({ key, effPrio, cap });
+      totalPrio += effPrio;
+    }
+    if (totalPrio <= 0) continue;
+    active.sort((a, b) => (b.effPrio - a.effPrio) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+
+    let remaining = avail;
+    for (let i = 0; i < active.length && remaining > 0; i++) {
+      const a = active[i];
+      const share = Math.min(remaining, a.cap, avail * (a.effPrio / totalPrio));
+      const amt = Math.floor(share);
+      if (amt > 0) {
+        out[a.key][res] = amt;
+        remaining -= amt;
+      }
+    }
+  }
+  return out;
+}
+
 export function runCivAiFaction(state, faction, options = {}) {
   if (!state || !faction || typeof faction !== 'object') return;
   const nowTick = Number(state.tick) || 0;
   const aiState = ensureAiState(state, faction, options);
   const diff = getDifficulty(aiState.difficulty);
-  if (!options.force && nowTick % diff.decisionIntervalTicks !== 0) return;
+  const stagger = ((Number(faction.id) || 0) * 3) % Math.max(1, diff.decisionIntervalTicks);
+  if (!options.force && (nowTick + stagger) % diff.decisionIntervalTicks !== 0) return;
 
   const strat = getStrategy(aiState.strategy);
   initCivState(state);
@@ -1729,6 +1785,18 @@ export function runCivAiFaction(state, faction, options = {}) {
   const caps = getFactionStorageCapacity(state, faction.id);
   const room = getStorageRoom(state, faction.id);
   const needs = computeResourceNeeds(state, faction, nextTech, savingForEra ? nextEra : null, strat);
+  const aiEscrow = allocateAiEscrow(faction.stockpile, {
+    econ: { priority: popStats.population >= popStats.popCap - 1 ? 4 : 2, firstCost: { wood: 40, food: 50 }, nextCost: { wood: 30, food: 40 } },
+    military: { priority: military.length < 3 ? 2.5 : 1.5, firstCost: { food: 40, wood: 30, gold: 20 }, nextCost: { food: 40, wood: 30, gold: 20 } },
+    tech: { priority: nextTech || savingForEra ? 3.5 : 0.5, firstCost: nextTech?.cost || { wood: 40, food: 40 }, nextCost: nextEra?.cost || {} },
+    wonder: { priority: (Number(faction.eraIndex) || 0) >= 2 ? 1 : 0, firstCost: { stone: 120, gold: 120, wood: 80 }, nextCost: {} },
+  });
+  let tc = state._campaignAiTurnCache;
+  if (!tc || typeof tc !== 'object') {
+    tc = { escrowByFaction: new Map() };
+    Object.defineProperty(state, '_campaignAiTurnCache', { value: tc, writable: true, configurable: true, enumerable: false });
+  }
+  tc.escrowByFaction.set(faction.id, aiEscrow);
   const capNeeds = computeResourceNeeds(state, faction, nextTech, paysForEra ? nextEra : null, strat);
   if (!placedThisTick) {
     for (const [resKey, targetAmt] of Object.entries(capNeeds)) {
@@ -1840,7 +1908,8 @@ export function runCivAiFaction(state, faction, options = {}) {
   const foodNow = Number(faction.stockpile?.food) || 0;
   const needArmyForTech = military.length + queuedMilitary < (Number(nextTech?.army) || 0);
   const minVilsForEnlist = needArmyForTech ? Math.max(minWorking + 1, 5) : Math.max(minWorking + 2, 7);
-  const trainFoodReserve = needArmyForTech ? 30 : Math.max(55, Number(nextTech?.cost?.food) || 0);
+  const escrowFoodHold = (Number(aiEscrow?.tech?.food) || 0) + (popStats.population >= popStats.popCap - 1 ? (Number(aiEscrow?.econ?.food) || 0) : 0);
+  const trainFoodReserve = needArmyForTech ? 30 : Math.max(55, Number(nextTech?.cost?.food) || 0, Math.min(escrowFoodHold, 120));
   if (
     !savingForEra &&
     military.length + queuedMilitary < wantMilitary &&
@@ -1858,7 +1927,10 @@ export function runCivAiFaction(state, faction, options = {}) {
           if (!bDef.trainsUnits.includes(uid) || !isUnitUnlocked(uDef, faction) || !hasUnitLivestock(faction, uid)) return false;
           if (!canAffordCost(faction.stockpile, uDef?.cost)) return false;
           const fCost = Number(uDef?.cost?.food) || 0;
-          return foodNow - fCost >= trainFoodReserve || uid === 'war_chariot';
+          const wCost = Number(uDef?.cost?.wood) || 0;
+          const woodHold = needArmyForTech ? 0 : Math.min(Number(aiEscrow?.tech?.wood) || 0, 80);
+          const woodNow = Number(faction.stockpile?.wood) || 0;
+          return (foodNow - fCost >= trainFoodReserve && woodNow - wCost >= woodHold) || uid === 'war_chariot';
         },
       );
       if (pick) {

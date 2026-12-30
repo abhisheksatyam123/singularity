@@ -55,7 +55,9 @@ import {
   runCivAiFaction,
   spawnCampaignRival,
   tickCampaignRivals,
+  allocateAiEscrow,
 } from './campaignRival.js';
+export { allocateAiEscrow };
 
 export { CAMPAIGN_AI_DIFFICULTY, runCivAiFaction, spawnCampaignRival };
 
@@ -1039,6 +1041,39 @@ function runRivalUnifiedTransitAndBridge(
   }
 }
 
+
+/** Lazily attach a reusable non-enumerable per-turn AI scratch cache to `state`. */
+function getAiTurnCache(state) {
+  let tc = state._civAiTurnCache;
+  if (!tc || typeof tc !== 'object') {
+    tc = {
+      militaryCounts: new Map(),
+      aliveUnitCounts: new Map(),
+      idleVillagersByFaction: new Map(),
+      dueFactions: [],
+    };
+    Object.defineProperty(state, '_civAiTurnCache', {
+      value: tc,
+      writable: true,
+      configurable: true,
+      enumerable: false,
+    });
+  }
+  return tc;
+}
+
+/** Deterministic per-faction tick stagger offset (spreads rivals across ticks). */
+function rivalStaggerOffset(faction, index) {
+  const id = Number(faction?.id);
+  const base = Number.isFinite(id) ? id : index;
+  return ((base | 0) * 3) % AI_TICK_INTERVAL;
+}
+
+/** Compute whether a rival faction's economy/military tick is due on `nowTick`. */
+export function isRivalAiTickDue(faction, nowTick, index = 0) {
+  return ((nowTick + rivalStaggerOffset(faction, index)) % AI_TICK_INTERVAL) === 0;
+}
+
 export function tickCivRivalAi(state) {
   if (!state || typeof state !== 'object') return;
   if (campaignMatch(state)) {
@@ -1047,29 +1082,42 @@ export function tickCivRivalAi(state) {
     return;
   }
   const nowTick = Number(state.tick) || 0;
-  if (nowTick % AI_TICK_INTERVAL !== 0) return;
+  if (!Array.isArray(state.civFactions)) return;
 
-  // No rival faction (fresh Stone Age start): nothing for the rival AI to drive.
-  // Mass-war / skirmish presets spawn their own opposing faction, after which this runs again.
-  if (!Array.isArray(state.civFactions) || !state.civFactions.some((f) => f && !f.isPlayer)) return;
+  // Stagger rival AI turns across ticks by faction ID (0 A.D. Petra `_petrabot.js` pattern).
+  const turnCache = getAiTurnCache(state);
+  const dueFactions = turnCache.dueFactions;
+  dueFactions.length = 0;
+  for (let fi = 0; fi < state.civFactions.length; fi++) {
+    const f = state.civFactions[fi];
+    if (!f || f.isPlayer) continue;
+    if (isRivalAiTickDue(f, nowTick, fi)) dueFactions.push({ faction: f, index: fi });
+  }
+  if (dueFactions.length === 0) return;
 
   initCivState(state);
 
-  // Pre-compute military and total alive unit counts per faction.
-  const militaryCounts = new Map();
-  const aliveUnitCounts = new Map();
+  // Pre-compute military counts, alive counts, and idle villagers once in reused turnCache Maps.
+  const militaryCounts = turnCache.militaryCounts; militaryCounts.clear();
+  const aliveUnitCounts = turnCache.aliveUnitCounts; aliveUnitCounts.clear();
+  const idleByFaction = turnCache.idleVillagersByFaction;
+  for (const arr of idleByFaction.values()) arr.length = 0;
   for (let i = 0; i < state.civUnits.length; i++) {
     const u = state.civUnits[i];
     if (!u || u.action === 'dead' || (Number(u.hp) || 0) <= 0) continue;
     aliveUnitCounts.set(u.factionId, (aliveUnitCounts.get(u.factionId) || 0) + 1);
     if (u.role !== 'civilian') {
       militaryCounts.set(u.factionId, (militaryCounts.get(u.factionId) || 0) + 1);
+    } else if (u.typeId === 'villager' && (u.action === 'idle' || !u.action)) {
+      let arr = idleByFaction.get(u.factionId);
+      if (!arr) { arr = []; idleByFaction.set(u.factionId, arr); }
+      arr.push(u);
     }
   }
 
-  for (let fi = 0; fi < state.civFactions.length; fi++) {
-    const faction = state.civFactions[fi];
-    if (!faction || faction.isPlayer) continue;
+  for (let di = 0; di < dueFactions.length; di++) {
+    const faction = dueFactions[di].faction;
+    const fi = dueFactions[di].index;
 
     if (!faction.stockpile || typeof faction.stockpile !== 'object') {
       faction.stockpile = {
@@ -1146,7 +1194,7 @@ export function tickCivRivalAi(state) {
     }
 
     // 0. Dynamic Diplomacy (every 60 ticks, only for alive factions).
-    if (nowTick % AI_DIPLOMACY_INTERVAL === 0) {
+    if (((nowTick + rivalStaggerOffset(faction, fi)) % AI_DIPLOMACY_INTERVAL) === 0) {
       evaluateRivalDiplomacy(state, faction, militaryCounts, nowTick);
     }
 
@@ -1162,10 +1210,12 @@ export function tickCivRivalAi(state) {
         : 20;
 
     // Assign idle villagers to any uncompleted faction buildings.
+    const idlePool = idleByFaction.get(faction.id);
+    let idleCursor = 0;
     for (let i = 0; i < factionBuildings.length; i++) {
       const b = factionBuildings[i];
       if (b.completed) continue;
-      const builder = findIdleVillager(state.civUnits, faction.id);
+      const builder = idlePool && idleCursor < idlePool.length ? idlePool[idleCursor++] : null;
       if (!builder) break;
       issueUnitOrder(state, [builder.id], { type: 'build', buildingId: b.id });
     }
@@ -1294,6 +1344,32 @@ export function tickCivRivalAi(state) {
       }
     }
 
+    const milCountNow = militaryCounts.get(faction.id) || 0;
+    const escrow = allocateAiEscrow(faction.stockpile, {
+      econ: { priority: popStats.population >= popStats.popCap - 2 ? 4 : 2, firstCost: { wood: 40, food: 50 }, nextCost: { wood: 30, food: 50 } },
+      military: { priority: milCountNow < MIN_RAID_SQUAD_SIZE ? 3 : 2, firstCost: { food: 40, wood: 30, gold: 20 }, nextCost: { food: 40, wood: 30, gold: 20 } },
+      tech: { priority: faction.activeResearch ? 0.5 : 3, firstCost: { food: 60, wood: 60, gold: 60 }, nextCost: { food: 60, wood: 60, gold: 60 } },
+      wonder: { priority: eraIndex >= 2 && !hasWonderUnderConstruction ? 1.5 : 0, firstCost: { stone: 150, gold: 150, wood: 100 }, nextCost: { stone: 100, gold: 100 } },
+    });
+    turnCache.lastEscrow = escrow;
+    // Consult escrow buckets: once a minimum defense squad exists and no tech is actively
+    // researching, keep the tech/econ reserves intact so military spam cannot starve them.
+    const protectReserves = milCountNow >= MIN_RAID_SQUAD_SIZE && !faction.activeResearch;
+    const canSpendMilitary = (cost) => {
+      if (!cost || !canAffordCost(faction.stockpile, cost)) return false;
+      if (!protectReserves) return true;
+      const techR = escrow.tech;
+      const econR = escrow.econ;
+      for (const res of Object.keys(cost)) {
+        const c = Number(cost[res]) || 0;
+        if (c <= 0) continue;
+        const have = Number(faction.stockpile[res]) || 0;
+        const hold = Math.max(Number(techR?.[res]) || 0, Number(econR?.[res]) || 0);
+        if (have - c < hold) return false;
+      }
+      return true;
+    };
+
     for (let i = 0; i < factionBuildings.length; i++) {
       const b = factionBuildings[i];
       if (!b.completed) continue;
@@ -1324,7 +1400,7 @@ export function tickCivRivalAi(state) {
         ? roster.filter((id) => allowedUnits.includes(id))
         : roster;
       const counterUnitId = pickCounterUnitType(state, faction, availableForBuilding);
-      if (counterUnitId) {
+      if (counterUnitId && canSpendMilitary(CIV_UNIT_BY_ID[counterUnitId]?.cost)) {
         const trainedCounter = trainCivUnit(state, b.id, counterUnitId);
         if (trainedCounter.ok) continue;
       }
@@ -1334,7 +1410,7 @@ export function tickCivRivalAi(state) {
         if (allowedUnits && !allowedUnits.includes(unitTypeId)) continue;
         const uDef = CIV_UNIT_BY_ID[unitTypeId];
         if (!uDef || !isDefUnlocked(uDef, eraIndex, unlockedSet)) continue;
-        if (!canAffordCost(faction.stockpile, uDef.cost)) continue;
+        if (!canSpendMilitary(uDef.cost)) continue;
         const trained = trainCivUnit(state, b.id, unitTypeId);
         if (trained.ok) break;
       }

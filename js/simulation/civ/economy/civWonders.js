@@ -16,6 +16,33 @@ const TERRACOTTA_INTERVAL_SEC = 30;
 const FACTION_UNIT_SAFETY_CAP = 250;
 const MAX_FLOATING_EVENTS = 40;
 
+// Reusable module-level scratch maps (cleared after use; zero per-tick GC when Wonders exist).
+const _aliveUnitsByFaction = new Map();
+const _terracottaByFaction = new Map();
+// Per-state memoization cache for `getFactionWonderBonuses` (auto-GC'd when state is discarded; never serialized).
+const _wonderBonusCacheByState = new WeakMap();
+
+function computeWonderFingerprint(buildings) {
+  let count = 0;
+  let hash = 0x811c9dc5 | 0;
+  for (let i = 0; i < buildings.length; i++) {
+    const b = buildings[i];
+    if (!b || !b.completed) continue;
+    if (b.hp !== undefined && (Number(b.hp) || 0) <= 0) continue;
+    if (!isWonderBuilding(b)) continue;
+    count++;
+    hash = Math.imul(hash ^ (b.id | 0), 16777619);
+    hash = Math.imul(hash ^ (b.factionId | 0), 16777619);
+    const tid = typeof b.typeId === 'string' ? b.typeId : '';
+    for (let k = 0; k < tid.length; k++) {
+      hash = Math.imul(hash ^ tid.charCodeAt(k), 16777619);
+    }
+    const pts = Number(b.wonderPoints);
+    if (Number.isFinite(pts)) hash = Math.imul(hash ^ (pts | 0), 16777619);
+  }
+  return { count, hash: hash >>> 0 };
+}
+
 /**
  * Push a floating map notification onto `state.civFloatingEvents`.
  * @param {object} state
@@ -113,6 +140,39 @@ export function isWonderAlreadyBuilt(state, buildingType) {
  * }}
  */
 export function getFactionWonderBonuses(state, factionId) {
+  if (!state || typeof state !== 'object' || factionId == null) {
+    return {
+      wonderPoints: 0,
+      wonders: [],
+      foodGatherMult: 1.0,
+      goldGatherMult: 1.0,
+      popCapBonus: 0,
+      borderRadiusBonus: 0,
+      enemyAttritionMult: 1.0,
+      researchCostMult: 1.0,
+      researchSpeedMult: 1.0,
+      supplyWagonHeal: false,
+    };
+  }
+  const buildings = Array.isArray(state.civBuildings) ? state.civBuildings : [];
+  const fp = computeWonderFingerprint(buildings);
+  let cache = _wonderBonusCacheByState.get(state);
+  if (!cache || cache.bldRef !== buildings || cache.bldLen !== buildings.length || cache.count !== fp.count || cache.hash !== fp.hash) {
+    if (!cache) {
+      cache = { bldRef: buildings, bldLen: buildings.length, count: fp.count, hash: fp.hash, byFaction: new Map() };
+      _wonderBonusCacheByState.set(state, cache);
+    } else {
+      cache.bldRef = buildings;
+      cache.bldLen = buildings.length;
+      cache.count = fp.count;
+      cache.hash = fp.hash;
+      cache.byFaction.clear();
+    }
+  } else {
+    const cached = cache.byFaction.get(factionId);
+    if (cached) return cached;
+  }
+
   const result = {
     wonderPoints: 0,
     wonders: [],
@@ -125,9 +185,10 @@ export function getFactionWonderBonuses(state, factionId) {
     researchSpeedMult: 1.0,
     supplyWagonHeal: false,
   };
-
-  if (!state || factionId == null) return result;
-  const buildings = Array.isArray(state.civBuildings) ? state.civBuildings : [];
+  if (fp.count === 0) {
+    cache.byFaction.set(factionId, result);
+    return result;
+  }
   const seen = new Set();
 
   for (let i = 0; i < buildings.length; i++) {
@@ -168,6 +229,7 @@ export function getFactionWonderBonuses(state, factionId) {
     }
   }
 
+  cache.byFaction.set(factionId, result);
   return result;
 }
 
@@ -191,26 +253,44 @@ export function tickCivWonders(state, dtSec = 0.05) {
   if (factions.length === 0) return out;
 
   const buildings = Array.isArray(state.civBuildings) ? state.civBuildings : [];
-  const units = Array.isArray(state.civUnits) ? state.civUnits : [];
 
-  // Pre-count alive units per faction for safety cap checks
-  const aliveUnitsByFaction = new Map();
-  for (let i = 0; i < units.length; i++) {
-    const u = units[i];
-    if (!u || u.action === 'dead' || (Number(u.hp) || 0) <= 0) continue;
-    aliveUnitsByFaction.set(u.factionId, (aliveUnitsByFaction.get(u.factionId) || 0) + 1);
-  }
-
-  // Locate completed Terracotta Army buildings by faction
-  const terracottaByFaction = new Map();
+  // Zero-alloc skip-when-idle fast path: check if any completed Wonder exists before allocating/scanning units.
+  let anyCompletedWonder = false;
+  _terracottaByFaction.clear();
   for (let i = 0; i < buildings.length; i++) {
     const b = buildings[i];
-    if (!b || !b.completed || b.typeId !== 'wonder_terracotta_army') continue;
+    if (!b || !b.completed) continue;
     if (b.hp !== undefined && (Number(b.hp) || 0) <= 0) continue;
-    if (!terracottaByFaction.has(b.factionId)) {
-      terracottaByFaction.set(b.factionId, b);
+    if (!isWonderBuilding(b)) continue;
+    anyCompletedWonder = true;
+    if (b.typeId === 'wonder_terracotta_army' && !_terracottaByFaction.has(b.factionId)) {
+      _terracottaByFaction.set(b.factionId, b);
     }
   }
+  if (!anyCompletedWonder) {
+    for (let i = 0; i < factions.length; i++) {
+      const f = factions[i];
+      if (!f || f.id == null) continue;
+      if (f.wonderPoints) f.wonderPoints = 0;
+      out.wonderPointsByFaction[String(f.id)] = 0;
+    }
+    return out;
+  }
+
+  const units = Array.isArray(state.civUnits) ? state.civUnits : [];
+
+  // Pre-count alive units per faction only when a Terracotta Army is active.
+  _aliveUnitsByFaction.clear();
+  if (_terracottaByFaction.size > 0) {
+    for (let i = 0; i < units.length; i++) {
+      const u = units[i];
+      if (!u || u.action === 'dead' || (Number(u.hp) || 0) <= 0) continue;
+      _aliveUnitsByFaction.set(u.factionId, (_aliveUnitsByFaction.get(u.factionId) || 0) + 1);
+    }
+  }
+
+  const aliveUnitsByFaction = _aliveUnitsByFaction;
+  const terracottaByFaction = _terracottaByFaction;
 
   const mapW = Number(state?.map?.width) || 0;
   const mapH = Number(state?.map?.height) || 0;
@@ -321,5 +401,7 @@ export function tickCivWonders(state, dtSec = 0.05) {
     }
   }
 
+  _aliveUnitsByFaction.clear();
+  _terracottaByFaction.clear();
   return out;
 }

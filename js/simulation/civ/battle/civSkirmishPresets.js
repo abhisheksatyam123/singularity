@@ -474,7 +474,33 @@ function seedFourKingdomsPreset(state, map, presetId, preset) {
   };
 }
 
-export function applyCivSkirmishPreset(state, presetId) {
+export const DEFAULT_SKIRMISH_SETTINGS = Object.freeze({
+  seed: null,
+  resourceMult: 1,
+  popCap: null,
+  victoryMode: 'conquest',
+  teams: null,
+});
+
+/**
+ * Normalize optional skirmish setup overrides (0 A.D. gamesetup-style contract).
+ * @param {object|null|undefined} opts
+ */
+export function normalizeSkirmishSettings(opts) {
+  const o = opts && typeof opts === 'object' ? opts : {};
+  const rm = Number(o.resourceMult);
+  const pop = Number(o.popCap);
+  const victoryMode = typeof o.victoryMode === 'string' && o.victoryMode ? o.victoryMode : DEFAULT_SKIRMISH_SETTINGS.victoryMode;
+  return {
+    seed: Number.isFinite(o.seed) ? (o.seed | 0) : null,
+    resourceMult: Number.isFinite(rm) && rm > 0 ? Math.min(5, Math.max(0.25, rm)) : 1,
+    popCap: Number.isFinite(pop) && pop > 0 ? Math.floor(pop) : null,
+    victoryMode,
+    teams: Array.isArray(o.teams) ? o.teams.slice() : null,
+  };
+}
+
+export function applyCivSkirmishPreset(state, presetId, opts = null) {
   if (!state || typeof state !== 'object') {
     return { ok: false, reason: 'invalid_state' };
   }
@@ -492,9 +518,14 @@ export function applyCivSkirmishPreset(state, presetId) {
   if (!state.civRts.wonderTimers || typeof state.civRts.wonderTimers !== 'object') {
     state.civRts.wonderTimers = {};
   }
+  const matchSettings = opts ? normalizeSkirmishSettings(opts) : null;
   state.civRts.activeSkirmishPreset = presetId;
   state.civRts.activePreset = presetId;
   state.civRts.territoryDirty = true;
+  if (matchSettings) {
+    state.civRts.matchSettings = matchSettings;
+    if (matchSettings.seed !== null) state.seed = matchSettings.seed;
+  }
 
   const map = ensureMapGrid(state);
   const w = map.width;
@@ -688,6 +719,21 @@ export function applyCivSkirmishPreset(state, presetId) {
 
   initCivDiplomacy(state, { defaultState: 'war' });
   setDiplomacyState(state, 1, 2, 'war');
+  if (matchSettings) {
+    const facs = state.civFactions || [];
+    for (let i = 0; i < facs.length; i++) {
+      const f = facs[i];
+      if (!f) continue;
+      if (matchSettings.resourceMult !== 1 && f.stockpile && typeof f.stockpile === 'object') {
+        const keys = Object.keys(f.stockpile);
+        for (let k = 0; k < keys.length; k++) {
+          const rk = keys[k];
+          f.stockpile[rk] = Math.floor((Number(f.stockpile[rk]) || 0) * matchSettings.resourceMult);
+        }
+      }
+      if (matchSettings.popCap !== null) f.popCapOverride = matchSettings.popCap;
+    }
+  }
   computeFactionPopStats(state, 1);
   computeFactionPopStats(state, 2);
   rebuildCivTerritory(state);

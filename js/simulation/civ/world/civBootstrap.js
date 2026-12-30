@@ -19,6 +19,7 @@ import {
 import { CIV_ERAS } from '../../../config/civ/civRtsEras.js';
 import { CIV_BUILDING_BY_ID } from '../../../config/civ/civUnits.js';
 import { seedCivGame } from '../economy/civHerds.js';
+import { TileClass } from './tileClass.js';
 
 const RESOURCE_AMOUNTS = Object.freeze({
   wood: 250,
@@ -285,20 +286,69 @@ function pullInlandFromWater(map, spot, rect) {
  * @param {{x0:number,y0:number,x1:number,y1:number}} [avoid] courtyard rect nodes must stay outside
  * @returns {object[]}
  */
-function spawnResourceRing(state, type, cx, cy, count, minR, maxR, angleOffset, avoid) {
-  const nodes = [];
+/**
+ * Relocate `spot` to the nearest unoccupied land tile if `used` (TileClass bitset) marks it taken.
+ * Leaves non-overlapping coordinates untouched so existing maps keep identical layouts.
+ */
+function avoidUsedSpot(map, spot, used, avoid) {
+  if (!used || !used.has(spot.x, spot.y)) return spot;
+  for (let r = 1; r <= 6; r++) {
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.abs(dx) !== r && Math.abs(dy) !== r) continue;
+        const x = spot.x + dx;
+        const y = spot.y + dy;
+        if (avoid && x >= avoid.x0 && x <= avoid.x1 && y >= avoid.y0 && y <= avoid.y1) continue;
+        if (used.has(x, y)) continue;
+        if (isLandTile(map, x, y)) return { x, y };
+      }
+    }
+  }
+  return spot;
+}
+
+/**
+ * Reusable 0 A.D.-style fair ring spot picker backed by a compact `TileClass` bitset.
+ * Guarantees symmetric radii and zero overlapping resource tiles across multi-faction starts.
+ *
+ * @param {object} map
+ * @param {number} cx
+ * @param {number} cy
+ * @param {number} count
+ * @param {number} minR
+ * @param {number} maxR
+ * @param {number} angleOffset
+ * @param {TileClass|null} used
+ * @param {{ x0:number, y0:number, x1:number, y1:number }|null} [avoid]
+ * @param {boolean} [inland=true]
+ * @returns {{ x: number, y: number }[]}
+ */
+export function pickFairResourceRingSpots(map, cx, cy, count, minR, maxR, angleOffset, used = null, avoid = null, inland = true) {
+  const spots = [];
   for (let i = 0; i < count; i++) {
     const angle = angleOffset + (i / count) * Math.PI * 2;
     const t = count > 1 ? (i % 3) / 2 : 0.5;
     const r = minR + (maxR - minR) * t;
     let spot = findNearbyLandTile(
-      state.map,
+      map,
       cx + Math.cos(angle) * r,
       cy + Math.sin(angle) * r,
       6,
     );
-    if (avoid) spot = pushOutsideRect(state.map, spot, avoid);
-    if (type !== 'wood') spot = pullInlandFromWater(state.map, spot, avoid);
+    if (avoid) spot = pushOutsideRect(map, spot, avoid);
+    if (inland) spot = pullInlandFromWater(map, spot, avoid);
+    spot = avoidUsedSpot(map, spot, used, avoid);
+    if (used) used.add(spot.x, spot.y);
+    spots.push(spot);
+  }
+  return spots;
+}
+
+function spawnResourceRing(state, type, cx, cy, count, minR, maxR, angleOffset, avoid, used = null) {
+  const spots = pickFairResourceRingSpots(state.map, cx, cy, count, minR, maxR, angleOffset, used, avoid, type !== 'wood');
+  const nodes = [];
+  for (let i = 0; i < spots.length; i++) {
+    const spot = spots[i];
     let node = null;
     if (type === 'wood') node = spawnWoodGroveNode(state, spot.x, spot.y);
     nodes.push(node || spawnResourceNode(state, type, spot.x, spot.y));
@@ -494,12 +544,15 @@ export function bootstrapCivRtsWorld(state, opts = {}) {
   const cx = playerAnchor.x + 1;
   const cy = playerAnchor.y + 1;
   const courtyard = { x0: playerAnchor.x - 3, y0: playerAnchor.y - 3, x1: playerAnchor.x + 5, y1: playerAnchor.y + 5 };
-  const woodNodes = spawnResourceRing(state, 'wood', cx, cy, 8, 6, 11, 0.2, courtyard);
-  const foodNodes = spawnResourceRing(state, 'food', cx, cy, 4, 6, 10, 0.7, courtyard);
-  spawnResourceRing(state, 'stone', cx, cy, 3, 7, 12, 1.1, courtyard);
-  spawnResourceRing(state, 'gold', cx, cy, 2, 10, 15, 0.5);
-  spawnResourceRing(state, 'iron', cx, cy, 2, 14, 22, 1.8);
-  spawnResourceRing(state, 'oil', cx, cy, 2, 14, 22, 3.3);
+  // Transient bootstrap-only TileClass bitset prevents overlapping resource spawns (0 save/tick cost).
+  const usedTiles = new TileClass(mapW, mapH);
+  usedTiles.addRect(courtyard.x0, courtyard.y0, courtyard.x1, courtyard.y1);
+  const woodNodes = spawnResourceRing(state, 'wood', cx, cy, 8, 6, 11, 0.2, courtyard, usedTiles);
+  const foodNodes = spawnResourceRing(state, 'food', cx, cy, 4, 6, 10, 0.7, courtyard, usedTiles);
+  spawnResourceRing(state, 'stone', cx, cy, 3, 7, 12, 1.1, courtyard, usedTiles);
+  spawnResourceRing(state, 'gold', cx, cy, 2, 10, 15, 0.5, null, usedTiles);
+  spawnResourceRing(state, 'iron', cx, cy, 2, 14, 22, 1.8, null, usedTiles);
+  spawnResourceRing(state, 'oil', cx, cy, 2, 14, 22, 3.3, null, usedTiles);
 
   // 5. Assign 2 starting villagers to wood and 2 to food for immediate lively activity
   for (let i = 0; i < 2; i++) {

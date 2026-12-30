@@ -8,7 +8,7 @@ import { campaignMatch } from '../../progression/campaignMatch.js';
 import { recordCampaignDiscovery, legacyCampaignTechIds } from '../../progression/history10kProgression.js';
 import { advanceCampaignBronze, advanceCampaignCalendar } from '../economy/campaignCiv.js';
 import { campaignAgeGate } from '../../../config/civ/campaignResearch.js';
-import { getCivFaction, tickCivUnits, advanceCivEra } from '../units/civUnits.js';
+import { getCivFaction, tickCivUnits, advanceCivEra, trainCivUnit } from '../units/civUnits.js';
 import { releaseCivPathBudget } from '../units/civPathfinder.js';
 import { applyLocalSeparationPass } from '../units/civSteering.js';
 import { tickCivGathering } from '../economy/civGathering.js';
@@ -16,7 +16,10 @@ import { tickCivLivestock } from '../economy/civLivestock.js';
 import { tickCivArmory } from '../economy/civArmory.js';
 import { tickCivCommanders } from '../ai/civCommanders.js';
 import { tickCivTransitCommutes } from '../../transport/spline/civTransitBridge.js';
-import { rebuildCivTerritory } from './civTerritory.js';
+import { ensureCivTerritory } from './civTerritory.js';
+import { updateCivLos } from './civLos.js';
+import { tickCivAttackAlerts } from '../combat/civAttackAlerts.js';
+import { tickBarterPrices } from '../economy/civStorage.js';
 import { tickCivCombat } from '../combat/civCombat.js';
 import { tickCivNaval } from '../combat/civNaval.js';
 import { tickCivAirMissile } from '../combat/civAirMissile.js';
@@ -62,9 +65,7 @@ function ensureSpatialHash(state) {
 export function tickCivRts(state, dtSec = 1 / 60) {
   if (!isCivRtsMode(state)) return;
 
-  if (!state.civTerritory || state.civTerritoryDirty || state.tick % 60 === 0) {
-    rebuildCivTerritory(state);
-  }
+  ensureCivTerritory(state);
 
   const hash = ensureSpatialHash(state);
 
@@ -94,6 +95,7 @@ export function tickCivRts(state, dtSec = 1 / 60) {
   applyLocalSeparationPass(state);
   rebuildCivSpatialHash(hash, state.civUnits || []);
   tickCivCombat(state, hash);
+  tickCivAttackAlerts(state);
   tickBattleLab(state);
   tickCivNaval(state);
   tickCivAirMissile(state);
@@ -101,6 +103,9 @@ export function tickCivRts(state, dtSec = 1 / 60) {
   tickCivDiplomacy(state);
   tickCivRivalAi(state);
   tickCivWonders(state, dtSec);
+  tickBarterPrices(state);
+  tickCivAutoQueue(state);
+  if (state.settings?.fogOfWar) updateCivLos(state);
   evaluateCivVictory(state);
   releaseCivPathBudget(state);
 }
@@ -120,5 +125,20 @@ function advanceCampaignAges(state) {
     if (!advanceCivEra(state, f.id, { free: true }).ok) continue;
     state.civTerritoryDirty = true;
     if (player) advanceCampaignCalendar(state, f.eraIndex);
+  }
+}
+
+/**
+ * Re-queue a building's auto-queued unit type when its training queue empties.
+ * Zero allocations when no building uses `autoQueueTypeId`.
+ */
+function tickCivAutoQueue(state) {
+  const buildings = state.civBuildings;
+  if (!Array.isArray(buildings)) return;
+  for (let i = 0; i < buildings.length; i++) {
+    const b = buildings[i];
+    if (!b || !b.autoQueueTypeId || !b.completed || (b.hp !== undefined && b.hp <= 0)) continue;
+    if (Array.isArray(b.trainQueue) && b.trainQueue.length > 0) continue;
+    trainCivUnit(state, b.id, b.autoQueueTypeId);
   }
 }

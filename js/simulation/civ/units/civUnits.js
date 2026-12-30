@@ -24,6 +24,7 @@ import {
 } from '../../../config/civ/civRtsEras.js';
 import { getDayHour, isNightHour } from '../../world/dayCycle.js';
 import { findCivUnitPath, invalidateCivPathCache, deterministicCivPaths, blockedTileAhead } from './civPathfinder.js';
+import { rebuildBuildingIndex } from './civBuildingIndex.js';
 import { findConstructionJob, isGatedJobOpen, nearestJobReach, canAdvanceCivBuilding } from '../economy/campaignBuilders.js';
 import { getSplineRoadSpeedMultiplier, getGatehouseTransitEffect, hasSplineBridgeAt } from '../../transport/spline/splineNet.js';
 import { isLandFootDry } from './civSteering.js';
@@ -57,7 +58,138 @@ export const UNIT_ACTIONS = Object.freeze([
   'dead',
 ]);
 
-export const UNIT_STANCES = Object.freeze(['aggressive', 'defensive', 'stand_ground']);
+export const UNIT_STANCES = Object.freeze(['aggressive', 'defensive', 'stand_ground', 'passive', 'violent']);
+
+/**
+ * Declarative stance rules matrix inspired by 0 A.D. `g_Stances` (UnitAI.js:80-170).
+ * Separates targeting policy from movement response cleanly with zero branching overhead.
+ */
+export const STANCE_RULES = Object.freeze({
+  violent: Object.freeze({
+    targetVisibleEnemies: true,
+    targetAttackersAlways: true,
+    retaliate: true,
+    fleeOnHit: false,
+    chase: true,
+    chaseBeyondLeash: true,
+    holdGround: false,
+    standGround: false,
+  }),
+  aggressive: Object.freeze({
+    targetVisibleEnemies: true,
+    targetAttackersAlways: false,
+    retaliate: true,
+    fleeOnHit: false,
+    chase: true,
+    chaseBeyondLeash: false,
+    holdGround: false,
+    standGround: false,
+  }),
+  defensive: Object.freeze({
+    targetVisibleEnemies: true,
+    targetAttackersAlways: false,
+    retaliate: true,
+    fleeOnHit: false,
+    chase: false,
+    chaseBeyondLeash: false,
+    holdGround: true,
+    standGround: false,
+  }),
+  passive: Object.freeze({
+    targetVisibleEnemies: false,
+    targetAttackersAlways: false,
+    retaliate: false,
+    fleeOnHit: true,
+    chase: false,
+    chaseBeyondLeash: false,
+    holdGround: false,
+    standGround: false,
+  }),
+  stand_ground: Object.freeze({
+    targetVisibleEnemies: true,
+    targetAttackersAlways: false,
+    retaliate: true,
+    fleeOnHit: false,
+    chase: false,
+    chaseBeyondLeash: false,
+    holdGround: false,
+    standGround: true,
+  }),
+});
+
+export const GARRISON_DEFAULT_CAPACITY = 8;
+export const GARRISON_EJECT_HP_RATIO = 0.2;
+export const GARRISON_HEAL_PER_SECOND = 4;
+
+/** Increment a faction's monotonic `techVersion` whenever `unlockedTechs` changes. */
+export function bumpFactionTechVersion(faction) {
+  if (!faction || typeof faction !== 'object') return 0;
+  const next = ((faction.techVersion | 0) + 1);
+  faction.techVersion = next;
+  return next;
+}
+
+/** Return the declarative stance rule object (defaults to `aggressive`). */
+export function getStanceRules(stance) {
+  return STANCE_RULES[stance] || STANCE_RULES.aggressive;
+}
+
+/** Return true if `building` can accept `unit` as a garrisoned unit (0 A.D. GarrisonHolder eject-HP gate). */
+export function canGarrisonInBuilding(state, unit, building) {
+  if (!unit || !building || unit.action === 'dead' || (Number(unit.hp) || 0) <= 0) return false;
+  if (!building.completed || (Number(building.hp) || 0) <= 0) return false;
+  if (unit.factionId !== building.factionId) return false;
+  if (unit.insideBuildingId != null || unit.embarkedIn != null || unit.action === 'riding') return false;
+  const maxHp = Number(building.maxHp) || 1;
+  if ((Number(building.hp) || 0) <= maxHp * GARRISON_EJECT_HP_RATIO) return false;
+  const bDef = CIV_BUILDING_BY_ID[building.typeId];
+  const cap = Number.isFinite(building.garrisonCapacity)
+    ? building.garrisonCapacity
+    : (Number.isFinite(bDef?.garrisonCapacity) ? bDef.garrisonCapacity : GARRISON_DEFAULT_CAPACITY);
+  const count = Array.isArray(building.garrisonIds) ? building.garrisonIds.length : 0;
+  return cap > 0 && count < cap;
+}
+
+/** Garrison a unit inside a friendly building (capacity + low-HP gate checked). */
+export function garrisonUnit(state, unit, building) {
+  if (!canGarrisonInBuilding(state, unit, building)) return false;
+  if (!Array.isArray(building.garrisonIds)) building.garrisonIds = [];
+  if (!building.garrisonIds.includes(unit.id)) building.garrisonIds.push(unit.id);
+  unit.insideBuildingId = building.id;
+  unit.action = 'idle';
+  unit.vx = 0;
+  unit.vy = 0;
+  unit.targetX = null;
+  unit.targetY = null;
+  unit.waypoints = null;
+  unit.waypointIdx = 0;
+  unit.x = (Number(building.x) || 0) + (Number(building.w) || 1) * 0.5;
+  unit.y = (Number(building.y) || 0) + (Number(building.h) || 1) * 0.5;
+  return true;
+}
+
+/** Eject all garrisoned units from `building` around its perimeter. */
+export function ungarrisonBuilding(state, building) {
+  if (!building || !Array.isArray(building.garrisonIds) || building.garrisonIds.length === 0) return 0;
+  const bx = (Number(building.x) || 0) + (Number(building.w) || 1) * 0.5;
+  const by = (Number(building.y) || 0) + (Number(building.h) || 1) * 0.5;
+  const outR = Math.max(Number(building.w) || 1, Number(building.h) || 1) * 0.5 + 0.75;
+  const ids = building.garrisonIds;
+  let ejected = 0;
+  for (let i = 0; i < ids.length; i++) {
+    const u = getCivUnit(state, ids[i]);
+    if (!u || u.action === 'dead') continue;
+    const ang = (i / Math.max(1, ids.length)) * Math.PI * 2;
+    u.insideBuildingId = null;
+    u.x = bx + Math.cos(ang) * outR;
+    u.y = by + Math.sin(ang) * outR;
+    u.action = 'idle';
+    snapLandUnitToLand(state, u);
+    ejected++;
+  }
+  ids.length = 0;
+  return ejected;
+}
 
 export const UNIT_FORMATIONS = Object.freeze(['line', 'wedge', 'box', 'scattered']);
 
@@ -264,6 +396,7 @@ export function snapLandUnitToLand(state, u) {
         u.vx = 0;
         u.vy = 0;
         u.waypoints = [];
+        u.waypointIdx = 0;
         if (u.action === 'walk') u.action = 'idle';
         return true;
       }
@@ -272,7 +405,7 @@ export function snapLandUnitToLand(state, u) {
   return false;
 }
 
-function applyOrderToUnit(state, unit, order) {
+function applyOrderToUnit(state, unit, order, skipPath = false) {
   if (!unit || !order || typeof order.type !== 'string') return;
 
   if (unit.insideBuildingId != null && order.type !== 'return_home') {
@@ -462,6 +595,36 @@ function applyOrderToUnit(state, unit, order) {
       unit.playerOrdered = true;
       break;
     }
+    case 'garrison': {
+      const b = order.buildingId != null ? getCivBuilding(state, order.buildingId) : null;
+      unit.targetUnitId = null;
+      unit.targetResourceId = null;
+      unit.targetDeerId = null;
+      if (!b || !b.completed || (Number(b.hp) || 0) <= 0 || b.factionId !== unit.factionId) {
+        unit.targetBuildingId = null;
+        unit.garrisonTargetId = null;
+        unit.action = 'idle';
+        unit.playerOrdered = false;
+        break;
+      }
+      const cx = (Number(b.x) || 0) + (Number(b.w) || 1) * 0.5;
+      const cy = (Number(b.y) || 0) + (Number(b.h) || 1) * 0.5;
+      const nearRange = Math.max(Number(b.w) || 1, Number(b.h) || 1) * 0.5 + 2.2;
+      if (Math.hypot(unit.x - cx, unit.y - cy) <= nearRange && canGarrisonInBuilding(state, unit, b)) {
+        garrisonUnit(state, unit, b);
+        unit.garrisonTargetId = null;
+        unit.targetBuildingId = null;
+        unit.playerOrdered = true;
+      } else {
+        unit.targetBuildingId = b.id;
+        unit.garrisonTargetId = b.id;
+        unit.targetX = cx;
+        unit.targetY = cy;
+        unit.action = 'walk';
+        unit.playerOrdered = true;
+      }
+      break;
+    }
     case 'stop':
     default: {
       unit.action = 'idle';
@@ -470,6 +633,7 @@ function applyOrderToUnit(state, unit, order) {
       unit.targetX = null;
       unit.targetY = null;
       unit.waypoints = null;
+      unit.waypointIdx = 0;
       unit.targetUnitId = null;
       unit.targetBuildingId = null;
       unit.targetResourceId = null;
@@ -481,7 +645,7 @@ function applyOrderToUnit(state, unit, order) {
 
   delete unit.pathPending;
   delete unit.replanTile;
-  if (unit.action === 'walk' && Number.isFinite(unit.targetX) && Number.isFinite(unit.targetY)) {
+  if (!skipPath && unit.action === 'walk' && Number.isFinite(unit.targetX) && Number.isFinite(unit.targetY)) {
     planPath(state, unit);
   }
 }
@@ -504,9 +668,11 @@ function planPath(state, u) {
   if (path.deferred && deterministicCivPaths(state) && !state.civFactions.some((f) => f.battleLab)) {
     u.pathPending = true;
     u.waypoints = null;
+    u.waypointIdx = 0;
   } else {
     delete u.pathPending;
     u.waypoints = path;
+    u.waypointIdx = 0;
   }
 }
 
@@ -774,6 +940,7 @@ export function spawnCivUnit(state, { factionId, typeId, x, y, homeBuildingId = 
     postY: Number.isFinite(y) ? y : 0,
     supplied: true,
     orderQueue: [],
+    waypointIdx: 0,
     playerOrdered: false,
     equipment: (unarmed || withEquipment) ? { weapon: null, clothes: null, armor: null, tool: null, basket: null } : null,
     unarmed: Boolean(unarmed),
@@ -1062,6 +1229,7 @@ export function trainCivUnit(state, buildingId, typeId) {
     recruit.treeTileX = null;
     recruit.treeTileY = null;
     recruit.waypoints = null;
+    recruit.waypointIdx = 0;
     recruit.playerOrdered = false;
     recruit.forceMove = false;
   }
@@ -1253,17 +1421,112 @@ export function issueUnitOrder(state, unitIds, order) {
     }
   }
 
+  // Class-sorted closest-slot assignment (0 A.D. Formation.js:730-897)
+  // Front tier: melee/cavalry/armor; mid tier: ranged/archer/siege; back tier: civilian/support.
+  let assignedOffsets = null;
+  let sharedWaypoints = null;
+  if (useFormation) {
+    const n = validUnits.length;
+    const slots = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const off = computeFormationOffset(formation, i, n, heading);
+      slots[i] = { dx: off.dx, dy: off.dy, fwd: off.dx * Math.cos(heading) + off.dy * Math.sin(heading), used: false };
+    }
+    // Sort slots front-to-back so heavier/melee units take front rows.
+    slots.sort((a, b) => b.fwd - a.fwd);
+    assignedOffsets = new Array(n);
+
+    if (n <= 64) {
+      const unitTier = (u) => {
+        const d = CIV_UNIT_BY_ID[u.typeId];
+        const r = u.role || d?.role || '';
+        if (r === 'civilian' || u.typeId === 'shaman' || u.typeId === 'monk' || u.typeId === 'general' || u.typeId === 'chieftain' || u.typeId === 'supply_wagon') return 2;
+        if (r === 'ranged' || r === 'siege' || d?.unitClass === 'ranged' || (Number(d?.range) || 0) >= 2.5) return 1;
+        return 0;
+      };
+      const indices = new Array(n);
+      for (let i = 0; i < n; i++) indices[i] = i;
+      indices.sort((ia, ib) => {
+        const ta = unitTier(validUnits[ia]);
+        const tb = unitTier(validUnits[ib]);
+        if (ta !== tb) return ta - tb;
+        return (Number(validUnits[ia].id) || 0) - (Number(validUnits[ib].id) || 0);
+      });
+      // Partition slots sequentially per tier, then pick closest unused slot (no crossing paths).
+      let slotCursor = 0;
+      let startIdx = 0;
+      while (startIdx < n) {
+        const tier = unitTier(validUnits[indices[startIdx]]);
+        let endIdx = startIdx + 1;
+        while (endIdx < n && unitTier(validUnits[indices[endIdx]]) === tier) endIdx++;
+        const sliceStart = slotCursor;
+        const sliceEnd = Math.min(n, slotCursor + (endIdx - startIdx));
+        for (let k = startIdx; k < endIdx; k++) {
+          const ui = indices[k];
+          const u = validUnits[ui];
+          let bestS = -1;
+          let bestD2 = Infinity;
+          for (let s = sliceStart; s < sliceEnd; s++) {
+            if (slots[s].used) continue;
+            const wx = orderX + slots[s].dx;
+            const wy = orderY + slots[s].dy;
+            const ddx = wx - u.x;
+            const ddy = wy - u.y;
+            const d2 = ddx * ddx + ddy * ddy;
+            if (d2 < bestD2) { bestD2 = d2; bestS = s; }
+          }
+          if (bestS >= 0) {
+            slots[bestS].used = true;
+            assignedOffsets[ui] = slots[bestS];
+          } else {
+            assignedOffsets[ui] = slots[ui];
+          }
+        }
+        slotCursor = sliceEnd;
+        startIdx = endIdx;
+      }
+    } else {
+      for (let i = 0; i < n; i++) assignedOffsets[i] = slots[i];
+    }
+
+    // Shared group pathing: compute 1 leader path for the whole squad when >= 3 same-domain units move far.
+    if (n >= 3 && !order.queue) {
+      let sumX = 0, sumY = 0;
+      const dom0 = getUnitDomain(validUnits[0]);
+      let sameDom = dom0 !== 'air';
+      for (let i = 0; i < n; i++) {
+        sumX += validUnits[i].x;
+        sumY += validUnits[i].y;
+        if (sameDom && getUnitDomain(validUnits[i]) !== dom0) sameDom = false;
+      }
+      if (sameDom) {
+        const gcx = sumX / n;
+        const gcy = sumY / n;
+        if (Math.hypot(orderX - gcx, orderY - gcy) > 3.0) {
+          const groupPath = findCivUnitPath(state, gcx, gcy, orderX, orderY, {
+            domain: dom0,
+            factionId: validUnits[0].factionId,
+            snapToReachable: true,
+          });
+          if (Array.isArray(groupPath) && groupPath.length > 0 && !groupPath.deferred) {
+            sharedWaypoints = groupPath;
+          }
+        }
+      }
+    }
+  }
+
   for (let i = 0; i < validUnits.length; i++) {
     const unit = validUnits[i];
     if (!Array.isArray(unit.orderQueue)) unit.orderQueue = [];
 
     let unitOrder = order;
-    if (useFormation) {
-      const { dx, dy } = computeFormationOffset(formation, i, validUnits.length, heading);
+    if (useFormation && assignedOffsets[i]) {
+      const off = assignedOffsets[i];
       unitOrder = {
         ...order,
-        x: orderX + dx,
-        y: orderY + dy,
+        x: orderX + off.dx,
+        y: orderY + off.dy,
       };
     }
 
@@ -1272,7 +1535,13 @@ export function issueUnitOrder(state, unitIds, order) {
       unit.playerOrdered = true;
     } else {
       unit.orderQueue.length = 0;
-      applyOrderToUnit(state, unit, unitOrder);
+      applyOrderToUnit(state, unit, unitOrder, Boolean(sharedWaypoints));
+      if (sharedWaypoints && (unit.action === 'walk' || unit.action === 'attack')) {
+        // Assign shared immutable waypoint array with per-unit cursor (zero waypoint cloning!).
+        unit.waypoints = sharedWaypoints;
+        unit.waypointIdx = 0;
+        delete unit.pathPending;
+      }
     }
   }
   return validUnits.length;
@@ -1753,6 +2022,7 @@ function assignTradeCartRoute(state, u) {
   u.targetX = center.x;
   u.targetY = center.y;
   u.waypoints = null;
+  u.waypointIdx = 0;
   u.action = 'walk';
   u.playerOrdered = false;
 }
@@ -2010,6 +2280,7 @@ function applyFactionScience(ctx, f) {
       if (!Array.isArray(f.unlockedTechs)) f.unlockedTechs = [];
       if (!f.unlockedTechs.includes(completedId)) {
         f.unlockedTechs.push(completedId);
+        bumpFactionTechVersion(f);
       }
       const techDef = timed ? campaignTechById.get(completedId) : lookupById(CIV_TECH_BY_ID, completedId);
       pushFloatingEvent(ctx.state, {
@@ -2130,16 +2401,22 @@ function wakeUp(state, u) {
 
 /** Request an A* path when the unit has none and its target is far. */
 function requestPathIfFar(state, u) {
-  if (u.pathPending || ((!Array.isArray(u.waypoints) || u.waypoints.length === 0) && Math.hypot(u.targetX - u.x, u.targetY - u.y) > 3)) {
+  const wpIdx = u.waypointIdx || 0;
+  const hasWp = Array.isArray(u.waypoints) && wpIdx < u.waypoints.length;
+  if (u.pathPending || (!hasWp && Math.hypot(u.targetX - u.x, u.targetY - u.y) > 3)) {
     planPath(state, u);
   }
 }
 
 /** Re-plan when the next leg of a held path has become impassable (once per offending tile). */
-function replanIfBlocked(state, u) {
-  const wp = u.waypoints?.[0];
+function replanIfBlocked(ctx, u) {
+  const { state } = ctx;
+  const wps = u.waypoints;
+  const wpIdx = u.waypointIdx || 0;
+  const wp = Array.isArray(wps) && wpIdx < wps.length ? wps[wpIdx] : null;
   if (!wp) return;
-  const tile = blockedTileAhead(state, u, wp.x, wp.y, u.targetX, u.targetY, getUnitDomain(u));
+  const bIndex = ctx.buildingIndex || (ctx.buildingIndex = (Array.isArray(state.civBuildings) && state.civBuildings.length > 0 ? rebuildBuildingIndex(state) : null));
+  const tile = blockedTileAhead(state, u, wp.x, wp.y, u.targetX, u.targetY, getUnitDomain(u), bIndex);
   if (tile >= 0 && tile !== u.replanTile) {
     u.replanTile = tile;
     planPath(state, u);
@@ -2193,6 +2470,7 @@ function completeTradeLeg(ctx, u, uDef) {
     u.targetX = nextCenter.x;
     u.targetY = nextCenter.y;
     u.waypoints = null;
+    u.waypointIdx = 0;
     u.action = 'walk';
     u.playerOrdered = false;
   } else {
@@ -2216,6 +2494,16 @@ function arriveAtBuilding(ctx, u, uDef) {
     (tb.id === u.tradeRoute.toId || tb.id === u.tradeRoute.fromId)
   ) {
     completeTradeLeg(ctx, u, uDef);
+    return;
+  }
+
+  if (u.garrisonTargetId != null && tb && tb.id === u.garrisonTargetId) {
+    u.garrisonTargetId = null;
+    u.targetBuildingId = null;
+    if (!garrisonUnit(state, u, tb)) {
+      u.action = 'idle';
+      u.playerOrdered = false;
+    }
     return;
   }
 
@@ -2337,7 +2625,7 @@ function moveUnit(ctx, u) {
   const speed = (Number(uDef?.speed) || 0.14) * getMults(ctx, u.factionId).moveSpeedMult * roadSpeedMult * gateEffect.speedMult * extraMoveMult;
 
   requestPathIfFar(state, u);
-  replanIfBlocked(state, u);
+  replanIfBlocked(ctx, u);
   // Wait for a deferred search instead of walking straight at whatever lies between.
   // Enlisting recruits (`enlist`) and gear-seekers (`equip`) share 'walk' movement semantics,
   // so they must not be treated as non-walking while `moveUnit` was entered for them.
@@ -2347,14 +2635,15 @@ function moveUnit(ctx, u) {
   let stepX = u.targetX;
   let stepY = u.targetY;
   let usingWaypoint = false;
-  if (Array.isArray(u.waypoints) && u.waypoints.length > 0) {
-    const wp = u.waypoints[0];
+  let wpIdx = u.waypointIdx || 0;
+  if (Array.isArray(u.waypoints) && wpIdx < u.waypoints.length) {
+    const wp = u.waypoints[wpIdx];
     if (wp && Number.isFinite(wp.x) && Number.isFinite(wp.y)) {
       stepX = wp.x;
       stepY = wp.y;
       usingWaypoint = true;
     } else {
-      u.waypoints.shift();
+      u.waypointIdx = wpIdx + 1;
     }
   }
 
@@ -2378,11 +2667,17 @@ function moveUnit(ctx, u) {
     u.x = stepX;
     u.y = stepY;
     if (usingWaypoint) {
-      u.waypoints.shift();
-      if (u.waypoints.length > 0) {
+      const nextIdx = (u.waypointIdx || 0) + 1;
+      if (nextIdx < u.waypoints.length) {
+        u.waypointIdx = nextIdx;
         return;
       }
       u.waypoints = null;
+      u.waypointIdx = 0;
+      if (Number.isFinite(u.targetX) && Number.isFinite(u.targetY) &&
+          Math.hypot(u.targetX - u.x, u.targetY - u.y) > 0.25) {
+        return;
+      }
     }
     arriveAtTarget(ctx, u, uDef);
   } else {
@@ -2508,6 +2803,7 @@ export function tickCivUnits(state) {
     scienceByFaction: new Map(),
     computeByFaction: new Map(),
     hasExpiredDead: false,
+    buildingIndex: null,
   };
 
   // 1. Building training queues and science generation, then Scholar specialists.

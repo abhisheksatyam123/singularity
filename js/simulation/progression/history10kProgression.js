@@ -243,6 +243,7 @@ export function researchHistoryTech(state, techId) {
 
   // 6. Unlock technology
   h10.unlockedTechs.push(tech.id);
+  h10.techVersion = ((h10.techVersion | 0) + 1);
 
   // 7. Advance epoch & historical year if entering a new era
   const currentEra = getEraByIdOrYear(h10);
@@ -332,6 +333,7 @@ export function recordCampaignDiscovery(state, techId) {
   }
 
   h10.unlockedTechs.push(tech.id);
+  h10.techVersion = ((h10.techVersion | 0) + 1);
 
   if (tech.id === 'singularity_core_synthesis') {
     h10.singularitySynthesized = true;

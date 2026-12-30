@@ -13,6 +13,11 @@ import { CIV_SKILLS } from '../../../config/civ/civSkills.js';
 import { CIV_UNIT_BY_ID } from '../../../config/civ/civUnits.js';
 import { getFactionTechGateMods } from '../progression/techGates.js';
 import { queryUnitsInRadius } from '../units/civSpatialHash.js';
+import { BUILDING_CELL_SIZE } from '../units/civBuildingIndex.js';
+
+const SKILL_AURA_INTERVAL_TICKS = 4;
+const skillQueryBuf = [];
+const healedSetScratch = new Set();
 
 export const SKILL_TICKS_PER_SEC = 20;
 const OUT_OF_COMBAT_TICKS = 5 * SKILL_TICKS_PER_SEC; // 5s without taking damage
@@ -225,12 +230,16 @@ function buildFactionSkillCache(faction, count, lastId) {
   };
 }
 
-/** Return per-faction skill cache keyed by unlockedTechs count (+ last id). */
+/** Return per-faction skill cache keyed by monotonic `techVersion` (fallback: unlockedTechs count + last id). */
 export function getFactionSkillCache(faction) {
   if (!faction || typeof faction !== 'object') return EMPTY_CACHE;
   const arr = faction.unlockedTechs;
   const len = Array.isArray(arr) ? arr.length : (arr instanceof Set ? arr.size : 0);
   if (len === 0) return EMPTY_CACHE;
+
+  const hasVer = Number.isInteger(faction.techVersion);
+  const prev = skillCacheByFaction.get(faction);
+  if (hasVer && prev && prev.techVersion === faction.techVersion && prev.count === len) return prev;
 
   let lastId = null;
   if (Array.isArray(arr)) {
@@ -239,10 +248,10 @@ export function getFactionSkillCache(faction) {
     for (const v of arr) lastId = v;
   }
 
-  const prev = skillCacheByFaction.get(faction);
-  if (prev && prev.count === len && prev.lastId === lastId) return prev;
+  if (!hasVer && prev && prev.count === len && prev.lastId === lastId) return prev;
 
   const built = buildFactionSkillCache(faction, len, lastId);
+  built.techVersion = hasVer ? faction.techVersion : null;
   skillCacheByFaction.set(faction, built);
   return built;
 }
@@ -293,10 +302,36 @@ export function initCombatSkillContext(ctx) {
   ctx.anySkillRegenOrHp = anyRegenOrHp;
   ctx.skillSystemOn = anySkill || anyGate;
 
-  // Allocate aura maps ONLY when at least one faction actually knows an aura skill.
-  ctx.skillCommandAura = anyAura ? new Map() : null;     // unitId -> { atkMult, dmgTakenMult }
-  ctx.skillSupplyAura = anyAura ? new Set() : null;      // unitId (supplied + 1.1x reload)
-  ctx.skillGpsAura = anyAura ? new Map() : null;         // unitId -> { rangeBonus, accuracyMult }
+  // Reuse non-enumerable pooled aura maps on `state` (zero alloc per tick).
+  if (anyAura) {
+    let store = state._civSkillAuraStore;
+    if (!store) {
+      store = {
+        command: new Map(),
+        supply: new Set(),
+        gps: new Map(),
+        cmdPool: [],
+        gpsPool: [],
+        hydrated: false,
+        lastUnitCount: -1,
+      };
+      Object.defineProperty(state, '_civSkillAuraStore', {
+        value: store,
+        writable: true,
+        configurable: true,
+        enumerable: false,
+      });
+    }
+    ctx.skillAuraStore = store;
+    ctx.skillCommandAura = store.command;
+    ctx.skillSupplyAura = store.supply;
+    ctx.skillGpsAura = store.gps;
+  } else {
+    ctx.skillAuraStore = null;
+    ctx.skillCommandAura = null;
+    ctx.skillSupplyAura = null;
+    ctx.skillGpsAura = null;
+  }
 
   // Reusable scratch object for resolveCombatAttack / calculateAttackDamage (zero alloc per unit)
   ctx.skillAtkScratch = {
@@ -319,16 +354,51 @@ export function initCombatSkillContext(ctx) {
   };
 }
 
-function unitIsNearDefensiveBuilding(state, unit) {
+function unitIsNearDefensiveBuilding(state, unit, bIndex = null) {
   const blds = state.civBuildings;
-  if (!blds) return false;
-  for (let i = 0; i < blds.length; i++) {
-    const b = blds[i];
-    if (!b || b.factionId !== unit.factionId || !b.completed || (Number(b.hp) || 0) <= 0) continue;
+  if (!blds || blds.length === 0) return false;
+  const ux = unit.x;
+  const uy = unit.y;
+  const fid = unit.factionId;
+  const r2 = GARRISON_NEAR_RADIUS * GARRISON_NEAR_RADIUS;
+
+  if (!bIndex || blds.length <= 8) {
+    for (let i = 0; i < blds.length; i++) {
+      const b = blds[i];
+      if (!b || b.factionId !== fid || !b.completed || (Number(b.hp) || 0) <= 0) continue;
+      if (!DEFENSIVE_BUILDINGS.has(b.typeId)) continue;
+      const dx = ux - ((Number(b.x) || 0) + (Number(b.w) || 2) * 0.5);
+      const dy = uy - ((Number(b.y) || 0) + (Number(b.h) || 2) * 0.5);
+      if (dx * dx + dy * dy <= r2) return true;
+    }
+    return false;
+  }
+
+  const { buildings, far, items, start, left, top, width, height } = bIndex;
+  for (let i = 0; i < far.length; i++) {
+    const b = buildings[far[i]];
+    if (!b || b.factionId !== fid || !b.completed || (Number(b.hp) || 0) <= 0) continue;
     if (!DEFENSIVE_BUILDINGS.has(b.typeId)) continue;
-    const cx = (Number(b.x) || 0) + (Number(b.w) || 2) * 0.5;
-    const cy = (Number(b.y) || 0) + (Number(b.h) || 2) * 0.5;
-    if (Math.hypot(unit.x - cx, unit.y - cy) <= GARRISON_NEAR_RADIUS) return true;
+    const dx = ux - ((Number(b.x) || 0) + (Number(b.w) || 2) * 0.5);
+    const dy = uy - ((Number(b.y) || 0) + (Number(b.h) || 2) * 0.5);
+    if (dx * dx + dy * dy <= r2) return true;
+  }
+  const x0 = Math.max(0, Math.floor((ux - GARRISON_NEAR_RADIUS) / BUILDING_CELL_SIZE) - left);
+  const x1 = Math.min(width - 1, Math.floor((ux + GARRISON_NEAR_RADIUS) / BUILDING_CELL_SIZE) - left);
+  const y0 = Math.max(0, Math.floor((uy - GARRISON_NEAR_RADIUS) / BUILDING_CELL_SIZE) - top);
+  const y1 = Math.min(height - 1, Math.floor((uy + GARRISON_NEAR_RADIUS) / BUILDING_CELL_SIZE) - top);
+  for (let cx = x0; cx <= x1; cx++) {
+    for (let cy = y0; cy <= y1; cy++) {
+      const c = cx * height + cy;
+      for (let j = start[c], end = start[c + 1]; j < end; j++) {
+        const b = buildings[items[j]];
+        if (!b || b.factionId !== fid || !b.completed || (Number(b.hp) || 0) <= 0) continue;
+        if (!DEFENSIVE_BUILDINGS.has(b.typeId)) continue;
+        const dx = ux - ((Number(b.x) || 0) + (Number(b.w) || 2) * 0.5);
+        const dy = uy - ((Number(b.y) || 0) + (Number(b.h) || 2) * 0.5);
+        if (dx * dx + dy * dy <= r2) return true;
+      }
+    }
   }
   return false;
 }
@@ -345,6 +415,7 @@ function unitIsNearFriendlyArmor(activeHash, unit) {
       const d = CIV_UNIT_BY_ID[other.typeId];
       return Boolean(d && d.role === 'armor');
     },
+    skillQueryBuf,
   );
   return near.length > 0;
 }
@@ -352,11 +423,28 @@ function unitIsNearFriendlyArmor(activeHash, unit) {
 /** Collect tech-gated skill auras (command banner, monastic healing, supply train, GPS fire control). */
 export function collectAndApplySkillAuras(ctx) {
   if (!ctx.anySkillAura) return;
-  const { state, activeHash, factionById, skillCommandAura, skillSupplyAura, skillGpsAura } = ctx;
+  const { state, activeHash, factionById, skillAuraStore, skillCommandAura, skillSupplyAura, skillGpsAura } = ctx;
   const units = state.civUnits;
-  if (!units || !activeHash) return;
+  if (!units || !activeHash || !skillAuraStore) return;
 
-  let healedSet = null;
+  const nowTick = Number.isFinite(state.tick) ? (state.tick | 0) : 0;
+  // Deterministic cadence keyed directly to simulation tick (no unsaved phase drift across reload).
+  const refreshBuffs =
+    (nowTick % SKILL_AURA_INTERVAL_TICKS === 0) ||
+    !skillAuraStore.hydrated ||
+    skillAuraStore.lastUnitCount !== units.length;
+
+  if (refreshBuffs) {
+    skillAuraStore.hydrated = true;
+    skillAuraStore.lastUnitCount = units.length;
+    for (const v of skillCommandAura.values()) skillAuraStore.cmdPool.push(v);
+    skillCommandAura.clear();
+    skillSupplyAura.clear();
+    for (const v of skillGpsAura.values()) skillAuraStore.gpsPool.push(v);
+    skillGpsAura.clear();
+  }
+
+  healedSetScratch.clear();
 
   for (let i = 0; i < units.length; i++) {
     const u = units[i];
@@ -372,10 +460,30 @@ export function collectAndApplySkillAuras(ctx) {
       const e = s.effects || {};
       const radius = Number(e.auraRadius) || 4.5;
 
+      if (s.id === 'skl_monastic_healing') {
+        const healPerTick = (Number(e.healPerSec) || 3) / SKILL_TICKS_PER_SEC;
+        const injured = queryUnitsInRadius(
+          activeHash, u.x, u.y, radius,
+          (o) => o && o.id !== u.id && o.factionId === u.factionId && o.action !== 'dead' &&
+            o.insideBuildingId == null && (Number(o.maxHp) || 0) > 0 && (Number(o.hp) || 0) < Number(o.maxHp),
+          skillQueryBuf,
+        );
+        for (let j = 0; j < injured.length; j++) {
+          const p = injured[j];
+          if (healedSetScratch.has(p.id)) continue;
+          healedSetScratch.add(p.id);
+          p.hp = Math.min(Number(p.maxHp), (Number(p.hp) || 0) + healPerTick);
+        }
+        continue;
+      }
+
+      if (!refreshBuffs) continue;
+
       if (s.id === 'skl_command_banner') {
         const allies = queryUnitsInRadius(
           activeHash, u.x, u.y, radius,
           (o) => o && o.factionId === u.factionId && o.action !== 'dead' && o.insideBuildingId == null,
+          skillQueryBuf,
         );
         const atkM = Number(e.allyAttackMult) || 1.15;
         const dmgM = Number(e.allyDamageTakenMult) || 0.75;
@@ -383,30 +491,20 @@ export function collectAndApplySkillAuras(ctx) {
           const aid = allies[j].id;
           const prev = skillCommandAura.get(aid);
           if (!prev) {
-            skillCommandAura.set(aid, { atkMult: atkM, dmgTakenMult: dmgM });
+            const entry = skillAuraStore.cmdPool.pop() || { atkMult: 1, dmgTakenMult: 1 };
+            entry.atkMult = atkM;
+            entry.dmgTakenMult = dmgM;
+            skillCommandAura.set(aid, entry);
           } else {
             if (atkM > prev.atkMult) prev.atkMult = atkM;
             if (dmgM < prev.dmgTakenMult) prev.dmgTakenMult = dmgM;
           }
         }
-      } else if (s.id === 'skl_monastic_healing') {
-        if (!healedSet) healedSet = new Set();
-        const healPerTick = (Number(e.healPerSec) || 3) / SKILL_TICKS_PER_SEC;
-        const injured = queryUnitsInRadius(
-          activeHash, u.x, u.y, radius,
-          (o) => o && o.id !== u.id && o.factionId === u.factionId && o.action !== 'dead' &&
-            o.insideBuildingId == null && (Number(o.maxHp) || 0) > 0 && (Number(o.hp) || 0) < Number(o.maxHp),
-        );
-        for (let j = 0; j < injured.length; j++) {
-          const p = injured[j];
-          if (healedSet.has(p.id)) continue;
-          healedSet.add(p.id);
-          p.hp = Math.min(Number(p.maxHp), (Number(p.hp) || 0) + healPerTick);
-        }
       } else if (s.id === 'skl_supply_train_aura') {
         const allies = queryUnitsInRadius(
           activeHash, u.x, u.y, radius,
           (o) => o && o.factionId === u.factionId && o.action !== 'dead' && o.insideBuildingId == null,
+          skillQueryBuf,
         );
         for (let j = 0; j < allies.length; j++) {
           const a = allies[j];
@@ -416,11 +514,17 @@ export function collectAndApplySkillAuras(ctx) {
       } else if (s.id === 'skl_gps_fire_control') {
         const rangeBonus = Number(e.rangeBonus) || 1.5;
         const accuracyMult = Number(e.accuracyMult) || 1.35;
-        // Self gets full GPS precision benefit; nearby allies get half range benefit.
-        skillGpsAura.set(u.id, { rangeBonus, accuracyMult });
+        let selfEntry = skillGpsAura.get(u.id);
+        if (!selfEntry) {
+          selfEntry = skillAuraStore.gpsPool.pop() || { rangeBonus: 0, accuracyMult: 1 };
+          skillGpsAura.set(u.id, selfEntry);
+        }
+        selfEntry.rangeBonus = rangeBonus;
+        selfEntry.accuracyMult = accuracyMult;
         const allies = queryUnitsInRadius(
           activeHash, u.x, u.y, radius,
           (o) => o && o.id !== u.id && o.factionId === u.factionId && o.action !== 'dead' && o.insideBuildingId == null,
+          skillQueryBuf,
         );
         const allyRange = rangeBonus * 0.5;
         const allyAcc = 1 + (accuracyMult - 1) * 0.5;
@@ -428,7 +532,10 @@ export function collectAndApplySkillAuras(ctx) {
           const aid = allies[j].id;
           const prev = skillGpsAura.get(aid);
           if (!prev) {
-            skillGpsAura.set(aid, { rangeBonus: allyRange, accuracyMult: allyAcc });
+            const entry = skillAuraStore.gpsPool.pop() || { rangeBonus: 0, accuracyMult: 1 };
+            entry.rangeBonus = allyRange;
+            entry.accuracyMult = allyAcc;
+            skillGpsAura.set(aid, entry);
           } else {
             if (allyRange > prev.rangeBonus) prev.rangeBonus = allyRange;
             if (allyAcc > prev.accuracyMult) prev.accuracyMult = allyAcc;
@@ -501,7 +608,7 @@ export function getUnitSkillRangeBonus(ctx, unit) {
   let bonus = 0;
   const passive = getPassiveProfile(faction, unit.typeId);
   if (passive.rangeBonus > 0) bonus += passive.rangeBonus;
-  if (passive.garrisonRangeBonus > 0 && unitIsNearDefensiveBuilding(ctx.state, unit)) {
+  if (passive.garrisonRangeBonus > 0 && unitIsNearDefensiveBuilding(ctx.state, unit, ctx.buildingIndex)) {
     bonus += passive.garrisonRangeBonus;
   }
 
@@ -579,7 +686,7 @@ export function applyIncomingSkillDefense(ctx, targetUnit, damage) {
 
   const faction = ctx.factionById.get(targetUnit.factionId);
   const passive = getPassiveProfile(faction, targetUnit.typeId);
-  if (passive.garrisonDamageTakenMult < 1 && unitIsNearDefensiveBuilding(ctx.state, targetUnit)) {
+  if (passive.garrisonDamageTakenMult < 1 && unitIsNearDefensiveBuilding(ctx.state, targetUnit, ctx.buildingIndex)) {
     dmg *= passive.garrisonDamageTakenMult;
   }
 
@@ -807,6 +914,7 @@ export function applyPostAttackSkillEffects(ctx, attacker, targetUnit, targetBui
       const nearbyEnemies = queryUnitsInRadius(
         activeHash, attacker.x, attacker.y, 8,
         (o) => o && o.action !== 'dead' && helpers.isHostile(attacker.factionId, o.factionId),
+        skillQueryBuf,
       );
       for (let i = 0; i < nearbyEnemies.length; i++) {
         nearbyEnemies[i].revealedUntilTick = Math.max(Number(nearbyEnemies[i].revealedUntilTick) || 0, nowTick + REVEAL_TICKS);
@@ -823,6 +931,7 @@ export function applyPostAttackSkillEffects(ctx, attacker, targetUnit, targetBui
     const hits = queryUnitsInRadius(
       activeHash, cx, cy, aoeRadius,
       (o) => o && o.action !== 'dead' && o.id !== targetUnit?.id && helpers.isHostile(attacker.factionId, o.factionId),
+      skillQueryBuf,
     );
     for (let i = 0; i < hits.length; i++) {
       helpers.dealUnitDamage(hits[i], splashDmg);
@@ -835,6 +944,7 @@ export function applyPostAttackSkillEffects(ctx, attacker, targetUnit, targetBui
     const candidates = queryUnitsInRadius(
       activeHash, targetUnit.x, targetUnit.y, 3.0,
       (o) => o && o.action !== 'dead' && o.id !== targetUnit.id && helpers.isHostile(attacker.factionId, o.factionId),
+      skillQueryBuf,
     );
     const limit = Math.min(2, candidates.length);
     for (let i = 0; i < limit; i++) {
@@ -851,6 +961,7 @@ export function applyPostAttackSkillEffects(ctx, attacker, targetUnit, targetBui
         const d = CIV_UNIT_BY_ID[o.typeId];
         return Boolean(d && d.unitClass === 'air' && (Number(o.hp) || 0) < (Number(o.maxHp) || 0));
       },
+      skillQueryBuf,
     );
     const heal = trig.repairAirPerSec;
     for (let i = 0; i < airAllies.length; i++) {

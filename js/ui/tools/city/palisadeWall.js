@@ -28,7 +28,7 @@ export function createPalisadeWallTool(app) {
   let memo = { key: '', plan: null };
   function plan() {
     const st = app.game?.state, stock = Number(st?.civFactions?.find((f) => f.id === PLAYER)?.stockpile?.wood) || 0;
-    const key = [JSON.stringify([start, end]), revision, Math.floor(stock / wood), st?.civBuildings?.length].join();
+    const key = (start ? start.x + ',' + start.y : '') + '|' + (end ? end.x + ',' + end.y : '') + '|' + revision + '|' + Math.floor(stock / wood) + '|' + (st?.civBuildings?.length || 0);
     if (memo.key !== key || memo.state !== st) memo = { key, state: st, plan: survey(stock) }; // asked for every frame
     return memo.plan;
   }

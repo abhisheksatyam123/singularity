@@ -1,43 +1,132 @@
 /**
- * Which map tiles changed since the last look. The simulation writes tiles in many places and marks only some of them,
- * so all are compared; that is a few milliseconds of the worker's time, not of the page's.
+ * Which map tiles changed since the last look.
+ * Avoids `Object.keys()` and `JSON.stringify()` on unchanged primitives and flat nested
+ * objects (e.g. `farmland`, `signal`, `building`, `turnRules`), falling back to JSON only
+ * for deep nested objects. Reuses per-tile key/value arrays on update.
  */
-const plain = (v) => v === null || typeof v !== 'object';
+const isPlain = (v) => v === null || typeof v !== 'object';
+
+function isFlatObj(obj) {
+  if (Array.isArray(obj)) {
+    for (let i = 0; i < obj.length; i++) if (!isPlain(obj[i])) return false;
+    return true;
+  }
+  for (const k in obj) {
+    if (!isPlain(obj[k])) return false;
+  }
+  return true;
+}
+
+function snapshotValue(v) {
+  if (isPlain(v)) return v;
+  if (isFlatObj(v)) {
+    if (Array.isArray(v)) {
+      return { __tdArr: true, v: v.slice() };
+    }
+    const keys = [];
+    const vals = [];
+    for (const k in v) {
+      keys.push(k);
+      vals.push(v[k]);
+    }
+    return { __tdFlat: true, keys, vals };
+  }
+  return { __tdJson: true, s: JSON.stringify(v) };
+}
+
+function sameValue(live, snap) {
+  if (isPlain(live)) return isPlain(snap) && Object.is(live, snap);
+  if (isPlain(snap)) return false;
+  if (snap.__tdArr) {
+    if (!Array.isArray(live) || live.length !== snap.v.length) return false;
+    for (let i = 0; i < live.length; i++) {
+      if (!Object.is(live[i], snap.v[i])) return false;
+    }
+    return true;
+  }
+  if (snap.__tdFlat) {
+    if (typeof live !== 'object' || live === null || Array.isArray(live)) return false;
+    const sk = snap.keys;
+    const sv = snap.vals;
+    let n = 0;
+    for (const k in live) {
+      if (sk[n] !== k || !Object.is(live[k], sv[n])) return false;
+      n++;
+    }
+    return n === sk.length;
+  }
+  if (snap.__tdJson) {
+    return JSON.stringify(live) === snap.s;
+  }
+  return false;
+}
 
 /** @param {{tiles:object[]}} map */
 export function createTileDiff(map) {
-  let keys = [], values = [];
+  let keys = [];
+  let values = [];
+  let prevLen = 0;
 
   function remember(i, tile) {
-    keys[i] = Object.keys(tile);
-    values[i] = keys[i].map((k) => (plain(tile[k]) ? tile[k] : JSON.stringify(tile[k])));
+    let kArr = keys[i];
+    let vArr = values[i];
+    if (!kArr) {
+      kArr = [];
+      vArr = [];
+      keys[i] = kArr;
+      values[i] = vArr;
+    }
+    let n = 0;
+    for (const k in tile) {
+      kArr[n] = k;
+      vArr[n] = snapshotValue(tile[k]);
+      n++;
+    }
+    kArr.length = n;
+    vArr.length = n;
   }
+
   function same(i, tile) {
-    const had = keys[i], v = values[i];
+    const had = keys[i];
+    const v = values[i];
     if (!had) return false;
     let n = 0;
     for (const k in tile) {
       if (had[n] !== k) return false;
-      const x = tile[k];
-      if (!(plain(x) ? Object.is(x, v[n]) : JSON.stringify(x) === v[n])) return false;
+      if (!sameValue(tile[k], v[n])) return false;
       n++;
     }
     return n === had.length;
   }
 
-  map.tiles.forEach((t, i) => remember(i, t));
+  if (map && Array.isArray(map.tiles)) {
+    prevLen = map.tiles.length;
+    for (let i = 0; i < prevLen; i++) remember(i, map.tiles[i]);
+  }
+
   return {
     /** [index, tile, index, tile, ...] */
     changes({ tiles }) {
       const out = [];
-      for (let i = 0; i < tiles.length; i++) {
-        if (same(i, tiles[i])) continue;
-        remember(i, tiles[i]);
-        out.push(i, tiles[i]);
+      const len = tiles.length;
+      if (len < prevLen) {
+        keys.length = len;
+        values.length = len;
+      }
+      prevLen = len;
+      for (let i = 0; i < len; i++) {
+        const t = tiles[i];
+        if (same(i, t)) continue;
+        remember(i, t);
+        out.push(i, t);
       }
       return out;
     },
     /** Send every tile next time. */
-    forget() { keys = []; values = []; },
+    forget() {
+      keys = [];
+      values = [];
+      prevLen = 0;
+    },
   };
 }

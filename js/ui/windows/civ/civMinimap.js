@@ -77,6 +77,39 @@ function drawWonderStar(ctx, cx, cy, r) {
  * @param {any} [renderer]
  * @returns {{ element: HTMLElement | null, update: (state?: any) => void, setGame: (nextGame: any, nextRenderer?: any) => void, destroy: () => void }}
  */
+const MAX_MINIMAP_FLARES = 8;
+/** @type {Array<{ x: number, y: number, color: string, createdAt: number, expiresAt: number }>} */
+const minimapFlares = [];
+
+/** Push a transient tactical ping / under-attack flare onto the minimap ring buffer (max 8). */
+export function pushMinimapFlare(x, y, color = '#ef4444', durationMs = 4500, nowMs = Date.now()) {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+  if (minimapFlares.length >= MAX_MINIMAP_FLARES) minimapFlares.shift();
+  minimapFlares.push({
+    x: Number(x),
+    y: Number(y),
+    color: String(color || '#ef4444'),
+    createdAt: nowMs,
+    expiresAt: nowMs + Math.max(250, Number(durationMs) || 4500),
+  });
+  return true;
+}
+
+/** Return active (unexpired) minimap flares. */
+export function getMinimapFlares(nowMs = Date.now()) {
+  let write = 0;
+  for (let i = 0; i < minimapFlares.length; i++) {
+    const f = minimapFlares[i];
+    if (f && f.expiresAt > nowMs) minimapFlares[write++] = f;
+  }
+  minimapFlares.length = write;
+  return minimapFlares.slice();
+}
+
+export function clearMinimapFlares() {
+  minimapFlares.length = 0;
+}
+
 export function createCivMinimap(container, game = null, renderer = null) {
   let currentGame = game || null;
   let currentRenderer = renderer || game?.renderer || null;
@@ -125,6 +158,10 @@ export function createCivMinimap(container, game = null, renderer = null) {
 
   /** Offscreen terrain cache so terrain is only rasterized when map dimensions/ref change. */
   let terrainCanvas = null;
+  let territoryCanvas = null;
+  let territorySig = null;
+  let territoryRef = null;
+  let territoryVer = -1;
   let terrainSig = '';
   let lastState = currentGame?.state || null;
   let dragging = false;
@@ -230,6 +267,45 @@ export function createCivMinimap(container, game = null, renderer = null) {
     window.addEventListener('pointerup', onPointerUp);
   }
 
+  const ensureTerritoryCache = (state, mw, mh, factionMap) => {
+    const terr = state?.civTerritory;
+    if (!Array.isArray(terr) && !ArrayBuffer.isView(terr)) return null;
+    if (terr.length < mw * mh) return null;
+    const ver = Number(state?._civTerritoryMeta?.version) || 0;
+    const sig = mw + "x" + mh;
+    if (territoryCanvas && territorySig === sig && territoryRef === terr && territoryVer === ver) {
+      return territoryCanvas;
+    }
+    territorySig = sig;
+    territoryRef = terr;
+    territoryVer = ver;
+    if (!territoryCanvas) {
+      territoryCanvas = document.createElement('canvas');
+      territoryCanvas.width = MINIMAP_W;
+      territoryCanvas.height = MINIMAP_H;
+    }
+    const octx = territoryCanvas.getContext('2d');
+    if (!octx) return null;
+    octx.clearRect(0, 0, MINIMAP_W, MINIMAP_H);
+    const stepX = Math.max(1, Math.floor(mw / 88));
+    const stepY = Math.max(1, Math.floor(mh / 66));
+    const cw = (stepX / mw) * MINIMAP_W + 0.5;
+    const ch = (stepY / mh) * MINIMAP_H + 0.5;
+    octx.globalAlpha = 0.28;
+    for (let ty = 0; ty < mh; ty += stepY) {
+      const row = ty * mw;
+      const py = (ty / mh) * MINIMAP_H;
+      for (let tx = 0; tx < mw; tx += stepX) {
+        const owner = terr[row + tx] || 0;
+        if (!owner) continue;
+        octx.fillStyle = getFactionColor(owner, factionMap);
+        octx.fillRect((tx / mw) * MINIMAP_W, py, cw, ch);
+      }
+    }
+    octx.globalAlpha = 1;
+    return territoryCanvas;
+  };
+
   function update(state = currentGame?.state) {
     lastState = state || null;
     const ctx = canvas.getContext('2d');
@@ -282,6 +358,12 @@ export function createCivMinimap(container, game = null, renderer = null) {
     const factionMap = new Map();
     for (let i = 0; i < factions.length; i++) {
       if (factions[i]) factionMap.set(factions[i].id, factions[i]);
+    }
+
+    // 2.5. Cached Territory Tint Overlay (rebuilt only when territory ref/version changes)
+    const terrCache = ensureTerritoryCache(state, mw, mh, factionMap);
+    if (terrCache && typeof ctx.drawImage === 'function') {
+      ctx.drawImage(terrCache, 0, 0, MINIMAP_W, MINIMAP_H);
     }
 
     // 3. Faction Buildings & World Wonders
@@ -351,6 +433,48 @@ export function createCivMinimap(container, game = null, renderer = null) {
     countEl.textContent = unifiedCrafts.length > 0
       ? `${aliveCount}u · ${unifiedCrafts.length}c`
       : `${aliveCount} units`;
+
+    // 4.8. Under-attack / tactical flare pings (ring buffer + optional state._civAttackAlerts)
+    const nowMs = Date.now();
+    const activeFlares = getMinimapFlares(nowMs);
+    for (let i = 0; i < activeFlares.length; i++) {
+      const fl = activeFlares[i];
+      const life = Math.max(0, Math.min(1, (fl.expiresAt - nowMs) / Math.max(1, fl.expiresAt - fl.createdAt)));
+      const phase = 1 - life;
+      const fx = fl.x * sx;
+      const fy = fl.y * sy;
+      ctx.save();
+      ctx.strokeStyle = fl.color;
+      ctx.globalAlpha = life;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(fx, fy, 2.5 + phase * 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    const curTick = Number(state?.tick) || 0;
+    const rawFlares = Array.isArray(state?.civAlertFlares) && state.civAlertFlares.length > 0
+      ? state.civAlertFlares
+      : (state?._civAttackAlerts?.byFaction?.get?.(PLAYER_FACTION_ID) || null);
+    const flareList = Array.isArray(rawFlares) ? rawFlares : (Array.isArray(rawFlares?.events) ? rawFlares.events : null);
+    if (flareList && flareList.length > 0) {
+      const pulse = 3 + ((curTick % 24) / 24) * 8;
+      ctx.save();
+      ctx.lineWidth = 1.4;
+      let drawn = 0;
+      for (let i = flareList.length - 1; i >= 0 && drawn < MAX_MINIMAP_FLARES; i--) {
+        const a = flareList[i];
+        if (!a || !Number.isFinite(a.x) || !Number.isFinite(a.y)) continue;
+        if (a.factionId != null && a.factionId !== PLAYER_FACTION_ID) continue;
+        if (a.expiresTick != null && a.expiresTick <= curTick) continue;
+        ctx.strokeStyle = a.kind === 'economy' || a.kind === 'villager' ? '#f59e0b' : '#ef4444';
+        ctx.beginPath();
+        ctx.arc(a.x * sx, a.y * sy, pulse, 0, Math.PI * 2);
+        ctx.stroke();
+        drawn++;
+      }
+      ctx.restore();
+    }
 
     // 5. Camera Viewport Rectangle
     const cam = currentRenderer?.camera || currentGame?.camera;

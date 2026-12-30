@@ -192,13 +192,18 @@ function getOrBuildCache(faction) {
     for (const v of arr) lastId = v;
   }
 
+  const hasVer = Number.isInteger(faction.techVersion);
   const prev = factionCache.get(faction);
-  if (prev && prev.count === len && prev.lastId === lastId) {
+  if (hasVer && prev && prev.techVersion === faction.techVersion && prev.count === len) {
+    return prev;
+  }
+  if (!hasVer && prev && prev.count === len && prev.lastId === lastId) {
     return prev;
   }
 
   const techSet = arr instanceof Set ? arr : new Set(arr);
   const entry = computeGateMods(techSet, len, lastId);
+  entry.techVersion = hasVer ? faction.techVersion : null;
   factionCache.set(faction, entry);
   return entry;
 }

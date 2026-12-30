@@ -305,6 +305,7 @@ function getCachedBorderSegments(state) {
   const dirty = Boolean(state.civTerritoryDirty);
   const bLen = Array.isArray(state.civBuildings) ? state.civBuildings.length : 0;
   const tRef = state.civTerritory || null;
+  const tVer = Number(state._civTerritoryMeta?.version) || 0;
   const cache = borderCache.get(state);
 
   if (
@@ -313,13 +314,14 @@ function getCachedBorderSegments(state) {
     cache.dirty === false &&
     cache.bLen === bLen &&
     cache.tRef === tRef &&
+    cache.tVer === tVer &&
     Array.isArray(cache.segments)
   ) {
     return cache.segments;
   }
 
   const segments = getTerritoryBorderSegments(state);
-  borderCache.set(state, { dirty, bLen, tRef, segments });
+  borderCache.set(state, { dirty, bLen, tRef, tVer, segments });
   return segments;
 }
 
@@ -1312,7 +1314,7 @@ function shineUnit(gi, night, unit, drawn, era, sx, sy, zoom, tick) {
   } else if (drawn.light) lightUnit(gi, null, night.lamps, { ...at, style: drawn.light, lamps: personFrame(personFrameKey(kind, drawn, unit, era))?.lamps });
 }
 /** A dead unit that has only a painted sheet: its death frame if the sheet has one, else its figure tipped over. */
-function pushPaintedCorpse(gi, unit, sel, realEra, sx, sy, zoom, team, alpha, body) {
+function pushPaintedCorpse(gi, unit, sel, realEra, sx, sy, zoom, team, alpha, body, extraAngle = 0) {
   const spr = getUnitDrawSprite(unit, sel, team, realEra, zoom * body);
   if (!spr?.direct || !spr.canvas || !(spr.worldW > 0)) return false;
   const key = ['us:corpse', unit.typeId, spr.action, sel.dir8, sel.frame, realEra, team].join(':');
@@ -1321,7 +1323,7 @@ function pushPaintedCorpse(gi, unit, sel, realEra, sx, sy, zoom, team, alpha, bo
   const flip = Boolean(spr.flip);
   // Ships and machines only list; people and riders fall.
   const def = CIV_UNIT_BY_ID[unit.typeId], steady = def?.domain !== 'land' || def.role === 'siege' || def.role === 'armor';
-  const angle = spr.action === 'death' ? 0 : (sel.frame / (DEATH_FRAMES - 1)) * (steady ? 0.3 : 1.45) * (flip ? -1 : 1);
+  const angle = (spr.action === 'death' ? 0 : (sel.frame / (DEATH_FRAMES - 1)) * (steady ? 0.3 : 1.45) * (flip ? -1 : 1)) + extraAngle;
   return gi.push(slot, sx, sy, spr.worldW * body * zoom, spr.worldH * body * zoom, spr.pivotX / spr.worldW, spr.pivotY / spr.worldH, { flip, alpha, angle, shadow: false });
 }
 /** Ground effects of a flying or floating unit. Returns the instancer and height to draw its body with. */
@@ -2023,20 +2025,24 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
       const sp = projectTile(state, camera, heights, c.x, c.y);
       if (!sp || !Number.isFinite(sp.x) || !Number.isFinite(sp.y)) continue;
       if (sp.x < -cMargin || sp.x > viewW + cMargin || sp.y < -cMargin || sp.y > viewH + cMargin) continue;
-      const air = placeAboveGround(gi, null, c, entry.sel, sp.x, sp.y, zoom, state, tick);
+      const sinkY = (entry.sinkOffset || 0) * zoom;
+      const sinkTilt = entry.sinkTiltRad ? entry.sinkTiltRad * (entry.sel?.mirror ? -1 : 1) : 0;
+      const air = placeAboveGround(gi, null, c, entry.sel, sp.x, sp.y + sinkY, zoom, state, tick);
       sp.y = air.sy;
       if (carriesLight(c.id, nightAlpha)) entry.sel.light = lightStyleFor(c.realEra); // it lies beside him, out
       if (pushPerson(air.gi, c, entry.sel, c.realEra, sp.x, sp.y, zoom, c.factionColor, entry.alpha)) continue;
-      if (!unitSpriteKindForTypeId(c.typeId) && pushPaintedCorpse(air.gi, c, entry.sel, c.realEra ?? null, sp.x, sp.y, zoom, c.factionColor, entry.alpha, unitBodyScale(c.typeId))) continue;
+      if (!unitSpriteKindForTypeId(c.typeId) && pushPaintedCorpse(air.gi, c, entry.sel, c.realEra ?? null, sp.x, sp.y, zoom, c.factionColor, entry.alpha, unitBodyScale(c.typeId), sinkTilt)) continue;
       const sheet = spriteUnitSheetFrame(c, entry.sel, c.realEra, DEATH_FRAMES);
       if (sheet) {
-        pushUnitSheetFrame(gi, sheet, sp.x, sp.y, zoom, unitBodyScale(c.typeId), { alpha: entry.alpha, shadow: false }, null);
+        const sheetOpts = sinkTilt ? { alpha: entry.alpha, shadow: false, angle: sinkTilt } : { alpha: entry.alpha, shadow: false };
+        pushUnitSheetFrame(gi, sheet, sp.x, sp.y, zoom, unitBodyScale(c.typeId), sheetOpts, null);
       } else {
         const spr = getUnitDrawSprite({ id: c.id, typeId: c.typeId }, entry.sel, c.factionColor, c.realEra ?? null, zoom);
         if (spr?.canvas) {
           ctx.save();
           ctx.globalAlpha *= entry.alpha;
           ctx.translate(sp.x, sp.y);
+          if (sinkTilt) ctx.rotate(sinkTilt);
           const s = zoom * UNIT_SPRITE_SCALE * unitBodyScale(c.typeId);
           ctx.drawImage(spr.canvas, -spr.pivotX * (spr.direct ? zoom : s), -spr.pivotY * (spr.direct ? zoom : s), (spr.worldW || spr.canvas.width) * (spr.direct ? zoom : s), (spr.worldH || spr.canvas.height) * (spr.direct ? zoom : s));
           ctx.restore();

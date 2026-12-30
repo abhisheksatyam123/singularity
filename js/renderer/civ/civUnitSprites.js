@@ -867,41 +867,92 @@ export function deleteDeadUnitCorpse(unitId) {
  * for WebGPU rendering. Marks this frame flushed so Canvas2D flush and fallback RAF do not
  * draw the same corpses a second time.
  */
+// Reusable scratch containers for detached-corpse passes (eliminates per-frame GC spikes in large battles).
+const _corpseLiveIds = new Set();
+const _corpseOut = [];
+const _corpseToDraw = [];
+const _corpseExpired = [];
+const _corpsePool = [];
+const _corpseEmpty = [];
+const NAVAL_SINK_MAX_PX = 10;
+const NAVAL_SINK_MAX_RAD = 0.22;
+
+function computeNavalSink(typeId, firstDeadTime, now) {
+  const def = CIV_UNIT_BY_ID[typeId];
+  if (!def || def.role !== 'naval') return { offset: 0, tilt: 0 };
+  const totalMs = DEATH_FALL_MS + DEATH_HOLD_MS + DEATH_FADE_MS;
+  const p = clamp((now - firstDeadTime) / totalMs, 0, 1);
+  return { offset: p * p * NAVAL_SINK_MAX_PX, tilt: p * NAVAL_SINK_MAX_RAD };
+}
+
 export function collectDetachedCorpses(state, now = nowMs(), tick = 0) {
   syncCorpseState(state);
   flushedInUnitPass = true;
   lastCorpseFlushMs = now;
   lastCorpseFlushTick = tick;
-  if (unitCorpses.size === 0) return [];
+  if (unitCorpses.size === 0) return _corpseEmpty;
 
-  const liveIds = new Set();
+  _corpseLiveIds.clear();
   const units = Array.isArray(state?.civUnits) ? state.civUnits : null;
   if (units) {
     for (let i = 0; i < units.length; i++) {
       const u = units[i];
-      if (u && u.id != null && unitCorpses.has(u.id)) liveIds.add(u.id);
+      if (u && u.id != null && unitCorpses.has(u.id)) _corpseLiveIds.add(u.id);
     }
   }
 
-  const out = [];
-  const expired = [];
+  _corpseOut.length = 0;
+  _corpseExpired.length = 0;
+  let poolIdx = 0;
   for (const [id, corpse] of unitCorpses.entries()) {
     const dt = computeDeathTimingFromStart(corpse.firstDeadTime, now);
     if (dt.done) {
-      expired.push(id);
+      _corpseExpired.push(id);
       continue;
     }
-    if (liveIds.has(id)) continue;
+    if (_corpseLiveIds.has(id)) continue;
     const dir8 = Number.isFinite(corpse.screenDir8)
       ? ((Math.round(corpse.screenDir8) % 8) + 8) % 8
       : resolveUnitDir8(corpse);
     const mapped = DIR8_MAP[dir8];
-    const sel = { srcDir: mapped.src, mirror: mapped.mirror, dir8, pose: 'death', frame: dt.frame, carry: corpse.carry };
-    out.push({ corpse, frame: dt.frame, alpha: dt.alpha, dir8, sel, depth: corpse.x + corpse.y });
+    const sink = computeNavalSink(corpse.typeId, corpse.firstDeadTime, now);
+    let entry = _corpsePool[poolIdx];
+    if (!entry) {
+      entry = {
+        corpse: null,
+        frame: 0,
+        alpha: 1,
+        dir8: 0,
+        sel: { srcDir: mapped.src, mirror: mapped.mirror, dir8: 0, pose: 'death', frame: 0, carry: null },
+        depth: 0,
+        sinkOffset: 0,
+        sinkTiltRad: 0,
+      };
+      _corpsePool[poolIdx] = entry;
+    }
+    poolIdx++;
+    entry.corpse = corpse;
+    entry.frame = dt.frame;
+    entry.alpha = dt.alpha;
+    entry.dir8 = dir8;
+    entry.depth = corpse.x + corpse.y;
+    entry.sinkOffset = sink.offset;
+    entry.sinkTiltRad = sink.tilt;
+    const sel = entry.sel;
+    sel.srcDir = mapped.src;
+    sel.mirror = mapped.mirror;
+    sel.dir8 = dir8;
+    sel.pose = 'death';
+    sel.frame = dt.frame;
+    sel.carry = corpse.carry;
+    if ('light' in sel) delete sel.light;
+    _corpseOut.push(entry);
   }
-  for (let i = 0; i < expired.length; i++) unitCorpses.delete(expired[i]);
-  if (out.length > 1) out.sort((a, b) => a.depth - b.depth);
-  return out;
+  for (let i = 0; i < _corpseExpired.length; i++) unitCorpses.delete(_corpseExpired[i]);
+  _corpseLiveIds.clear();
+  _corpseExpired.length = 0;
+  if (_corpseOut.length > 1) _corpseOut.sort((a, b) => a.depth - b.depth);
+  return _corpseOut;
 }
 
 export function clearUnitCorpses() {
@@ -953,34 +1004,38 @@ function renderDetachedCorpses(ctx, zoom, now, state, renderer) {
   const camera = renderer?.camera || null;
   if (!ctx || !(zoom > 0) || !camera || typeof camera.worldToScreen !== 'function') return 0;
 
-  const liveIds = new Set(); // ids of corpses whose unit is still in state.civUnits
+  _corpseLiveIds.clear(); // ids of corpses whose unit is still in state.civUnits
   const units = Array.isArray(state?.civUnits) ? state.civUnits : null;
   if (units && unitCorpses.size) {
     for (let i = 0; i < units.length; i++) {
       const u = units[i];
-      if (u && u.id != null && unitCorpses.has(u.id)) liveIds.add(u.id);
+      if (u && u.id != null && unitCorpses.has(u.id)) _corpseLiveIds.add(u.id);
     }
   }
 
-  const toDraw = [];
-  const expired = [];
+  _corpseToDraw.length = 0;
+  _corpseExpired.length = 0;
   for (const [id, corpse] of unitCorpses.entries()) {
     const dt = computeDeathTimingFromStart(corpse.firstDeadTime, now);
     if (dt.done) {
-      expired.push(id);
+      _corpseExpired.push(id);
       continue;
     }
-    if (liveIds.has(id)) {
+    if (_corpseLiveIds.has(id)) {
       // Still in state.civUnits; will be drawn at its exact depth in the live unit pass.
       continue;
     }
-    toDraw.push({ corpse, frame: dt.frame, alpha: dt.alpha, depth: corpse.x + corpse.y });
+    const sink = computeNavalSink(corpse.typeId, corpse.firstDeadTime, now);
+    _corpseToDraw.push({ corpse, frame: dt.frame, alpha: dt.alpha, depth: corpse.x + corpse.y, sinkOffset: sink.offset, sinkTiltRad: sink.tilt });
   }
-  for (let i = 0; i < expired.length; i++) {
-    unitCorpses.delete(expired[i]);
+  for (let i = 0; i < _corpseExpired.length; i++) {
+    unitCorpses.delete(_corpseExpired[i]);
   }
-  if (toDraw.length === 0) return 0;
+  _corpseLiveIds.clear();
+  _corpseExpired.length = 0;
+  if (_corpseToDraw.length === 0) return 0;
 
+  const toDraw = _corpseToDraw;
   toDraw.sort((a, b) => a.depth - b.depth);
 
   const viewW = Number.isFinite(camera.viewW) ? camera.viewW : (ctx.canvas?.width || 1280);
@@ -1017,7 +1072,8 @@ function renderDetachedCorpses(ctx, zoom, now, state, renderer) {
     if (!sheet && !sprite?.canvas) continue;
     const deathSt = { shadowRx: 19 };
     ctx.save();
-    ctx.translate(sp.x, sp.y);
+    ctx.translate(sp.x, sp.y + (entry.sinkOffset || 0) * zoom);
+    if (entry.sinkTiltRad) ctx.rotate(entry.sinkTiltRad * (mapped.mirror ? -1 : 1));
     ctx.globalAlpha *= entry.alpha;
     if (sprite && sprite.direct) {
       if (sprite.kind === 'vector') {

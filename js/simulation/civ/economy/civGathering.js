@@ -25,6 +25,7 @@ import { findNearestTreeGrove, materializeTreeResource, workTree } from './civTr
 import { invalidateCivPathCache, findCivUnitPath, blockedTileAhead } from '../units/civPathfinder.js';
 import { hasLineOfSight, isLandFootDry } from '../units/civSteering.js';
 import { findConstructionJob, isGatedJobOpen, isPlayerVillager, nearestJobReach, canAdvanceCivBuilding, resumeEarlierJob } from './campaignBuilders.js';
+import { commitFoundation, multiBuilderRate } from './civFoundations.js';
 import { tickCivGame, getCivDeer, findNearestDeer, killCivDeer, noteAnimalStruck } from './civHerds.js';
 import { campaignMatch } from '../../progression/campaignMatch.js';
 import { getFactionTechGateMods } from '../progression/techGates.js';
@@ -205,11 +206,140 @@ function rawStepToward(u, tx, ty, speed, action) {
  * @param {number|string} resourceId
  * @returns {object|null}
  */
+const ECON_GRID_CELL = 16;
+
+/**
+ * Lazily attach a non-enumerable economy cache (`_resById`, coarse 16×16 resource grid,
+ * per-tick dropoff lists, and reused faction modifier Maps) to `state`.
+ */
+function ensureEconCache(state) {
+  let cache = state._civEconCache;
+  if (!cache || typeof cache !== 'object') {
+    cache = {
+      resRef: null,
+      resLen: -1,
+      resTick: -1,
+      resById: new Map(),
+      resGrid: new Map(),
+      resGridKeys: [],
+      bldRef: null,
+      bldLen: -1,
+      dropoffTick: -1,
+      dropoffsByFaction: new Map(),
+      lumberCampsByFaction: new Map(),
+      multCache: new Map(),
+      techModCache: new Map(),
+      wonderCache: new Map(),
+      activeBuildersBySite: new Map(),
+    };
+    Object.defineProperty(state, '_civEconCache', {
+      value: cache,
+      writable: true,
+      configurable: true,
+      enumerable: false,
+    });
+  }
+  if (!(cache.activeBuildersBySite instanceof Map)) {
+    cache.activeBuildersBySite = new Map();
+  }
+  return cache;
+}
+
+function econCellKey(cx, cy) {
+  return ((cx + 4096) << 13) | ((cy + 4096) & 0x1fff);
+}
+
+/** Rebuild resource ID map and 16×16 spatial cell grid only when list changes or tick rolls. */
+function syncResourceIndex(state, cache) {
+  const list = state?.civResources;
+  if (!Array.isArray(list)) return null;
+  const tick = Number(state?.tick) || 0;
+  if (cache.resRef === list && cache.resLen === list.length && cache.resTick === tick) {
+    return cache;
+  }
+  cache.resRef = list;
+  cache.resLen = list.length;
+  cache.resTick = tick;
+  const byId = cache.resById;
+  byId.clear();
+  const grid = cache.resGrid;
+  // Clear existing bucket arrays in-place to avoid allocating new arrays per tick.
+  for (let i = 0; i < cache.resGridKeys.length; i++) {
+    const arr = grid.get(cache.resGridKeys[i]);
+    if (arr) arr.length = 0;
+  }
+  cache.resGridKeys.length = 0;
+
+  for (let i = 0; i < list.length; i++) {
+    const r = list[i];
+    if (!r) continue;
+    if (r.id != null) byId.set(r.id, r);
+    if (!(r.amount > 0)) continue;
+    const key = econCellKey(Math.floor(r.x / ECON_GRID_CELL), Math.floor(r.y / ECON_GRID_CELL));
+    let bucket = grid.get(key);
+    if (!bucket) {
+      bucket = [];
+      grid.set(key, bucket);
+    }
+    if (bucket.length === 0) cache.resGridKeys.push(key);
+    bucket.push(r);
+  }
+  return cache;
+}
+
+/** Rebuild per-faction completed dropoff and lumber-camp lists at most once per tick. */
+function syncDropoffIndex(state, cache) {
+  const buildings = state?.civBuildings;
+  if (!Array.isArray(buildings)) return null;
+  const tick = Number(state?.tick) || 0;
+  if (cache.bldRef === buildings && cache.bldLen === buildings.length && cache.dropoffTick === tick) {
+    return cache;
+  }
+  cache.bldRef = buildings;
+  cache.bldLen = buildings.length;
+  cache.dropoffTick = tick;
+  for (const arr of cache.dropoffsByFaction.values()) arr.length = 0;
+  for (const arr of cache.lumberCampsByFaction.values()) arr.length = 0;
+
+  for (let i = 0; i < buildings.length; i++) {
+    const b = buildings[i];
+    if (!b || !b.completed || b.hp <= 0 || b.factionId == null) continue;
+    const def = CIV_BUILDING_BY_ID[b.typeId];
+    const dropoffs = def?.dropoffResources;
+    if (Array.isArray(dropoffs) && dropoffs.length > 0) {
+      let list = cache.dropoffsByFaction.get(b.factionId);
+      if (!list) {
+        list = [];
+        cache.dropoffsByFaction.set(b.factionId, list);
+      }
+      const { cx, cy } = buildingCenter(b);
+      list.push({ b, cx, cy, dropoffs, acceptsAll: dropoffs.includes('all'), acceptsWood: dropoffs.includes('all') || dropoffs.includes('wood') });
+    }
+    if (b.typeId === 'lumber_camp') {
+      let lc = cache.lumberCampsByFaction.get(b.factionId);
+      if (!lc) {
+        lc = [];
+        cache.lumberCampsByFaction.set(b.factionId, lc);
+      }
+      lc.push({ b, cx: b.x + (b.w || 2) * 0.5, cy: b.y + (b.h || 2) * 0.5 });
+    }
+  }
+  return cache;
+}
+
 function getResourceById(state, resourceId) {
   const list = state?.civResources;
   if (!Array.isArray(list) || resourceId == null) return null;
+  const cache = ensureEconCache(state);
+  syncResourceIndex(state, cache);
+  const hit = cache.resById.get(resourceId);
+  if (hit && hit.id === resourceId) return hit;
+  // Guard against direct test mutation of array contents within the same tick.
   for (let i = 0; i < list.length; i++) {
-    if (list[i] && list[i].id === resourceId) return list[i];
+    if (list[i] && list[i].id === resourceId) {
+      cache.resById.set(resourceId, list[i]);
+      return list[i];
+    }
   }
   return null;
 }
@@ -227,41 +357,31 @@ function getResourceById(state, resourceId) {
 export function findNearestDropoff(state, factionId, x, y, resourceType) {
   const buildings = state?.civBuildings;
   if (!Array.isArray(buildings)) return null;
+  const cache = ensureEconCache(state);
+  syncDropoffIndex(state, cache);
+  const list = cache.dropoffsByFaction.get(factionId);
+  if (!list || list.length === 0) return null;
 
   let best = null;
-  let bestDist = Infinity;
+  let bestDistSq = Infinity;
 
-  for (let i = 0; i < buildings.length; i++) {
-    const b = buildings[i];
-    if (!b || b.factionId !== factionId || !b.completed || b.hp <= 0) continue;
-    const def = CIV_BUILDING_BY_ID[b.typeId];
-    const dropoffs = def?.dropoffResources;
-    if (!Array.isArray(dropoffs) || dropoffs.length === 0) continue;
-    if (!dropoffs.includes('all') && (!resourceType || !dropoffs.includes(resourceType))) {
+  for (let i = 0; i < list.length; i++) {
+    const entry = list[i];
+    if (!entry.acceptsAll && (!resourceType || !entry.dropoffs.includes(resourceType))) {
       continue;
     }
-
-    const { cx, cy } = buildingCenter(b);
-    const dist = Math.hypot(cx - x, cy - y);
-    if (dist < bestDist) {
-      bestDist = dist;
-      best = b;
+    const dx = entry.cx - x;
+    const dy = entry.cy - y;
+    const distSq = dx * dx + dy * dy;
+    if (distSq < bestDistSq) {
+      bestDistSq = distSq;
+      best = entry.b;
     }
   }
 
   return best;
 }
 
-/**
- * Find the nearest non-depleted resource node (`amount > 0`) in `state.civResources`
- * within `maxDist` tiles, optionally filtered by `resourceType`.
- * @param {object} state
- * @param {number} x
- * @param {number} y
- * @param {string|null} [resourceType=null]
- * @param {number} [maxDist=30]
- * @returns {object|null}
- */
 /**
  * Return true if `unit` is a friendly villager within 6 tiles of an alive
  * friendly `iron_smith` (dead, sleeping, or embarked smiths do not project the aura).
@@ -270,92 +390,133 @@ export function findNearestDropoff(state, factionId, x, y, resourceType) {
  * @returns {boolean}
  */
 function hasIronSmithMiningAura(state, unit) {
-  if (!unit || unit.typeId !== 'villager') return false;
   const units = state?.civUnits;
-  if (!Array.isArray(units)) return false;
+  if (!Array.isArray(units) || !unit) return false;
+  const rSq = IRON_SMITH_AURA_RADIUS * IRON_SMITH_AURA_RADIUS;
   for (let i = 0; i < units.length; i++) {
-    const s = units[i];
-    if (
-      !s ||
-      s.typeId !== 'iron_smith' ||
-      s.factionId !== unit.factionId ||
-      s.hp <= 0 ||
-      s.action === 'dead' ||
-      s.action === 'sleep' ||
-      s.insideBuildingId != null ||
-      s.embarkedIn != null
-    ) {
-      continue;
-    }
-    if (Math.hypot(s.x - unit.x, s.y - unit.y) <= IRON_SMITH_AURA_RADIUS) {
-      return true;
-    }
+    const other = units[i];
+    if (!other || other.typeId !== 'iron_smith') continue;
+    if (other.factionId !== unit.factionId) continue;
+    if (other.action === 'dead' || other.action === 'sleep' || other.action === 'riding') continue;
+    if (other.insideBuildingId != null || other.embarkedIn != null) continue;
+    if (other.hp !== undefined && other.hp <= 0) continue;
+    const dx = other.x - unit.x;
+    const dy = other.y - unit.y;
+    if (dx * dx + dy * dy <= rSq) return true;
   }
   return false;
 }
 
+/**
+ * Find the nearest non-depleted resource node (`amount > 0`) in `state.civResources`
+ * within `maxDist` tiles, optionally filtered by `resourceType`.
+ * Uses a 16×16 spatial cell index and deterministic `(score, id)` tie-breaking.
+ * @param {object} state
+ * @param {number} x
+ * @param {number} y
+ * @param {string|null} [resourceType=null]
+ * @param {number} [maxDist=30]
+ * @returns {object|null}
+ */
 export function findNearestResource(state, x, y, resourceType = null, maxDist = 30, factionId = null) {
   const resources = state?.civResources;
   if (!Array.isArray(resources)) return null;
 
   const limit = Number.isFinite(maxDist) ? maxDist : 30;
-  // Campaign wood: the load has to be carried home, so a tree is judged mostly by its distance to the faction's
-  // nearest wood dropoff, and standing forest competes with the trees somebody has already started on.
+  const limitSq = limit * limit;
+  const cache = ensureEconCache(state);
+  syncResourceIndex(state, cache);
   const byHaul = resourceType === 'wood' && factionId != null && campaignMatch(state);
-  const dropoffs = byHaul && Array.isArray(state.civBuildings)
-    ? state.civBuildings.filter((b) => b && b.factionId === factionId && b.completed && b.hp > 0
-      && CIV_BUILDING_BY_ID[b.typeId]?.dropoffResources?.some((t) => t === 'wood' || t === 'all'))
-    : [];
-  const haulScore = (rx, ry, dist) => {
-    let home = Infinity;
-    for (const b of dropoffs) {
-      const { cx, cy } = buildingCenter(b);
-      home = Math.min(home, Math.hypot(cx - rx, cy - ry));
+  let woodDropoffs = null;
+  let lumberCamps = null;
+  if (resourceType === 'wood' && factionId != null && Array.isArray(state?.civBuildings)) {
+    syncDropoffIndex(state, cache);
+    if (byHaul) {
+      const allD = cache.dropoffsByFaction.get(factionId);
+      if (allD && allD.length) {
+        woodDropoffs = allD.filter((e) => e.acceptsWood);
+      }
     }
-    return home + dist * 0.25;
+    if (!woodDropoffs || woodDropoffs.length === 0) {
+      lumberCamps = cache.lumberCampsByFaction.get(factionId) || null;
+    }
+  }
+  const hasWoodDropoffs = Boolean(woodDropoffs && woodDropoffs.length > 0);
+  const hasLumberCamps = Boolean(lumberCamps && lumberCamps.length > 0);
+
+  const haulScore = (rx, ry, dist) => {
+    let homeSq = Infinity;
+    for (let d = 0; d < woodDropoffs.length; d++) {
+      const e = woodDropoffs[d];
+      const hx = e.cx - rx;
+      const hy = e.cy - ry;
+      const hSq = hx * hx + hy * hy;
+      if (hSq < homeSq) homeSq = hSq;
+    }
+    return Math.sqrt(homeSq) + dist * 0.25;
   };
-  const lumberCamps =
-    resourceType === 'wood' && !dropoffs.length && factionId != null && Array.isArray(state?.civBuildings)
-      ? state.civBuildings.filter((b) => b && b.factionId === factionId && b.typeId === 'lumber_camp' && b.completed && b.hp > 0)
-      : [];
 
   let best = null;
   let bestScore = Infinity;
 
-  for (let i = 0; i < resources.length; i++) {
-    const r = resources[i];
-    if (!r || !(r.amount > 0)) continue;
-    if (resourceType && r.type !== resourceType) continue;
-    if (factionId != null && r.factionId != null && r.factionId !== factionId) continue;
+  const consider = (r) => {
+    if (!r || !(r.amount > 0)) return;
+    if (resourceType && r.type !== resourceType) return;
+    if (factionId != null && r.factionId != null && r.factionId !== factionId) return;
 
-    const dist = Math.hypot(r.x - x, r.y - y);
-    if (dist > limit) continue;
+    const dx = r.x - x;
+    const dy = r.y - y;
+    const distSq = dx * dx + dy * dy;
+    if (distSq > limitSq) return;
 
-    let score = dropoffs.length ? haulScore(r.x, r.y, dist) : dist;
+    const dist = Math.sqrt(distSq);
+    let score = hasWoodDropoffs ? haulScore(r.x, r.y, dist) : dist;
     // Prefer faster surface deposits over slow endless quarry nodes when both are nearby.
     if (r.kind === 'quarry') score += 10;
     // Prefer wood near a completed lumber camp to shorten haul distance.
-    if (lumberCamps.length > 0) {
-      let minCamp = Infinity;
+    if (hasLumberCamps) {
+      let minCampSq = Infinity;
       for (let c = 0; c < lumberCamps.length; c++) {
-        const b = lumberCamps[c];
-        const cd = Math.hypot(b.x + (b.w || 2) * 0.5 - r.x, b.y + (b.h || 2) * 0.5 - r.y);
-        if (cd < minCamp) minCamp = cd;
+        const lc = lumberCamps[c];
+        const cdx = lc.cx - r.x;
+        const cdy = lc.cy - r.y;
+        const cSq = cdx * cdx + cdy * cdy;
+        if (cSq < minCampSq) minCampSq = cSq;
       }
-      if (minCamp <= 10) score -= 6;
+      if (minCampSq <= 100) score -= 6;
     }
 
-    if (score < bestScore) {
+    if (
+      score < bestScore - 1e-12 ||
+      (Math.abs(score - bestScore) <= 1e-12 && best && (Number(r.id) || 0) < (Number(best.id) || 0))
+    ) {
       bestScore = score;
       best = r;
     }
+  };
+
+  if (resources.length >= 32) {
+    const cx0 = Math.floor((x - limit) / ECON_GRID_CELL);
+    const cx1 = Math.floor((x + limit) / ECON_GRID_CELL);
+    const cy0 = Math.floor((y - limit) / ECON_GRID_CELL);
+    const cy1 = Math.floor((y + limit) / ECON_GRID_CELL);
+    const grid = cache.resGrid;
+    for (let cy = cy0; cy <= cy1; cy++) {
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const bucket = grid.get(econCellKey(cx, cy));
+        if (!bucket || bucket.length === 0) continue;
+        for (let i = 0; i < bucket.length; i++) consider(bucket[i]);
+      }
+    }
+  } else {
+    for (let i = 0; i < resources.length; i++) consider(resources[i]);
   }
 
-  if (dropoffs.length) {
+  if (hasWoodDropoffs) {
     let grove = null;
-    for (const b of dropoffs) {
-      const { cx, cy } = buildingCenter(b);
-      const g = findNearestTreeGrove(state, cx, cy, 24);
+    for (let d = 0; d < woodDropoffs.length; d++) {
+      const e = woodDropoffs[d];
+      const g = findNearestTreeGrove(state, e.cx, e.cy, 24);
       if (!g) continue;
       const dist = Math.hypot(g.tx - x, g.ty - y);
       const score = haulScore(g.tx, g.ty, dist);
@@ -372,9 +533,10 @@ export function findNearestResource(state, x, y, resourceType = null, maxDist = 
     // Search lumber camp neighbourhoods first, then fall back to a wide 48-tile forest search.
     const searchMax = Math.max(48, limit);
     let grove = null;
-    for (let c = 0; c < lumberCamps.length && !grove; c++) {
-      const b = lumberCamps[c];
-      grove = findNearestTreeGrove(state, b.x + (b.w || 2) * 0.5, b.y + (b.h || 2) * 0.5, 16);
+    if (hasLumberCamps) {
+      for (let c = 0; c < lumberCamps.length && !grove; c++) {
+        grove = findNearestTreeGrove(state, lumberCamps[c].cx, lumberCamps[c].cy, 16);
+      }
     }
     if (!grove) grove = findNearestTreeGrove(state, x, y, searchMax);
     if (grove) return materializeTreeResource(state, grove.tx, grove.ty);
@@ -602,7 +764,8 @@ function tickCivGatheringInner(state) {
   const night = isNightHour(hour);
 
   const roomFor = gatheringRoom(state);
-  const multCache = new Map();
+  const econCache = ensureEconCache(state);
+  const multCache = econCache.multCache; multCache.clear();
   const getMults = (factionId) => {
     let m = multCache.get(factionId);
     if (!m) {
@@ -612,7 +775,7 @@ function tickCivGatheringInner(state) {
     return m;
   };
 
-  const techModCache = new Map();
+  const techModCache = econCache.techModCache; techModCache.clear();
   const getTechMods = (factionId) => {
     let tm = techModCache.get(factionId);
     if (!tm) {
@@ -622,7 +785,7 @@ function tickCivGatheringInner(state) {
     return tm;
   };
 
-  const wonderCache = new Map();
+  const wonderCache = econCache.wonderCache; wonderCache.clear();
   const getWonderBonuses = (factionId) => {
     let w = wonderCache.get(factionId);
     if (!w) {
@@ -631,6 +794,52 @@ function tickCivGatheringInner(state) {
     }
     return w;
   };
+
+  // Single O(N) pass counting active builders currently in build reach per unfinished site
+  // (reused Map in econCache; zero allocation; skipped when all buildings are completed).
+  const activeBuildersBySite = econCache.activeBuildersBySite;
+  activeBuildersBySite.clear();
+  let hasUnfinishedSites = false;
+  const bldsForSites = state.civBuildings;
+  if (Array.isArray(bldsForSites)) {
+    for (let bi = 0; bi < bldsForSites.length; bi++) {
+      const bb = bldsForSites[bi];
+      if (bb && !bb.completed && bb.hp > 0) {
+        hasUnfinishedSites = true;
+        break;
+      }
+    }
+  }
+  if (hasUnfinishedSites) {
+    for (let ui = 0; ui < state.civUnits.length; ui++) {
+      const bu = state.civUnits[ui];
+      if (!bu || bu.targetBuildingId == null || bu.targetJobId != null) continue;
+      if (bu.role !== 'civilian' || NON_GATHERING_CIVILIANS.has(bu.typeId)) continue;
+      if (
+        bu.hp <= 0 ||
+        bu.action === 'dead' ||
+        bu.action === 'riding' ||
+        bu.action === 'wait_transit' ||
+        bu.action === 'sleep' ||
+        bu.action === 'enlist' ||
+        bu.action === 'equip' ||
+        bu.action === 'tame' ||
+        bu.insideBuildingId != null ||
+        bu.embarkedIn != null ||
+        bu.targetUnitId != null
+      ) continue;
+      if (!bu.playerOrdered && bu.homeBuildingId != null && bu.targetBuildingId === bu.homeBuildingId && isNightHour(hour + (bu.wakeOffset || 0))) {
+        continue;
+      }
+      const site = getCivBuilding(state, bu.targetBuildingId);
+      if (!site || site.completed || !(site.hp > 0) || !canAdvanceCivBuilding(state, bu, site)) continue;
+      const { cx, cy } = buildingCenter(site);
+      const d = Math.hypot(cx - bu.x, cy - bu.y);
+      if (inBuildReach(bu, site, d)) {
+        activeBuildersBySite.set(site.id, (activeBuildersBySite.get(site.id) || 0) + 1);
+      }
+    }
+  }
 
   for (let i = 0; i < state.civUnits.length; i++) {
     const u = state.civUnits[i];
@@ -724,6 +933,11 @@ function tickCivGatheringInner(state) {
         const { cx, cy } = buildingCenter(b);
         const dist = Math.hypot(cx - u.x, cy - u.y);
         if (inBuildReach(u, b, dist)) {
+          // 0 A.D. Foundation lifecycle: first builder arriving commits the site
+          // (switches from uncommitted 100%-refund phase to active blocking foundation).
+          if (b.committed === false) {
+            commitFoundation(state, b);
+          }
           u.action = 'build';
           u.vx = 0;
           u.vy = 0;
@@ -732,7 +946,9 @@ function tickCivGatheringInner(state) {
           u.dir = ((Math.round(Math.atan2(cy - u.y, cx - u.x) / (Math.PI / 4)) % 8) + 8) % 8; // face the work
 
           const work = Math.max(1, Number(b.buildWork) || 60);
-          b.buildProgress = (Number(b.buildProgress) || 0) + 0.45 * mult.buildSpeedMult * (gateMods ? gateMods.buildSpeedMult : 1);
+          const builderCount = Math.max(1, activeBuildersBySite.get(b.id) || 1);
+          const builderScale = multiBuilderRate(builderCount);
+          b.buildProgress = (Number(b.buildProgress) || 0) + 0.45 * builderScale * mult.buildSpeedMult * (gateMods ? gateMods.buildSpeedMult : 1);
           if (b.maxHp > 0) {
             const frac = Math.min(1, b.buildProgress / work);
             b.hp = Math.max(b.hp, Math.round(b.maxHp * (0.15 + 0.85 * frac)));

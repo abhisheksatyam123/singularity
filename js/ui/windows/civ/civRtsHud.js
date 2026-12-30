@@ -7,6 +7,7 @@
  */
 
 import { createCivMinimap } from './civMinimap.js';
+import { createPerfOverlay } from '../../overlays/perfOverlay.js';
 import { closeCivModelViewer, openCivModelViewer } from './civModelViewer.js';
 import { createBuildPanel } from '../../hud/civ/build/buildPanel.js';
 import { createCampaignOrders } from '../../hud/civ/campaignOrders.js';
@@ -89,6 +90,8 @@ export function createCivRtsHud({ game, renderer, rtsController, splineBuildTool
   const victorySummaryModal = ctx.modals.add('victory', createVictorySummaryModal(ctx)).el;
   const onKeyDown = createEscapeHandler(ctx, { orders, chronicle });
   window.addEventListener('keydown', onKeyDown, true);
+  const perfOverlay = createPerfOverlay({ hotkey: 'F11' });
+  perfOverlay.attachHotkey(window);
 
   const hasNativeMinimap = typeof document !== 'undefined' && typeof document.getElementById === 'function' && Boolean(document.getElementById('minimap-wrap'));
   let minimapDock = null;
@@ -216,6 +219,7 @@ export function createCivRtsHud({ game, renderer, rtsController, splineBuildTool
     selectionPanel.destroy();
     ctx.minimap?.destroy?.();
     closeCivModelViewer();
+    perfOverlay.destroy();
     window.removeEventListener('keydown', onKeyDown, true);
     if (root.parentNode) root.parentNode.removeChild(root);
   }
@@ -254,6 +258,7 @@ export function createCivRtsHud({ game, renderer, rtsController, splineBuildTool
     openVictorySummary: ctx.modals.victory.open,
     closeVictorySummary: ctx.modals.victory.close,
     toggleVictorySummary: ctx.modals.victory.toggle,
+    perfOverlay,
     destroy,
   };
 }

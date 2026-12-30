@@ -56,7 +56,12 @@ export function planRaids(state) {
   if (tick % 10 === 0) guard(state, raid);
   if (tick % 40 || tick < raid.at || state.civGame.some((d) => d?.raid && isAlive(d))) return;
   const town = settlementCenter(state), units = state.civUnits || [];
-  if (units.filter((u) => u && u.factionId === PLAYER && u.typeId === 'villager' && u.action !== 'dead').length < 3) { raid.at = tick + 2400; return; }
+  let villagerCount = 0;
+  for (let i = 0; i < units.length; i++) {
+    const u = units[i];
+    if (u && u.factionId === PLAYER && u.typeId === 'villager' && u.action !== 'dead' && ++villagerCount >= 3) break;
+  }
+  if (villagerCount < 3) { raid.at = tick + 2400; return; }
   const lead = nearest(state.civGame, town, MAX_DISTANCE, (d) => d && RAIDERS[d.species] && isAlive(d) && d.hp > d.maxHp * 0.6
     && d.foeId == null && d.state !== 'eat' && distance(d, town) > 6);
   if (!lead) { raid.at = tick + 1200; return; }
@@ -72,10 +77,29 @@ export function planRaids(state) {
   raid.at = tick + RAID_GAP + Math.floor(animalRand(lead) * RAID_GAP_SPREAD);
 }
 
+// Reusable scratch array for active raiders (zero allocation every 10 ticks when no raid is active).
+const _raidersScratch = [];
+
 /** Soldiers near a raider go after it; when it is gone everybody who fought returns to what they did. */
 function guard(state, raid) {
-  const raiders = state.civGame.filter((d) => d?.raid && isAlive(d));
-  for (const u of state.civUnits || []) {
+  _raidersScratch.length = 0;
+  const game = state.civGame;
+  if (Array.isArray(game)) {
+    for (let i = 0; i < game.length; i++) {
+      const d = game[i];
+      if (d?.raid && isAlive(d)) _raidersScratch.push(d);
+    }
+  }
+  const raiders = _raidersScratch;
+  const units = state.civUnits || [];
+  if (raiders.length === 0) {
+    let anyPosted = false;
+    for (let i = 0; i < units.length; i++) {
+      if (units[i]?.raidPost) { anyPosted = true; break; }
+    }
+    if (!anyPosted) return;
+  }
+  for (const u of units) {
     if (!u || u.factionId !== PLAYER || u.action === 'dead') continue;
     if (u.raidPost) {
       const foe = getCivDeer(state, u.targetDeerId);
@@ -96,8 +120,10 @@ function guard(state, raid) {
     raid.alert = raid.id;
     raid.x = d.x;
     raid.y = d.y;
+    raiders.length = 0;
     return;
   }
+  raiders.length = 0;
 }
 
 function standDown(state, u, foe) {

@@ -188,7 +188,8 @@ export function computeVictoryPaths(state, faction) {
   let terrPct = Number(vic.territoryPct ?? vic.progress?.territory);
   let terrSub = 'Control 65% of map territory';
   if (!Number.isFinite(terrPct)) {
-    const owners = state?.civTerritory?.owners;
+    const terr = state?.civTerritory;
+    const owners = Array.isArray(terr) || ArrayBuffer.isView(terr) ? terr : terr?.owners;
     if (owners && typeof owners.length === 'number' && owners.length > 0) {
       let playerTiles = 0;
       for (let i = 0; i < owners.length; i++) {

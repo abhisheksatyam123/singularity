@@ -82,3 +82,10 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
   return vec4<f32>(rgb, a);
 }
 `;
+
+/** Reusable WGSL helper for optional LOS darkening (`0=unexplored, ~0.55=explored, 1=visible`). */
+export const WGSL_LOS_MIX_SNIPPET = /* wgsl */ `
+fn applyLosTint(rgb: vec3<f32>, vis: f32) -> vec3<f32> {
+  return rgb * mix(0.08, 1.0, clamp(vis, 0.0, 1.0));
+}
+`;

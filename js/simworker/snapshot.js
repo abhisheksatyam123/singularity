@@ -190,7 +190,7 @@ const LISTS = [
   { name: 'missiles', path: ['civRts', 'missiles'], byId: false, slow: false },
 ];
 /** Small values, resent whole when changed. Every key of `civRts` except the lists and the main-owned ones too. */
-const VALUE_KEYS = ['date', 'dayCounter', 'nextCivId', 'civVictory', 'civDiplomacy', 'civStats', 'civChronicle'];
+const VALUE_KEYS = ['date', 'dayCounter', 'nextCivId', 'civVictory', 'civDiplomacy', 'civStats', 'civChronicle', 'civAlertFlares'];
 const CIVRTS_SKIP = new Set(['vfxEvents', 'missiles', 'controlGroups']);
 /** The sim drops the oldest cue beyond this (civCombat.js MAX_SFX_QUEUE); the mirror does the same. */
 const MAX_SFX_QUEUE = 20;
@@ -643,6 +643,7 @@ export function createSnapshotPacker(state, { slowEvery = 1 } = {}) {
   const sent = new Map();
   let territoryRef = null;
   let territorySent = null;
+  let territoryVer = -1;
   let seq = 0;
   let sfxSeq = 0;
 
@@ -655,15 +656,28 @@ export function createSnapshotPacker(state, { slowEvery = 1 } = {}) {
 
   function packTerritory() {
     const t = state.civTerritory;
-    if (t === territoryRef || !Array.isArray(t)) return null;
-    territoryRef = t;
-    if (territorySent && territorySent.length === t.length) {
-      let i = 0;
-      while (i < t.length && territorySent[i] === t[i]) i++;
-      if (i === t.length) return null;
+    if (!Array.isArray(t) && !ArrayBuffer.isView(t)) return null;
+    const meta = state._civTerritoryMeta;
+    const hasVer = Boolean(meta && meta.territoryRef === t && Number.isFinite(meta.version));
+    const ver = hasVer ? meta.version : -1;
+    if (hasVer) {
+      if (t === territoryRef && ver === territoryVer) return null;
+    } else if (t === territoryRef) {
+      return null;
     }
-    territorySent = Int32Array.from(t);
-    return territorySent.slice().buffer;
+    territoryRef = t;
+    territoryVer = ver;
+    const len = t.length;
+    if (territorySent && territorySent.length === len) {
+      let i = 0;
+      while (i < len && territorySent[i] === t[i]) i++;
+      if (i === len) return null;
+      territorySent.set(t);
+    } else {
+      territorySent = new Int32Array(len);
+      territorySent.set(t);
+    }
+    return territorySent.buffer.slice(0);
   }
 
   return {
@@ -745,7 +759,7 @@ export function createSnapshotApplier(mirror) {
       holder[name] = mergeValue(holder[name], r.values[i + 1]);
     }
     if (r.territory) {
-      mirror.civTerritory = Array.from(new Int32Array(r.territory)); // new array: the border cache keys on it
+      mirror.civTerritory = new Int32Array(r.territory); // new typed array: avoids Array.from boxing; border cache keys on ref
       mirror.civTerritoryDirty = false;
     }
     if (r.sfx.items.length) {

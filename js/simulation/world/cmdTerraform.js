@@ -438,17 +438,19 @@ export function terraform(ctx, op, rect, opts = {}) {
   if (opts.dryRun) return { ok: true, cost, tiles: p.changes.length, skipped };
   const map = state.map;
   if (p.jobs && p.jobs.length && !state.editor) applyDemolishPenalty(state, p.jobs);
+  let terrainChanged = false;
   for (const c of p.changes) {
     const t = map.tiles[c.i];
     if (c.clear === 'house') {
       const town = findTown(state, t.building.townId);
       if (town) town.houses = town.houses.filter((h) => h.x !== c.x || h.y !== c.y);
       t.building = null; t.owner = null;
-    } else if (c.clear === 'forest') { clearTreesInFootprint(state, c.x, c.y, 1, 1); clearTerrain(t); }
-    if (c.terrain) { t.terrain = c.terrain; if (c.terrain === 'forest') plantTreeAt(state, c.x, c.y); }
+    } else if (c.clear === 'forest') { clearTreesInFootprint(state, c.x, c.y, 1, 1); clearTerrain(t); terrainChanged = true; }
+    if (c.terrain) { t.terrain = c.terrain; terrainChanged = true; if (c.terrain === 'forest') plantTreeAt(state, c.x, c.y); }
     else t.height = c.to;
     if (c.tree !== undefined) t.tree = c.tree; // lazy: only tiles planted with a chosen type carry the field
   }
+  if (terrainChanged && map._hasWater !== undefined) map._hasWater = undefined;
   markAreaDirty(map, p.area, 1);
   tropicZonesReset(map); // sub-tropical zones depend on heights and water (climate.js)
   spend(payee || state.company, 'construction', state.editor ? 0 : cost);

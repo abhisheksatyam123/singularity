@@ -6,6 +6,9 @@
 import { campaignMatch } from '../../progression/campaignMatch.js';
 import { hasLineOfSight } from '../units/civSteering.js';
 import { issueUnitOrder, getCivUnit } from '../units/civUnits.js';
+import { multiBuilderRate, combinedBuilderRate } from './civFoundations.js';
+
+export { multiBuilderRate, combinedBuilderRate };
 
 export const PLAYER_FACTION_ID = 1;
 /** Same reach as civGathering BUILD_RANGE. */
@@ -157,4 +160,17 @@ export function resumeEarlierJob(state, u) {
       return;
     }
   }
+}
+
+/**
+ * Diminishing-returns combined build multiplier for all living villagers currently
+ * present at `job` (0 A.D. `Foundation.js` N^0.7 curve via `combinedBuilderRate`).
+ *
+ * @param {object} state
+ * @param {object} job
+ * @returns {number}
+ */
+export function jobBuilderMultiplier(state, job) {
+  const present = presentJobBuilders(state, job);
+  return combinedBuilderRate(present.length);
 }

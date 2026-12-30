@@ -159,7 +159,7 @@ export function isPointInLiveBuilding(index, x, y) {
   const { buildings, far, items, start, height } = index;
   for (let i = 0; i < far.length; i++) {
     const b = buildings[far[i]];
-    if (b && (Number(b.hp) || 0) > 0 && pointInBuilding(x, y, b)) return true;
+    if (b && b.committed !== false && (Number(b.hp) || 0) > 0 && pointInBuilding(x, y, b)) return true;
   }
   const gx = Math.floor(x / BUILDING_CELL_SIZE) - index.left;
   const gy = Math.floor(y / BUILDING_CELL_SIZE) - index.top;
@@ -167,7 +167,7 @@ export function isPointInLiveBuilding(index, x, y) {
   const c = gx * height + gy;
   for (let j = start[c], end = start[c + 1]; j < end; j++) {
     const b = buildings[items[j]];
-    if ((Number(b.hp) || 0) > 0 && pointInBuilding(x, y, b)) return true;
+    if (b && b.committed !== false && (Number(b.hp) || 0) > 0 && pointInBuilding(x, y, b)) return true;
   }
   return false;
 }

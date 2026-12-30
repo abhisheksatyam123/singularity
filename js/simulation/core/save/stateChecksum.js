@@ -413,6 +413,7 @@ export function stateChecksum(state) {
       h = mixInt(h, Math.round((Number(b.y) || 0) * 10));
       h = mixInt(h, Math.round((Number(b.hp) || 0) * 10));
       h = mixInt(h, b.completed ? 1 : 0);
+      if (b.autoQueueTypeId) h = mixStr(h, String(b.autoQueueTypeId));
       if (Array.isArray(b.breedQueue)) {
         h = mixInt(h, b.breedQueue.length);
         for (let q = 0; q < b.breedQueue.length; q++) {
@@ -461,6 +462,26 @@ export function stateChecksum(state) {
     }
   }
 
+  const terr = state.civTerritory;
+  if (Array.isArray(terr) || ArrayBuffer.isView(terr)) {
+    const tLen = terr.length;
+    h = mixInt(h, tLen);
+    const meta = state._civTerritoryMeta;
+    if (meta && meta.territoryRef === terr && meta.total === tLen) {
+      h = mixInt(h, meta.checksum);
+    } else {
+      let th = mixInt(2166136261 >>> 0, tLen);
+      for (let i = 0; i < tLen; i++) {
+        const owner = terr[i] || 0;
+        if (owner) {
+          th = mixInt(th, i);
+          th = mixInt(th, owner);
+        }
+      }
+      h = mixInt(h, th);
+    }
+  }
+
   if (state.civDiplomacy && typeof state.civDiplomacy === 'object') {
     const dKeys = Object.keys(state.civDiplomacy).sort();
     h = mixInt(h, dKeys.length);
@@ -471,9 +492,36 @@ export function stateChecksum(state) {
       if (val && typeof val === 'object') {
         h = mixStr(h, String(val.state || val.status || ''));
         h = mixInt(h, Number(val.sinceTick ?? val.untilTick ?? 0));
+        if (val.tradePact) h = mixInt(h, 1);
       } else {
         h = mixStr(h, String(val || ''));
       }
+    }
+  }
+
+  if (state.civBarterPrices && typeof state.civBarterPrices === 'object') {
+    const bp = state.civBarterPrices;
+    const bpKeys = ['food', 'gold', 'iron', 'oil', 'stone', 'wood'];
+    let anyNonDefault = false;
+    for (let i = 0; i < bpKeys.length; i++) {
+      const p = Number(bp[bpKeys[i]]);
+      if (Number.isFinite(p) && p !== 100) { anyNonDefault = true; break; }
+    }
+    if (anyNonDefault) {
+      h = mixInt(h, 0xba77e2);
+      for (let i = 0; i < bpKeys.length; i++) {
+        const p = Number(bp[bpKeys[i]]);
+        h = mixInt(h, Number.isFinite(p) ? Math.round(p) : 100);
+      }
+    }
+  }
+
+  if (state.civStats && typeof state.civStats === 'object') {
+    const tg = Number(state.civStats.tradeGoldEarned) || 0;
+    const td = Number(state.civStats.transitDeliveries) || 0;
+    if (tg || td) {
+      h = mixInt(h, Math.round(tg));
+      h = mixInt(h, Math.round(td));
     }
   }
 

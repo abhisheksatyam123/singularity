@@ -1,3 +1,10 @@
+import {
+  buildLosTextureBytes,
+  buildSharedLosMask,
+  clearLosDirtyRegions,
+  getAlliedFactionIds,
+  getLosDirtyRects,
+} from '../simulation/civ/world/civLos.js';
 /**
  * Native WebGPU procedural isometric terrain (`TerrainGpuPass`).
  *
@@ -188,12 +195,13 @@ struct Uniforms {
   mapi: vec4<f32>,  // mapW, mapH, winterBlend, textured (0/1)
   grade: vec4<f32>, // gradeTint rgb, gradeMix
   mean: array<vec4<f32>, 7>, // mean colour of each texture layer
-  dither: vec4<f32>, // x,y: Bayer phase that keeps the dither fixed to the world while panning; z: 1 = mark water in alpha
+  dither: vec4<f32>, // x,y: Bayer phase; z: 1 = mark water in alpha; w: 1 = sample LOS fog texture
 };
 @group(0) @binding(0) var<uniform> u: Uniforms;
 @group(0) @binding(1) var mapTex: texture_2d<f32>;
 @group(0) @binding(2) var groundSamp: sampler;
 @group(0) @binding(3) var groundTex: texture_2d_array<f32>; // 1x1 placeholder until loaded
+@group(0) @binding(4) var losTex: texture_2d<f32>; // 1x1 white placeholder until LOS enabled (r8unorm)
 
 // layer order = TERRAIN_LAYERS (terrainTextures.js)
 const L_GRASS = 0; const L_MEADOW = 1; const L_FOREST = 2; const L_ROCK = 3; const L_SAND = 4;
@@ -497,6 +505,13 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let patch0 = vnoise(flat * vec2<f32>(0.55, 0.8) + 5.0);
     wet = 0.42 + 0.55 * smoothstep(0.74, 0.86, streak) * smoothstep(0.42, 0.72, patch0);
   }
+  // Optional single-texture LOS/Fog darkening (0 extra draw calls; skipped when u.dither.w <= 0.5).
+  if (u.dither.w > 0.5) {
+    let lm = vec2<i32>(i32(u.mapi.x) - 1, i32(u.mapi.y) - 1);
+    let lt = clamp(vec2<i32>(floor(p)), vec2<i32>(0, 0), lm);
+    let vis = textureLoad(losTex, lt, 0).r;
+    rgb = rgb * mix(0.08, 1.0, vis);
+  }
   return vec4<f32>(rgb, 1.0 - wet * u.dither.z);
 }
 `;
@@ -534,6 +549,9 @@ export class TerrainGpuPass {
       addressModeU: 'repeat', addressModeV: 'repeat', magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'nearest',
     });
     this.groundTex = device.createTexture({ size: [1, 1, 1], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING });
+    this.losTex = device.createTexture({ size: [1, 1], format: 'r8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST });
+    device.queue.writeTexture({ texture: this.losTex }, new Uint8Array([255]), { bytesPerRow: 1, rowsPerImage: 1 }, [1, 1]);
+    this.losW = 1; this.losH = 1; this.losEnabled = false; this._losRectScratch = new Uint8Array(64);
     /** true once the painted textures are bound; `texturesEnabled=false` forces the procedural ground. */
     this.texturesReady = false;
     this.texturesEnabled = true;
@@ -569,6 +587,7 @@ export class TerrainGpuPass {
         { binding: 1, resource: this.mapTex.createView() },
         { binding: 2, resource: this.sampler },
         { binding: 3, resource: this.groundTex.createView({ dimension: '2d-array' }) },
+        { binding: 4, resource: this.losTex.createView() },
       ],
     });
   }
@@ -583,6 +602,69 @@ export class TerrainGpuPass {
 
   /** Mark GPU data stale (call on invalidateGround / map reset). */
   markDirty() { this._ver = -1; this._forced = true; }
+
+  /**
+   * Toggle LOS/Fog shading in `TERRAIN_WGSL`. Defaults to `false` (100% full-bright, zero visual change).
+   * @param {boolean} enabled
+   */
+  setLosEnabled(enabled) {
+    this.losEnabled = Boolean(enabled);
+  }
+
+  /**
+   * Upload packed LOS bytes (`0=hidden, 140=explored, 255=visible`) from `buildLosTextureBytes`.
+   * When `dirtyRects` are supplied and the texture size matches, uploads only changed 8×8 regions.
+   * @param {Uint8Array} bytes
+   * @param {number} width
+   * @param {number} height
+   * @param {Array<[number, number, number, number]>|null} [dirtyRects=null]
+   */
+  syncLos(bytes, width, height, dirtyRects = null) {
+    if (!this.device || !(bytes instanceof Uint8Array)) return false;
+    const W = width | 0;
+    const H = height | 0;
+    if (W <= 0 || H <= 0 || bytes.length < W * H) return false;
+    const resized = this.losW !== W || this.losH !== H || !this.losTex;
+    if (resized) {
+      this.losTex?.destroy?.();
+      this.losTex = this.device.createTexture({
+        size: [W, H],
+        format: 'r8unorm',
+        usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+      });
+      this.losW = W;
+      this.losH = H;
+      if (this.mapTex) this._makeBindGroup();
+    }
+    if (!resized && Array.isArray(dirtyRects) && dirtyRects.length > 0 && dirtyRects.length < 64) {
+      for (let i = 0; i < dirtyRects.length; i++) {
+        const [x0, y0, rw, rh] = dirtyRects[i];
+        const need = rw * rh;
+        if (this._losRectScratch.length < need) this._losRectScratch = new Uint8Array(need);
+        const scratch = this._losRectScratch;
+        for (let r = 0; r < rh; r++) {
+          const srcOff = (y0 + r) * W + x0;
+          scratch.set(bytes.subarray(srcOff, srcOff + rw), r * rw);
+        }
+        this.device.queue.writeTexture(
+          { texture: this.losTex, origin: [x0, y0, 0] },
+          scratch.subarray(0, need),
+          { bytesPerRow: rw, rowsPerImage: rh },
+          [rw, rh],
+        );
+      }
+    } else {
+      this.device.queue.writeTexture(
+        { texture: this.losTex },
+        bytes,
+        { bytesPerRow: W, rowsPerImage: H },
+        [W, H],
+      );
+    }
+    this.losEnabled = true;
+    return true;
+  }
+
 
   /**
    * Upload mesh + data texture only when dirty; 0 CPU cost otherwise (version poll every 16 frames).
@@ -631,7 +713,7 @@ export class TerrainGpuPass {
     u[12] = f.gradeTint ? f.gradeTint[0] : 1; u[13] = f.gradeTint ? f.gradeTint[1] : 1; u[14] = f.gradeTint ? f.gradeTint[2] : 1;
     u[15] = f.gradeMix || 0;
     const d = 16 + TERRAIN_LAYERS.length * 4;
-    u[d] = f.ditherX || 0; u[d + 1] = f.ditherY || 0; u[d + 2] = f.markWater ? 1 : 0;
+    u[d] = f.ditherX || 0; u[d + 1] = f.ditherY || 0; u[d + 2] = f.markWater ? 1 : 0; u[d + 3] = (f.losEnabled ?? this.losEnabled) ? 1 : 0;
     this.device.queue.writeBuffer(this.uniformBuffer, 0, u);
     pass.setPipeline(this.pipeline);
     pass.setBindGroup(0, this.bindGroup);
@@ -640,14 +722,42 @@ export class TerrainGpuPass {
     pass.drawIndexed(this.indexCount);
   }
 
-  markUnloading() { this.device = null; this.groundTex = null; this.mapTex = null; this.vbuf = null; this.ibuf = null; this.uniformBuffer = null; this.bindGroup = null; }
+  markUnloading() { this.device = null; this.groundTex = null; this.losTex = null; this.mapTex = null; this.vbuf = null; this.ibuf = null; this.uniformBuffer = null; this.bindGroup = null; }
 
   dispose() {
     if (!this.device) return;
-    this.mapTex?.destroy?.(); this.vbuf?.destroy?.(); this.ibuf?.destroy?.(); this.uniformBuffer?.destroy?.(); this.groundTex?.destroy?.();
-    this.mapTex = this.vbuf = this.ibuf = this.bindGroup = this.groundTex = null;
+    this.mapTex?.destroy?.(); this.vbuf?.destroy?.(); this.ibuf?.destroy?.(); this.uniformBuffer?.destroy?.(); this.groundTex?.destroy?.(); this.losTex?.destroy?.();
+    this.mapTex = this.vbuf = this.ibuf = this.bindGroup = this.groundTex = this.losTex = null;
     this.device = null; // cancels a pending texture load
   }
 }
 
 export function createTerrainGpuPass(device, format) { return new TerrainGpuPass(device, format); }
+
+/**
+ * 1-line bridge between `civLos.js` and `TerrainGpuPass.syncLos()`.
+ * Complete no-op (disables LOS shading) when `state.settings?.fogOfWar` is off.
+ * @param {TerrainGpuPass|null} pass
+ * @param {object|null} state
+ * @param {number} [viewerMask=0] optional override mask (defaults to player 1 allied vision)
+ * @param {Uint8Array|null} [outBytes=null] reusable caller byte buffer
+ * @returns {boolean} true if LOS bytes were uploaded this call
+ */
+export function syncTerrainLosFromState(pass, state, viewerMask = 0, outBytes = null) {
+  if (!pass) return false;
+  if (!state?.settings?.fogOfWar) {
+    pass.setLosEnabled?.(false);
+    return false;
+  }
+  const los = state._civLos;
+  if (!los || !los.grid || los.width <= 0 || los.height <= 0) return false;
+  if (los.dirtyCount === 0 && pass.losEnabled && pass.losW === los.width && pass.losH === los.height) {
+    return false;
+  }
+  const mask = viewerMask ? (viewerMask >>> 0) : buildSharedLosMask(getAlliedFactionIds(state, 1));
+  const bytes = buildLosTextureBytes(los, mask, outBytes);
+  const rects = getLosDirtyRects(los);
+  const ok = pass.syncLos(bytes, los.width, los.height, rects);
+  if (ok) clearLosDirtyRegions(los);
+  return ok;
+}

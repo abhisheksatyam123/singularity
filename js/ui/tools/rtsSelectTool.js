@@ -99,7 +99,7 @@ export const SELECTABLE_PRODUCTION_BUILDINGS = Object.freeze([
 ]);
 
 export const RTS_FORMATIONS = Object.freeze(['line', 'wedge', 'box', 'scattered']);
-export const RTS_STANCES = Object.freeze(['aggressive', 'defensive', 'stand_ground']);
+export const RTS_STANCES = Object.freeze(['aggressive', 'defensive', 'stand_ground', 'passive', 'violent']);
 
 const PRODUCTION_BUILDING_SET = new Set(SELECTABLE_PRODUCTION_BUILDINGS);
 const FORMATION_SET = new Set(RTS_FORMATIONS);

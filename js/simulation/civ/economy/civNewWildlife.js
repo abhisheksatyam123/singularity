@@ -40,39 +40,99 @@ function isWaterTile(map, x, y) {
   return !!(t && (t.terrain === 'water' || t.terrain === 'deep_water' || t.water));
 }
 
+// Per-tick lightweight cache for whether any carcass/berry food nodes exist in state.civResources.
+let _resCacheRef = null;
+let _resCacheTick = -1;
+let _resCacheLen = -1;
+let _resHasCarcass = false;
+let _resHasBerry = false;
+
+function refreshFoodPresenceCache(state) {
+  const res = state?.civResources;
+  if (!Array.isArray(res) || res.length === 0) return false;
+  const tick = Number.isFinite(state.tick) ? state.tick : -2;
+  if (res === _resCacheRef && tick === _resCacheTick && res.length === _resCacheLen) return true;
+  _resCacheRef = res;
+  _resCacheTick = tick;
+  _resCacheLen = res.length;
+  let hasCarcass = false;
+  let hasBerry = false;
+  for (let i = 0; i < res.length; i++) {
+    const r = res[i];
+    if (!r || r.type !== 'food') continue;
+    if (r.kind === 'carcass') {
+      if (r.amount > 0) hasCarcass = true;
+    } else if (r.kind !== 'bundle' && r.amount > 1) {
+      hasBerry = true;
+    }
+    if (hasCarcass && hasBerry) break;
+  }
+  _resHasCarcass = hasCarcass;
+  _resHasBerry = hasBerry;
+  return true;
+}
+
 function nearestEntity(list, d, radius, pred) {
-  let best = null, bestD = radius;
+  let best = null;
+  let bestD = radius;
+  let bestD2 = radius * radius;
+  const dx0 = d.x;
+  const dy0 = d.y;
   for (let i = 0; i < list.length; i++) {
     const o = list[i];
-    if (!o || o === d || Math.abs(o.x - d.x) >= bestD || Math.abs(o.y - d.y) >= bestD || !pred(o)) continue;
-    const dist = distance(d, o);
-    if (dist < bestD) { bestD = dist; best = o; }
+    if (!o || o === d) continue;
+    const dx = o.x - dx0;
+    if (dx >= bestD || dx <= -bestD) continue;
+    const dy = o.y - dy0;
+    if (dy >= bestD || dy <= -bestD) continue;
+    const d2 = dx * dx + dy * dy;
+    if (d2 >= bestD2) continue;
+    if (!pred(o)) continue;
+    bestD2 = d2;
+    bestD = Math.sqrt(d2);
+    best = o;
   }
   return best;
 }
 
 function nearestCarcass(state, d, radius) {
+  if (!refreshFoodPresenceCache(state) || !_resHasCarcass) return null;
   const res = state.civResources;
-  if (!Array.isArray(res)) return null;
-  let best = null, bestD = radius;
+  let best = null;
+  let bestD = radius;
+  let bestD2 = radius * radius;
+  const dx0 = d.x;
+  const dy0 = d.y;
   for (let i = 0; i < res.length; i++) {
     const r = res[i];
     if (!r || r.type !== 'food' || r.kind !== 'carcass' || !(r.amount > 0)) continue;
-    const dist = distance(d, r);
-    if (dist < bestD) { bestD = dist; best = r; }
+    const dx = r.x - dx0;
+    if (dx >= bestD || dx <= -bestD) continue;
+    const dy = r.y - dy0;
+    if (dy >= bestD || dy <= -bestD) continue;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestD2) { bestD2 = d2; bestD = Math.sqrt(d2); best = r; }
   }
   return best;
 }
 
 function nearestBerry(state, d, radius) {
+  if (!refreshFoodPresenceCache(state) || !_resHasBerry) return null;
   const res = state.civResources;
-  if (!Array.isArray(res)) return null;
-  let best = null, bestD = radius;
+  let best = null;
+  let bestD = radius;
+  let bestD2 = radius * radius;
+  const dx0 = d.x;
+  const dy0 = d.y;
   for (let i = 0; i < res.length; i++) {
     const r = res[i];
     if (!r || r.type !== 'food' || r.kind === 'carcass' || r.kind === 'bundle' || !(r.amount > 1)) continue;
-    const dist = distance(d, r);
-    if (dist < bestD) { bestD = dist; best = r; }
+    const dx = r.x - dx0;
+    if (dx >= bestD || dx <= -bestD) continue;
+    const dy = r.y - dy0;
+    if (dy >= bestD || dy <= -bestD) continue;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < bestD2) { bestD2 = d2; bestD = Math.sqrt(d2); best = r; }
   }
   return best;
 }
