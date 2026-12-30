@@ -4,6 +4,8 @@
  * to the server's /telemetry sink as { event: 'trace' } records.
  * URL flag `?diag=<mode>` selects a WebGPU bisection mode (read by webgpuBackend.js / Gpu2DRenderer.js).
  */
+import { sendTelemetry } from './send.js';
+
 const T0 = performance.now();
 const params = new URLSearchParams(location.search);
 export const DIAG = params.get('diag') || '';
@@ -13,14 +15,7 @@ let rafCount = 0;
 let renderCalls = 0;
 let beats = 0;
 
-function post(rec) {
-  try {
-    const body = JSON.stringify({ event: 'trace', sid, diag: DIAG, ...rec });
-    if (!navigator.sendBeacon?.('/telemetry', new Blob([body], { type: 'application/json' }))) {
-      fetch('/telemetry', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {});
-    }
-  } catch { /* ignore */ }
-}
+const post = (rec) => sendTelemetry({ event: 'trace', sid, diag: DIAG, ...rec });
 
 /** Record a boot stage (also logged to the console). */
 export function trace(stage, data) {

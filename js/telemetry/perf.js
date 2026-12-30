@@ -5,13 +5,11 @@
  * Overdraw = device pixels written by cached chunk draws / screen pixels (per frame).
  * Painted = opaque pixels among those writes (the exact-paint cost).
  */
-const ENDPOINT = '/telemetry';
+import { sendTelemetry } from './send.js';
+
 const FLUSH_MS = 5000;
 const RING = 120;
 const MAX_GAP_MS = 1000;
-const MAX_BACKOFF_MS = 300000;
-let backoffMs = 0;
-let backoffUntil = 0;
 
 const ring = [];
 let win = null;
@@ -60,44 +58,12 @@ function sourceData() {
   return out;
 }
 
-function noteSendFailure() {
-  backoffMs = backoffMs ? Math.min(MAX_BACKOFF_MS, backoffMs * 2) : 10000;
-  backoffUntil = Date.now() + backoffMs;
-}
-function noteSendSuccess() {
-  backoffMs = 0;
-  backoffUntil = 0;
-}
-
-/** Send one record. sendBeacon survives page hide and works in Firefox; fetch is the fallback. */
-function send(rec) {
-  try {
-    if (Date.now() < backoffUntil) return;
-    const body = JSON.stringify(rec);
-    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
-      if (navigator.sendBeacon(ENDPOINT, new Blob([body], { type: 'application/json' }))) {
-        noteSendSuccess();
-        return;
-      }
-    }
-    if (typeof fetch === 'function') {
-      fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true })
-        .then((res) => { if (res && res.ok === false) noteSendFailure(); else noteSendSuccess(); })
-        .catch(() => { noteSendFailure(); });
-    } else {
-      noteSendFailure();
-    }
-  } catch {
-    noteSendFailure();
-  }
-}
-
 function flush(now) {
   if (!win || win.frames === 0) return;
   const rec = { ...summarise(win, now), ...sourceData() };
   ring.push(rec); if (ring.length > RING) ring.shift();
   win = fresh(now);
-  send(rec);
+  sendTelemetry(rec);
 }
 
 /** One record per page load, sent without waiting for frames: proves the browser reached the host. */
@@ -134,7 +100,7 @@ function graphicsProbe() {
 function sendSession() {
   if (sessionSent) return;
   sessionSent = true;
-  send({ event: 'session', graphics: graphicsProbe(), t: new Date().toISOString(), ua: navigator.userAgent.slice(0, 160),
+  sendTelemetry({ event: 'session', graphics: graphicsProbe(), t: new Date().toISOString(), ua: navigator.userAgent.slice(0, 160),
     viewport: [window.innerWidth, window.innerHeight], dpr: window.devicePixelRatio || 1, ...sourceData() });
 }
 
@@ -169,7 +135,7 @@ export function recordFrame(s, frameMs) {
 
 /** Report an error to the host right away (render errors, uncaught exceptions). */
 export function reportError(err, where = 'frame') {
-  send({ event: 'error', where, t: new Date().toISOString(), message: String(err && err.message || err).slice(0, 300),
+  sendTelemetry({ event: 'error', where, t: new Date().toISOString(), message: String(err && err.message || err).slice(0, 300),
     stack: String(err && err.stack || '').split('\n').slice(0, 6).join('\n') });
 }
 

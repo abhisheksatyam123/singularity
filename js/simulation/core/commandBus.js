@@ -210,6 +210,7 @@ export const COMMAND_META = Object.freeze({
   civOrder: meta(-1, false, false),
   civResearch: meta(-1, false, false),
   civAdvanceEra: meta(-1, false, false),
+  civResign: meta(-1, false, false),
   civSetRally: meta(-1, false, false),
   civSetRallyPoint: meta(-1, false, false),
   civSetStance: meta(-1, false, false),

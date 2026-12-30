@@ -1277,6 +1277,13 @@ export class Game {
   civResearch(techId, factionId = 1) {
     return startCivResearch(this.state, factionId, techId);
   }
+  /** Local match: give up. The room orders it for a player who left; what he had stays, but counts no longer. */
+  civResign(factionId) {
+    const faction = this.state.civLan && getCivFaction(this.state, factionId);
+    if (!faction) return { ok: false, reason: 'not_in_local_match' };
+    faction.defeatedTick ??= this.state.tick;
+    return { ok: true };
+  }
   civAdvanceEra(factionId = 1, opts) {
     const blocked = campaignCivEraBlock(this.state, factionId);
     if (blocked) return blocked;

@@ -197,6 +197,7 @@ describe('LAN match', () => {
     t.run(3000);
     expect(host.app.game.state.tick).toBeGreaterThan(130);
     expect(host.app.game.state.civUnits.filter((u) => u.factionId === 2).length).toBe(5);
+    for (const p of [host, b]) { expect(p.app.game.state.civFactions[1].defeatedTick).toBeGreaterThan(0); expect(p.app.game.state.civVictory ?? null).toBeNull(); }
     t.compare();
     t.act(0, () => host.client.disconnect());
     host.gone = true;
@@ -235,6 +236,20 @@ describe('LAN match', () => {
       expect(g.mp.isActiveGame()).toBe(who === 'host');
       expect(g.mp.getStopReason()).toMatch(who === 'host' ? /host is lost/ : /^$/);
     }
+  });
+
+  test('a guest who leaves before the start is out from the first ticks', async () => {
+    const t = await party(3), [host, a, b] = t.players;
+    const { seats } = host.client.getState();
+    a.app.loadSnapshot = () => new Promise(() => {});
+    t.act(0, () => host.mp.startGame(createLanMatch({ seats: [1, 2, 3].map((factionId) => ({ factionId })), seed: 9 }).serialize({ pack: true }), {}, { tick: 0, seats }));
+    await t.settle();
+    t.act(1, () => a.client.disconnect());
+    a.gone = true;
+    await t.settle();
+    t.run(1500);
+    for (const p of [host, b]) { expect(p.mp.getStopReason()).toBe(''); expect(p.app.game.state.civFactions[1].defeatedTick).toBeLessThan(10); }
+    t.compare();
   });
 
   test('before everybody is ready an order is refused, not lost', async () => {

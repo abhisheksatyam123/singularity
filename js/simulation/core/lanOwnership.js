@@ -198,6 +198,10 @@ export const LAN_COMMAND_RULES = Object.freeze({
     const r = enforceArgFaction(args, 1, fid);
     return r.err ? r.err : { ok: true, args: r.args };
   },
+  civResign: (_state, args, fid) => {
+    const r = enforceArgFaction(args, 0, fid);
+    return r.err ? r.err : { ok: true, args: r.args };
+  },
   civAdvanceEra: (_state, args, fid) => {
     const r = enforceArgFaction(args, 0, fid);
     return r.err ? r.err : { ok: true, args: r.args };

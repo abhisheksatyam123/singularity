@@ -1,6 +1,6 @@
 /**
  * End of a LAN match (`state.civLan`): the last faction standing wins. A faction is out when it has no living unit and
- * no finished civic centre (nobody is left to finish one); its player stays as a spectator and the others play on.
+ * no finished civic centre (nobody is left to finish one), or when its player left (civResign); its player stays as a spectator and the others play on.
  */
 export function lastFactionStanding(state, factions) {
   const tick = Number(state.tick) || 0;

@@ -349,6 +349,15 @@ const MAX_LAN_ARGS_CHARS = 16 * 1024;
 /** A number from a message; objects are none (converting them can throw). */
 const toNumber = (v) => (typeof v === 'object' ? NaN : Number(v));
 
+/** Local match: the players of these seats are gone, so the room gives up for them. Every browser runs it like any order. */
+function resignSeats(room, peerIds) {
+  return peerIds.map((peerId) => {
+    const entry = { type: SERVER_MSG.CMD_EXEC, epoch: room.epoch, factionId: room.seats[peerId], seq: ++room.nextSeq, execTick: nextLanExecTick(room), peerId, companyId: null, cmd: 'civResign', args: [] };
+    appendCmdLog(room, entry);
+    return toAll(entry);
+  });
+}
+
 /** Check if all remaining seated peers in `lan_rts` are ready; if so, emit the initial seal. */
 function maybeStartLanMatch(room) {
   if (!isLanRts(room) || room.started || !room.seats || room.readyFailed) return [];
@@ -366,12 +375,12 @@ function maybeStartLanMatch(room) {
     throughTick: room.lastSealedTick,
     seq: room.nextSeq,
     start: true,
-  })];
+  }), ...resignSeats(room, Object.keys(room.seats).filter((pid) => !room.players.has(pid)))];
 }
 
 /**
  * Remove or disconnect a peer from `room`.
- * In `lan_rts`, guest loss lets others play on (units keep existing state); host loss freezes without migration.
+ * In `lan_rts`, a guest who leaves gives up and the others play on (his units stay); host loss freezes without migration.
  */
 export function leaveRoom(room, peerId, opts) {
   const { now, explicit = false } = opts;
@@ -409,6 +418,7 @@ export function leaveRoom(room, peerId, opts) {
     }
     const messages = [lobbyStateMsg(room)];
     if (!room.started) messages.push(...maybeStartLanMatch(room));
+    else if (player && Object.hasOwn(room.seats, peerId)) messages.push(...resignSeats(room, [peerId]));
     return { room, empty: false, messages };
   }
 
@@ -636,27 +646,16 @@ function handleCmdSubmit(room, peerId, msg, now) {
     execTick = Math.max(projectedHostTick + leadTicks, 1);
   }
 
-  const entry = lan
-    ? {
-      type: SERVER_MSG.CMD_EXEC,
-      epoch: room.epoch,
-      seq,
-      execTick,
-      peerId,
-      companyId,
-      factionId,
-      cmd,
-      args: Array.isArray(msg.args) ? msg.args : [],
-    }
-    : {
-      type: SERVER_MSG.CMD_EXEC,
-      seq,
-      execTick,
-      peerId,
-      companyId,
-      cmd,
-      args: Array.isArray(msg.args) ? msg.args : [],
-    };
+  const entry = {
+    type: SERVER_MSG.CMD_EXEC,
+    ...(lan ? { epoch: room.epoch, factionId } : {}),
+    seq,
+    execTick,
+    peerId,
+    companyId,
+    cmd,
+    args: Array.isArray(msg.args) ? msg.args : [],
+  };
   appendCmdLog(room, entry);
   room.lastActivity = now;
   return [toAll(entry)];

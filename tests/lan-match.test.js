@@ -78,6 +78,19 @@ describe('end', () => {
   });
 });
 
+test('who gives up is out although his town stands; the last one left wins', () => {
+  const g = match(3);
+  g.step();
+  expect(as(g, 1, 'civResign').ok).toBe(true);
+  for (let i = 0; i < 5; i++) g.step();
+  expect(g.state.civVictory ?? null).toBeNull();
+  expect(as(g, 1, 'civSetStance', units(g, 1).map((u) => u.id), 'defensive').error).toMatch(/defeated/);
+  expect(as(g, 3, 'civResign').ok).toBe(true);
+  for (let i = 0; i < 5; i++) g.step();
+  expect(g.state.civVictory).toMatchObject({ winnerFactionId: 2, victoryType: 'conquest' });
+  expect(building(g, 1)).toBeTruthy();
+});
+
 describe('ownership', () => {
   /** For every allowed command: arguments of faction `me`, and those naming something of faction `foe`. */
   const cases = (g, me, foe) => {
@@ -96,7 +109,7 @@ describe('ownership', () => {
       civTameAnimal: { own: [u, 1], bad: [[e, 1], [u, 1, foe]] },
       civBarterTrade: byFaction('wood', 'food', 50), civCultivateFarm: byFaction(spot.x, spot.y),
       civBreedLivestock: byBuilding('sheep'), civCancelBreed: byBuilding(0), civCraftGear: byBuilding('x', 1), civCancelCraft: byBuilding('x'), civClearCraftQueue: byBuilding(),
-      civSetArmoryTarget: byFaction('x', 1), civResearch: byFaction('x'), civAdvanceEra: byFaction(),
+      civSetArmoryTarget: byFaction('x', 1), civResearch: byFaction('x'), civAdvanceEra: byFaction(), civResign: byFaction(),
       civSpyAction: { own: [u[0], 'x', eb], bad: [[e[0], 'x', b], [{ spyId: e[0] }]] },
       civEmbarkUnit: { own: [u[0], u[1]], bad: [[u[0], e[0]], [e[0], u[0]]] },
       civDisembarkTransport: { own: [u[0], 1, 1], bad: [[e[0], 1, 1], [{ transportId: e[0] }]] },

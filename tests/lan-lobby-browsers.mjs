@@ -84,6 +84,7 @@ try {
   await click(host, 'Start the match');
   for (const p of pages) await p.waitForFunction(() => window.__app.game.state.civLan && window.__app.game.state.tick > 20, null, { timeout: 45000 });
   check(true, 'the match runs everywhere');
+  const askedBefore = other.length;
   const factions = await Promise.all(pages.map((p) => p.evaluate(() => window.__app.localFactionId)));
   check(new Set(factions).size === count, 'everybody has an own faction: ' + factions.join(' '));
   await pages[0].waitForTimeout(1500);
@@ -183,12 +184,15 @@ try {
   check(await host.evaluate((n) => window.__app.game.state.civUnits.length > 5 * n, count), 'villagers were trained');
 
   await host.evaluate(() => window.__app.mp.requestSpeed(1));
+  const during = other.slice(askedBefore);
+  check(!during.length, 'nobody asked the web server for anything but files during the match ' + during.slice(0, 3).join(', '));
   await click(pages.at(-1), 'Leave');
   await host.waitForFunction((n) => window.__app.mp.getState().players.length === n, count - 1, { timeout: 20000 });
   const at = await host.evaluate(() => window.__app.game.state.tick);
   await host.waitForTimeout(1500);
   check(await host.evaluate((t) => window.__app.game.state.tick > t + 20, at), 'a guest left, the match goes on');
-  const asked = other.filter((r) => r !== 'POST /telemetry'); // the game's own error reports; a file server refuses them and nothing depends on it
+  check(await host.evaluate((n) => window.__app.game.state.civFactions[n - 1].defeatedTick > 0, count), 'who left is out');
+  const asked = other.filter((r) => r !== 'POST /telemetry'); // diagnostics of pages outside a match; a file server refuses them
   check(!asked.length, 'the web server only gave files ' + asked.slice(0, 3).join(', '));
 } catch (e) {
   check(false, String(e.message).slice(0, 700));

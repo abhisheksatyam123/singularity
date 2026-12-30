@@ -39,6 +39,7 @@ import { initialGame } from './initialGame.js';
 import { Game } from './simulation/core/game.js';
 import { createRenderer } from './renderer/core/createRenderer.js';
 import { recordFrame, addTelemetrySource, reportError } from './telemetry/perf.js';
+import { setTelemetryOff } from './telemetry/send.js';
 import { countVehicles } from './telemetry/vehicleStats.js';
 import { createBattleTelemetry } from './telemetry/battleStats.js';
 import { Minimap } from './renderer/core/minimap.js';
@@ -720,6 +721,7 @@ async function main() {
     });
     window.__simWorker = simWorker;
   };
+  app.onGameChanged((game) => setTelemetryOff(game?.state?.civLan));
   app.onGameChanged(() => { if (campaignGame) { simWorker?.dispose(); simWorker = null; campaignGame = null; } });
   document.addEventListener('visibilitychange', () => { if (document.hidden) simWorker?.setSpeed(0); }, { signal });
 
