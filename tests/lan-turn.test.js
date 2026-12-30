@@ -204,6 +204,67 @@ describe('LAN match', () => {
     expect(b.mp.getStopReason()).toMatch(/host/i);
   });
 
+  test('a new match is not stopped by checksums of the one before, and a stop reaches everybody', async () => {
+    const t = await party(3, { delay: () => 5 });
+    t.run(1500);
+    const { epoch, seats } = t.host.client.getState();
+    t.act(0, () => t.host.mp.startGame(createLanMatch({ seats: [1, 2, 3].map((factionId) => ({ factionId })), seed: 9 }).serialize({ pack: true }), {}, { tick: 0, seats }));
+    t.act(1, () => t.guests[0].client.sendTickSync({ epoch, tick: 40, checksum: 1 })); // still from the old match
+    await t.settle();
+    t.run(3000);
+    for (const p of t.players) expect(p.mp.getStopReason()).toBe('');
+    expect(t.compare()).toBeGreaterThan(80);
+    t.host.mp.requestSpeed(1);
+    t.act(1, () => t.guests[0].client.sendTickSync({ epoch: epoch + 1, tick: t.host.app.game.state.tick - t.host.app.game.state.tick % 40, checksum: 1 }));
+    t.run(2000);
+    for (const p of t.players) expect(p.mp.getStopReason()).toMatch(/differ at tick/);
+  });
+
+  test('leaving while the match loads: no game starts behind his back; a lost host is reported', async () => {
+    for (const who of ['guest', 'host']) {
+      const t = await party(2), g = t.guests[0];
+      const { seats } = t.host.client.getState();
+      let loaded;
+      g.app.loadSnapshot = async (raw) => { await new Promise((r) => { loaded = r; }); const game = Game.deserialize(raw); g.app.setGame(game); return game; };
+      t.act(0, () => t.host.mp.startGame(createLanMatch({ seats: [{ factionId: 1 }, { factionId: 2 }], seed: 9 }).serialize({ pack: true }), {}, { tick: 0, seats }));
+      await t.settle();
+      if (who === 'guest') t.act(1, () => g.mp.leaveRoom()); else t.act(0, () => t.host.mp.leaveRoom());
+      await t.settle();
+      loaded();
+      await t.settle();
+      expect(g.mp.isActiveGame()).toBe(who === 'host');
+      expect(g.mp.getStopReason()).toMatch(who === 'host' ? /host is lost/ : /^$/);
+    }
+  });
+
+  test('before everybody is ready an order is refused, not lost', async () => {
+    const t = await party(2), g = t.guests[0];
+    const { seats } = t.host.client.getState();
+    g.app.loadSnapshot = () => new Promise(() => {});
+    t.act(0, () => t.host.mp.startGame(createLanMatch({ seats: [{ factionId: 1 }, { factionId: 2 }], seed: 9 }).serialize({ pack: true }), {}, { tick: 0, seats }));
+    await t.settle();
+    expect(t.host.mp.getWaitingFor()).toBe('all players');
+    expect(t.order(t.host, 'civSetStance', t.units(t.host), 'defensive')).toMatchObject({ ok: false, reason: 'not_started' });
+  });
+
+  test('an order too large to send stops nobody', async () => {
+    const t = await party(3);
+    t.run(500);
+    t.act(1, () => t.guests[0].client.submitCommand('civSetStance', ['x'.repeat(65440), 'defensive']));
+    t.run(1000);
+    for (const p of t.players) expect(p.mp.getStopReason()).toBe('');
+    t.compare();
+  });
+
+  test('a guest leaves: the host stays the host and hears nothing about a new one', async () => {
+    const t = await party(3);
+    t.run(500);
+    t.act(1, () => t.guests[0].client.disconnect());
+    t.guests[0].gone = true;
+    t.run(500);
+    expect(t.host.mp.getChatLog().map((m) => m.text).join()).not.toMatch(/now the host/);
+  });
+
   test('different start states are refused', async () => {
     const t = await party(2);
     expect(t.host.client.getState().started).toBe(true);

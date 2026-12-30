@@ -264,7 +264,7 @@ export function createMpHud(app, container) {
 
     const cfg = st.config || {};
     const isCompetitive = (cfg.playMode ?? cfg.teamMode ?? st.playMode) === 'competitive' || !!app.game?.state?.mpVictory;
-    scoreBtn.hidden = !(mp.isActiveGame() && isCompetitive);
+    scoreBtn.hidden = !(mp.isActiveGame() && isCompetitive) || isLocalGame(); // the board compares companies
 
     const curAge = app.game?.state ? getCurrentTechAge(app.game.state, app.localCompanyId ?? null) : null;
     const isAge6 = !!(curAge && (curAge.index === 5 || curAge.roman === 'VI' || curAge.id === 'ai_robotics_age'));

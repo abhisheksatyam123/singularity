@@ -105,36 +105,22 @@ export function createRtcRoomClient(opts) {
     return rtc.send(peerId, payload);
   }
 
+  /** To every guest in the room except `exclude`. A guest who is connected and has not joined yet gets nothing. */
+  function sendToGuests(payload, exclude) {
+    if (!rtc || !room) return;
+    const bulk = BULK_MSG_TYPES.has(payload?.type) ? enc.encode(JSON.stringify(payload)) : null;
+    for (const { peerId, open } of rtc.peers()) {
+      if (!open || peerId === exclude || !room.players.has(peerId)) continue;
+      if (bulk) rtc.sendBulk(peerId, bulk);
+      else rtc.send(peerId, payload);
+    }
+  }
+
   function deliver(messages) {
-    for (let i = 0; i < messages.length; i++) {
-      const m = messages[i];
-      if (m.to === 'all') {
-        receiveLocal(m.payload);
-        if (rtc) {
-          if (BULK_MSG_TYPES.has(m.payload?.type)) {
-            const bytes = enc.encode(JSON.stringify(m.payload));
-            for (const p of rtc.peers()) {
-              if (p.open) rtc.sendBulk(p.peerId, bytes);
-            }
-          } else {
-            rtc.sendToAll(m.payload);
-          }
-        }
-      } else if (m.to === 'others') {
-        if (m.exclude !== localPeerId) receiveLocal(m.payload);
-        if (rtc) {
-          if (BULK_MSG_TYPES.has(m.payload?.type)) {
-            const bytes = enc.encode(JSON.stringify(m.payload));
-            for (const p of rtc.peers()) {
-              if (p.open && p.peerId !== m.exclude) rtc.sendBulk(p.peerId, bytes);
-            }
-          } else {
-            rtc.sendToAll(m.payload, { exclude: m.exclude });
-          }
-        }
-      } else {
-        sendToPeer(m.to, m.payload);
-      }
+    for (const { to, exclude, payload } of messages) {
+      if (to !== 'all' && to !== 'others') { sendToPeer(to, payload); continue; }
+      if (to === 'all' || exclude !== localPeerId) receiveLocal(payload);
+      sendToGuests(payload, to === 'others' ? exclude : null);
     }
   }
 
@@ -260,7 +246,7 @@ export function createRtcRoomClient(opts) {
     });
 
     rtc.on('error', (ev) => {
-      if (ev?.code === 'invite_expired') return;
+      if (ev?.code === 'invite_expired') { emitter.emit('invite_expired', ev); return; }
       emitter.emit('socket_error', ev);
     });
 
@@ -383,6 +369,7 @@ export function createRtcRoomClient(opts) {
         seq: payload.seq ?? state.lastSeq,
       });
     },
+    sendMatchStop: ({ epoch, reason }) => sendRequest({ type: CLIENT_MSG.MATCH_STOP, epoch, reason }),
     submitCommand(cmd, args = [], companyId = undefined) {
       const payload = { type: CLIENT_MSG.CMD_SUBMIT, cmd, args: Array.isArray(args) ? args : [] };
       if (companyId !== undefined) payload.companyId = companyId;
@@ -397,6 +384,7 @@ export function createRtcRoomClient(opts) {
         seq: payload.seq ?? state.lastSeq,
       };
       if (Number.isFinite(payload.speed)) msg.speed = payload.speed;
+      if (Number.isFinite(payload.epoch)) msg.epoch = payload.epoch;
       return sendRequest(msg);
     },
     requestSnapshot: (snapOpts = {}) => sendRequest({ type: CLIENT_MSG.SNAPSHOT_REQ, forceFresh: !!snapOpts.forceFresh }),

@@ -775,6 +775,7 @@ async function main() {
             zoom: renderer.camera.zoom,
             muted: isMuted(),
             state: app.game.state,
+            playerFactionId: viewerFactionId(),
             camera: renderer.camera,
             paused: paused || document.hidden,
           });

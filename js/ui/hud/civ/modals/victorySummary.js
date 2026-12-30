@@ -155,7 +155,7 @@ export function createVictorySummaryModal(ctx) {
       closeVictorySummary();
       ctx.modals.skirmish.open();
     });
-    footer.appendChild(newSkirmishBtn);
+    if (!ctx.game?.state?.civLan) footer.appendChild(newSkirmishBtn);
     victorySummaryBody.appendChild(footer);
   }
 

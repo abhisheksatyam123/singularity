@@ -66,7 +66,9 @@ try {
     await click(host, 'Invite a player');
     const link = await host.getByLabel('Invite link').inputValue();
     if (i === 1) { await shot(host, '2-host-invite'); await fits(host, 'the invite'); console.log('     invite link: ' + link.length + ' characters'); }
-    const guest = await open(i, link, i === 1 ? { width: 1280, height: 720 } : { width: 800, height: 600 });
+    // The first guest opens the link, the others paste it into the lobby.
+    const guest = await open(i, i === 1 ? link : base, i === 1 ? { width: 1280, height: 720 } : { width: 800, height: 600 });
+    if (i > 1) { await guest.evaluate(() => window.__app.open('lanLobby')); await guest.getByLabel('Invite link').fill(link); }
     if (i === 1) await shot(guest, '3-guest-invited');
     await click(guest, 'Join');
     const reply = guest.getByLabel('Reply code');
@@ -86,6 +88,9 @@ try {
   check(new Set(factions).size === count, 'everybody has an own faction: ' + factions.join(' '));
   await pages[0].waitForTimeout(1500);
   check(!(await host.evaluate(() => [...document.querySelectorAll('button')].some((b) => b.offsetParent && /500v500|Skirmish|Diplomacy/.test(b.textContent)))), 'buttons that do nothing in a local game are hidden');
+  await pages[1].evaluate(async (code) => { for (const w of ['load', 'newGame']) await window.__app.open(w); location.hash = '#lan=' + code; }, 'x');
+  await pages[1].waitForTimeout(500);
+  check(await pages[1].evaluate(() => window.__app.mp.isActiveGame() && !['load', 'newGame', 'lanLobby'].some((w) => window.__app.wm.windows.has(w))), 'another game cannot replace a running match');
   await shot(host, '7-match-host');
   await shot(pages[1], '8-match-guest');
 

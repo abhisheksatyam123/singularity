@@ -195,6 +195,18 @@ describe('rtcStar: pairing, seat limits, single-use & failure recovery', () => {
     host.closeAll();
   });
 
+  test('a guest who joins twice at once opens one connection; a wrong code may be corrected', async () => {
+    const world = createFakeRtcWorld();
+    const host = createRtcHost({ PeerConnection: world.FakePC });
+    const guest = createRtcGuest({ PeerConnection: world.FakePC });
+    const { code } = await host.createInvite();
+    await expect(guest.acceptInvite('nonsense')).rejects.toThrow();
+    const results = await Promise.allSettled([guest.acceptInvite(code), guest.acceptInvite(code)]);
+    expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    guest.closeAll();
+    host.closeAll();
+  });
+
   test('seat is freed on acceptReply failure and on invite expiry', async () => {
     let clock = 1_000_000;
     const world = createFakeRtcWorld({

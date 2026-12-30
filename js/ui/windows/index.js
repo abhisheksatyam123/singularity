@@ -139,7 +139,9 @@ function loadWindow(name) {
  */
 // Campaign: research, unlocks and history all live in the one Tech Tree.
 const CAMPAIGN_TECH_WINDOWS = new Set(['history10k', 'singularity']);
+const GAME_REPLACING_WINDOWS = new Set(['newGame', 'load', 'lanLobby']);
 export function openWindow(app, name, arg) {
+  if (GAME_REPLACING_WINDOWS.has(name) && app?.mayReplaceGame?.() === false) return null;
   if (name === 'roadBuilder' && usesFootpaths(app?.game?.state)) {
     if (app.tool?.id !== 'footpath') app.setTool?.('road');
     return null;

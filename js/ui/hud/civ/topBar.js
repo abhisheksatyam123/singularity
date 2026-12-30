@@ -170,7 +170,7 @@ export function createTopBar(ctx, { chronicleButton: chronicleBtn }) {
     }
     const fn = ctx.game.civAdvanceEra;
     if (typeof fn !== 'function') return;
-    const res = fn.length >= 1 ? fn.call(ctx.game, viewerFactionId()) : fn.call(ctx.game);
+    const res = fn.call(ctx.game, viewerFactionId());
     if (res && res.ok !== false) {
       const idx = Number(res.eraIndex ?? getPlayerFaction()?.eraIndex) || 0;
       playCivSfx('era_up', { eraIndex: idx });

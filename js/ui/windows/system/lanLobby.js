@@ -4,7 +4,8 @@
  */
 import { el, clear } from '../../core/dom.js';
 import { createRtcRoomClient } from '../../../net/rtcRoomClient.js';
-import { LAN_UNITS_PER_SEAT, GAME_MODES, MAX_PLAYERS } from '../../../net/mpProtocol.js';
+import { GAME_MODES } from '../../../net/mpProtocol.js';
+import { LAN_MAX_SEATS, LAN_UNITS_PER_SEAT } from '../../../config/civ/lan.js';
 import { createLanMatch, defaultLanMapSize, LAN_DEFAULT_COLORS } from '../../../simulation/civ/battle/lanMatch.js';
 import { useRoomClient } from '../../hud/mpHud.js';
 import { buildColourSwatches, copyText, loadSavedColour, loadSavedName, savePlayerColour, savePlayerName, shareText } from './lobbyShared.js';
@@ -16,7 +17,9 @@ const WIFI_HINT = 'Both devices must be in the same network. Some guest or offic
 export function inviteCodeFrom(text) {
   const s = String(text || '').trim();
   const at = s.indexOf(HASH);
-  return at >= 0 ? decodeURIComponent(s.slice(at + HASH.length)) : s;
+  if (at < 0) return s;
+  const code = s.slice(at + HASH.length);
+  try { return decodeURIComponent(code); } catch { return code; } // cut in the middle of an escape: Join says it is damaged
 }
 
 /** The code stays behind '#', so it never reaches the web server. */
@@ -58,10 +61,19 @@ export function openLanLobby(app, arg) {
   let invite = inviteCodeFrom(arg?.invite), reply = '', error = '', busy = false;
   /** Host: invites waiting for their reply. @type {Array<{ inviteId: string, link: string, reply: string }>} */
   let invites = [];
+  let pasted = ''; // drawing the window again on this change would swallow the click on Join
   let client = null, unsubscribe = null, root = null;
 
   const connectClient = (role) => {
     client = createRtcRoomClient({ role });
+    client.on('invite_expired', ({ inviteId }) => {
+      invites = invites.filter((i) => i.inviteId !== inviteId);
+      error = 'An invite has expired. Invite the player again.'; render();
+    });
+    client.on('close', ({ manual }) => {
+      if (manual || app.mp.isActiveGame()) return;
+      leave(); error = 'The connection to the host is lost.'; render();
+    });
     useRoomClient(app, client);
     unsubscribe?.();
     unsubscribe = app.mp.subscribe(render);
@@ -88,9 +100,10 @@ export function openLanLobby(app, arg) {
   });
   const join = () => step(async () => {
     connectClient('guest');
-    const connected = app.mp.ensureConnected();
-    ({ replyCode: reply } = await client.pairing.acceptInvite(invite));
-    connected.then(() => app.mp.joinRoom('', { name, colour }));
+    const { mp } = app; // a cancelled attempt must not join with the next connection
+    const connected = mp.ensureConnected();
+    ({ replyCode: reply } = await client.pairing.acceptInvite(invite || inviteCodeFrom(pasted)));
+    connected.then(() => mp.joinRoom('', { name, colour }));
   }, pairingError);
   const addInvite = () => step(async () => {
     const { inviteId, code } = await client.pairing.createInvite();
@@ -110,7 +123,7 @@ export function openLanLobby(app, arg) {
     unsubscribe?.(); unsubscribe = null;
     app.mp.leaveRoom();
     useRoomClient(app, null);
-    client = null; invites = []; reply = ''; invite = ''; error = '';
+    client = null; invites = []; reply = ''; invite = ''; pasted = ''; error = '';
     render();
   };
 
@@ -124,12 +137,12 @@ export function openLanLobby(app, arg) {
       el('label.field', null, el('span.field-label', { text: 'Name' }), el('input.input', { type: 'text', maxLength: 24, value: name, oninput: (e) => { name = e.target.value.trim() || 'Player'; savePlayerName(name); } })),
       el('div.field', null, el('span.field-label', { text: 'Colour' }), buildColourSwatches(colour, (hex) => { colour = hex; savePlayerColour(hex); }))),
     invite ? null : section('Host a game',
-      choice('Players', seats, Array.from({ length: MAX_PLAYERS - 1 }, (_, i) => [i + 2, 'up to ' + (i + 2)]), (v) => { seats = v; }),
+      choice('Players', seats, Array.from({ length: LAN_MAX_SEATS - 1 }, (_, i) => [i + 2, 'up to ' + (i + 2)]), (v) => { seats = v; }),
       choice('Units per player', unitsPerSeat, LAN_UNITS_PER_SEAT.map((v) => [v, String(v) + (v > 500 ? ' (fast computers)' : '')]), (v) => { unitsPerSeat = v; }),
       button('Create local game', host, '.primary')),
     section(invite ? 'You are invited to a local game' : 'Join a game',
       invite ? null : el('p.muted.small', { text: 'Open the invite link of the host, or paste it here.' }),
-      invite ? null : codeBox('Invite link', '', { onchange: (e) => { invite = inviteCodeFrom(e.target.value); render(); } }),
+      invite ? null : codeBox('Invite link', pasted, { oninput: (e) => { pasted = e.target.value; } }),
       button('Join', join, invite ? '.primary' : '')),
   ];
 

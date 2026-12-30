@@ -9,6 +9,7 @@
  * Inventory Loadout customizer for Archer and Infantry units.
  */
 
+import { viewerFaction } from '../../../renderer/civ/viewerFaction.js';
 import { CIV_ERAS, CIV_RESOURCES } from '../../../config/civ/civRtsEras.js';
 import {
   CIV_UNIT_TYPES,
@@ -486,9 +487,7 @@ export function openCivModelViewer(game = null) {
     return { el: null, close: closeCivModelViewer };
   }
 
-  const playerFaction = Array.isArray(game?.state?.civFactions)
-    ? (game.state.civFactions.find((f) => f && (f.id === 1 || f.isPlayer)) || game.state.civFactions[0])
-    : null;
+  const playerFaction = viewerFaction(game?.state);
 
   const uiState = {
     tab: /** @type {'units'|'buildings'|'vehicles'} */ ('units'),

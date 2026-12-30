@@ -258,6 +258,10 @@ export class NetClient {
     });
   }
 
+  sendMatchStop({ epoch, reason }) {
+    return this._send({ type: CLIENT_MSG.MATCH_STOP, epoch, reason });
+  }
+
   submitCommand(cmd, args = [], companyId = undefined) {
     const payload = { type: CLIENT_MSG.CMD_SUBMIT, cmd, args: Array.isArray(args) ? args : [] };
     if (companyId !== undefined) payload.companyId = companyId;
@@ -276,6 +280,7 @@ export class NetClient {
       seq: payload.seq ?? this._state.lastSeq,
     };
     if (Number.isFinite(payload.speed)) msg.speed = payload.speed;
+    if (Number.isFinite(payload.epoch)) msg.epoch = payload.epoch;
     return this._send(msg);
   }
 

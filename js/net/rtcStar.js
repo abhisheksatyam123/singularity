@@ -648,14 +648,17 @@ export function createRtcGuest(opts = {}) {
   async function acceptInvite(inviteCode) {
     if (destroyed) throw new Error('Guest transport is closed');
     if (paired) throw new Error('Guest already accepted an invite');
-    // Host enforces invite expiry against its own clock so skewed guest clocks are not locked out.
-    const desc = await unpackStarSignal(inviteCode, {
-      expectedProtocolVersion: protocolVersion,
-      now: now(),
-      ignoreExpiry: true,
-    });
-    if (desc.type !== 'offer') throw new Error('Expected an Invite code, not a Reply code');
-    paired = true;
+    paired = true; // before the first wait: a second call must not open a second connection
+    let desc;
+    try {
+      // Host enforces invite expiry against its own clock so skewed guest clocks are not locked out.
+      desc = await unpackStarSignal(inviteCode, { expectedProtocolVersion: protocolVersion, now: now(), ignoreExpiry: true });
+      if (desc.type !== 'offer') throw new Error('Expected an Invite code, not a Reply code');
+      if (destroyed) throw new Error('Guest transport is closed');
+    } catch (err) {
+      paired = false; // a wrong code may be corrected
+      throw err;
+    }
     abortController = typeof AbortController === 'function' ? new AbortController() : null;
     pc = new PC({ iceServers });
     link = makePeerLink({

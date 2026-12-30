@@ -117,6 +117,7 @@ export function installMultiplayerInterceptor(app) {
       if (this.state?.civLan) {
         const stopped = mp.getStopReason();
         if (stopped) return { ok: false, reason: stopped, error: stopped };
+        if (!mp.getState().started) return { ok: false, reason: 'not_started', error: 'The match starts when all players are ready.' };
         // The same check runs again on every browser when the order is due.
         const own = authorizeLanCommand(this.state, name, args, app.localFactionId);
         if (!own.ok) return own;
@@ -191,6 +192,7 @@ export function createMultiplayerSession(app, opts = {}) {
   /** Set during a LAN match (gameMode 'lan_rts'). @type {ReturnType<typeof createTurnGate>|null} */
   let turns = null;
   let stopReason = '';
+  let matchLoads = 0; // counts matches begun or ended, see endLanMatch
   /** LAN match: last reported tick of every other player, and checksums waiting for their counterpart. */
   const peerTicks = new Map();
   const lanChecks = new Map();
@@ -473,6 +475,8 @@ export function createMultiplayerSession(app, opts = {}) {
   // --- LAN match: every browser runs the same orders on the same tick (turnGate.js) ---
 
   const endLanMatch = () => {
+    matchLoads++; // a match that is still loading is no longer wanted
+    inGame = false;
     turns = null;
     stopReason = '';
     peerTicks.clear();
@@ -480,10 +484,11 @@ export function createMultiplayerSession(app, opts = {}) {
     app.localFactionId = null;
   };
 
-  /** Stop for good: going on would let the games drift apart. */
+  /** Stop for good: going on would let the games drift apart. The host tells the others. */
   const stopMatch = (reason) => {
     if (stopReason) return;
     stopReason = reason;
+    if (isHost()) netClient.sendMatchStop({ epoch: turns.epoch, reason });
     lastError = reason;
     pushSystem(reason);
     toast(reason, 'error');
@@ -512,7 +517,7 @@ export function createMultiplayerSession(app, opts = {}) {
       lanChecks.set(tick, checksum);
       for (const e of early || []) compareLan(tick, e.checksum, e.peerId);
       for (const t of lanChecks.keys()) if (t < tick - 40 * LAN_CHECK_TICKS) lanChecks.delete(t);
-      netClient.sendTickSync({ tick, checksum });
+      netClient.sendTickSync({ epoch: turns.epoch, tick, checksum });
     }
     const due = turns.take(tick);
     if (due.length) applyOrders(due);
@@ -606,7 +611,7 @@ export function createMultiplayerSession(app, opts = {}) {
   netClient.on(SERVER_MSG.LOBBY_STATE || 'lobby_state', (msg) => {
     lastError = '';
     syncKnownPlayers(msg?.room?.players || getNetState().players, knownPlayers.size > 0);
-    if (inGame && isHost() && !tickSyncTimer) {
+    if (inGame && !turns && isHost() && !tickSyncTimer) {
       startTickSync();
       pushSystem('You are now the host. Tick sync resumed.');
       toast('Host migrated — you are now the host', 'info');
@@ -659,7 +664,8 @@ export function createMultiplayerSession(app, opts = {}) {
   netClient.on(SERVER_MSG.MAP_PING || 'map_ping', onMapPing);
 
   netClient.on('error', (msg) => {
-    if (turns && (msg.code === 'HOST_LOST' || msg.code === 'START_CHECKSUM_MISMATCH')) stopMatch(msg.message);
+    if (!turns || (msg.epoch != null && msg.epoch !== turns.epoch)) return;
+    if (msg.code === 'HOST_LOST' || msg.code === 'START_CHECKSUM_MISMATCH' || msg.code === 'MATCH_STOPPED') stopMatch(msg.message);
   });
 
   netClient.on('turn_sealed', (msg) => {
@@ -720,7 +726,9 @@ export function createMultiplayerSession(app, opts = {}) {
       app.localCompanyId = resolveLocalCompanyId(msg.assignments);
       endLanMatch();
       app.localFactionId = msg.seats?.[getNetState().peerId] ?? null; // before the game is shown
+      const load = matchLoads;
       await loadGameFromSnapshot(msg.snapshot);
+      if (load !== matchLoads) return; // he left meanwhile
       inGame = true;
       resyncPending = false;
       lateCommandCount = 0;
@@ -735,11 +743,13 @@ export function createMultiplayerSession(app, opts = {}) {
       stopTickSync();
       if (msg.seats) startLanMatch(msg);
       else if (isHost()) startTickSync();
+      if (turns && !getNetState().connected) { stopMatch('The connection to the host is lost.'); return; }
       pushSystem('Multiplayer game started!');
       toast('Multiplayer game started!', 'good');
       notify();
     } catch (err) {
       const em = err && err.message ? err.message : String(err);
+      if (msg.seats) controller.leaveRoom(); // the others would wait for him forever
       lastError = `Failed to load game snapshot: ${em}`;
       toast(lastError, 'error');
       notify();
@@ -748,6 +758,7 @@ export function createMultiplayerSession(app, opts = {}) {
 
   netClient.on('tick_sync', (msg) => {
     if (turns) {
+      if (msg.epoch !== turns.epoch) return;
       peerTicks.set(msg.fromPeerId, msg.tick);
       if (msg.isHost || isHost()) compareLan(msg.tick, msg.checksum, msg.fromPeerId);
       return;

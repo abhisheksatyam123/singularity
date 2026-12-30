@@ -105,7 +105,9 @@ export function openTitleMenu(app, opts = {}) {
   if (opts.boot !== 'new') menu.append(action(opts.boot ? 'Continue' : 'Resume', 8, null));
   // a game is running (not the menu before the first one): it can be saved by hand
   if (opts.boot !== 'new') menu.append(action('Save Game', 1, 'save'));
-  menu.append(action('New Game', 0, 'newGame'), action('Load Game', 1, 'load'), action('Multiplayer', 2, 'mpLobby'),
+  const inLocalMatch = app.game?.state?.civLan && app.mp?.isActiveGame?.(); // it has to be left first
+  if (!inLocalMatch) menu.append(action('New Game', 0, 'newGame'), action('Load Game', 1, 'load'), action('Multiplayer', 2, 'mpLobby'));
+  menu.append(
     el('div.tm-pair', null, action('Settings', 3, 'settings'), action('How to Play', 4, 'help')));
   const sound = el('button.tm-sound', { type: 'button', onclick: () => { setMuted(!isMuted()); syncSound(); play('click'); } });
   function syncSound() {

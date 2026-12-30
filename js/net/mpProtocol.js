@@ -6,7 +6,6 @@
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const ROOM_CODE_LENGTH = 6;
 export const MAX_PLAYERS = 8;
-export const LAN_UNITS_PER_SEAT = Object.freeze([500, 800]);
 
 export const PLAY_MODES = Object.freeze({
   COOP: 'coop',
@@ -30,6 +29,7 @@ export const CLIENT_MSG = Object.freeze({
   GAME_START_SNAPSHOT: 'game_start_snapshot',
   READY: 'ready',
   SEAL: 'seal',
+  MATCH_STOP: 'match_stop',
   CMD_SUBMIT: 'cmd_submit',
   SPEED_REQ: 'speed_req',
   TICK_SYNC: 'tick_sync',

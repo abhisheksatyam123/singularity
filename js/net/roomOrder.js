@@ -6,11 +6,11 @@
  * Every function accepts explicit `room`, `peerId`, `msg`, and `now` inputs and returns
  * addressed message descriptors (`{ to: peerId | 'all' | 'others', exclude?, payload }`).
  */
+import { LAN_UNITS_PER_SEAT } from '../config/civ/lan.js';
 import { COMMAND_ALLOWLIST, HOST_ONLY_COMMANDS } from '../simulation/core/commandBus.js';
 import {
   CLIENT_MSG,
   GAME_MODES,
-  LAN_UNITS_PER_SEAT,
   MAX_PLAYERS,
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
@@ -343,6 +343,12 @@ export function joinRoom(room, opts) {
   return { ok: true, room, messages };
 }
 
+/** Arguments of one order in a local match: room for 800 units, and far below the 64 KiB of one message. */
+const MAX_LAN_ARGS_CHARS = 16 * 1024;
+
+/** A number from a message; objects are none (converting them can throw). */
+const toNumber = (v) => (typeof v === 'object' ? NaN : Number(v));
+
 /** Check if all remaining seated peers in `lan_rts` are ready; if so, emit the initial seal. */
 function maybeStartLanMatch(room) {
   if (!isLanRts(room) || room.started || !room.seats || room.readyFailed) return [];
@@ -553,6 +559,12 @@ function handleSeal(room, peerId, msg, now) {
   })];
 }
 
+/** The host found that the match cannot go on: tell the others why, they would wait for him forever. */
+function handleMatchStop(room, peerId, msg) {
+  if (!isLanRts(room) || room.hostId !== peerId || msg.epoch !== room.epoch) return [];
+  return [toOthers(peerId, { type: SERVER_MSG.ERROR, code: 'MATCH_STOPPED', epoch: room.epoch, message: String(msg.reason || 'The host stopped the match.').slice(0, 200) })];
+}
+
 function handleCmdSubmit(room, peerId, msg, now) {
   if (room.status !== 'playing') {
     return [errMsg(peerId, 'GAME_NOT_STARTED', 'Game has not started yet')];
@@ -570,6 +582,10 @@ function handleCmdSubmit(room, peerId, msg, now) {
   }
   if (!COMMAND_ALLOWLIST.has(cmd)) {
     return [errMsg(peerId, 'UNKNOWN_CMD', 'Disallowed or unknown command: ' + cmd)];
+  }
+
+  if (lan && JSON.stringify(msg.args ?? []).length > MAX_LAN_ARGS_CHARS) { // refused before it gets a number: a missing number stops the match
+    return [errMsg(peerId, 'CMD_TOO_LARGE', 'This order is too large to send')];
   }
 
   const player = room.players.get(peerId);
@@ -651,7 +667,7 @@ function handleSpeedReq(room, peerId, msg, ctx) {
   if (room.config.hostOnlySpeed && room.hostId !== peerId) {
     return { messages: [errMsg(peerId, 'HOST_ONLY_SPEED', 'Only the host can change game speed in this room')] };
   }
-  const spd = Number(msg.speed);
+  const spd = toNumber(msg.speed);
   if (!Number.isFinite(spd) || spd < 0 || spd > 16) {
     return { messages: [errMsg(peerId, 'INVALID_SPEED', 'Invalid speed value')] };
   }
@@ -668,6 +684,7 @@ function handleSpeedReq(room, peerId, msg, ctx) {
 }
 
 function handleTickSync(room, peerId, msg, now) {
+  if (isLanRts(room) && msg.epoch !== room.epoch) return []; // still from the match before
   const isHost = peerId === room.hostId;
   const tick = Number.isFinite(msg.tick) ? Math.max(0, Math.trunc(msg.tick)) : room.authoritativeTick;
   if (isHost) {
@@ -686,6 +703,7 @@ function handleTickSync(room, peerId, msg, now) {
     fromPeerId: peerId,
     isHost,
   };
+  if (isLanRts(room)) payload.epoch = room.epoch;
   if (isHost) payload.speed = room.speed;
   return [toOthers(peerId, payload)];
 }
@@ -743,8 +761,8 @@ function handleChatSend(room, peerId, msg, now) {
 function handleMapPing(room, peerId, msg, now) {
   const p = room.players.get(peerId);
   if (!p) return [];
-  const x = Number(msg.x);
-  const y = Number(msg.y);
+  const x = toNumber(msg.x);
+  const y = toNumber(msg.y);
   if (!Number.isFinite(x) || !Number.isFinite(y)) {
     return [errMsg(peerId, 'INVALID_MAP_PING', 'map_ping requires finite x and y coordinates')];
   }
@@ -781,6 +799,8 @@ export function handleRoomAction(room, peerId, msg, ctx) {
       return { room, messages: handleReady(room, peerId, msg, now) };
     case CLIENT_MSG.SEAL:
       return { room, messages: handleSeal(room, peerId, msg, now) };
+    case CLIENT_MSG.MATCH_STOP:
+      return { room, messages: handleMatchStop(room, peerId, msg) };
     case CLIENT_MSG.CMD_SUBMIT:
       return { room, messages: handleCmdSubmit(room, peerId, msg, now) };
     case CLIENT_MSG.SPEED_REQ: {

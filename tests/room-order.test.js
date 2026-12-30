@@ -439,3 +439,11 @@ describe('Live two-client WebSocket session against RoomHub', () => {
     }
   });
 });
+
+test('numbers in messages may be anything: an error for the sender, never an exception', () => {
+  const { room } = createRoomState({ code: 'ABCDEF', hostId: 'h', name: 'H', config: { playMode: 'coop' }, reconnectToken: null, now: 0 });
+  const odd = JSON.parse('{"toString":1}');
+  for (const msg of [{ type: 'map_ping', x: odd, y: 1 }, { type: 'speed_req', speed: odd }]) {
+    expect(handleRoomAction(room, 'h', msg, { now: 1 }).messages[0].payload.type).toBe('error');
+  }
+});

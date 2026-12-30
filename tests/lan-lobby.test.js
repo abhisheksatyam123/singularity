@@ -10,6 +10,7 @@ test('the invite code stays behind the #, away from the web server, and comes ba
   expect(new URL(link).search).toBe('');
   for (const text of [link, ' ' + link + '\n', 'R1zO-abc_DEF', '#lan=R1zO-abc_DEF']) expect(inviteCodeFrom(text)).toBe('R1zO-abc_DEF');
   expect(inviteCodeFrom(undefined)).toBe('');
+  expect(inviteCodeFrom('#lan=abc%E0%A4')).toBe('abc%E0%A4'); // cut off: a code that will be refused, no exception
 });
 
 test('eight players with the same colour get eight factions and eight colours', () => {

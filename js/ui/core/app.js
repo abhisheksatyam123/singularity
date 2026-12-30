@@ -203,6 +203,7 @@ export class App {
    * @param {{seed?:number,width?:number,height?:number,townCount?:number,startYear?:number,industryCount?:number}} opts
    */
   async newGame(opts, { openTech = true } = {}) {
+    if (!this.mayReplaceGame()) return;
     const companyColour = opts && opts.companyColour; // New Game colour choice: applied after creation, never passed to the generator
     if (companyColour) { opts = { ...opts }; delete opts.companyColour; }
     // OpenTTD new-game settings: remembered Settings-window choices apply to every new game (not editor)
@@ -213,6 +214,13 @@ export class App {
     if (loadGamePrefs().pauseOnNewGame) this.setSpeed(0); // OpenTTD pause_on_newgame (browser pref)
     this.toast(`New game started (seed ${game.state.seed})`, 'good');
     if (openTech && game.state.history10k?.enabled) document.dispatchEvent(new CustomEvent('campaign-open-tech', { detail: {} })); // Singularity campaign opens the Tech Tree
+  }
+
+  /** Not during a local match: the others would play on without this browser. Tells the player so. */
+  mayReplaceGame() {
+    if (!this.game?.state?.civLan || !this.mp?.isActiveGame?.()) return true;
+    this.toast('Leave the local game first.', 'error');
+    return false;
   }
 
   /** True as a guest in a multiplayer room and in a local game: no autosave, the match cannot go on from it alone. */
@@ -239,6 +247,7 @@ export class App {
    * @returns {Promise<boolean>} ok
    */
   async loadFromString(data) {
+    if (!this.mayReplaceGame()) return false;
     try {
       const game = await this.GameClass.deserializeAsync(data);
       this.setGame(game);
