@@ -1,0 +1,7 @@
+# Exclude authoring sources, docs, tests, and dev tooling from GitHub "Download ZIP" archives.
+# Everything remains tracked in git normally.
+.gitattributes export-ignore
+assets/source/ export-ignore
+docs/ export-ignore
+tests/ export-ignore
+tools/ export-ignore
