@@ -28,6 +28,8 @@ export const CIV_SFX_KINDS = Object.freeze([
   'tank_fire',
   'laser',
   'era_up',
+  'research_start',
+  'research_complete',
   'transit_board',
   'musket_fire',
   'sniper_crack',
@@ -443,6 +445,25 @@ const CIV_SYNTHS = {
     n += scheduleTone(ctx, 'sine', 587.33 * pitch, 587.33 * pitch, 0.11, 0.14 * vol, 0.02, dest);
     n += scheduleTone(ctx, 'sine', 880.0 * pitch, 880.0 * pitch, 0.18, 0.15 * vol, 0.075, dest);
     n += scheduleTone(ctx, 'triangle', 1760.0 * pitch, 1745.0 * pitch, 0.11, 0.045 * vol, 0.08, dest);
+    return n;
+  },
+
+  /** Latch and rising charge; the discovery itself has a separate impact. */
+  research_start(ctx, vol, pitch, dest) {
+    return scheduleTone(ctx, 'triangle', 510, 180, 0.07, 0.14 * vol, 0, dest)
+      + scheduleTone(ctx, 'sine', 330 * pitch, 1150 * pitch, 0.34, 0.12 * vol, 0.045, dest);
+  },
+
+  /** Converging energy, a low strike and a bright metal resonance at the ring burst. */
+  research_complete(ctx, vol, pitch, dest, opts) {
+    let n = scheduleNoiseBurst(ctx, 0.36, 'bandpass', 700, 1.25, 0.15 * vol, 0, dest, 4800);
+    n += scheduleTone(ctx, 'sine', 220 * pitch, 840 * pitch, 0.29, 0.105 * vol, 0, dest);
+    n += scheduleTone(ctx, 'sine', 178, 48, 0.63, 0.31 * vol, 0.19, dest);
+    n += scheduleNoiseBurst(ctx, 0.13, 'highpass', 3600, 1, 0.1 * vol, 0.19, dest);
+    for (const [freq, level, decay] of [[720, 0.18, 1.6], [1443, 0.105, 1.2], [2130, 0.053, 0.78]]) {
+      n += scheduleTone(ctx, 'sine', freq * pitch, freq * pitch, decay, level * vol, 0.2, dest);
+    }
+    if (opts.core) n += scheduleTone(ctx, 'sine', 240, 120, 2.4, 0.23 * vol, 0.39, dest);
     return n;
   },
 

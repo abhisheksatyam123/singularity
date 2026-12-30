@@ -207,6 +207,7 @@ export function createCivRtsHud({ game, renderer, rtsController, splineBuildTool
   } else {
     root.append(topbar, chroniclePopover, cmdbar, armCatcher, techModal, diploModal, warStatsModal, skirmishModal, objectivesModal, victorySummaryModal);
   }
+  root.append(techModalController.notice);
   if (container && typeof container.appendChild === 'function') {
     container.appendChild(root);
   }
@@ -281,6 +282,7 @@ export function createCivRtsHud({ game, renderer, rtsController, splineBuildTool
     // 8. Auto-open Victory Summary once when match ends, and render open modals
     ctx.modals.victory.autoOpen(state);
 
+    techModalController.trackResearch(faction);
     if (ctx.modals.tech.isOpen()) {
       ctx.modals.tech.render();
     }
