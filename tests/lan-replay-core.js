@@ -585,7 +585,7 @@ export function buildLanReplayFixture() {
     // Training orders
     { tick: 10, cmd: 'civTrain', args: [barracks[1], 'spearman'] },
     { tick: 10, cmd: 'civTrain', args: [barracks[2], 'archer'] },
-    { tick: 12, cmd: 'civTrain', args: [barracks[3], 'swordsman'] },
+    { tick: 12, cmd: 'civTrain', args: [barracks[3], 'spearman'] },
     { tick: 12, cmd: 'civTrain', args: [barracks[4], 'clubman'] },
 
     // Formation orders at several non-cardinal angles (exercises sin/cos/atan2/hypot heavily!)

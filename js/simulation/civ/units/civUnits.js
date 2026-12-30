@@ -1153,22 +1153,19 @@ export function trainCivUnit(state, buildingId, typeId) {
   const def = lookupById(CIV_UNIT_BY_ID, typeId);
   if (!def) return { ok: false, reason: 'unknown_unit' };
   if (def.battleLabOnly) return { ok: false, reason: 'battle_lab_only' };
-  if (def) {
-    const unified = campaignMatch(state);
-    const reqEra = def.eraIndex ?? (unified ? CIV_ERA_BY_ID[def.eraId]?.index : null) ?? def.era;
-    if (typeof reqEra === 'number' && (faction.eraIndex || 0) < reqEra) {
-      return { ok: false, reason: 'era_locked' };
-    }
-    const reqTech = (unified ? def.techReq : null) ?? def.requiresTech ?? def.requiredTech ?? def.tech ?? null;
-    if (reqTech && (!Array.isArray(faction.unlockedTechs) || !faction.unlockedTechs.includes(reqTech))) {
-      return { ok: false, reason: 'tech_locked', tech: reqTech };
-    }
+  const unified = campaignMatch(state);
+  const reqEra = def.eraIndex ?? (unified ? CIV_ERA_BY_ID[def.eraId]?.index : null) ?? def.era;
+  if (typeof reqEra === 'number' && (faction.eraIndex || 0) < reqEra) {
+    return { ok: false, reason: 'era_locked' };
+  }
+  const reqTech = (unified ? def.techReq : null) ?? def.requiresTech ?? def.requiredTech ?? def.tech ?? null;
+  if (reqTech && (!Array.isArray(faction.unlockedTechs) || !faction.unlockedTechs.includes(reqTech))) {
+    return { ok: false, reason: 'tech_locked', tech: reqTech };
   }
 
   const isTrainingGround =
     campaignMatch(state) &&
     typeId !== 'villager' &&
-    def &&
     def.role !== 'civilian' &&
     (building.typeId === 'barracks' ||
       building.typeId === 'archery_range' ||
