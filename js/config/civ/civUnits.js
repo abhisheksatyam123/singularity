@@ -3169,3 +3169,13 @@ export const CIV_BUILDINGS = Object.freeze([
 export const CIV_BUILDING_BY_ID = Object.freeze(
   Object.fromEntries(CIV_BUILDINGS.map((b) => [b.id, b]))
 );
+
+const TRAINABLE = new Map(CIV_BUILDINGS.map((b) => [
+  b.id,
+  Object.freeze([...new Set([...(b.trainsUnits || []), ...CIV_UNIT_TYPES.filter((u) => u.trainBuilding === b.id).map((u) => u.id)])]),
+]));
+
+/** Ids of the unit types a building trains: its own list, then the units that name it. @param {string} buildingTypeId @returns {ReadonlyArray<string>} */
+export function trainableUnitIds(buildingTypeId) {
+  return TRAINABLE.get(buildingTypeId) || [];
+}

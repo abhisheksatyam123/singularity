@@ -15,7 +15,7 @@ import { ensureFactionLivestock, livestockCount, refundLivestock } from '../econ
 import { TICKS_PER_DAY } from '../../core/constants.js';
 import { isHuntable } from '../../../config/civ/wildlife.js';
 import { materializeTreeResource } from '../economy/civTrees.js';
-import { CIV_UNIT_BY_ID, CIV_BUILDING_BY_ID } from '../../../config/civ/civUnits.js';
+import { CIV_UNIT_BY_ID, CIV_BUILDING_BY_ID, trainableUnitIds } from '../../../config/civ/civUnits.js';
 import {
   CIV_ERAS,
   CIV_ERA_BY_ID,
@@ -31,58 +31,10 @@ import { getSplineRoadSpeedMultiplier, getGatehouseTransitEffect, hasSplineBridg
 import { isLandFootDry } from './civSteering.js';
 import { isDryFooting, isWetTileValue } from './tileWater.js';
 import { atan2, cos, hypot, sin } from '../../core/detMath.js';
+import { MAX_SIM_CITIZENS, BATTLE_LAB_MAX_SIM_CITIZENS, simUnitCap, factionUnitCap, countUnitsAndQueued, hasUnitRoom } from './unitCaps.js';
 export { getGatehouseTransitEffect };
 
-export const MAX_SIM_CITIZENS = 2000; // campaign, skirmish and multiplayer
-/** Battle Lab battles only (fits the 2000 v 2000 scenario, js/simulation/civ/battle/civBattleLab.js). */
-export const BATTLE_LAB_MAX_SIM_CITIZENS = 5000;
-
-/**
- * Living-unit limit for this world. The Battle Lab marks its own two factions (`faction.battleLab`) before it spawns;
- * every other world setup and every new or loaded game has its own unmarked factions, so the mark cannot carry over.
- */
-export function simUnitCap(state) {
-  const lan = state?.civLan;
-  if (lan && Array.isArray(lan.seats) && lan.seats.length > 0 && Number.isFinite(lan.unitsPerSeat)) {
-    return lan.seats.length * lan.unitsPerSeat;
-  }
-  return state.civFactions?.[0]?.battleLab === true ? Math.max(MAX_SIM_CITIZENS, BATTLE_LAB_MAX_SIM_CITIZENS) : MAX_SIM_CITIZENS;
-}
-
-/**
- * Per-faction living + queued unit ceiling. In LAN matches each seat is capped
- * at `state.civLan.unitsPerSeat`; outside LAN it matches `simUnitCap(state)`.
- */
-export function factionUnitCap(state, _factionId) {
-  const lan = state?.civLan;
-  if (lan && Array.isArray(lan.seats) && lan.seats.length > 0 && Number.isFinite(lan.unitsPerSeat)) {
-    return lan.unitsPerSeat;
-  }
-  return simUnitCap(state);
-}
-
-/** Count living units (incl. garrisoned/embarked) and net-new queued reservations for a faction (or all factions if omitted). */
-export function countUnitsAndQueued(state, factionId = null) {
-  let alive = 0;
-  const units = Array.isArray(state?.civUnits) ? state.civUnits : [];
-  for (let i = 0; i < units.length; i++) {
-    const u = units[i];
-    if (!u || u.action === 'dead') continue;
-    if (factionId === null || u.factionId === factionId) alive++;
-  }
-  let queued = 0;
-  const buildings = Array.isArray(state?.civBuildings) ? state.civBuildings : [];
-  for (let i = 0; i < buildings.length; i++) {
-    const b = buildings[i];
-    if (!b || !Array.isArray(b.trainQueue)) continue;
-    if (factionId !== null && b.factionId !== factionId) continue;
-    for (let j = 0; j < b.trainQueue.length; j++) {
-      const q = b.trainQueue[j];
-      if (q && q.recruitUnitId == null) queued++;
-    }
-  }
-  return { alive, queued };
-}
+export { MAX_SIM_CITIZENS, BATTLE_LAB_MAX_SIM_CITIZENS, simUnitCap, factionUnitCap, countUnitsAndQueued };
 
 export const UNIT_ACTIONS = Object.freeze([
   'idle',
@@ -912,6 +864,14 @@ export function assignResidentToHut(state, unit, building) {
   return true;
 }
 
+/** A captured building starts empty: what its old owner had ordered must not cost the new one anything. */
+export function clearProduction(building) {
+  if (Array.isArray(building.trainQueue)) building.trainQueue.length = 0;
+  if (Array.isArray(building.craftQueue)) building.craftQueue.length = 0;
+  if (building.craftJob) building.craftJob = null;
+  if (building.autoQueueTypeId) building.autoQueueTypeId = null;
+}
+
 /**
  * Spawn a new Civ+RTS unit, assigning housing automatically if civilian.
  * @param {object} state
@@ -920,6 +880,7 @@ export function assignResidentToHut(state, unit, building) {
  */
 export function spawnCivUnit(state, { factionId, typeId, x, y, homeBuildingId = null, unarmed = false, withEquipment = false }) {
   initCivState(state);
+  if (state.civLan && getCivFaction(state, factionId)?.defeatedTick != null) return null; // out is out: its queues and wonders bring nobody back
 
   let aliveCount = 0;
   let factionAlive = 0;
@@ -1153,7 +1114,8 @@ export function trainCivUnit(state, buildingId, typeId) {
   const def = lookupById(CIV_UNIT_BY_ID, typeId);
   if (!def) return { ok: false, reason: 'unknown_unit' };
   if (def.battleLabOnly) return { ok: false, reason: 'battle_lab_only' };
-  const unified = campaignMatch(state);
+  if (state.civLan && !trainableUnitIds(building.typeId).includes(typeId)) return { ok: false, reason: 'wrong_building' };
+  const unified = campaignMatch(state) || Boolean(state.civLan); // the other modes do not lock units by age and technology
   const reqEra = def.eraIndex ?? (unified ? CIV_ERA_BY_ID[def.eraId]?.index : null) ?? def.era;
   if (typeof reqEra === 'number' && (faction.eraIndex || 0) < reqEra) {
     return { ok: false, reason: 'era_locked' };
@@ -1203,13 +1165,11 @@ export function trainCivUnit(state, buildingId, typeId) {
     }
   } else {
     const popStats = computeFactionPopStats(state, faction.id);
-    const { alive: factionAlive, queued: queuedForFaction } = countUnitsAndQueued(state, faction.id);
+    const { queued: queuedForFaction } = countUnitsAndQueued(state, faction.id);
     if (popStats.population + queuedForFaction >= popStats.popCap) {
       return { ok: false, reason: 'pop_cap' };
     }
-    if (state.civLan && factionAlive + queuedForFaction >= factionUnitCap(state, faction.id)) {
-      return { ok: false, reason: 'faction_cap' };
-    }
+    if (!hasUnitRoom(state, faction.id)) return { ok: false, reason: 'faction_cap' };
 
     const { alive: totalAlive, queued: totalQueued } = countUnitsAndQueued(state, null);
     if (totalAlive + (state.civLan ? totalQueued : queuedForFaction) >= simUnitCap(state)) {

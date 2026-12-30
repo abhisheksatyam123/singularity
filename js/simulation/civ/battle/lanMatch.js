@@ -28,10 +28,8 @@ import {
   spawnWoodGroveNode,
   spawnResourceNode,
 } from '../world/civBootstrap.js';
+import { LAN_MAX_SEATS, LAN_MIN_SEATS, LAN_UNITS_PER_SEAT } from '../../../config/civ/lan.js';
 
-export const LAN_MIN_SEATS = 2;
-export const LAN_MAX_SEATS = 8;
-export const LAN_ALLOWED_UNITS_PER_SEAT = Object.freeze([500, 800]);
 export const LAN_DEFAULT_COLORS = Object.freeze([
   '#2563eb', '#dc2626', '#16a34a', '#d97706',
   '#9333ea', '#0891b2', '#db2777', '#65a30d',
@@ -113,7 +111,7 @@ function normalizeSeats(seats) {
 export function createLanMatch(opts = {}) {
   const seats = normalizeSeats(opts.seats);
   const unitsPerSeat = opts.unitsPerSeat === undefined ? 500 : Number(opts.unitsPerSeat);
-  if (!LAN_ALLOWED_UNITS_PER_SEAT.includes(unitsPerSeat)) {
+  if (!LAN_UNITS_PER_SEAT.includes(unitsPerSeat)) {
     throw new Error('Invalid unitsPerSeat: ' + String(opts.unitsPerSeat) + ' (expected 500 or 800)');
   }
 

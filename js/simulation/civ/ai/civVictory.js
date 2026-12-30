@@ -439,7 +439,7 @@ export function evaluateCivVictory(state) {
     }
   }
 
-  if (state.civLan) detectedWinner = lastFactionStanding(state, factions, civicCentersByFaction); // the only way to win there
+  if (state.civLan) detectedWinner = lastFactionStanding(state, factions); // the only way to win there
   else if (!state.civVictory) detectedWinner = defeatResult(state, factions, civicCentersByFaction, militaryByFaction) || detectedWinner;
 
   // Record winner idempotently once achieved

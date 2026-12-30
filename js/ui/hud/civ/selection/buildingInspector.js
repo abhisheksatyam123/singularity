@@ -1,13 +1,12 @@
 /** Selected building: status, rally, queue, special actions and train grid. */
 
 import { playCivSfx } from '../../../../audio/civSfx.js';
-import { CIV_UNIT_TYPES } from '../../../../config/civ/civUnits.js';
+import { trainableUnitIds } from '../../../../config/civ/civUnits.js';
 import { makeCampaignCommandButton } from '../commandButton.js';
 import { BARTER_BATCH_SIZE } from '../../../../simulation/civ/economy/civStorage.js';
 import {
   BUILDING_BY_ID,
   ERA_BY_ID,
-  EXTRA_TRAIN_UNITS_BY_BUILDING,
   TECH_BY_ID,
   UNIT_BY_ID,
 } from '../data.js';
@@ -104,8 +103,7 @@ export function renderBuilding(ctx, view) {
       parent.appendChild(cancelRow);
     };
 
-    const isProdBld = (Array.isArray(def?.trainsUnits) && def.trainsUnits.length > 0) ||
-      (EXTRA_TRAIN_UNITS_BY_BUILDING[bld.typeId]?.length > 0);
+    const isProdBld = trainableUnitIds(bld.typeId).length > 0;
     const rx = bld.rallyPoint?.x ?? bld.rallyX;
     const ry = bld.rallyPoint?.y ?? bld.rallyY;
 
@@ -322,14 +320,7 @@ export function renderBuilding(ctx, view) {
       selBody.appendChild(qRow);
     }
 
-    // Dynamically gather trainable units including Naval & Air units when defined/unlocked
-    const baseTrainable = Array.isArray(def?.trainsUnits)
-      ? def.trainsUnits
-      : (EXTRA_TRAIN_UNITS_BY_BUILDING[bld.typeId] || []);
-    const extraForBld = CIV_UNIT_TYPES
-      .filter((u) => u.trainBuilding === bld.typeId && !baseTrainable.includes(u.id))
-      .map((u) => u.id);
-    const trainable = [...baseTrainable, ...extraForBld];
+    const trainable = trainableUnitIds(bld.typeId);
 
     if (bld.typeId === 'train_station' || bld.typeId === 'bus_depot' || bld.typeId === 'market') {
       const segs = Array.isArray(state?.splineNet?.segments) ? state.splineNet.segments : [];

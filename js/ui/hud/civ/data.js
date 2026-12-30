@@ -74,12 +74,7 @@ export const TECH_BY_ID = Object.fromEntries(CIV_TECHS.map((t) => [t.id, t]));
 export const ERA_BY_ID = Object.fromEntries(CIV_ERAS.map((e) => [e.id, e]));
 export const RES_ICON_BY_ID = Object.fromEntries(CIV_RESOURCES.map((r) => [r.id, r.icon]));
 
-/** Extra Naval, Air, and Singularity building/unit fallbacks for forward-compatibility. */
-export const EXTRA_TRAIN_UNITS_BY_BUILDING = Object.freeze({
-  shipyard: ['galley', 'frigate', 'battleship'],
-  military_airfield: ['fighter_jet', 'stealth_bomber'],
-});
-
+/** Naval, air and singularity buildings and units, marked in the lists. */
 export const EXTRA_BUILDING_IDS = new Set(['shipyard', 'military_airfield', 'singularity_core_site']);
 export const EXTRA_UNIT_IDS = new Set(['galley', 'frigate', 'battleship', 'fighter_jet', 'stealth_bomber']);
 

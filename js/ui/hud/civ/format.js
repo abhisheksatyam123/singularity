@@ -1,7 +1,7 @@
 /** Pure formatting and unit/faction predicates of the civ HUD. No DOM. */
 
 import { CIV_ERAS, CIV_TECHS } from '../../../config/civ/civRtsEras.js';
-import { CIV_UNIT_TYPES } from '../../../config/civ/civUnits.js';
+import { trainableUnitIds } from '../../../config/civ/civUnits.js';
 import {
   BUILDING_BY_ID,
   FACTION_BADGE_META,
@@ -209,19 +209,7 @@ export function countUnlockedInEra(unlockedSet, eraId) {
 
 /** Read the diplomatic status and trade pact state between the player and a rival faction. */
 
-export const getBuildingTrainNames = (b) => {
-  const ids = [];
-  if (Array.isArray(b?.trainsUnits)) {
-    for (let ti = 0; ti < b.trainsUnits.length; ti++) {
-      if (b.trainsUnits[ti] && !ids.includes(b.trainsUnits[ti])) ids.push(b.trainsUnits[ti]);
-    }
-  }
-  for (let ti = 0; ti < CIV_UNIT_TYPES.length; ti++) {
-    const u = CIV_UNIT_TYPES[ti];
-    if (u && u.trainBuilding === b?.id && !ids.includes(u.id)) ids.push(u.id);
-  }
-  return ids.map((uid) => UNIT_BY_ID[uid]?.name || uid);
-};
+export const getBuildingTrainNames = (b) => trainableUnitIds(b?.id).map((uid) => UNIT_BY_ID[uid]?.name || uid);
 
 export const isBuildingDefWonder = (b) => Boolean(
   b?.isWonder || b?.category === 'wonder' || String(b?.id || '').startsWith('wonder_'),

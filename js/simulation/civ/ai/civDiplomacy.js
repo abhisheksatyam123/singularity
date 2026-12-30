@@ -7,6 +7,7 @@
  */
 
 import { hypot } from '../../core/detMath.js';
+import { hasUnitRoom } from '../units/unitCaps.js';
 export const DIPLO_STATES = Object.freeze(['war', 'neutral', 'peace', 'alliance']);
 export const TRIBUTE_RESOURCES = Object.freeze(['gold', 'food', 'wood', 'stone', 'iron', 'science']);
 
@@ -564,6 +565,8 @@ export function executeSpyAction(state, spyId, action, targetId, opts = {}) {
     if (target.embarkedIn != null) {
       return { ok: false, reason: 'target_embarked' };
     }
+    if (target.insideBuildingId != null) return { ok: false, reason: 'target_garrisoned' };
+    if (!hasUnitRoom(state, spy.factionId)) return { ok: false, reason: 'faction_cap' };
     if (target.typeId === 'transport_ship' && Array.isArray(target.passengers) && target.passengers.length > 0) {
       return { ok: false, reason: 'transport_occupied' };
     }

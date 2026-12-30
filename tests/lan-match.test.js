@@ -4,6 +4,7 @@ import { Game } from '../js/simulation/core/game.js';
 import { stateChecksum } from '../js/simulation/core/save/stateChecksum.js';
 import { COMMAND_ALLOWLIST } from '../js/simulation/core/commandBus.js';
 import { LAN_COMMAND_RULES } from '../js/simulation/core/lanOwnership.js';
+import { applyBuildingCaptureDamage } from '../js/simulation/civ/combat/civCombat.js';
 import { spawnCivUnit, trainCivUnit, placeCivBuilding, cancelCivUnitTraining } from '../js/simulation/civ/units/civUnits.js';
 
 const match = (n = 2, more = {}) => createLanMatch({ seats: Array.from({ length: n }, (_, i) => ({ factionId: i + 1, name: 'P' + (i + 1) })), seed: 7, ...more });
@@ -165,5 +166,79 @@ describe('unit limit', () => {
     const g = match(2, { unitsPerSeat: 800 });
     fill(g, 1, 900);
     expect(units(g, 1).length).toBe(800);
+  });
+});
+
+describe('found in review', () => {
+  const rich = (g) => { for (const f of g.state.civFactions) for (const k of Object.keys(f.stockpile)) f.stockpile[k] = 1e5; };
+
+  test('no wildlife appears, not even after the deer of other modes would return', () => {
+    const g = match(2);
+    for (let i = 0; i < 2000; i++) g.step();
+    expect(g.state.civGame || []).toEqual([]);
+  });
+
+  test('a building trains its own units only, and only those of the reached age', () => {
+    const g = match(2), cc = building(g, 1).id, hut = building(g, 1, 'mud_hut').id;
+    rich(g);
+    for (const [at, type] of [[cc, 'battle_tank'], [cc, 'spy'], [hut, 'clubman'], [hut, 'galley']]) expect(as(g, 1, 'civTrain', at, type)).toMatchObject({ ok: false, reason: 'wrong_building' });
+    expect(as(g, 1, 'civTrain', cc, 'merchant_truck').ok).toBe(false);
+    const barracks = placeCivBuilding(g.state, { factionId: 1, typeId: 'barracks', x: 8, y: 8, completed: true }).id;
+    expect(as(g, 1, 'civTrain', barracks, 'rifleman')).toMatchObject({ ok: false, reason: 'era_locked' });
+    expect(as(g, 1, 'civTrain', barracks, 'clubman').ok).toBe(true);
+    expect(as(g, 1, 'civTrain', cc, 'villager').ok).toBe(true);
+  });
+
+  test('a building order that names no villager is refused; the local selection stays out of it', () => {
+    const g = match(2), s = g.state;
+    rich(g);
+    const soldier = spawnCivUnit(s, { factionId: 1, typeId: 'clubman', x: 25, y: 25 });
+    g.civSetSelection([units(g, 1)[0].id], 1);
+    const before = s.civBuildings.length;
+    expect(as(g, 1, 'civBuild', 'mud_hut', 60, 60, { builderIds: [soldier.id] }).ok).toBe(false);
+    expect(s.civBuildings.length).toBe(before);
+  });
+
+  test('a defeated faction gets no more units', () => {
+    const g = match(3), s = g.state;
+    const barracks = placeCivBuilding(s, { factionId: 2, typeId: 'barracks', x: 8, y: 8, completed: true });
+    rich(g);
+    expect(trainCivUnit(s, barracks.id, 'clubman').ok).toBe(true);
+    barracks.trainQueue[0].remainingTicks = 3;
+    for (const u of units(g, 2)) { u.hp = 0; u.action = 'dead'; }
+    placeCivBuilding(s, { factionId: 2, typeId: 'civic_center', x: 14, y: 8, completed: false }); // nobody is left to finish it
+    s.civBuildings = s.civBuildings.filter((b) => !(b.factionId === 2 && b.typeId === 'civic_center' && b.completed));
+    for (let i = 0; i < 60; i++) g.step();
+    expect(s.civFactions[1].defeatedTick).toBeGreaterThan(0);
+    expect(units(g, 2)).toEqual([]);
+  });
+
+  test('bribing keeps to the unit limit and leaves units inside a building alone', () => {
+    const g = match(2), s = g.state, target = units(g, 2)[0];
+    rich(g);
+    const spy = spawnCivUnit(s, { factionId: 1, typeId: 'spy', x: target.x, y: target.y });
+    while (units(g, 1).length < 500 && spawnCivUnit(s, { factionId: 1, typeId: 'clubman', x: 30, y: 30 }));
+    expect(as(g, 1, 'civSpyAction', spy.id, 'bribe', target.id)).toMatchObject({ ok: false, reason: 'faction_cap' });
+    units(g, 1).at(-1).action = 'dead';
+    target.insideBuildingId = building(g, 2).id;
+    expect(as(g, 1, 'civSpyAction', spy.id, 'bribe', target.id)).toMatchObject({ ok: false, reason: 'target_garrisoned' });
+    target.insideBuildingId = null;
+    expect(as(g, 1, 'civSpyAction', spy.id, 'bribe', target.id).ok).toBe(true);
+    expect(units(g, 1).length).toBe(500);
+  });
+
+  test('a captured town starts with empty queues', () => {
+    const g = match(2), s = g.state, cc = building(g, 2);
+    rich(g);
+    cc.autoQueueTypeId = 'villager'; cc.craftQueue = ['x'];
+    trainCivUnit(s, cc.id, 'villager');
+    applyBuildingCaptureDamage(s, cc, 1e9, 1);
+    expect([cc.factionId, cc.trainQueue.length, cc.craftQueue.length, cc.autoQueueTypeId]).toEqual([1, 0, 0, null]);
+  });
+
+  test('no field on a building', () => {
+    const g = match(2), cc = building(g, 2);
+    expect(as(g, 1, 'civCultivateFarm', cc.x + 1, cc.y + 1).ok).toBe(false);
+    expect(as(g, 1, 'civCultivateFarm', cc.x + 12, cc.y + 12).ok).toBe(true);
   });
 });

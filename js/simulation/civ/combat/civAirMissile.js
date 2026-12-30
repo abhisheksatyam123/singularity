@@ -20,6 +20,7 @@ import {
   issueUnitOrder,
   spawnCivUnit,
   spendCost,
+  clearProduction,
 } from '../units/civUnits.js';
 import { areFactionsHostile } from '../ai/civDiplomacy.js';
 import { recordCityCapture, recordWarDamage } from './civWarStats.js';
@@ -344,7 +345,7 @@ function detonateMissile(state, missile) {
         if (b.typeId === 'civic_center') {
           b.factionId = missile.factionId;
           b.hp = Math.max(1, Math.round((Number(b.maxHp) || 1500) * CITY_CAPTURE_RESTORE_RATIO));
-          if (Array.isArray(b.trainQueue)) b.trainQueue.length = 0;
+          clearProduction(b);
           state.civTerritoryDirty = true;
           if (!state.civRts || typeof state.civRts !== 'object') state.civRts = {};
           state.civRts.territoryDirty = true;

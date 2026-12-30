@@ -1,7 +1,7 @@
 /**
  * Extra sim scenarios for sim-digest.mjs and sim-bench.mjs, built here in test code (nothing in js/ knows them).
  * Importing this file also raises the unit cap in this process only: a Bun loader plugin rewrites
- * MAX_SIM_CITIZENS in civUnits.js as it is loaded, so js/ on disk is untouched. Always load the sim
+ * MAX_SIM_CITIZENS in unitCaps.js (civUnits.js in old trees) as it is loaded, so js/ on disk is untouched. Always load the sim
  * through `startScenario`, so the plugin is in place first.
  *
  * Each scenario: { ticks, setup(api) -> drive(tick)?, observe(api, counts, prev), min: {count: atLeast} }.
@@ -14,10 +14,10 @@ const CAP = 10000;
 Bun.plugin({
   name: 'raise-unit-cap',
   setup(build) {
-    build.onLoad({ filter: /(?:[\\/]simulation[\\/]civ[\\/]units[\\/]civUnits\.js|[\\/]simulation[\\/]civUnits\.js)$/ }, (args) => {
+    build.onLoad({ filter: /(?:[\\/]simulation[\\/]civ[\\/]units[\\/](?:unitCaps|civUnits)\.js|[\\/]simulation[\\/]civUnits\.js)$/ }, (args) => {
       const src = fs.readFileSync(args.path, 'utf8');
       const out = src.replace(/(export const MAX_SIM_CITIZENS = )\d+;/, (_, head) => head + CAP + ';');
-      if (out === src) throw new Error('unit cap override: MAX_SIM_CITIZENS not found in ' + args.path);
+      if (out === src && !src.includes("from './unitCaps.js'")) throw new Error('unit cap override: MAX_SIM_CITIZENS not found in ' + args.path);
       return { contents: out, loader: 'js' };
     });
   },

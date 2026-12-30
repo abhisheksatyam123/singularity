@@ -6,6 +6,8 @@
  * `state.civLan` is set. Outside LAN matches it is never invoked.
  */
 
+import { isLivingVillager } from '../civ/economy/campaignBuilders.js';
+
 const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 /** `reason` is what the civ interface shows, `error` what the others show. */
 const deny = (error) => ({ ok: false, reason: error, error });
@@ -129,14 +131,16 @@ export const LAN_COMMAND_RULES = Object.freeze({
     if (!r.args[3].builderIds?.length) return deny('Select villagers first');
     const builders = ownedUnits(state, r.args[3].builderIds, fid);
     if (builders.err) return builders.err;
-    r.args[3].builderIds = builders.ids;
+    const villagers = new Set(state.civUnits.filter(isLivingVillager).map((u) => u.id));
+    r.args[3].builderIds = builders.ids.filter((id) => villagers.has(id));
+    if (!r.args[3].builderIds.length) return deny('Select villagers first');
     return { ok: true, args: r.args };
   },
   civCancelBuilding: (state, args, fid) => {
     const err = checkOwnedBuilding(state, args[0], fid);
     if (err) return err;
     const r = enforceOptsFaction(args, 1, fid);
-    return r.err ? r.err : { ok: true, args: r.args };
+    return r.err ? r.err : { ok: true, args: [args[0], { factionId: fid }] }; // no other options: they change the refund
   },
   civTrain: (state, args, fid) => checkOwnedBuilding(state, args[0], fid) || { ok: true, args },
   civCancelTrain: (state, args, fid) => checkOwnedBuilding(state, args[0], fid) || { ok: true, args },

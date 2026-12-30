@@ -223,8 +223,8 @@ export function tickCivFarmingAndRegrowth(state) {
     }
   }
 
-  // 3. Slow wild deer replenishment when herd drops low.
-  if (tick > 0 && tick % DEER_REGROW_INTERVAL_TICKS === 0 && Array.isArray(state.civGame) && map && map.tiles) {
+  // 3. Slow wild deer replenishment when herd drops low. Local matches have no wildlife.
+  if (!state.civLan && tick > 0 && tick % DEER_REGROW_INTERVAL_TICKS === 0 && Array.isArray(state.civGame) && map && map.tiles) {
     let aliveDeer = 0;
     let maxId = 0;
     for (let i = 0; i < state.civGame.length; i++) {

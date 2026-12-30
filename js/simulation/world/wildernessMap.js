@@ -379,6 +379,9 @@ export function convertClearedToFarm(state, x, y, factionId = 1) {
     return { ok: false, error: 'Must clear jungle before converting land to agriculture' };
   }
   if (tile.farmland) return { ok: false, error: 'Already cultivated farmland' };
+  if (state.civBuildings?.some((b) => b && b.hp > 0 && x >= b.x && x < b.x + (b.w || 1) && y >= b.y && y < b.y + (b.h || 1))) {
+    return { ok: false, error: 'A building stands here' };
+  }
   const ownerId = Number.isFinite(factionId) ? factionId : 1;
   const faction = Array.isArray(state.civFactions) ? state.civFactions.find((f) => f && f.id === ownerId) : null;
   const hasFactionAgri = Boolean(faction && Array.isArray(faction.unlockedTechs) && faction.unlockedTechs.includes(AGRICULTURE_TECH));

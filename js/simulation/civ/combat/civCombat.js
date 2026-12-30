@@ -17,6 +17,7 @@ import {
   GARRISON_EJECT_HP_RATIO,
   GARRISON_HEAL_PER_SECOND,
   ungarrisonBuilding,
+  clearProduction,
 } from '../units/civUnits.js';
 import {
   ALERT_PRIORITY_BUILDING,
@@ -977,6 +978,7 @@ export function applyBuildingCaptureDamage(state, building, capturePower, attack
   building.capturePoints -= eff;
   if (building.capturePoints <= 0) {
     building.factionId = attackerFactionId;
+    clearProduction(building);
     building.capturePoints = Math.round(maxCap * 0.5);
     ungarrisonBuilding(state, building);
     state.civTerritoryDirty = true;
@@ -1020,7 +1022,7 @@ function applyBuildingDamage(state, building, damage, attackerFactionId, buildin
         1,
         Math.round((Number(building.maxHp) || 1500) * CITY_CAPTURE_RESTORE_RATIO),
       );
-      if (Array.isArray(building.trainQueue)) building.trainQueue.length = 0;
+      clearProduction(building);
       state.civTerritoryDirty = true;
       if (!state.civRts || typeof state.civRts !== 'object') state.civRts = {};
       state.civRts.territoryDirty = true;
