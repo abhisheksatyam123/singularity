@@ -16,6 +16,7 @@ import { convertClearedToFarm } from '../../world/wildernessMap.js';
 import { allocCivId, getCivFaction } from '../units/civUnits.js';
 import { CIV_GAME_MAX } from '../../../config/civ/wildlife.js';
 import { livestockFarmMult } from './civLivestock.js';
+import { hypot } from '../../core/detMath.js';
 
 export const FARM_CROP_MAX = 60;
 export const FARM_INITIAL_CROP = 36;
@@ -131,7 +132,7 @@ export function findNearbyFarmSpot(state, factionId, cx, cy, maxRadius = 10) {
         if (tileOccupiedByBuilding(state, tx, ty)) continue;
         if (tileOccupiedByResource(state, tx, ty)) continue;
         const fert = Number.isFinite(tile.fertility) ? tile.fertility : 70;
-        const score = fert - Math.hypot(dx, dy) * 2;
+        const score = fert - hypot(dx, dy) * 2;
         if (score > bestScore) {
           bestScore = score;
           best = { x: tx, y: ty };
@@ -242,7 +243,7 @@ export function tickCivFarmingAndRegrowth(state) {
           const ty = 4 + Math.floor(rng.next() * Math.max(1, map.height - 8));
           const tile = map.tiles[ty * map.width + tx];
           if (!isFarmableTerrain(tile) || tile.terrain === 'forest') continue;
-          const tooClose = capitals.some((b) => Math.hypot(b.x + 1.5 - tx, b.y + 1.5 - ty) < 12);
+          const tooClose = capitals.some((b) => hypot(b.x + 1.5 - tx, b.y + 1.5 - ty) < 12);
           if (tooClose) continue;
           state.civGame.push({
             id: allocCivId(state),

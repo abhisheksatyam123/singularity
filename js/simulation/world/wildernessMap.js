@@ -21,6 +21,7 @@ import { consumeSettlementDeliveries } from '../industry/campaignIndustries.js';
 import { creditGood, installHistory10kViews } from '../company/campaignEconomy.js';
 import { campaignMatch } from '../progression/campaignMatch.js';
 import { campaignAgeGate } from '../../config/civ/campaignResearch.js';
+import { cos, hypot, sin } from '../core/detMath.js';
 
 const BRONZE_METALLURGY_TECH = 'bronze_metallurgy';
 const AGRICULTURE_TECH = 'domestication_and_plow';
@@ -178,7 +179,7 @@ export function generateWildernessMap(state, seed = 10000, opts = {}) {
   for (let g = 0; g < 3; g++) {
     const ang = (hash3(g, 7, s ^ 0x77) % 628) / 100;
     const r = clearR + 1 + (g % 3);
-    groves.push({ x: Math.round(startX + Math.cos(ang + g * 2.1) * r), y: Math.round(startY + Math.sin(ang + g * 2.1) * r) });
+    groves.push({ x: Math.round(startX + cos(ang + g * 2.1) * r), y: Math.round(startY + sin(ang + g * 2.1) * r) });
   }
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
@@ -264,7 +265,7 @@ export function generateWildernessMap(state, seed = 10000, opts = {}) {
           if (nx < 1 || ny < 1 || nx >= W - 1 || ny >= H - 1) continue;
           const nt = tiles[ny * W + nx];
           if (isWater(nt) || nt.deposit) continue;
-          const dist = Math.hypot(dx, dy);
+          const dist = hypot(dx, dy);
           const richness = Math.max(30, Math.min(98, Math.round(92 - dist * 18)));
           nt.deposit = { type: depType, richness, surveyed: false };
           depositTiles++;

@@ -16,6 +16,7 @@ import { BUILDING_CELL_SIZE, isPointInLiveBuilding, pointInBuilding, rebuildBuil
 import { buildSepGrid, createSepGrid, releaseSepGrid, sepCellIndex } from './sepGrid.js';
 import { hasSplineBridgeAt } from '../../transport/spline/splineNet.js';
 import { clearTileSegment, isWetTileValue, createTileCache, resetTileCache, tileClass, TILE_WET } from './tileWater.js';
+import { cos, hypot, sin } from '../../core/detMath.js';
 
 const LOS_SAMPLE_STEP = 0.45;
 /** Slack on the segment bounding box, above the rounding of a sample point. */
@@ -185,7 +186,7 @@ export function hasLineOfSight(state, x0, y0, x1, y1, domain = 'land', buildingI
 
   const dx = x1 - x0;
   const dy = y1 - y0;
-  const dist = Math.hypot(dx, dy);
+  const dist = hypot(dx, dy);
 
   if (dist < 1e-6) {
     return isTerrainPassable(state, x0, y0, domain);
@@ -315,8 +316,8 @@ export function computeSeparationVector(unit, spatialHash, sepRadius = DEFAULT_S
 
         if (d2 < 1e-8) {
           const angle = (((Number(uid) || 0) * 1.61803398875) % 1) * Math.PI * 2;
-          sx += Math.cos(angle);
-          sy += Math.sin(angle);
+          sx += cos(angle);
+          sy += sin(angle);
         } else {
           const dist = Math.sqrt(d2);
           const weight = (sepRadius - dist) / sepRadius;
@@ -327,7 +328,7 @@ export function computeSeparationVector(unit, spatialHash, sepRadius = DEFAULT_S
     }
   }
 
-  const mag = Math.hypot(sx, sy);
+  const mag = hypot(sx, sy);
   if (mag > 1.0) {
     sx /= mag;
     sy /= mag;
@@ -382,7 +383,7 @@ function clampToWorkAnchor(resMap, u, px, py) {
   if (!res) return clampOut;
   const dx = px - res.x;
   const dy = py - res.y;
-  const d = Math.hypot(dx, dy);
+  const d = hypot(dx, dy);
   if (d <= GATHER_CLAMP_RANGE) return clampOut;
   clampOut.x = res.x + (dx / d) * GATHER_CLAMP_RANGE;
   clampOut.y = res.y + (dy / d) * GATHER_CLAMP_RANGE;
@@ -436,8 +437,8 @@ function gridSeparationVector(unit, grid, out) {
 
         if (d2 < 1e-8) {
           const angle = (((Number(uid) || 0) * 1.61803398875) % 1) * Math.PI * 2;
-          sx += Math.cos(angle);
-          sy += Math.sin(angle);
+          sx += cos(angle);
+          sy += sin(angle);
         } else {
           const dist = Math.sqrt(d2);
           const weight = (DEFAULT_SEP_RADIUS - dist) / DEFAULT_SEP_RADIUS;
@@ -449,7 +450,7 @@ function gridSeparationVector(unit, grid, out) {
   }
 
   if (!(sx * sx + sy * sy < BELOW_UNIT_SQ)) {
-    const mag = Math.hypot(sx, sy);
+    const mag = hypot(sx, sy);
     if (mag > 1.0) {
       sx /= mag;
       sy /= mag;
@@ -554,15 +555,15 @@ export function applyLocalSeparationPass(state) {
             if (!Number.isFinite(b.x) || !Number.isFinite(b.y)) continue;
             let dx = b.x - posX;
             let dy = b.y - posY;
-            let dist = Math.hypot(dx, dy);
+            let dist = hypot(dx, dy);
             if (dist >= HARD_MIN_DIST) continue;
             const domB = resolveUnitDomain(b);
             if (domA !== domB) continue;
 
             if (dist < 1e-6) {
               const ang = ((((Number(a.id) || 0) * 2.399963229728653) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-              dx = Math.cos(ang);
-              dy = Math.sin(ang);
+              dx = cos(ang);
+              dy = sin(ang);
               dist = 1;
             }
             const push = (HARD_MIN_DIST - dist) * 0.5;

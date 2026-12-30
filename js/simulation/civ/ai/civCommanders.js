@@ -17,6 +17,7 @@ import {
   unitCanEquipFromArmory,
 } from '../economy/civArmory.js';
 import { getCivFaction, issueUnitOrder } from '../units/civUnits.js';
+import { cos, hypot, sin } from '../../core/detMath.js';
 
 export const COMMANDER_MODES = Object.freeze({
   steward: Object.freeze(['manual', 'balanced', 'economy', 'war']),
@@ -215,9 +216,9 @@ function runMarshal(state, faction, mode) {
     // Priority 2: Hold a neat protective perimeter around the Marshal's anchor
     const angle = (slot++ % 10) * (Math.PI * 2 / 10);
     const radius = mode === 'rally' ? 2.0 : 4.2;
-    const gx = ax + Math.cos(angle) * radius;
-    const gy = ay + Math.sin(angle) * radius;
-    if (Math.hypot(u.x - gx, u.y - gy) > 5.5) {
+    const gx = ax + cos(angle) * radius;
+    const gy = ay + sin(angle) * radius;
+    if (hypot(u.x - gx, u.y - gy) > 5.5) {
       u.postX = gx;
       u.postY = gy;
       u.targetX = gx;

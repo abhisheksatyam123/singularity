@@ -7,6 +7,7 @@ import { campaignMatch } from '../../progression/campaignMatch.js';
 import { hasLineOfSight } from '../units/civSteering.js';
 import { issueUnitOrder, getCivUnit } from '../units/civUnits.js';
 import { multiBuilderRate, combinedBuilderRate } from './civFoundations.js';
+import { hypot } from '../../core/detMath.js';
 
 export { multiBuilderRate, combinedBuilderRate };
 
@@ -73,7 +74,7 @@ function reachPointFor(state, tx, ty) {
         const px = tx + ox + 0.5;
         const py = ty + oy + 0.5;
         if (!landAt(state, px, py)) continue;
-        const d = Math.hypot(px - cx, py - cy);
+        const d = hypot(px - cx, py - cy);
         if (d < bestD) {
           bestD = d;
           best = { x: px, y: py };
@@ -106,7 +107,7 @@ export function nearestJobReach(state, job, x, y) {
   let best = null;
   let bestD = Infinity;
   for (let i = 0; i < pts.length; i++) {
-    const d = Math.hypot(pts[i].x - x, pts[i].y - y);
+    const d = hypot(pts[i].x - x, pts[i].y - y);
     if (d < bestD) {
       bestD = d;
       best = pts[i];

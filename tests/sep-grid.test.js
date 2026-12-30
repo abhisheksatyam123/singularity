@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { cellKey, rebuildCivSpatialHash } from '../js/simulation/civ/units/civSpatialHash.js';
 import { hasSplineBridgeAt } from '../js/simulation/transport/spline/splineNet.js';
 import { isWetTileValue } from '../js/simulation/civ/units/tileWater.js';
+import { cos, hypot, sin } from '../js/simulation/core/detMath.js';
 import { applyLocalSeparationPass } from '../js/simulation/civ/units/civSteering.js';
 import { MAX_DENSE_CELLS } from '../js/simulation/civ/units/sepGrid.js';
 
@@ -9,7 +10,7 @@ import { MAX_DENSE_CELLS } from '../js/simulation/civ/units/sepGrid.js';
 // Reference: independent Map-of-arrays separation pass matching the rules of
 // civSteering.js (originally from 22474b8, updated for e9f681e0 dry-footing
 // water probes / isWetTileValue and 18ff7be4 stateless crowding damping &
-// uncommitted-foundation skip).
+// uncommitted-foundation skip, and T5 detMath.js exact sin/cos/hypot).
 // ---------------------------------------------------------------------------
 const DEFAULT_SEP_RADIUS = 0.92;
 const HARD_MIN_DIST = 0.62;
@@ -153,8 +154,8 @@ function separationVectorInto(unit, spatialHash, sepRadius, out) {
 
         if (d2 < 1e-8) {
           const angle = (((Number(uid) || 0) * 1.61803398875) % 1) * Math.PI * 2;
-          sx += Math.cos(angle);
-          sy += Math.sin(angle);
+          sx += cos(angle);
+          sy += sin(angle);
         } else {
           const dist = Math.sqrt(d2);
           const weight = (sepRadius - dist) / sepRadius;
@@ -165,7 +166,7 @@ function separationVectorInto(unit, spatialHash, sepRadius, out) {
     }
   }
 
-  const mag = Math.hypot(sx, sy);
+  const mag = hypot(sx, sy);
   if (mag > 1.0) {
     sx /= mag;
     sy /= mag;
@@ -228,7 +229,7 @@ function clampToWorkAnchor(state, u, px, py) {
   if (!res) return { x: px, y: py };
   const dx = px - res.x;
   const dy = py - res.y;
-  const d = Math.hypot(dx, dy);
+  const d = hypot(dx, dy);
   if (d <= GATHER_CLAMP_RANGE) return { x: px, y: py };
   return { x: res.x + (dx / d) * GATHER_CLAMP_RANGE, y: res.y + (dy / d) * GATHER_CLAMP_RANGE };
 }
@@ -306,15 +307,15 @@ function referencePass(state, spatialHash) {
             let dy = b.y - a.y;
             // Conservative broad-phase reject: only skip Math.hypot when clearly beyond the hard radius.
             if (dx * dx + dy * dy > HARD_MIN_DIST_SQ_SAFE) continue;
-            let dist = Math.hypot(dx, dy);
+            let dist = hypot(dx, dy);
             if (dist >= HARD_MIN_DIST) continue;
             const domB = resolveUnitDomain(b);
             if (domA !== domB) continue; // air units never collide with ground/naval units
 
             if (dist < 1e-6) {
               const ang = ((((Number(a.id) || 0) * 2.399963229728653) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-              dx = Math.cos(ang);
-              dy = Math.sin(ang);
+              dx = cos(ang);
+              dy = sin(ang);
               dist = 1;
             }
             const push = (HARD_MIN_DIST - dist) * 0.5;

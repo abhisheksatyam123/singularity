@@ -16,6 +16,7 @@ import { localAuthorityDist } from '../core/settings.js';
 import { needsEnabled, townNeedsScore, cityNeedsScore } from './citizenNeeds.js';
 import { cityServiceScore, publicServicesEnabled, townServiceScore } from './publicServices.js';
 import { budgetHappinessDelta } from '../company/stateBudget.js';
+import { hypot } from '../core/detMath.js';
 
 /** Non-mutating WeakMap caches keyed by `state` (preserves byte-identical saves & hashes). */
 const _workerEnvCache = new WeakMap();
@@ -212,7 +213,7 @@ function coverageAtPoint(x, y, providers) {
   let total = 0;
   for (let i = 0; i < providers.length; i++) {
     const p = providers[i];
-    const d = Math.hypot(x - p.cx, y - p.cy);
+    const d = hypot(x - p.cx, y - p.cy);
     if (d <= p.radius) {
       const falloff = 0.55 + 0.45 * (1 - d / (p.radius + 1));
       total += p.weight * falloff;

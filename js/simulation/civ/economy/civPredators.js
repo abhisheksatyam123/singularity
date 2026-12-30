@@ -21,6 +21,7 @@ import {
   TAU, animalRand, carcassOf, clearLine, distance, faceTo, getCivDeer, inForest, isAlive, isGrazeTile, isPassableLand, killCivDeer,
   moveAnimal, nearestPerson, setState, settlementCenter, stand, startFlee, steer, stepToLand,
 } from './civAnimals.js';
+import { atan2, cos, hypot, sin } from '../../core/detMath.js';
 
 export const HERD_FLOOR = 3; // grown deer of a herd that cats always leave alive
 export const CARCASS_LEFT = 90; // food of a carcass (150) that cats leave for villagers
@@ -67,7 +68,7 @@ function leadsHunt(list, d) {
 
 function rivalNear(list, d, x, y, radius) {
   for (const o of list) {
-    if (o && o.herdId !== d.herdId && CAT_SPECIES.has(o.species) && isAlive(o) && Math.hypot(o.x - x, o.y - y) < radius) return true;
+    if (o && o.herdId !== d.herdId && CAT_SPECIES.has(o.species) && isAlive(o) && hypot(o.x - x, o.y - y) < radius) return true;
   }
   return false;
 }
@@ -90,9 +91,9 @@ function giveWay(state, d) {
     if (dist < best) { best = dist; rival = o; }
   }
   if (!rival) return false;
-  const away = Math.atan2(d.y - rival.y, d.x - rival.x);
+  const away = atan2(d.y - rival.y, d.x - rival.x);
   for (let k = 0; k < 7; k++) {
-    const a = away + ((k + 1) >> 1) * (k & 1 ? 0.45 : -0.45), x = d.x + Math.cos(a) * 4, y = d.y + Math.sin(a) * 4;
+    const a = away + ((k + 1) >> 1) * (k & 1 ? 0.45 : -0.45), x = d.x + cos(a) * 4, y = d.y + sin(a) * 4;
     if (!isGrazeTile(state.map, x, y) || !clearLine(state.map, d.x, d.y, x, y)) continue;
     d.homeX = d.targetX = x;
     d.homeY = d.targetY = y;
@@ -153,7 +154,7 @@ function legTowardsPrey(state, d) {
     for (let k = 0; k < 4; k++) {
       const nx = x + (k === 0) - (k === 1), ny = y + (k === 2) - (k === 3), to = ny * W + nx;
       if (nx < 1 || ny < 1 || nx >= W - 1 || ny >= H - 1 || cameFrom[to] >= 0) continue;
-      if (!isPassableLand(map, nx, ny) || Math.hypot(nx + 0.5 - town.x, ny + 0.5 - town.y) < TOWN_SPACE) continue;
+      if (!isPassableLand(map, nx, ny) || hypot(nx + 0.5 - town.x, ny + 0.5 - town.y) < TOWN_SPACE) continue;
       cameFrom[to] = at;
       queue[tail++] = to;
     }
@@ -162,7 +163,7 @@ function legTowardsPrey(state, d) {
   // The farthest tile of the way, up to 7 tiles off, that can be reached in a straight line.
   for (let at = found; at !== start; at = cameFrom[at]) {
     const x = (at % W) + 0.5, y = Math.floor(at / W) + 0.5;
-    if (Math.hypot(x - d.x, y - d.y) <= 7 && clearLine(map, d.x, d.y, x, y)) return rivalNear(list, d, x, y, RIVAL_SPACE) || nearestPerson(x, y, 5) ? null : { x, y };
+    if (hypot(x - d.x, y - d.y) <= 7 && clearLine(map, d.x, d.y, x, y)) return rivalNear(list, d, x, y, RIVAL_SPACE) || nearestPerson(x, y, 5) ? null : { x, y };
   }
   return null;
 }
@@ -251,12 +252,12 @@ function approach(state, d, prey) {
   let gx = prey.x, gy = prey.y;
   if (pair && dist > 1.5) {
     // Each lioness makes for her own side of the deer, seen from the pride.
-    const side = huntRank(list, d) === 0 ? 0.95 : -0.95, ang = Math.atan2(d.homeY - prey.y, d.homeX - prey.x) + side, ring = traits.charge - 0.4;
-    gx += Math.cos(ang) * ring;
-    gy += Math.sin(ang) * ring;
-    if (Math.hypot(gx - d.x, gy - d.y) < 0.3) { stand(d); faceTo(d, prey.x, prey.y); return; }
+    const side = huntRank(list, d) === 0 ? 0.95 : -0.95, ang = atan2(d.homeY - prey.y, d.homeX - prey.x) + side, ring = traits.charge - 0.4;
+    gx += cos(ang) * ring;
+    gy += sin(ang) * ring;
+    if (hypot(gx - d.x, gy - d.y) < 0.3) { stand(d); faceTo(d, prey.x, prey.y); return; }
   }
-  let ang = Math.atan2(gy - d.y, gx - d.x);
+  let ang = atan2(gy - d.y, gx - d.x);
   if (!pair) ang = coveredWay(state.map, d, ang);
   steer(state.map, d, ang, d.state === 'stalk' ? traits.stalk : PROWL_SPEED);
   faceTo(d, prey.x, prey.y);
@@ -264,11 +265,11 @@ function approach(state, d, prey) {
 
 /** A tiger bends its way towards forest tiles, and keeps a chosen bend for a while. */
 function coveredWay(map, d, ang) {
-  if (d.stateTicks % 16) return Math.cos(ang) * d.fleeX + Math.sin(ang) * d.fleeY > 0.4 ? Math.atan2(d.fleeY, d.fleeX) : ang;
+  if (d.stateTicks % 16) return cos(ang) * d.fleeX + sin(ang) * d.fleeY > 0.4 ? atan2(d.fleeY, d.fleeX) : ang;
   let best = ang, bestScore = -Infinity;
   for (let k = -2; k <= 2; k++) {
-    const a = ang + k * 0.45, x = d.x + Math.cos(a) * 1.2, y = d.y + Math.sin(a) * 1.2;
-    const score = Math.cos(k * 0.45) + (inForest(map, x, y) ? 0.5 : 0) - (isPassableLand(map, x, y) ? 0 : 2);
+    const a = ang + k * 0.45, x = d.x + cos(a) * 1.2, y = d.y + sin(a) * 1.2;
+    const score = cos(k * 0.45) + (inForest(map, x, y) ? 0.5 : 0) - (isPassableLand(map, x, y) ? 0 : 2);
     if (score > bestScore) { bestScore = score; best = a; }
   }
   return best;
@@ -286,7 +287,7 @@ function chase(state, d, prey) {
   }
   // Cut the corner: aim at where the deer will be.
   const lead = Math.min(20, dist / traits.sprint) * 0.7;
-  steer(state.map, d, Math.atan2(prey.y + prey.vy * lead - d.y, prey.x + prey.vx * lead - d.x), traits.sprint * Math.min(1, 0.55 + d.stateTicks * 0.03));
+  steer(state.map, d, atan2(prey.y + prey.vy * lead - d.y, prey.x + prey.vx * lead - d.x), traits.sprint * Math.min(1, 0.55 + d.stateTicks * 0.03));
   faceTo(d, prey.x, prey.y);
 }
 
@@ -381,7 +382,7 @@ function mealSpotFor(state, d, prey) {
       for (let i = 0; i < 12; i++) {
         const k = 100 + Math.round(r * 100) + i;
         if (used.has(k)) continue;
-        const a = (i * TAU) / 12, gx = prey.x + Math.cos(a) * r, gy = prey.y + Math.sin(a) * r;
+        const a = (i * TAU) / 12, gx = prey.x + cos(a) * r, gy = prey.y + sin(a) * r;
         if (clearLine(state.map, prey.x, prey.y, gx, gy)) { used.add(k); return [gx, gy]; }
       }
     }
@@ -431,11 +432,11 @@ function goToMeal(state, d, prey) {
     [gx, gy] = mealSpotFor(state, d, prey);
   } else {
     const ang = d.id * 2.4;
-    gx = prey.x + Math.cos(ang) * 0.85;
-    gy = prey.y + Math.sin(ang) * 0.85;
+    gx = prey.x + cos(ang) * 0.85;
+    gy = prey.y + sin(ang) * 0.85;
     if (!isPassableLand(state.map, gx, gy)) { gx = prey.x; gy = prey.y; }
   }
-  const left = Math.hypot(gx - d.x, gy - d.y);
+  const left = hypot(gx - d.x, gy - d.y);
   const arrived = social ? (left < 0.06 || (left < 0.25 && d.timer < 300)) : (left < 0.06 || (dist < 0.9 && d.timer < 1500));
   if (arrived) {
     if (social && waitingForMeal(state.civGame, d, prey)) {
@@ -569,7 +570,7 @@ export function tickFight(state, d) {
     breakOff(d, foe);
     return true;
   } else if (coming && dist > SPRING_RANGE) {
-    steer(state.map, d, Math.atan2(foe.y - d.y, foe.x - d.x), PROWL_SPEED);
+    steer(state.map, d, atan2(foe.y - d.y, foe.x - d.x), PROWL_SPEED);
   } else {
     stand(d);
     if (coming) setState(d, 'alert', 6);
@@ -593,7 +594,7 @@ function hurtPerson(state, d, unit) {
 /** Is there no way out? A way out is dry for more than a tile and has nobody standing in it. */
 function isTrapped(map, d) {
   for (let k = 0; k < 8; k++) {
-    const cx = Math.cos((k * TAU) / 8), cy = Math.sin((k * TAU) / 8);
+    const cx = cos((k * TAU) / 8), cy = sin((k * TAU) / 8);
     if (!isPassableLand(map, d.x + cx * 0.5, d.y + cy * 0.5) || !isPassableLand(map, d.x + cx * 1.2, d.y + cy * 1.2)) continue;
     if (!nearestPerson(d.x + cx * 0.9, d.y + cy * 0.9, 0.75)) return false;
   }

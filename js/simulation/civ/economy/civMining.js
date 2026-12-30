@@ -17,6 +17,7 @@ import { CIV_BUILDING_BY_ID } from '../../../config/civ/civUnits.js';
 import { campaignMatch } from '../../progression/campaignMatch.js';
 import { allocCivId, getCivFaction } from '../units/civUnits.js';
 import { parseTreeKey, syncHarvestedTree, getTreeGrove } from './civTrees.js';
+import { hypot } from '../../core/detMath.js';
 
 export const QUARRY_SYNC_INTERVAL_TICKS = 48;
 export const QUARRY_NODE_AMOUNT = 999;
@@ -95,7 +96,7 @@ export function findNearestMineralDeposit(state, x, y, type, maxDist = 48) {
       for (let tx = x0; tx <= x1; tx++) {
         const dep = map.tiles[ty * w + tx]?.deposit;
         if (!dep || dep.type !== type) continue;
-        const dist = Math.hypot(tx + 0.5 - x, ty + 0.5 - y);
+        const dist = hypot(tx + 0.5 - x, ty + 0.5 - y);
         if (dist > maxDist) continue;
         const richness = Number(dep.richness) || 50;
         const score = dist - richness * 0.03;
@@ -114,7 +115,7 @@ export function findNearestMineralDeposit(state, x, y, type, maxDist = 48) {
   for (let i = 0; i < list.length; i++) {
     const r = list[i];
     if (!r || r.type !== type || r.kind || !(r.amount > 0)) continue;
-    const dist = Math.hypot(r.x - x, r.y - y);
+    const dist = hypot(r.x - x, r.y - y);
     if (dist <= bestDist) {
       bestDist = dist;
       best = { x: Math.floor(r.x), y: Math.floor(r.y), kind: 'surface_node', dist };
@@ -138,7 +139,7 @@ export function isQuarryNearDeposit(state, building, type, radius = QUARRY_DEFAU
     for (let ty = y0; ty <= y1; ty++) {
       for (let tx = x0; tx <= x1; tx++) {
         if (map.tiles[ty * w + tx]?.deposit?.type === type) {
-          if (Math.hypot(tx + 0.5 - cx, ty + 0.5 - cy) <= radius) return true;
+          if (hypot(tx + 0.5 - cx, ty + 0.5 - cy) <= radius) return true;
         }
       }
     }
@@ -147,7 +148,7 @@ export function isQuarryNearDeposit(state, building, type, radius = QUARRY_DEFAU
   for (let i = 0; i < list.length; i++) {
     const r = list[i];
     if (!r || r.type !== type || r.kind) continue;
-    if (Math.hypot(r.x - cx, r.y - cy) <= radius) return true;
+    if (hypot(r.x - cx, r.y - cy) <= radius) return true;
   }
   return false;
 }
@@ -155,7 +156,7 @@ export function isQuarryNearDeposit(state, building, type, radius = QUARRY_DEFAU
 /** A loose deposit of `type` still lies within a villager's reach of `building`. */
 function hasSurfaceNode(state, building, type) {
   return (state.civResources || []).some((r) => r && r.type === type && !r.kind && r.amount > 0
-    && Math.hypot(r.x - building.x, r.y - building.y) <= 48);
+    && hypot(r.x - building.x, r.y - building.y) <= 48);
 }
 
 /** Return which mineral resources (`stone`, `iron`, `gold`, `oil`) a completed `quarry_camp` can endlessly extract. */

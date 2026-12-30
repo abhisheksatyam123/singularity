@@ -5,6 +5,7 @@
  */
 
 import { LIVESTOCK, LIVESTOCK_KINDS, livestockKindForSpecies, zeroLivestock } from '../../../config/civ/livestock.js';
+import { hypot } from '../../core/detMath.js';
 
 const DOG_THREATS = new Set(LIVESTOCK.dog.effects.threats);
 
@@ -193,7 +194,7 @@ export function orderTameAnimal(state, factionId, unitIds, animalId) {
     if (!u || u.factionId !== factionId || u.typeId !== 'villager') continue;
     if (u.action === 'dead' || !(u.hp > 0) || u.insideBuildingId != null || u.embarkedIn != null) continue;
     if (u.action === 'enlist') continue;
-    const dist = Math.hypot((u.x || 0) - check.animal.x, (u.y || 0) - check.animal.y);
+    const dist = hypot((u.x || 0) - check.animal.x, (u.y || 0) - check.animal.y);
     if (dist < bestDist) {
       bestDist = dist;
       chosen = u;
@@ -316,7 +317,7 @@ function tickTaming(state) {
     }
 
     const { animal, def, faction, kind } = check;
-    const dist = Math.hypot((u.x || 0) - animal.x, (u.y || 0) - animal.y);
+    const dist = hypot((u.x || 0) - animal.x, (u.y || 0) - animal.y);
     if (dist > def.tameRange) continue; // still walking there (civGathering.js walkToAnimal)
 
     u.vx = 0;
@@ -400,7 +401,7 @@ function tickDogGuards(state) {
       if (!DOG_THREATS.has(a.species)) continue;
       const dx = a.x - anchor.x;
       const dy = a.y - anchor.y;
-      const dist = Math.hypot(dx, dy);
+      const dist = hypot(dx, dy);
       if (dist > guardRadius) continue;
 
       const nx = dist > 1e-4 ? dx / dist : 1;

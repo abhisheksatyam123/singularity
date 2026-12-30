@@ -25,6 +25,7 @@ import { dayNumber } from '../../core/date.js';
 import { autorenewVehicle } from './autorenew.js';
 import { isTechDrivenAges, getTechBonuses } from '../../progression/techTree.js';
 import { isArctic, snowLineOf } from '../../world/climate.js';
+import { pow } from '../../core/detMath.js';
 
 export const RELIABILITY_SCALE = 25600; // 100% * 256
 export const RELIABILITY_LOSS_PER_DAY = 4; // kReliabilityLossPerDay
@@ -93,7 +94,7 @@ export function dailyReliabilityLoss(v, obsolete, state) {
       loss = base / RELIABILITY_SCALE;
     } else {
       const doublings = Math.min(4, Math.floor(past / 365)) + 1; // 1..5 doublings = x2..x32
-      loss = (base * 2 ** doublings) / RELIABILITY_SCALE;
+      loss = (base * pow(2, doublings)) / RELIABILITY_SCALE;
     }
   }
   if (auto) loss *= 0.5;

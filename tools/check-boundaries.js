@@ -2,7 +2,7 @@
 // Existing violations: tools/checks/boundaries-allow.txt (shrink only). Cycles: tools/checks/cycles-allow.txt.
 import { readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
-import { LAYERS, FORBIDDEN, DETERMINISTIC, SCAN, ENTRY_DIRS, MUST_BE_REACHED } from './checks/config.js';
+import { LAYERS, FORBIDDEN, DETERMINISTIC, NON_EXACT_MATH, SCAN, ENTRY_DIRS, MUST_BE_REACHED } from './checks/config.js';
 import { bindings, literal, parse } from './checks/ast.js';
 import { root, sources } from './checks/files.js';
 import { add, ratchet } from './checks/ratchet.js';
@@ -13,6 +13,7 @@ const DOM = new Set(('window document navigator location history screen localSto
   'HTMLCanvasElement HTMLImageElement Element Node DOMParser XMLHttpRequest OffscreenCanvas ImageData ' +
   'createImageBitmap Path2D self').split(' '));
 const CLOCK = new Set(['Math.random', 'Date.now', 'performance.now']);
+const BAD_MATH = new Set(NON_EXACT_MATH);
 const HOSTS = new Set(['globalThis', 'window', 'self']);
 /** Any use of these is nondeterministic. */
 const BANNED = new Set(['crypto', 'setTimeout', 'setInterval', 'setImmediate', 'requestIdleCallback']);
@@ -62,8 +63,12 @@ function determinism(n, scope, parent, key, report) {
   if (n.type === 'MemberExpression') {
     const obj = globalRef(n.object, scope), prop = staticKey(n);
     if (CLOCK.has(`${obj}.${prop}`)) report(`${obj}.${prop}`, n.start);
+    else if (obj === 'Math' && BAD_MATH.has(prop)) report('Math.' + prop + ' (use detMath.js)', n.start);
     else if (obj === 'Math' && prop == null) report('Math[computed]', n.start);
     if (HOSTS.has(obj) && DOM.has(prop)) report(prop, n.start);
+  }
+  if (n.type === 'BinaryExpression' && n.operator === '**' && !(n.right?.type === 'Literal' && n.right.value === 2)) {
+    report('** (use pow from detMath.js)', n.start);
   }
   if (n.type === 'Identifier' && (!parent || isName(parent, key) || (key === 'id' && parent.type !== 'AssignmentExpression'))) return;
   if (n.type === 'Identifier' && DOM.has(n.name) && !scope.has(n.name)) report(n.name, n.start);
@@ -79,8 +84,11 @@ function determinism(n, scope, parent, key, report) {
     return;
   }
   // `const { floor } = Math` is fine; `const { random } = Math` and `const M = Math` are not.
-  if (key === 'init' && parent.id?.type === 'ObjectPattern' && parent.id.properties.every((p) => p.type === 'Property'
-    && !p.computed && (p.key.name ?? p.key.value) !== CLOCK_HOSTS[g])) return;
+  if (key === 'init' && parent.id?.type === 'ObjectPattern') {
+    const badProp = g === 'Math' ? parent.id.properties.find((p) => p.type === 'Property' && !p.computed && BAD_MATH.has(p.key.name ?? p.key.value)) : null;
+    if (badProp) { report('Math.' + (badProp.key.name ?? badProp.key.value) + ' (use detMath.js)', n.start); return; }
+    if (parent.id.properties.every((p) => p.type === 'Property' && !p.computed && (p.key.name ?? p.key.value) !== CLOCK_HOSTS[g])) return;
+  }
   report(`${g} (aliased)`, n.start);
 }
 

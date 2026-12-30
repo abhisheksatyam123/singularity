@@ -24,6 +24,7 @@ import { dayNumber } from '../../core/date.js';
 import { CARGOS } from '../../../config/industry/cargos.js';
 import { catchmentTiles, tileAcceptance } from './stations.js';
 import { ACCEPT_THRESHOLD } from '../../core/constants.js';
+import { pow } from '../../core/detMath.js';
 
 /**
  * OpenTTD DistanceMaxPlusManhattan + 1 between two station positions (dx + dy + max(dx, dy) + 1), the edge
@@ -565,7 +566,7 @@ function clearStranded(state, cargoId, g) {
 export function computeDemand({ nodes, trees, supply, mode, freight, acceptance = null, sizeExp = 1, distK = 0 }) {
   // freight (OpenTTD asymmetric demand): only stations accepting the cargo are destinations, weighted by their
   // acceptance in the catchment; pax/mail: weighted by the destination's supply (setting cdDemandSize: exponent)
-  const wOf = (d) => (freight ? acceptance.get(d) || 0 : (sizeExp === 1 ? Math.max(1, supply.get(d)) : Math.pow(Math.max(1, supply.get(d)), sizeExp)));
+  const wOf = (d) => (freight ? acceptance.get(d) || 0 : (sizeExp === 1 ? Math.max(1, supply.get(d)) : pow(Math.max(1, supply.get(d)), sizeExp)));
   // demand: supply of the source spread over reachable destinations, weighted by their weight
   const dem = new Map();
   for (const s of nodes) {

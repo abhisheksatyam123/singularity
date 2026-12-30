@@ -23,6 +23,7 @@ import { findSplinePath } from './splinePathfinder.js';
 import { invalidateCivPathCache } from '../../civ/units/civPathfinder.js';
 import { getSplineVehicleWorldPos, spawnSplineVehicle } from './splineVehicles.js';
 import { getCivFaction, allocCivId } from '../../civ/units/civUnits.js';
+import { atan2, hypot } from '../../core/detMath.js';
 
 const REBUILD_INTERVAL_TICKS = 30;
 const WAIT_TIMEOUT_TICKS = 240;
@@ -205,11 +206,11 @@ function resolveCommuteBuilding(state, u, hour, isMorning, isEvening) {
 
     if (first && first.hp > 0) {
       const c = buildingCenter(first);
-      if (Math.hypot(c.x - u.x, c.y - u.y) > LONG_COMMUTE_DIST) destBuilding = first;
+      if (hypot(c.x - u.x, c.y - u.y) > LONG_COMMUTE_DIST) destBuilding = first;
     }
     if (!destBuilding && second && second.hp > 0) {
       const c = buildingCenter(second);
-      if (Math.hypot(c.x - u.x, c.y - u.y) > LONG_COMMUTE_DIST) destBuilding = second;
+      if (hypot(c.x - u.x, c.y - u.y) > LONG_COMMUTE_DIST) destBuilding = second;
     }
   }
 
@@ -328,13 +329,13 @@ export function findTransitRouteForCitizen(state, fromX, fromY, toX, toY, maxWal
     const sy = st.y + 0.5;
 
     if (adj.has(st.id)) {
-      const dOrigin = Math.hypot(sx - fromX, sy - fromY);
+      const dOrigin = hypot(sx - fromX, sy - fromY);
       if (dOrigin <= limit) {
         originCandidates.push({ st, sx, sy, dist: dOrigin });
       }
     }
 
-    const dDest = Math.hypot(sx - toX, sy - toY);
+    const dDest = hypot(sx - toX, sy - toY);
     if (dDest <= limit) {
       destCandidates.push({ st, sx, sy, dist: dDest });
     }
@@ -449,7 +450,7 @@ export function tickSplineCitizenTransit(state) {
 
       // Disembark if within 2.5 tiles of final destination.
       if (finalX != null && finalY != null) {
-        if (Math.hypot(vPos.x - finalX, vPos.y - finalY) <= SPLINE_DISEMBARK_DIST) {
+        if (hypot(vPos.x - finalX, vPos.y - finalY) <= SPLINE_DISEMBARK_DIST) {
           shouldDisembark = true;
         }
       }
@@ -460,7 +461,7 @@ export function tickSplineCitizenTransit(state) {
         if (
           destNode &&
           destNode.id !== st.boardNodeId &&
-          Math.hypot(vPos.x - destNode.x, vPos.y - destNode.y) <= SPLINE_DISEMBARK_DIST
+          hypot(vPos.x - destNode.x, vPos.y - destNode.y) <= SPLINE_DISEMBARK_DIST
         ) {
           shouldDisembark = true;
         }
@@ -471,7 +472,7 @@ export function tickSplineCitizenTransit(state) {
         const boardNode = st.boardNodeId != null ? nodesById.get(st.boardNodeId) : null;
         const boardDistToFinal =
           boardNode && finalX != null && finalY != null
-            ? Math.hypot(boardNode.x - finalX, boardNode.y - finalY)
+            ? hypot(boardNode.x - finalX, boardNode.y - finalY)
             : Infinity;
 
         const vNodeIds = splineVehicleNodeIds(v);
@@ -480,11 +481,11 @@ export function tickSplineCitizenTransit(state) {
           if (nid === st.boardNodeId) continue;
           const node = nodesById.get(nid);
           if (!node) continue;
-          if (Math.hypot(vPos.x - node.x, vPos.y - node.y) <= SPLINE_DISEMBARK_DIST) {
+          if (hypot(vPos.x - node.x, vPos.y - node.y) <= SPLINE_DISEMBARK_DIST) {
             if (
               finalX == null ||
               finalY == null ||
-              Math.hypot(node.x - finalX, node.y - finalY) < boardDistToFinal
+              hypot(node.x - finalX, node.y - finalY) < boardDistToFinal
             ) {
               shouldDisembark = true;
               break;
@@ -544,7 +545,7 @@ export function tickSplineCitizenTransit(state) {
     }
 
     if (finalX == null || finalY == null) continue;
-    const directDist = Math.hypot(finalX - u.x, finalY - u.y);
+    const directDist = hypot(finalX - u.x, finalY - u.y);
     if (directDist <= SPLINE_DISEMBARK_DIST) continue;
 
     // Check if citizen is within 3.0 tiles of a spline hub/stop node.
@@ -553,7 +554,7 @@ export function tickSplineCitizenTransit(state) {
     for (let j = 0; j < net.nodes.length; j++) {
       const node = net.nodes[j];
       if (!node || !Number.isFinite(node.x) || !Number.isFinite(node.y)) continue;
-      const d = Math.hypot(node.x - u.x, node.y - u.y);
+      const d = hypot(node.x - u.x, node.y - u.y);
       if (d <= nearestHubDist) {
         nearestHubDist = d;
         nearestHub = node;
@@ -561,7 +562,7 @@ export function tickSplineCitizenTransit(state) {
     }
     if (!nearestHub) continue;
 
-    const hubDistToFinal = Math.hypot(nearestHub.x - finalX, nearestHub.y - finalY);
+    const hubDistToFinal = hypot(nearestHub.x - finalX, nearestHub.y - finalY);
 
     // Find an active spline vehicle within 2.5 tiles with free capacity heading toward destination.
     let chosenVeh = null;
@@ -579,8 +580,8 @@ export function tickSplineCitizenTransit(state) {
       const vPos = vehiclePosById.get(v.id);
       if (!vPos) continue;
 
-      const distVehToHub = Math.hypot(vPos.x - nearestHub.x, vPos.y - nearestHub.y);
-      const distVehToUnit = Math.hypot(vPos.x - u.x, vPos.y - u.y);
+      const distVehToHub = hypot(vPos.x - nearestHub.x, vPos.y - nearestHub.y);
+      const distVehToUnit = hypot(vPos.x - u.x, vPos.y - u.y);
       if (distVehToHub > SPLINE_VEHICLE_BOARD_DIST && distVehToUnit > SPLINE_VEHICLE_BOARD_DIST) {
         continue;
       }
@@ -593,7 +594,7 @@ export function tickSplineCitizenTransit(state) {
         if (nid === nearestHub.id) continue;
         const candidateNode = nodesById.get(nid);
         if (!candidateNode) continue;
-        const dFinal = Math.hypot(candidateNode.x - finalX, candidateNode.y - finalY);
+        const dFinal = hypot(candidateNode.x - finalX, candidateNode.y - finalY);
         if (dFinal < bestDestDist) {
           bestDestDist = dFinal;
           chosenVeh = v;
@@ -695,7 +696,7 @@ export function tickCivTransitCommutes(state) {
 
       const ox = originStation.x + 0.5;
       const oy = originStation.y + 0.5;
-      const distToOrigin = Math.hypot(ox - u.x, oy - u.y);
+      const distToOrigin = hypot(ox - u.x, oy - u.y);
 
       if (distToOrigin <= STATION_ARRIVAL_DIST) {
         u.action = 'wait_transit';
@@ -724,7 +725,7 @@ export function tickCivTransitCommutes(state) {
     if (!destBuilding) continue;
 
     const { x: finalX, y: finalY } = buildingCenter(destBuilding);
-    const directDist = Math.hypot(finalX - u.x, finalY - u.y);
+    const directDist = hypot(finalX - u.x, finalY - u.y);
     if (directDist <= MIN_COMMUTE_DIST) continue;
 
     const route = findTransitRouteForCitizen(state, u.x, u.y, finalX, finalY);
@@ -873,11 +874,11 @@ export function disembarkCitizensFromVehicle(state, vehicle, station, forceAll =
       ) {
         const originSt = getStationById(state, u.transit.originStationId);
         if (originSt && Number.isFinite(originSt.x) && Number.isFinite(originSt.y)) {
-          const originDist = Math.hypot(
+          const originDist = hypot(
             u.transit.finalX - (originSt.x + 0.5),
             u.transit.finalY - (originSt.y + 0.5),
           );
-          const hereDist = Math.hypot(u.transit.finalX - sx, u.transit.finalY - sy);
+          const hereDist = hypot(u.transit.finalX - sx, u.transit.finalY - sy);
           if (hereDist < originDist) {
             shouldDisembark = true;
           }
@@ -1384,7 +1385,7 @@ export function spawnUnifiedAirOrNavalCraft(state, craftTypeOrOpts, factionId = 
     x: origin.x,
     y: origin.y,
     z: Number.isFinite(resolvedOpts.z) ? resolvedOpts.z : preset.z,
-    angle: Math.atan2(dest.y - origin.y, dest.x - origin.x),
+    angle: atan2(dest.y - origin.y, dest.x - origin.x),
     speed: Number.isFinite(resolvedOpts.speed) && resolvedOpts.speed > 0 ? resolvedOpts.speed : preset.speed,
     origin,
     dest,
@@ -1428,12 +1429,12 @@ export function tickUnifiedAirAndNavalTrade(state) {
     ) {
       continue;
     }
-    const routeLen = Math.hypot(c.dest.x - c.origin.x, c.dest.y - c.origin.y);
+    const routeLen = hypot(c.dest.x - c.origin.x, c.dest.y - c.origin.y);
     if (!Number.isFinite(routeLen) || routeLen < 0.5) continue;
 
     const dx = target.x - c.x;
     const dy = target.y - c.y;
-    const dist = Math.hypot(dx, dy);
+    const dist = hypot(dx, dy);
     const rawSpeed = Number(c.speed);
     const step = Math.max(1e-4, Number.isFinite(rawSpeed) && rawSpeed > 0 ? rawSpeed : 0.25);
 
@@ -1442,7 +1443,7 @@ export function tickUnifiedAirAndNavalTrade(state) {
       const ny = dy / dist;
       c.x += nx * step;
       c.y += ny * step;
-      c.angle = Math.atan2(ny, nx);
+      c.angle = atan2(ny, nx);
       continue;
     }
 

@@ -11,6 +11,7 @@
 import { campaignSplineVehicleBill, paySplineBill } from './campaignSpline.js';
 import { initSplineNet, sampleSplineAtDistance, getGatehouseTransitEffect, getCachedSplineNodesById } from './splineNet.js';
 import { findSplinePath } from './splinePathfinder.js';
+import { cos, sin } from '../../core/detMath.js';
 
 const DEFAULT_RAIL_CAR_SPACING = 1.15;
 const DEFAULT_ROAD_CAR_SPACING = 0.9;
@@ -161,8 +162,8 @@ function updateVehiclePoses(v, nodesById, segsById) {
       const startPose = sampleSplineAtDistance(seg, nodesById, 0, hop.reversed);
       const back = -d;
       poses[c] = {
-        x: startPose.x - Math.cos(startPose.angle) * back,
-        y: startPose.y - Math.sin(startPose.angle) * back,
+        x: startPose.x - cos(startPose.angle) * back,
+        y: startPose.y - sin(startPose.angle) * back,
         z: startPose.z,
         angle: startPose.angle,
       };

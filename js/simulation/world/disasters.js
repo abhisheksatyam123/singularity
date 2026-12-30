@@ -1,4 +1,5 @@
 import { airportBlockedByDisaster } from './disasterState.js';
+import { hypot } from '../core/detMath.js';
 export { airportBlockedByDisaster };
 /**
  * Disasters (OpenTTD disaster_vehicle.cpp): a zeppelin that crashes on an airport runway and blocks landings there
@@ -202,7 +203,7 @@ function tickBigUfo(ctx, u, d) {
   if (u.state === 0) {
     const dx = u.dest.x - u.x, dy = u.dest.y - u.y;
     if (Math.abs(dx) + Math.abs(dy) >= UFO_CRASH_DIST) {
-      const L = Math.hypot(dx, dy) || 1;
+      const L = hypot(dx, dy) || 1;
       u.x += (dx / L) * UFO_SPEED; u.y += (dy / L) * UFO_SPEED;
       return;
     }
@@ -223,7 +224,7 @@ function tickBigUfo(ctx, u, d) {
     const p = target ? roadPos(target) : { x: u.x, y: u.y };
     const dist = Math.abs(u.x - p.x) + Math.abs(u.y - p.y);
     if (dist >= UFO_CRASH_DIST) {
-      const L = Math.hypot(p.x - u.x, p.y - u.y) || 1;
+      const L = hypot(p.x - u.x, p.y - u.y) || 1;
       u.x += ((p.x - u.x) / L) * UFO_SPEED; u.y += ((p.y - u.y) / L) * UFO_SPEED;
       return;
     }
@@ -280,7 +281,7 @@ function tickAttacker(ctx, a, d, key) {
   if (!ind && a.state < 2) { d[key] = null; return; } // target gone before the strike: it leaves
   const step = key === 'bomber' ? AIR_STEP : HELI_STEP;
   if (a.state === 0) {
-    const dx = a.dest.x - a.x, dy = a.dest.y - a.y, L = Math.hypot(dx, dy) || 1;
+    const dx = a.dest.x - a.x, dy = a.dest.y - a.y, L = hypot(dx, dy) || 1;
     if (L <= ATTACK_RANGE) { a.state = 1; a.age = 0; return; }
     a.x += (dx / L) * step; a.y += (dy / L) * step;
     return;
@@ -362,7 +363,7 @@ function tickUfo(ctx, u, d) {
   if (u.state === 0) {
     const dx = u.dest.x - u.x, dy = u.dest.y - u.y;
     if (Math.abs(dx) + Math.abs(dy) >= UFO_CRASH_DIST) { // fly toward the destination (lines 332-337)
-      const L = Math.hypot(dx, dy) || 1;
+      const L = hypot(dx, dy) || 1;
       u.x += (dx / L) * UFO_SPEED; u.y += (dy / L) * UFO_SPEED;
       return;
     }
@@ -390,7 +391,7 @@ function tickUfo(ctx, u, d) {
   const p = roadPos(target);
   const dist = Math.abs(u.x - p.x) + Math.abs(u.y - p.y);
   if (dist >= UFO_CRASH_DIST) {
-    const L = Math.hypot(p.x - u.x, p.y - u.y) || 1;
+    const L = hypot(p.x - u.x, p.y - u.y) || 1;
     u.x += ((p.x - u.x) / L) * UFO_SPEED; u.y += ((p.y - u.y) / L) * UFO_SPEED;
     return;
   }

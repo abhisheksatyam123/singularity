@@ -54,12 +54,20 @@ for (const [name, code] of [
   ['globalThis.crypto.randomUUID', 'export const a = () => globalThis.crypto.randomUUID();'],
   ['setTimeout', 'export const a = () => setTimeout(() => 1, 1);'],
   ['globalThis.setInterval', 'export const a = () => globalThis.setInterval(() => 1, 1);'],
+  ['Math.hypot()', 'export const a = (x, y) => Math.hypot(x, y);'],
+  ['Math.sin()', 'export const a = (x) => Math.sin(x);'],
+  ['Math.pow()', 'export const a = (x, y) => Math.pow(x, y);'],
+  ['const {cos} = Math', 'const { cos } = Math; export const a = (x) => cos(x);'],
+  ['variable **', 'export const a = (x, y) => x ** y;'],
 ]) {
   const r = boundaries(sim(code));
   ok(r.code !== 0 && /NEW global js\/simulation\/x\.js/.test(r.out), `determinism rejects ${name}`, r.out);
+  if (/Math\.(hypot|sin|pow)|\{cos\}|variable \*\*/.test(name)) {
+    ok(/detMath\.js/.test(r.out), 'determinism names detMath.js for ' + name, r.out);
+  }
 }
 {
-  const r = boundaries(sim('export const a = (rng, t) => [Math.floor(rng.next()), Math.max(1, 2), new Date(t).getTime(), Date.UTC(1900, 0, 1)];\n'
+  const r = boundaries(sim('export const a = (rng, t) => [Math.floor(rng.next()), Math.sqrt(4), (t ** 2), Math.max(1, 2), new Date(t).getTime(), Date.UTC(1900, 0, 1)];\n'
     + 'export const b = (Math) => Math.random();\nexport const c = (o) => [o.setTimeout, o.crypto, { setInterval: 1 }];\n'));
   ok(r.code === 0, 'determinism accepts seeded and local look-alikes', r.out);
 }

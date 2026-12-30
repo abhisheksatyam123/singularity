@@ -11,6 +11,7 @@ import { markTileDirty } from '../../world/map.js';
 import { buildingTileSet } from '../units/civBuildingIndex.js';
 import { allocId } from '../../core/state.js';
 import { groveTrunkCount } from './groveTrunks.js';
+import { hypot } from '../../core/detMath.js';
 
 const SPECIES = ['oak', 'pine', 'birch', 'mixed'];
 
@@ -313,7 +314,7 @@ export function repairCivResourceIds(state) {
     r.id = allocResourceId(state);
     first.set(r.id, r);
     repaired++;
-    const at = (u, n) => Number.isFinite(u.targetX) && Number.isFinite(u.targetY) && Math.hypot(u.targetX - n.x, u.targetY - n.y) < 1;
+    const at = (u, n) => Number.isFinite(u.targetX) && Number.isFinite(u.targetY) && hypot(u.targetX - n.x, u.targetY - n.y) < 1;
     for (const u of state.civUnits || []) {
       if (!u || u.targetResourceId !== old) continue;
       const load = u.carryType && kept.type !== r.type ? u.carryType : null;
@@ -507,7 +508,7 @@ export function findNearestTreeGrove(state, x, y, maxRadius = 18) {
         if (!isTreeGroveTile(state, tx, ty)) continue;
         const g = buildTreeGrove(state, tx, ty, tileAt(state, tx, ty));
         if (!g || !(g.amount > 0)) continue;
-        const d = Math.hypot(tx + 0.5 - x, ty + 0.5 - y);
+        const d = hypot(tx + 0.5 - x, ty + 0.5 - y);
         if (d < bestD) { bestD = d; best = g; }
       }
     }

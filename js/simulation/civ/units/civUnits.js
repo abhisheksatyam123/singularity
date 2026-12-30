@@ -30,6 +30,7 @@ import { findConstructionJob, isGatedJobOpen, nearestJobReach, canAdvanceCivBuil
 import { getSplineRoadSpeedMultiplier, getGatehouseTransitEffect, hasSplineBridgeAt } from '../../transport/spline/splineNet.js';
 import { isLandFootDry } from './civSteering.js';
 import { isDryFooting, isWetTileValue } from './tileWater.js';
+import { atan2, cos, hypot, sin } from '../../core/detMath.js';
 export { getGatehouseTransitEffect };
 
 export const MAX_SIM_CITIZENS = 2000; // campaign, skirmish and multiplayer
@@ -182,8 +183,8 @@ export function ungarrisonBuilding(state, building) {
     if (!u || u.action === 'dead') continue;
     const ang = (i / Math.max(1, ids.length)) * Math.PI * 2;
     u.insideBuildingId = null;
-    u.x = bx + Math.cos(ang) * outR;
-    u.y = by + Math.sin(ang) * outR;
+    u.x = bx + cos(ang) * outR;
+    u.y = by + sin(ang) * outR;
     u.action = 'idle';
     snapLandUnitToLand(state, u);
     ejected++;
@@ -547,7 +548,7 @@ function applyOrderToUnit(state, unit, order, skipPath = false) {
         for (let i = 0; i < deerList.length; i++) {
           const d = deerList[i];
           if (!isHuntable(d) || d.species !== 'deer') continue; // tame stock and dangerous animals: only when named
-          const dist = Math.hypot(d.x - unit.x, d.y - unit.y);
+          const dist = hypot(d.x - unit.x, d.y - unit.y);
           if (dist < bestD) {
             bestD = dist;
             deer = d;
@@ -611,7 +612,7 @@ function applyOrderToUnit(state, unit, order, skipPath = false) {
       const cx = (Number(b.x) || 0) + (Number(b.w) || 1) * 0.5;
       const cy = (Number(b.y) || 0) + (Number(b.h) || 1) * 0.5;
       const nearRange = Math.max(Number(b.w) || 1, Number(b.h) || 1) * 0.5 + 2.2;
-      if (Math.hypot(unit.x - cx, unit.y - cy) <= nearRange && canGarrisonInBuilding(state, unit, b)) {
+      if (hypot(unit.x - cx, unit.y - cy) <= nearRange && canGarrisonInBuilding(state, unit, b)) {
         garrisonUnit(state, unit, b);
         unit.garrisonTargetId = null;
         unit.targetBuildingId = null;
@@ -1146,7 +1147,7 @@ export function trainCivUnit(state, buildingId, typeId) {
       if (cand.action === 'dead' || cand.hp <= 0 || cand.action === 'enlist') continue;
       if (cand.insideBuildingId != null || cand.embarkedIn != null) continue;
       if (alreadyEnlisted.has(cand.id)) continue;
-      const dist = Math.hypot((cand.x || 0) - cx, (cand.y || 0) - cy);
+      const dist = hypot((cand.x || 0) - cx, (cand.y || 0) - cy);
       // Strongly prefer idle, unordered villagers so active builders/gatherers aren't disrupted first
       const penalty = (cand.action === 'idle' ? 0 : 40) + (cand.playerOrdered ? 80 : 0);
       if (dist + penalty < bestScore) {
@@ -1349,8 +1350,8 @@ function computeFormationOffset(formation, idx, count, heading) {
     const goldenAngle = 2.399963229728653;
     const angle = idx * goldenAngle;
     const radius = spacing * 1.15 * Math.sqrt(idx + 0.5);
-    localForward = Math.cos(angle) * radius;
-    localRight = Math.sin(angle) * radius;
+    localForward = cos(angle) * radius;
+    localRight = sin(angle) * radius;
   } else {
     // Default 'box' formation
     const cols = Math.ceil(Math.sqrt(count));
@@ -1361,8 +1362,8 @@ function computeFormationOffset(formation, idx, count, heading) {
     localRight = (col - (cols - 1) * 0.5) * spacing;
   }
 
-  const cosH = Math.cos(heading);
-  const sinH = Math.sin(heading);
+  const cosH = cos(heading);
+  const sinH = sin(heading);
   return {
     dx: localForward * cosH - localRight * sinH,
     dy: localForward * sinH + localRight * cosH,
@@ -1414,7 +1415,7 @@ export function issueUnitOrder(state, unitIds, order) {
     const dx = orderX - cx;
     const dy = orderY - cy;
     if (dx * dx + dy * dy > 1e-4) {
-      heading = Math.atan2(dy, dx);
+      heading = atan2(dy, dx);
     }
   }
 
@@ -1427,7 +1428,7 @@ export function issueUnitOrder(state, unitIds, order) {
     const slots = new Array(n);
     for (let i = 0; i < n; i++) {
       const off = computeFormationOffset(formation, i, n, heading);
-      slots[i] = { dx: off.dx, dy: off.dy, fwd: off.dx * Math.cos(heading) + off.dy * Math.sin(heading), used: false };
+      slots[i] = { dx: off.dx, dy: off.dy, fwd: off.dx * cos(heading) + off.dy * sin(heading), used: false };
     }
     // Sort slots front-to-back so heavier/melee units take front rows.
     slots.sort((a, b) => b.fwd - a.fwd);
@@ -1498,7 +1499,7 @@ export function issueUnitOrder(state, unitIds, order) {
       if (sameDom) {
         const gcx = sumX / n;
         const gcy = sumY / n;
-        if (Math.hypot(orderX - gcx, orderY - gcy) > 3.0) {
+        if (hypot(orderX - gcx, orderY - gcy) > 3.0) {
           const groupPath = findCivUnitPath(state, gcx, gcy, orderX, orderY, {
             domain: dom0,
             factionId: validUnits[0].factionId,
@@ -1963,7 +1964,7 @@ function findBestTradeHubPair(state, unit) {
     for (let j = i + 1; j < hubs.length; j++) {
       const b = hubs[j];
       const cb = getBuildingCenter(b);
-      const dist = Math.hypot(cb.x - ca.x, cb.y - ca.y);
+      const dist = hypot(cb.x - ca.x, cb.y - ca.y);
       const marketBonus =
         (a.typeId === 'market' ? 1000 : 0) + (b.typeId === 'market' ? 1000 : 0);
       const allyBonus =
@@ -1980,8 +1981,8 @@ function findBestTradeHubPair(state, unit) {
   if (!bestA || !bestB) return null;
   const ca = getBuildingCenter(bestA);
   const cb = getBuildingCenter(bestB);
-  const da = Math.hypot(ca.x - unit.x, ca.y - unit.y);
-  const db = Math.hypot(cb.x - unit.x, cb.y - unit.y);
+  const da = hypot(ca.x - unit.x, ca.y - unit.y);
+  const db = hypot(cb.x - unit.x, cb.y - unit.y);
   return da <= db ? { from: bestA, to: bestB } : { from: bestB, to: bestA };
 }
 
@@ -2052,7 +2053,7 @@ function hasScholarCampusBonus(state, scholar) {
       continue;
     }
     const center = getBuildingCenter(b);
-    if (Math.hypot(center.x - scholar.x, center.y - scholar.y) <= SCHOLAR_CAMPUS_RADIUS) {
+    if (hypot(center.x - scholar.x, center.y - scholar.y) <= SCHOLAR_CAMPUS_RADIUS) {
       return true;
     }
   }
@@ -2098,7 +2099,7 @@ function advanceTrainingQueue(state, b) {
       return;
     }
     if (!head.arrived) {
-      if (Math.hypot((recruit.x || 0) - cx, (recruit.y || 0) - cy) <= 3.2) {
+      if (hypot((recruit.x || 0) - cx, (recruit.y || 0) - cy) <= 3.2) {
         head.arrived = true;
         recruit.insideBuildingId = b.id;
         recruit.vx = 0;
@@ -2354,7 +2355,7 @@ function sleepAtNight(state, u) {
   if (home && home.completed && home.hp > 0) {
     const hx = home.x + home.w * 0.5;
     const hy = home.y + home.h * 0.5;
-    const distHome = Math.hypot(hx - u.x, hy - u.y);
+    const distHome = hypot(hx - u.x, hy - u.y);
     if (distHome <= 1.2) {
       u.insideBuildingId = home.id;
       u.x = hx;
@@ -2397,7 +2398,7 @@ function wakeUp(state, u) {
 function requestPathIfFar(state, u) {
   const wpIdx = u.waypointIdx || 0;
   const hasWp = Array.isArray(u.waypoints) && wpIdx < u.waypoints.length;
-  if (u.pathPending || (!hasWp && Math.hypot(u.targetX - u.x, u.targetY - u.y) > 3)) {
+  if (u.pathPending || (!hasWp && hypot(u.targetX - u.x, u.targetY - u.y) > 3)) {
     planPath(state, u);
   }
 }
@@ -2425,7 +2426,7 @@ function completeTradeLeg(ctx, u, uDef) {
   if (fromHub && toHub && fromHub.hp > 0 && toHub.hp > 0) {
     const ca = getBuildingCenter(fromHub);
     const cb = getBuildingCenter(toHub);
-    const routeDist = Math.hypot(cb.x - ca.x, cb.y - ca.y);
+    const routeDist = hypot(cb.x - ca.x, cb.y - ca.y);
     const tradeGate = campaignMatch(state) ? getFactionTechGateMods(getCivFaction(state, u.factionId)) : null;
     const tradeGateMult = tradeGate ? (tradeGate.tradePayoutMult * tradeGate.tradeIncomeMult) : 1;
     const shuttleMult = (Number(uDef?.tradePayoutMult) || 1.0) * getTechMods(ctx, u.factionId).tradePayoutMult * tradeGateMult;
@@ -2643,7 +2644,7 @@ function moveUnit(ctx, u) {
 
   const dx = stepX - u.x;
   const dy = stepY - u.y;
-  const dist = Math.hypot(dx, dy);
+  const dist = hypot(dx, dy);
 
   // Loaded paths and separation pushes can invalidate even the last short leg.
   const fraction = dist <= speed || dist < 0.05 ? 1 : speed / dist;
@@ -2669,7 +2670,7 @@ function moveUnit(ctx, u) {
       u.waypoints = null;
       u.waypointIdx = 0;
       if (Number.isFinite(u.targetX) && Number.isFinite(u.targetY) &&
-          Math.hypot(u.targetX - u.x, u.targetY - u.y) > 0.25) {
+          hypot(u.targetX - u.x, u.targetY - u.y) > 0.25) {
         return;
       }
     }
@@ -2681,7 +2682,7 @@ function moveUnit(ctx, u) {
     u.vy = ny * speed;
     u.x += u.vx;
     u.y += u.vy;
-    u.dir = ((Math.round(Math.atan2(ny, nx) / (Math.PI / 4)) % 8) + 8) % 8;
+    u.dir = ((Math.round(atan2(ny, nx) / (Math.PI / 4)) % 8) + 8) % 8;
   }
 }
 

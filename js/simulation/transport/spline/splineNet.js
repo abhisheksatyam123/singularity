@@ -6,6 +6,7 @@
  * intersection auto-snapping. Zero DOM, zero UI/renderer imports.
  */
 import { campaignSplineBill, paySplineBill } from './campaignSpline.js';
+import { atan2, hypot, hypot3 } from '../../core/detMath.js';
 
 const DEFAULT_LUT_STEPS = 32;
 
@@ -89,11 +90,11 @@ export function evalCubicBezierTangent(p0, cp1, cp2, p3, t) {
     6 * u * ct * (cp2.y - cp1.y) +
     3 * ct * ct * (p3.y - cp2.y);
 
-  let len = Math.hypot(tx, ty);
+  let len = hypot(tx, ty);
   if (len < 1e-9) {
     tx = p3.x - p0.x;
     ty = p3.y - p0.y;
-    len = Math.hypot(tx, ty);
+    len = hypot(tx, ty);
   }
   if (len < 1e-9) {
     return { dx: 1, dy: 0, angle: 0 };
@@ -101,7 +102,7 @@ export function evalCubicBezierTangent(p0, cp1, cp2, p3, t) {
 
   const dx = tx / len;
   const dy = ty / len;
-  return { dx, dy, angle: Math.atan2(dy, dx) };
+  return { dx, dy, angle: atan2(dy, dx) };
 }
 
 /**
@@ -120,7 +121,7 @@ export function approximateSplineLength(p0, cp1, cp2, p3, steps = 20) {
 
   for (let i = 1; i <= n; i++) {
     const cur = evalCubicBezier(p0, cp1, cp2, p3, i / n);
-    total += Math.hypot(cur.x - prev.x, cur.y - prev.y, cur.z - prev.z);
+    total += hypot3(cur.x - prev.x, cur.y - prev.y, cur.z - prev.z);
     prev = cur;
   }
   return total;
@@ -155,7 +156,7 @@ function getArcLengthLut(seg, p0, p3) {
   let acc = 0;
   for (let i = 1; i <= DEFAULT_LUT_STEPS; i++) {
     const cur = evalCubicBezier(p0, seg.cp1, seg.cp2, p3, i / DEFAULT_LUT_STEPS);
-    acc += Math.hypot(cur.x - prev.x, cur.y - prev.y, cur.z - prev.z);
+    acc += hypot3(cur.x - prev.x, cur.y - prev.y, cur.z - prev.z);
     lut[i] = acc;
     prev = cur;
   }
@@ -209,7 +210,7 @@ export function sampleSplineAtDistance(seg, nodesById, dist, reversed = false) {
 
   const pos = evalCubicBezier(p0, seg.cp1, seg.cp2, p3, t);
   const tan = evalCubicBezierTangent(p0, seg.cp1, seg.cp2, p3, t);
-  const angle = reversed ? Math.atan2(-tan.dy, -tan.dx) : tan.angle;
+  const angle = reversed ? atan2(-tan.dy, -tan.dx) : tan.angle;
 
   return { x: pos.x, y: pos.y, z: pos.z, angle, t };
 }
@@ -256,7 +257,7 @@ export function findNearestSplineNode(state, x, y, maxDist = 1.2, kind = null) {
       if (!hasMatchingKind) continue;
     }
 
-    const d = Math.hypot(n.x - x, n.y - y);
+    const d = hypot(n.x - x, n.y - y);
     if (d <= bestDist) {
       bestDist = d;
       best = n;
@@ -341,7 +342,7 @@ export function addSplineSegment(state, fromNodeId, toNodeId, opts = {}) {
   const dx = toNode.x - fromNode.x;
   const dy = toNode.y - fromNode.y;
   const dz = (toNode.z || 0) - (fromNode.z || 0);
-  const chord = Math.hypot(dx, dy);
+  const chord = hypot(dx, dy);
   const handleLen = chord / 3;
 
   let cp1;
@@ -718,7 +719,7 @@ export function buildUnifiedBridgeSegment(state, start, end, opts = {}) {
 
   const kind = opts.kind === 'rail' ? 'rail' : 'road';
   const clearanceZ = Number.isFinite(opts.clearanceZ) && opts.clearanceZ > 0 ? opts.clearanceZ : 1.5;
-  const dist = Math.hypot(end.x - start.x, end.y - start.y);
+  const dist = hypot(end.x - start.x, end.y - start.y);
   const startPt = { x: start.x, y: start.y, z: Number.isFinite(start.z) ? start.z : 0 };
   const endPt = { x: end.x, y: end.y, z: Number.isFinite(end.z) ? end.z : 0 };
   const points =
@@ -818,7 +819,7 @@ export function hasSplineBridgeAt(state, x, y, radius = 1.6) {
     const maxY = Math.max(p0.y, p3.y, cp1.y, cp2.y) + radius;
     if (y < minY || y > maxY) continue;
 
-    const chord = Math.hypot(p3.x - p0.x, p3.y - p0.y);
+    const chord = hypot(p3.x - p0.x, p3.y - p0.y);
     const segLen = Number.isFinite(seg.length) && seg.length > 0 ? seg.length : chord;
     const steps = Math.max(6, Math.ceil(segLen / stepDiv));
 

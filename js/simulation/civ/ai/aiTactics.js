@@ -10,6 +10,7 @@
  * Standalone module ready to plug into `civRivalAi.js` / `campaignRival.js`.
  */
 
+import { hypot } from '../../core/detMath.js';
 export const AI_TACTIC_STATES = Object.freeze({
   GATHERING: 'GATHERING',
   STAGING: 'STAGING',
@@ -386,7 +387,7 @@ export function scoreAiAttackTarget(candidate, homeX, homeY, opts = {}) {
   const hy = toFinite(homeY, 0);
   const dx = x - hx;
   const dy = y - hy;
-  const dist = Math.hypot(dx, dy);
+  const dist = hypot(dx, dy);
 
   const distScale = Math.max(0, toFinite(cfg.distanceScale, AI_TACTIC_DEFAULTS.distanceScale));
   const threatScale = Math.max(0, toFinite(cfg.threatScale, AI_TACTIC_DEFAULTS.threatScale));

@@ -6,6 +6,7 @@
  */
 import { OTTD_AIRPORT_NODES } from './airportPositions.js';
 import './airportTypes.js';
+import { atan2 } from '../../core/detMath.js';
 
 const cache = new Map();
 
@@ -18,7 +19,7 @@ export function holdRing(typeId) {
     const L = d.nodes[d.landing];
     const pts = d.hold.map((i) => ({ x: (d.nodes[i].x - L.x) / 16, y: (d.nodes[i].y - L.y) / 16 }));
     const cx = pts.reduce((s, p) => s + p.x, 0) / pts.length, cy = pts.reduce((s, p) => s + p.y, 0) / pts.length;
-    ring = pts.sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
+    ring = pts.sort((a, b) => atan2(a.y - cy, a.x - cx) - atan2(b.y - cy, b.x - cx));
   }
   cache.set(typeId, ring);
   return ring;

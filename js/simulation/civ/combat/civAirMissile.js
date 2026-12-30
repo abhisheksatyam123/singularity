@@ -24,6 +24,7 @@ import {
 import { areFactionsHostile } from '../ai/civDiplomacy.js';
 import { recordCityCapture, recordWarDamage } from './civWarStats.js';
 import { invalidateCivPathCache } from '../units/civPathfinder.js';
+import { hypot } from '../../core/detMath.js';
 
 export const MISSILE_LAUNCH_COST = Object.freeze({ gold: 150, iron: 100 });
 export const MISSILE_COOLDOWN_TICKS = 300;
@@ -437,7 +438,7 @@ export function tickCivAirMissile(state) {
     const speed = Number(m.speed) || MISSILE_SPEED_TILES_PER_TICK;
     const dx = tx - (Number(m.x) || 0);
     const dy = ty - (Number(m.y) || 0);
-    const dist = Math.hypot(dx, dy);
+    const dist = hypot(dx, dy);
 
     if (dist <= speed || dist === 0) {
       m.x = tx;

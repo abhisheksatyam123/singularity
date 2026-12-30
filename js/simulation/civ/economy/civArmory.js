@@ -19,6 +19,7 @@ import {
 } from '../../../config/civ/civWeapons.js';
 import { campaignMatch } from '../../progression/campaignMatch.js';
 import { canAffordCost, getCivBuilding, getCivFaction, spendCost } from '../units/civUnits.js';
+import { hypot } from '../../core/detMath.js';
 
 const ERA_INDEX_BY_ID = Object.freeze(Object.fromEntries(CIV_ERAS.map((e) => [e.id, e.index])));
 
@@ -218,7 +219,7 @@ export function orderUnitsToEquip(state, unitIds) {
     if (!b) continue;
     const cx = (Number(b.x) || 0) + (Number(b.w) || 2) * 0.5;
     const cy = (Number(b.y) || 0) + (Number(b.h) || 2) * 0.5;
-    if (Math.hypot(u.x - cx, u.y - cy) <= EQUIP_PICKUP_RANGE) {
+    if (hypot(u.x - cx, u.y - cy) <= EQUIP_PICKUP_RANGE) {
       equipUnitFromArmory(u, faction);
       ordered++;
       continue;
@@ -387,7 +388,7 @@ export function tickCivArmory(state) {
         if (Number.isFinite(targetB.x)) {
           const tcx = (Number(targetB.x) || 0) + (Number(targetB.w) || 2) * 0.5;
           const tcy = (Number(targetB.y) || 0) + (Number(targetB.h) || 2) * 0.5;
-          if (Math.hypot(u.x - tcx, u.y - tcy) > EQUIP_PICKUP_RANGE && u.targetX == null) {
+          if (hypot(u.x - tcx, u.y - tcy) > EQUIP_PICKUP_RANGE && u.targetX == null) {
             u.targetX = tcx;
             u.targetY = tcy;
             u.waypoints = null;
@@ -395,7 +396,7 @@ export function tickCivArmory(state) {
         }
         const cx = (Number(targetB.x) || 0) + (Number(targetB.w) || 2) * 0.5;
         const cy = (Number(targetB.y) || 0) + (Number(targetB.h) || 2) * 0.5;
-        if (Math.hypot(u.x - cx, u.y - cy) <= EQUIP_PICKUP_RANGE) {
+        if (hypot(u.x - cx, u.y - cy) <= EQUIP_PICKUP_RANGE) {
           equipUnitFromArmory(u, faction);
           u.action = 'idle';
           u.equipBuildingId = null;
@@ -417,7 +418,7 @@ export function tickCivArmory(state) {
         if (b) {
           const cx = (Number(b.x) || 0) + (Number(b.w) || 2) * 0.5;
           const cy = (Number(b.y) || 0) + (Number(b.h) || 2) * 0.5;
-          if (Math.hypot(u.x - cx, u.y - cy) <= EQUIP_PICKUP_RANGE) {
+          if (hypot(u.x - cx, u.y - cy) <= EQUIP_PICKUP_RANGE) {
             equipUnitFromArmory(u, faction);
           } else {
             u.action = 'equip';

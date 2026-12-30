@@ -20,6 +20,7 @@
 import { KMH_TO_TILES_PER_TICK, MPH_TO_TILES_PER_TICK, totalWeight, totalPower, landSpeedStep } from './vehicleMotion.js';
 import { engineList, engineWeightById, DEFAULT_ENGINE_WEIGHT } from './consistEngines.js';
 import { MODEL_BY_ID } from '../../../config/transport/vehicles.js';
+import { atan2 } from '../../core/detMath.js';
 
 /** OpenTTD GROUND_ACCELERATION (vehicle_type.h:19), N per tonne. */
 export const GROUND_ACCELERATION = 9800;
@@ -81,7 +82,7 @@ export function roadCurveFraction(v) {
     const d2x = c.x - b.x, d2y = c.y - b.y;
     const dot = d1x * d2x + d1y * d2y;
     if (dot > 0 && (d1x * d2y - d1y * d2x) === 0) continue;
-    const nearest = Math.round(Math.atan2(Math.abs(d1x * d2y - d1y * d2x), dot) / (Math.PI / 4));
+    const nearest = Math.round(atan2(Math.abs(d1x * d2y - d1y * d2x), dot) / (Math.PI / 4));
     if (nearest === 0) continue;
     min = Math.min(min, nearest >= 2 ? ROAD_CURVE_FRACTION_VERY_SMALL : ROAD_CURVE_FRACTION_SMALL);
   }
@@ -129,7 +130,7 @@ export function curveSpeedLimitKmh(v) {
   const end = Math.min(p.length - 2, i0 + CURVE_LOOKAHEAD_TILES);
   for (let i = i0 + 1; i <= end; i++) {
     const a = p[i - 1], b = p[i], c = p[i + 1];
-    let turn = Math.atan2(c.y - b.y, c.x - b.x) - Math.atan2(b.y - a.y, b.x - a.x);
+    let turn = atan2(c.y - b.y, c.x - b.x) - atan2(b.y - a.y, b.x - a.x);
     if (turn > Math.PI) turn -= 2 * Math.PI; else if (turn < -Math.PI) turn += 2 * Math.PI;
     const k = Math.round(Math.abs(turn) / (Math.PI / 4)); // 0 straight, 1 = 45 deg, 2 = 90 deg
     if (k === 0) continue;

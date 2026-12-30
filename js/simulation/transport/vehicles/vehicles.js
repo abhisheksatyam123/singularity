@@ -18,6 +18,7 @@ import { previewBlocks } from './enginePreview.js';
 import { articParts, partOffsets, partFills, articSpan } from './articulated.js';
 import { holdDrawPos } from '../air/airportHold.js';
 import { isHelicopter } from '../air/airportTypes.js';
+import { hypot } from '../../core/detMath.js';
 
 /**
  * Whether a model can be bought in `year` (OpenLoco era rule): introduced (introYear <= year) and not yet
@@ -429,7 +430,7 @@ function pointAlong(pts, dist, diag) {
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i], b = pts[i + 1];
     // diag (D19 ships): a diagonal step is one Euclidean length and faces the nearest of the 4 axis facings.
-    const len = diag ? Math.hypot(a.x - b.x, a.y - b.y) : Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
+    const len = diag ? hypot(a.x - b.x, a.y - b.y) : Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
     const dir = dirBetween(Math.round(b.x), Math.round(b.y), Math.round(a.x), Math.round(a.y))
       || dirFromDelta(a.x - b.x, a.y - b.y);
     if (remaining <= len || i === pts.length - 2) {

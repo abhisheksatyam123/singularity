@@ -7,6 +7,7 @@
 import { CIV_BUILDING_BY_ID } from '../../../config/civ/civUnits.js';
 import { isGateOpening, isGatePassage } from '../../../config/civ/palisade.js';
 import { invalidateCivPathCache } from '../units/civPathfinder.js';
+import { pow } from '../../core/detMath.js';
 
 export const DEFAULT_BUILD_TIME_MODIFIER = 0.7;
 export const GATE_MODES = Object.freeze(['auto', 'open', 'locked']);
@@ -77,7 +78,7 @@ export function multiBuilderRate(n, modifier = DEFAULT_BUILD_TIME_MODIFIER) {
   if (!Number.isFinite(count) || count <= 0) return 0;
   if (count < 2) return 1;
   const exp = Number.isFinite(modifier) && modifier > 0 ? clamp(modifier, 0.1, 1) : DEFAULT_BUILD_TIME_MODIFIER;
-  return Math.pow(count, exp) / count;
+  return pow(count, exp) / count;
 }
 
 /**

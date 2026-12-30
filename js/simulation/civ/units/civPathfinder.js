@@ -24,6 +24,7 @@ import {
   invalidateCivRegionMaps,
 } from './civRegionMap.js';
 import { hasSplineBridgeAt } from '../../transport/spline/splineNet.js';
+import { hypot } from '../../core/detMath.js';
 
 const PATH_CACHE_MAX = 256;
 const DEFAULT_MAX_NODES = 160;
@@ -758,7 +759,7 @@ export function findCivUnitPath(state, x0, y0, x1, y1, opts = {}) {
   const domain = opts.domain || 'land';
   const det = deterministicCivPaths(state);
   const land = domain === 'land' && det;
-  if (domain === 'air' || (!land && Math.hypot(destX - x0, destY - y0) <= 2.5)) {
+  if (domain === 'air' || (!land && hypot(destX - x0, destY - y0) <= 2.5)) {
     return [{ x: destX, y: destY }];
   }
 
@@ -781,7 +782,7 @@ export function findCivUnitPath(state, x0, y0, x1, y1, opts = {}) {
       destY = gy + 0.25;
       if (!isLandFootDry(state, destX, destY)) return [];
     }
-    if (Math.hypot(destX - x0, destY - y0) <= 2.5 && hasLineOfSight(state, x0, y0, destX, destY, domain)) {
+    if (hypot(destX - x0, destY - y0) <= 2.5 && hasLineOfSight(state, x0, y0, destX, destY, domain)) {
       return [{ x: destX, y: destY }];
     }
   }
@@ -946,7 +947,7 @@ export function blockedTileAhead(state, unit, wx, wy, destX, destY, domain = 'la
   const width = map.width;
   const dx = wx - unit.x;
   const dy = wy - unit.y;
-  const dist = Math.hypot(dx, dy);
+  const dist = hypot(dx, dy);
   if (!(dist > AHEAD_STEP)) return -1;
   const reach = Math.min(dist, AHEAD_DIST);
   const destIdx = Math.floor(destY) * width + Math.floor(destX);

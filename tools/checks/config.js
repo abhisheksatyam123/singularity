@@ -20,6 +20,12 @@ export const FORBIDDEN = [
 
 /** Layers that must not touch the DOM, Math.random or the clock. */
 export const DETERMINISTIC = ['simulation'];
+/** Math methods that differ across JS engines; simulation code must import exact versions from detMath.js. */
+export const NON_EXACT_MATH = [
+  'hypot', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'atan2',
+  'pow', 'exp', 'expm1', 'log', 'log2', 'log10', 'log1p',
+  'cbrt', 'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh',
+];
 
 /** Files scanned for imports. */
 export const SCAN = ['js', 'tools', 'tests', 'server', 'assets', 'index.html', 'server.js', 'vite.config.ts'];

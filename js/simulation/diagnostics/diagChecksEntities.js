@@ -3,6 +3,7 @@
  */
 import { mkIssue } from './diagIssue.js';
 import { acceptanceProblems } from '../transport/orders/orderCargo.js';
+import { hypot } from '../core/detMath.js';
 
 /** Waiting cargo above this at one station raises a warning. */
 const WAITING_WARN = 1000;
@@ -144,7 +145,7 @@ export function checkStations(state) {
         if (!st || targeted.has(st.id)) continue;
         for (const nid of activeNodeIds) {
           const n = nodeById.get(nid);
-          if (n && Number.isFinite(n.x) && Number.isFinite(n.y) && Math.hypot(n.x - st.x, n.y - st.y) <= 2.5) {
+          if (n && Number.isFinite(n.x) && Number.isFinite(n.y) && hypot(n.x - st.x, n.y - st.y) <= 2.5) {
             targeted.add(st.id);
             break;
           }

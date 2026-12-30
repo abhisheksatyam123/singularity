@@ -19,6 +19,7 @@ import { createMassBattleScenario } from './civWarScenario.js';
 import { initSplineNet, buildSplineChain } from '../../transport/spline/splineNet.js';
 import { buildUnifiedSplineRoad, buildUnifiedSplineRail, spawnUnifiedTransitVehicle } from '../../transport/spline/civTransitBridge.js';
 import { CIV_ERAS } from '../../../config/civ/civRtsEras.js';
+import { cos, sin } from '../../core/detMath.js';
 
 /**
  * Available tactical skirmish map presets.
@@ -263,8 +264,8 @@ function seedSettlementBase(state, factionId, base, inwardSign) {
     spawnCivUnit(state, {
       factionId,
       typeId: 'villager',
-      x: base.x + 1.5 + Math.cos(angle) * 2.4,
-      y: base.y + 1.5 + Math.sin(angle) * 2.4,
+      x: base.x + 1.5 + cos(angle) * 2.4,
+      y: base.y + 1.5 + sin(angle) * 2.4,
       homeBuildingId: i % 2 === 0 ? h1.id : h2.id,
     });
   }

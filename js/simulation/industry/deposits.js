@@ -7,6 +7,7 @@
  * Ordered catalog of geological & natural surface deposit types.
  * `eraMin`: 0 = Stone Age, 1 = Bronze Age, 2 = Iron Age, 3 = Industrial Age, 4 = Modern Age.
  */
+import { hypot } from '../core/detMath.js';
 export const DEPOSIT_TYPES = [
   {
     id: 'timber',
@@ -386,7 +387,7 @@ export function generateDeposits(map, seed = 1) {
           const nt = tiles[row + nx];
           if (!nt || nt.terrain === 'water') continue;
 
-          const dist = Math.hypot(dx, dy);
+          const dist = hypot(dx, dy);
           if (dist > R + 0.35) continue;
 
           const fine = (hashCoords(seedInt, nx, ny, salt + 53) & 0xff) / 255;

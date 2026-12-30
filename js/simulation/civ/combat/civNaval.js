@@ -7,6 +7,7 @@
 import { CIV_UNIT_BY_ID } from '../../../config/civ/civUnits.js';
 import { getCivUnit } from '../units/civUnits.js';
 import { areFactionsHostile, getDiplomacyState } from '../ai/civDiplomacy.js';
+import { hypot } from '../../core/detMath.js';
 
 export const TRANSPORT_MAX_PASSENGERS = 6;
 export const BOARDING_RANGE = 4.5;
@@ -172,7 +173,7 @@ export function embarkUnitIntoTransport(state, unitId, transportId) {
     return { ok: false, reason: 'transport_full' };
   }
 
-  const dist = Math.hypot(transport.x - unit.x, transport.y - unit.y);
+  const dist = hypot(transport.x - unit.x, transport.y - unit.y);
   if (!Number.isFinite(dist) || dist > BOARDING_RANGE) {
     return { ok: false, reason: 'out_of_range' };
   }
@@ -248,7 +249,7 @@ export function disembarkTransport(state, transportId, destX, destY) {
   let targetY = Number.isFinite(destY) ? destY : transport.y;
   const reqDx = targetX - transport.x;
   const reqDy = targetY - transport.y;
-  const reqDist = Math.hypot(reqDx, reqDy);
+  const reqDist = hypot(reqDx, reqDy);
   if (reqDist > maxDisembarkRange && reqDist > 1e-6) {
     const scale = maxDisembarkRange / reqDist;
     targetX = transport.x + reqDx * scale;

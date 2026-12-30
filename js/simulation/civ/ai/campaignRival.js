@@ -80,6 +80,7 @@ import {
   breedLivestock,
 } from '../economy/civLivestock.js';
 import { initCivDiplomacy, areFactionsHostile } from './civDiplomacy.js';
+import { cos, hypot, sin } from '../../core/detMath.js';
 
 const WATER_TERRAINS = new Set(['water', 'deep_water', 'river', 'ocean', 'sea']);
 
@@ -478,11 +479,11 @@ function spawnLocalResourceRing(state, type, cx, cy, count, minR, maxR, angleOff
   for (let i = 0; i < count; i++) {
     const angle = angleOffset + (i / count) * Math.PI * 2;
     const dist = minR + ((i % 2) * 0.45 + 0.2) * (maxR - minR);
-    let tx = Math.round(cx + Math.cos(angle) * dist);
-    let ty = Math.round(cy + Math.sin(angle) * dist);
+    let tx = Math.round(cx + cos(angle) * dist);
+    let ty = Math.round(cy + sin(angle) * dist);
     if (avoidRect && tx >= avoidRect.x0 && tx <= avoidRect.x1 && ty >= avoidRect.y0 && ty <= avoidRect.y1) {
-      tx = Math.round(cx + Math.cos(angle) * (maxR + 2));
-      ty = Math.round(cy + Math.sin(angle) * (maxR + 2));
+      tx = Math.round(cx + cos(angle) * (maxR + 2));
+      ty = Math.round(cy + sin(angle) * (maxR + 2));
     }
     const spot = findDryResourceTile(state.map, tx, ty, 6);
     if (!isAreaClearOfBuildings(state, spot.x, spot.y, 1, 1, 0)) continue;
@@ -525,15 +526,15 @@ function findRivalAnchor(state, options = {}) {
     for (let step = 0; step < 36; step++) {
       const angle = baseAngle + (step / 36) * Math.PI * 2;
       const dist = ring.lo + rng.next() * Math.max(1, ring.hi - ring.lo);
-      const ax = Math.max(6, Math.min(w - 9, Math.round(px + Math.cos(angle) * dist)));
-      const ay = Math.max(6, Math.min(h - 9, Math.round(py + Math.sin(angle) * dist)));
+      const ax = Math.max(6, Math.min(w - 9, Math.round(px + cos(angle) * dist)));
+      const ay = Math.max(6, Math.min(h - 9, Math.round(py + sin(angle) * dist)));
       if (!isFlatLandArea(map, ax, ay, 3)) continue;
       if (!isAreaClearOfBuildings(state, ax - 3, ay - 3, 9, 9, 1)) continue;
-      const dPlayer = Math.hypot(ax - px, ay - py);
+      const dPlayer = hypot(ax - px, ay - py);
       if (dPlayer < ring.lo - 1) continue;
       let tooClose = false;
       for (const other of existingAnchors) {
-        if (Math.hypot(ax - other.x, ay - other.y) < ring.gap) {
+        if (hypot(ax - other.x, ay - other.y) < ring.gap) {
           tooClose = true;
           break;
         }
@@ -611,7 +612,7 @@ function ensureAiState(state, faction, options = {}) {
 function evenWildGame(state, anchor) {
   const player = (state.civFactions || []).find((f) => f?.isPlayer);
   if (!player || !Array.isArray(state.civGame)) return;
-  const near = (a, x, y) => Math.hypot(a.x - x, a.y - y) <= WILD_GAME_RADIUS;
+  const near = (a, x, y) => hypot(a.x - x, a.y - y) <= WILD_GAME_RADIUS;
   const alive = state.civGame.filter((a) => a && a.hp > 0 && a.state !== 'dead' && a.ownerFactionId == null);
   for (const species of EVEN_SPECIES) {
     const model = alive.filter((a) => a.species === species && near(a, player.capitalX, player.capitalY));
@@ -709,8 +710,8 @@ export function spawnCampaignRival(state, options = {}) {
   const villagers = [];
   for (let i = 0; i < 5; i++) {
     const angle = (i / 5) * Math.PI * 2;
-    const vx = anchor.x + 1.5 + Math.cos(angle) * 2.5;
-    const vy = anchor.y + 1.5 + Math.sin(angle) * 2.5;
+    const vx = anchor.x + 1.5 + cos(angle) * 2.5;
+    const vy = anchor.y + 1.5 + sin(angle) * 2.5;
     const v = spawnCivUnit(state, {
       factionId,
       typeId: 'villager',
@@ -933,7 +934,7 @@ function tryPlaceAndAssignBuilding(state, faction, typeId, capX, capY, villagers
       const ia = a.action === 'idle' ? 0 : 1;
       const ib = b2.action === 'idle' ? 0 : 1;
       if (ia !== ib) return ia - ib;
-      return Math.hypot(a.x - spot.x, a.y - spot.y) - Math.hypot(b2.x - spot.x, b2.y - spot.y);
+      return hypot(a.x - spot.x, a.y - spot.y) - hypot(b2.x - spot.x, b2.y - spot.y);
     });
   if (free[0]) {
     issueUnitOrder(state, [free[0].id], { type: 'build', buildingId: b.id });
@@ -965,7 +966,7 @@ function tryPlaceBuildingAtTarget(state, faction, typeId, targetX, targetY, vill
   });
   const free = villagers
     .filter(canReassignVillager)
-    .sort((a, b2) => (a.action === 'idle' ? 0 : 1) - (b2.action === 'idle' ? 0 : 1) || Math.hypot(a.x - spot.x, a.y - spot.y) - Math.hypot(b2.x - spot.x, b2.y - spot.y));
+    .sort((a, b2) => (a.action === 'idle' ? 0 : 1) - (b2.action === 'idle' ? 0 : 1) || hypot(a.x - spot.x, a.y - spot.y) - hypot(b2.x - spot.x, b2.y - spot.y));
   if (free[0]) issueUnitOrder(state, [free[0].id], { type: 'build', buildingId: b.id });
   return b;
 }
@@ -1002,7 +1003,7 @@ function assignBuildersToIncomplete(state, faction, incompleteBuildings, village
         const ia = a.action === 'idle' ? 0 : 1;
         const ib = b2.action === 'idle' ? 0 : 1;
         if (ia !== ib) return ia - ib;
-        return Math.hypot(a.x - b.x, a.y - b.y) - Math.hypot(b2.x - b.x, b2.y - b.y);
+        return hypot(a.x - b.x, a.y - b.y) - hypot(b2.x - b.x, b2.y - b.y);
       })[0];
     if (candidate) {
       issueUnitOrder(state, [candidate.id], { type: 'build', buildingId: b.id });
@@ -1171,9 +1172,9 @@ function layTownRoad(state, faction, capX, capY, length) {
 
 /** True when no other town is nearer to `a` than ours: workers do not wander into a neighbour's fields. */
 function isOwnGround(state, faction, a, capX, capY) {
-  const own = Math.hypot(a.x - capX, a.y - capY);
+  const own = hypot(a.x - capX, a.y - capY);
   return !(state.civBuildings || []).some((b) => b.typeId === 'civic_center' && b.factionId !== faction.id && b.hp > 0
-    && Math.hypot(a.x - b.x, a.y - b.y) < own);
+    && hypot(a.x - b.x, a.y - b.y) < own);
 }
 
 function manageFarmingAndHunting(state, faction, villagers, strat, capX, capY, aiState, nowTick) {
@@ -1222,7 +1223,7 @@ function manageFarmingAndHunting(state, faction, villagers, strat, capX, capY, a
       const d2 = (a.x - v.x) ** 2 + (a.y - v.y) ** 2;
       if (d2 > 42 * 42 || d2 >= bestD2) continue;
       // Not into a neighbour's fields: hunters stay around their own town.
-      if (Math.hypot(a.x - capX, a.y - capY) > HUNT_RANGE_FROM_HOME || !isOwnGround(state, faction, a, capX, capY)) continue;
+      if (hypot(a.x - capX, a.y - capY) > HUNT_RANGE_FROM_HOME || !isOwnGround(state, faction, a, capX, capY)) continue;
       bestD2 = d2;
       best = a;
     }
@@ -1445,8 +1446,8 @@ function runScouting(state, faction, aiState, capX, capY, military, villagers, d
   const mapH = state.map?.height || 96;
   const angle = (aiState.scoutIndex * 2.39996) % (Math.PI * 2);
   const dist = 22 + (aiState.scoutIndex % 3) * 10;
-  const tx = Math.max(4, Math.min(mapW - 5, Math.round(capX + Math.cos(angle) * dist)));
-  const ty = Math.max(4, Math.min(mapH - 5, Math.round(capY + Math.sin(angle) * dist)));
+  const tx = Math.max(4, Math.min(mapW - 5, Math.round(capX + cos(angle) * dist)));
+  const ty = Math.max(4, Math.min(mapH - 5, Math.round(capY + sin(angle) * dist)));
   const spot = findNearbyLandTile(state.map, tx, ty, 6);
   issueUnitOrder(state, [scout.id], { type: 'move', x: spot.x + 0.5, y: spot.y + 0.5 });
   aiState.scoutIndex = (aiState.scoutIndex || 0) + 1;
@@ -1458,10 +1459,10 @@ const CAMPAIGN_WAVE_RETREAT_RATIO = 0.45;
 
 function hasHostileNear(state, faction, hostileUnits, x, y) {
   if (x == null || y == null) return false;
-  if (hostileUnits.some((u) => Math.hypot(u.x - x, u.y - y) <= 8)) return true;
+  if (hostileUnits.some((u) => hypot(u.x - x, u.y - y) <= 8)) return true;
   return (state.civBuildings || []).some((b) => b && (Number(b.hp) || 0) > 0 && b.factionId !== faction.id
     && areFactionsHostile(state, faction.id, b.factionId)
-    && Math.hypot(b.x + (b.w || 2) * 0.5 - x, b.y + (b.h || 2) * 0.5 - y) <= 4);
+    && hypot(b.x + (b.w || 2) * 0.5 - x, b.y + (b.h || 2) * 0.5 - y) <= 4);
 }
 
 function findFactionCivicCenter(state, factionId) {
@@ -1579,7 +1580,7 @@ function runCombatTactics(state, faction, aiState, capX, capY, military, diff, n
     const def = CIV_UNIT_BY_ID[u.typeId];
     const maxHp = Math.max(1, Number(u.maxHp ?? def?.hp) || 50);
     const hpFrac = (Number(u.hp) || 0) / maxHp;
-    const distHome = Math.hypot(u.x - capX, u.y - capY);
+    const distHome = hypot(u.x - capX, u.y - capY);
     if (retreatSet.has(u.id)) {
       if (hpFrac >= 0.7 || distHome <= diff.regroupRadius + 1) continue;
       nextRetreat.push(u.id);
@@ -1594,7 +1595,7 @@ function runCombatTactics(state, faction, aiState, capX, capY, military, diff, n
   // Within the defence time a chase ends at the edge of home: nobody follows an intruder into his town.
   if (nowTick < diff.minFirstAttackTick) {
     const far = military.filter((u) => u.insideBuildingId == null && !nowRetreating.has(u.id)
-      && Math.hypot(u.x - capX, u.y - capY) > diff.defendHomeRadius + 2);
+      && hypot(u.x - capX, u.y - capY) > diff.defendHomeRadius + 2);
     if (far.length > 0) {
       issueUnitOrder(state, far.map((u) => u.id), { type: 'move', x: regroupX, y: regroupY });
       for (const u of far) nowRetreating.add(u.id);
@@ -1610,7 +1611,7 @@ function runCombatTactics(state, faction, aiState, capX, capY, military, diff, n
         const v = units[i];
         if (!v || v.factionId !== faction.id || v.typeId !== 'villager') continue;
         if (!canReassignVillager(v) || !canGarrisonInBuilding(state, v, civicCenter)) continue;
-        if (Math.hypot((Number(v.x) || 0) - cx, (Number(v.y) || 0) - cy) <= 14) {
+        if (hypot((Number(v.x) || 0) - cx, (Number(v.y) || 0) - cy) <= 14) {
           issueUnitOrder(state, [v.id], { type: 'garrison', buildingId: civicCenter.id });
         }
       }
@@ -1654,7 +1655,7 @@ function runCombatTactics(state, faction, aiState, capX, capY, military, diff, n
 
   // Retreat if an attacking squad away from home is heavily outnumbered.
   const attackersAway = military.filter(
-    (u) => !nowRetreating.has(u.id) && Math.hypot(u.x - capX, u.y - capY) > diff.defendHomeRadius,
+    (u) => !nowRetreating.has(u.id) && hypot(u.x - capX, u.y - capY) > diff.defendHomeRadius,
   );
   if (attackersAway.length > 0) {
     const avgX = attackersAway.reduce((s, u) => s + u.x, 0) / attackersAway.length;
@@ -1663,7 +1664,7 @@ function runCombatTactics(state, faction, aiState, capX, capY, military, diff, n
     for (const u of attackersAway) friendPow += unitStrength(u);
     let enemyPow = 0;
     for (const e of hostileUnits) {
-      if (Math.hypot(e.x - avgX, e.y - avgY) <= 10) enemyPow += unitStrength(e);
+      if (hypot(e.x - avgX, e.y - avgY) <= 10) enemyPow += unitStrength(e);
     }
     if (enemyPow > friendPow * diff.retreatOutnumberedRatio && enemyPow > 0) {
       for (const u of attackersAway) {
@@ -1729,7 +1730,7 @@ function runCombatTactics(state, faction, aiState, capX, capY, military, diff, n
 
   // Heavy losses: bring the rest of the wave home.
   if (tacticsDecision.action === AI_TACTIC_ACTIONS.RETREAT) {
-    const away = alive.filter((u) => Math.hypot(u.x - capX, u.y - capY) > diff.defendHomeRadius);
+    const away = alive.filter((u) => hypot(u.x - capX, u.y - capY) > diff.defendHomeRadius);
     if (attacking && away.length > 0) {
       issueUnitOrder(state, away.map((u) => u.id), { type: 'move', x: regroupX, y: regroupY });
       aiState.waveState = 'regroup';
@@ -1737,7 +1738,7 @@ function runCombatTactics(state, faction, aiState, capX, capY, military, diff, n
     }
   }
 
-  const farIdle = ready.filter((u) => Math.hypot(u.x - regroupX, u.y - regroupY) > diff.regroupRadius + 3);
+  const farIdle = ready.filter((u) => hypot(u.x - regroupX, u.y - regroupY) > diff.regroupRadius + 3);
   if (farIdle.length > 0 && (ready.length < diff.minAttackSquadSize || resting || tacticsDecision.action === AI_TACTIC_ACTIONS.STAGE)) {
     issueUnitOrder(state, farIdle.map((u) => u.id), { type: 'move', x: regroupX, y: regroupY });
     return;
@@ -1779,10 +1780,10 @@ function unstuckOwnUnits(state, ownUnits, capX, capY, aiState, nowTick) {
   for (let i = 0; i < ownUnits.length; i++) {
     const u = ownUnits[i];
     alive.add(String(u.id));
-    if (u.action === 'walk' && Number.isFinite(u.targetX) && Number.isFinite(u.targetY) && Math.hypot(u.targetX - u.x, u.targetY - u.y) > 1.5) {
+    if (u.action === 'walk' && Number.isFinite(u.targetX) && Number.isFinite(u.targetY) && hypot(u.targetX - u.x, u.targetY - u.y) > 1.5) {
       const key = String(u.id);
       const prev = prog[key];
-      if (prev && Math.hypot(u.x - prev.x, u.y - prev.y) < 0.15) {
+      if (prev && hypot(u.x - prev.x, u.y - prev.y) < 0.15) {
         prev.ticks = (prev.ticks || 0) + 1;
         if (prev.ticks >= 6) {
           // Unit is wedged against a shoreline or corner: alternate perpendicular detours & inland step.

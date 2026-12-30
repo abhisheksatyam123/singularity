@@ -35,6 +35,7 @@ import { livestockHaulBonus } from './civLivestock.js';
 import { LIVESTOCK, livestockKindForSpecies } from '../../../config/civ/livestock.js';
 import { getFarmYieldMult, tickCivFarmingAndRegrowth } from './civFarming.js';
 import { getQuarryRateMult, tickCivMiningAndTrees } from './civMining.js';
+import { atan2, cos, hypot, sin } from '../../core/detMath.js';
 
 const NON_GATHERING_CIVILIANS = new Set([
   'trade_cart',
@@ -112,7 +113,7 @@ function stepUnitToward(state, u, tx, ty, speed, action) {
   let gx = tx;
   let gy = ty;
   const stepOk = (x, y) => {
-    const d = Math.hypot(x - u.x, y - u.y);
+    const d = hypot(x - u.x, y - u.y);
     if (d < 1e-6) return true;
     const k = Math.min(1, speed / d);
     return landOk(u.x + (x - u.x) * k, u.y + (y - u.y) * k);
@@ -149,7 +150,7 @@ function stepUnitToward(state, u, tx, ty, speed, action) {
     gy = gp.wps[0].y;
     if (!stepOk(gx, gy)) {
       // The same shore-corner trap as in moveUnit (civUnits.js): the step clips water although the leg is open.
-      const d = Math.hypot(gx - u.x, gy - u.y);
+      const d = hypot(gx - u.x, gy - u.y);
       const k = Math.min(1, speed / d);
       if (state.history10k?.techLocks && slideAlongShore(state, u, (gx - u.x) * k, (gy - u.y) * k)) {
         u.action = action;
@@ -160,7 +161,7 @@ function stepUnitToward(state, u, tx, ty, speed, action) {
       rawStepToward(u, u.x, u.y, speed, action);
       return;
     }
-    if (Math.hypot(gx - u.x, gy - u.y) <= speed && gp.wps.length > 1) gp.wps.shift();
+    if (hypot(gx - u.x, gy - u.y) <= speed && gp.wps.length > 1) gp.wps.shift();
   } else {
     u.gatherPath = null;
   }
@@ -179,7 +180,7 @@ function stepUnitToward(state, u, tx, ty, speed, action) {
 function rawStepToward(u, tx, ty, speed, action) {
   const dx = tx - u.x;
   const dy = ty - u.y;
-  const dist = Math.hypot(dx, dy);
+  const dist = hypot(dx, dy);
   u.action = action;
   u.targetX = null;
   u.targetY = null;
@@ -198,7 +199,7 @@ function rawStepToward(u, tx, ty, speed, action) {
   u.vy = ny * speed;
   u.x += u.vx;
   u.y += u.vy;
-  u.dir = ((Math.round(Math.atan2(ny, nx) / (Math.PI / 4)) % 8) + 8) % 8;
+  u.dir = ((Math.round(atan2(ny, nx) / (Math.PI / 4)) % 8) + 8) % 8;
 }
 
 /**
@@ -519,7 +520,7 @@ export function findNearestResource(state, x, y, resourceType = null, maxDist = 
       const e = woodDropoffs[d];
       const g = findNearestTreeGrove(state, e.cx, e.cy, 24);
       if (!g) continue;
-      const dist = Math.hypot(g.tx - x, g.ty - y);
+      const dist = hypot(g.tx - x, g.ty - y);
       const score = haulScore(g.tx, g.ty, dist);
       // A started tree wins unless untouched forest is clearly nearer.
       if (dist <= limit && score < bestScore - 1) {
@@ -550,7 +551,7 @@ function findNextSite(state, u, maxDist = 14) {
   let best = null, bestScore = Infinity;
   for (const b of state.civBuildings || []) {
     if (!b || b.factionId !== u.factionId || b.completed || !(b.hp > 0)) continue;
-    const dist = Math.hypot(b.x + ((b.w || 1) - 1) * 0.5 + 0.5 - u.x, b.y + ((b.h || 1) - 1) * 0.5 + 0.5 - u.y);
+    const dist = hypot(b.x + ((b.w || 1) - 1) * 0.5 + 0.5 - u.x, b.y + ((b.h || 1) - 1) * 0.5 + 0.5 - u.y);
     if (dist > maxDist) continue;
     let crew = 0;
     for (const o of state.civUnits) if (o && o !== u && o.targetBuildingId === b.id && o.action !== 'dead') crew += 1;
@@ -575,7 +576,7 @@ function moveOnFromSite(state, u) {
 function inBuildReach(u, b, dist) {
   if (!isPalisade(b)) return dist <= BUILD_RANGE;
   const dx = Math.max(b.x - u.x, 0, u.x - b.x - (b.w || 1)), dy = Math.max(b.y - u.y, 0, u.y - b.y - (b.h || 1));
-  return Math.hypot(dx, dy) <= PALISADE_REACH;
+  return hypot(dx, dy) <= PALISADE_REACH;
 }
 
 /** Nobody is left standing in a finished wall: step out on the side of the town. */
@@ -585,7 +586,7 @@ function stepOutOf(state, u, b) {
   const cx = b.x + (b.w || 1) * 0.5, cy = b.y + (b.h || 1) * 0.5, tx = cc ? cc.x + 1.5 : cx, ty = cc ? cc.y + 1.5 : cy + 1;
   const spots = [[cx, b.y + (b.h || 1) + 0.45], [cx, b.y - 0.45], [b.x + (b.w || 1) + 0.45, cy], [b.x - 0.45, cy]]
     .filter(([x, y]) => hasLineOfSight(state, x, y, x, y, 'land') && !(state.civBuildings || []).some((o) => o !== b && o.hp > 0 && x >= o.x && x < o.x + (o.w || 1) && y >= o.y && y < o.y + (o.h || 1)))
-    .sort((p, q) => Math.hypot(p[0] - tx, p[1] - ty) - Math.hypot(q[0] - tx, q[1] - ty));
+    .sort((p, q) => hypot(p[0] - tx, p[1] - ty) - hypot(q[0] - tx, q[1] - ty));
   if (spots.length) [u.x, u.y] = spots[0];
 }
 
@@ -632,7 +633,7 @@ function huntAnimal(state, u, uDef, mult, speed, tick) {
     return;
   }
   if (civilian && u.attackCooldown > 0) u.attackCooldown -= 1; // civCombat.js counts it down for soldiers
-  if (Math.hypot(deer.x - u.x, deer.y - u.y) > HUNT_RANGE) {
+  if (hypot(deer.x - u.x, deer.y - u.y) > HUNT_RANGE) {
     stepUnitToward(state, u, deer.x, deer.y, speed, 'walk');
     return;
   }
@@ -641,7 +642,7 @@ function huntAnimal(state, u, uDef, mult, speed, tick) {
   u.vy = 0;
   u.targetX = null;
   u.targetY = null;
-  u.dir = ((Math.round(Math.atan2(deer.y - u.y, deer.x - u.x) / (Math.PI / 4)) % 8) + 8) % 8;
+  u.dir = ((Math.round(atan2(deer.y - u.y, deer.x - u.x) / (Math.PI / 4)) % 8) + 8) % 8;
   if (u.attackCooldown > 0) return;
   const wildMult = campaignMatch(state)
     ? 1 + (getPassiveProfile(getCivFaction(state, u.factionId), u.typeId).bonusVsWildlife || 0)
@@ -704,7 +705,7 @@ function basketSlots(u) {
 function setDownBasket(state, u, room) {
   const type = u.carryType || 'wood';
   let bundle = state.civResources.find(r => r?.kind === 'bundle' && r.type === type &&
-    Math.hypot(r.x - u.x, r.y - u.y) < GATHER_RANGE);
+    hypot(r.x - u.x, r.y - u.y) < GATHER_RANGE);
   if (!bundle) {
     let id = allocCivId(state);
     while (getResourceById(state, id)) id = allocCivId(state);
@@ -738,7 +739,7 @@ function walkToAnimal(state, u, tick) {
   const animal = (state.civGame || []).find((a) => a && a.id === u.tameAnimalId);
   if (!animal) return;
   const kind = livestockKindForSpecies(animal.species);
-  if (Math.hypot(animal.x - u.x, animal.y - u.y) <= (LIVESTOCK[kind]?.tameRange ?? 1.2)) {
+  if (hypot(animal.x - u.x, animal.y - u.y) <= (LIVESTOCK[kind]?.tameRange ?? 1.2)) {
     u.tameWalkTicks = 0;
     return;
   }
@@ -835,7 +836,7 @@ function tickCivGatheringInner(state) {
       const site = getCivBuilding(state, bu.targetBuildingId);
       if (!site || site.completed || !(site.hp > 0) || !canAdvanceCivBuilding(state, bu, site)) continue;
       const { cx, cy } = buildingCenter(site);
-      const d = Math.hypot(cx - bu.x, cy - bu.y);
+      const d = hypot(cx - bu.x, cy - bu.y);
       if (inBuildReach(bu, site, d)) {
         activeBuildersBySite.set(site.id, (activeBuildersBySite.get(site.id) || 0) + 1);
       }
@@ -932,7 +933,7 @@ function tickCivGatheringInner(state) {
       }
       if (b && !b.completed && b.hp > 0) {
         const { cx, cy } = buildingCenter(b);
-        const dist = Math.hypot(cx - u.x, cy - u.y);
+        const dist = hypot(cx - u.x, cy - u.y);
         if (inBuildReach(u, b, dist)) {
           // 0 A.D. Foundation lifecycle: first builder arriving commits the site
           // (switches from uncommitted 100%-refund phase to active blocking foundation).
@@ -944,7 +945,7 @@ function tickCivGatheringInner(state) {
           u.vy = 0;
           u.targetX = null;
           u.targetY = null;
-          u.dir = ((Math.round(Math.atan2(cy - u.y, cx - u.x) / (Math.PI / 4)) % 8) + 8) % 8; // face the work
+          u.dir = ((Math.round(atan2(cy - u.y, cx - u.x) / (Math.PI / 4)) % 8) + 8) % 8; // face the work
 
           const work = Math.max(1, Number(b.buildWork) || 60);
           const builderCount = Math.max(1, activeBuildersBySite.get(b.id) || 1);
@@ -1050,7 +1051,7 @@ function tickCivGatheringInner(state) {
       if (!dropoff) dropoff = findNearestDropoff(state, u.factionId, u.x, u.y, resType);
       if (dropoff) {
         const { cx, cy } = buildingCenter(dropoff);
-        const dist = Math.hypot(cx - u.x, cy - u.y);
+        const dist = hypot(cx - u.x, cy - u.y);
         if (dist <= DROPOFF_RANGE) {
           const wonderBonuses = getWonderBonuses(u.factionId);
           const wonderDepositMult =
@@ -1119,11 +1120,11 @@ function tickCivGatheringInner(state) {
     // 3. Gathering
     if (u.targetResourceId != null) {
       if (res && res.amount > 0) {
-        const dist = Math.hypot(res.x - u.x, res.y - u.y);
+        const dist = hypot(res.x - u.x, res.y - u.y);
         if (dist <= GATHER_RANGE) {
           u.action = res.kind === 'farm' ? 'farm' : res.type === 'wood' ? 'chop' : res.type === 'food' ? 'forage' : 'mine';
           // Face the tree / bush being worked (8-way dir read by civUnitSprites).
-          u.dir = ((Math.round(Math.atan2(res.y - u.y, res.x - u.x) / (Math.PI / 4)) % 8) + 8) % 8;
+          u.dir = ((Math.round(atan2(res.y - u.y, res.x - u.x) / (Math.PI / 4)) % 8) + 8) % 8;
           u.vx = 0;
           u.vy = 0;
           u.targetX = null;
@@ -1154,8 +1155,8 @@ function tickCivGatheringInner(state) {
           // Fan gatherers around a resource ring inside GATHER_RANGE instead of converging on the exact centre.
           const slotAngle = ((((Number(u.id) || 0) * 2.399963229728653) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
           const ringR = GATHER_RANGE * 0.72;
-          const sx = res.x + Math.cos(slotAngle) * ringR;
-          const sy = res.y + Math.sin(slotAngle) * ringR;
+          const sx = res.x + cos(slotAngle) * ringR;
+          const sy = res.y + sin(slotAngle) * ringR;
           const tx = hasLineOfSight(state, sx, sy, sx, sy, 'land') ? sx : res.x;
           const ty = hasLineOfSight(state, sx, sy, sx, sy, 'land') ? sy : res.y;
           stepUnitToward(state, u, tx, ty, speed, 'walk');

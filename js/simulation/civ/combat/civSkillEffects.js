@@ -14,6 +14,7 @@ import { CIV_UNIT_BY_ID } from '../../../config/civ/civUnits.js';
 import { getFactionTechGateMods } from '../progression/techGates.js';
 import { queryUnitsInRadius } from '../units/civSpatialHash.js';
 import { BUILDING_CELL_SIZE } from '../units/civBuildingIndex.js';
+import { hypot } from '../../core/detMath.js';
 
 const SKILL_AURA_INTERVAL_TICKS = 4;
 const skillQueryBuf = [];
@@ -895,7 +896,7 @@ export function applyPostAttackSkillEffects(ctx, attacker, targetUnit, targetBui
     if (trig.knockback > 0) {
       const dx = targetUnit.x - attacker.x;
       const dy = targetUnit.y - attacker.y;
-      const len = Math.hypot(dx, dy) || 1;
+      const len = hypot(dx, dy) || 1;
       const nx = targetUnit.x + (dx / len) * trig.knockback;
       const ny = targetUnit.y + (dy / len) * trig.knockback;
       const w = state.map?.width;

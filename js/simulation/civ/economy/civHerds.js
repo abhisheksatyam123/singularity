@@ -22,6 +22,7 @@ import {
 } from './civAnimals.js';
 import { isBusy, noteCornered, tickFight, tickHunter } from './civPredators.js';
 import { planRaids, tickRaider } from './civRaids.js';
+import { atan2, cos, hypot, sin } from '../../core/detMath.js';
 
 export { DEER_CARCASS_FOOD, DEER_FLEE_SPEED, getCivDeer, killCivDeer };
 export { noteAnimalStruck } from './civPredators.js';
@@ -113,9 +114,9 @@ export function seedCivGame(state) {
   const separated = (x, y) => {
     // Herd centres >10 out, so every deer (<=~1.7 tiles of herd scatter)
     // stays >8 tiles from the settlement centre.
-    if (Math.hypot(x - center.x, y - center.y) <= 10) return false;
+    if (hypot(x - center.x, y - center.y) <= 10) return false;
     for (let i = 0; i < centers.length; i++) {
-      if (Math.hypot(x - centers[i].x, y - centers[i].y) <= 9) return false;
+      if (hypot(x - centers[i].x, y - centers[i].y) <= 9) return false;
     }
     return true;
   };
@@ -128,8 +129,8 @@ export function seedCivGame(state) {
       // The first herds sit in the near ring so idle villagers can reach them;
       // later herds roam further out.
       const radius = herdIdx < 2 ? 11 + rHash * 8 : 11 + rHash * 26;
-      const tx = Math.floor(center.x + Math.cos(ang) * radius);
-      const ty = Math.floor(center.y + Math.sin(ang) * radius);
+      const tx = Math.floor(center.x + cos(ang) * radius);
+      const ty = Math.floor(center.y + sin(ang) * radius);
       if (tx < 2 || ty < 2 || tx >= W - 2 || ty >= H - 2) continue;
       if (!isGrazeTile(map, tx, ty)) continue;
       if (!separated(tx + 0.5, ty + 0.5)) continue;
@@ -204,16 +205,16 @@ export function seedCivGame(state) {
         const ang = hash01(pi * 271 + attempt, 4711, seed ^ 0x9a11) * TAU;
         const rHash = hash01(attempt, pi * 337 + 23, seed ^ 0x77c3);
         const radius = 14 + rHash * 30;
-        const tx = Math.floor(center.x + Math.cos(ang) * radius);
-        const ty = Math.floor(center.y + Math.sin(ang) * radius);
+        const tx = Math.floor(center.x + cos(ang) * radius);
+        const ty = Math.floor(center.y + sin(ang) * radius);
         if (tx < 2 || ty < 2 || tx >= W - 2 || ty >= H - 2) continue;
         if (!isGrazeTile(map, tx, ty)) continue;
         if (attempt < 150 && !isOpenGrass(map, tx, ty)) continue;
         const px = tx + 0.5, py = ty + 0.5;
-        if (Math.hypot(px - center.x, py - center.y) <= 10) continue;
+        if (hypot(px - center.x, py - center.y) <= 10) continue;
         let ok = true;
         for (let u = 0; u < usedCenters.length; u++) {
-          if (Math.hypot(px - usedCenters[u].x, py - usedCenters[u].y) <= 6) { ok = false; break; }
+          if (hypot(px - usedCenters[u].x, py - usedCenters[u].y) <= 6) { ok = false; break; }
         }
         if (!ok) continue;
         placed = { x: px, y: py };
@@ -257,7 +258,7 @@ export function seedCivGame(state) {
 /** A free spot near a group's centre: turns and widens until nobody is covered. */
 function groupSpot(state, centre, herdId, ang, rad) {
   for (let k = 0; k < 16; k++) {
-    const r = rad + k * 0.1, x = centre.x + Math.cos(ang + k * 2.4) * r, y = centre.y + Math.sin(ang + k * 2.4) * r;
+    const r = rad + k * 0.1, x = centre.x + cos(ang + k * 2.4) * r, y = centre.y + sin(ang + k * 2.4) * r;
     if (isGrazeTile(state.map, x, y) && !crowded(state.civGame, { herdId }, x, y)) return { x, y };
   }
   return { x: centre.x, y: centre.y };
@@ -329,7 +330,7 @@ export function findNearestDeer(state, x, y, maxDist = 18, excludeTargeted = fal
     const d = list[i];
     if (!isHuntable(d) || (noCats && d.species !== 'deer')) continue;
     if (targeted && targeted.has(d.id)) continue;
-    const dist = Math.hypot(d.x - x, d.y - y);
+    const dist = hypot(d.x - x, d.y - y);
     if (dist <= bestD) {
       bestD = dist;
       best = d;
@@ -384,7 +385,7 @@ function crowded(list, deer, x, y) {
 function walkTo(d, x, y) {
   d.targetX = x;
   d.targetY = y;
-  setState(d, 'walk', 60 + Math.ceil((Math.hypot(x - d.x, y - d.y) / DEER_WALK_SPEED) * 1.5)); // gives up when the way is blocked
+  setState(d, 'walk', 60 + Math.ceil((hypot(x - d.x, y - d.y) / DEER_WALK_SPEED) * 1.5)); // gives up when the way is blocked
 }
 
 /** Walk to this animal's own spot beside the one it follows, so a group stays together without stacking up. */
@@ -395,10 +396,10 @@ function chooseFollowTarget(state, deer, lead) {
   for (let attempt = 0; attempt < 10; attempt++) {
     const ang = deer.id * 2.4 + (animalRand(deer) - 0.5) * (1 + attempt);
     const rad = near * (1 + attempt * 0.08 + animalRand(deer) * 0.8);
-    const tx = cx + Math.cos(ang) * rad;
-    const ty = cy + Math.sin(ang) * rad;
+    const tx = cx + cos(ang) * rad;
+    const ty = cy + sin(ang) * rad;
     if (!isGrazeTile(state.map, tx, ty) || crowded(state.civGame, deer, tx, ty)) continue;
-    if (Math.hypot(tx - deer.x, ty - deer.y) < 0.3) continue;
+    if (hypot(tx - deer.x, ty - deer.y) < 0.3) continue;
     walkTo(deer, tx, ty);
     return true;
   }
@@ -416,23 +417,23 @@ function callGroup(list, leader) {
 function tooCloseToCats(list, deer, x, y) {
   if (deer.species !== 'tiger' && deer.species !== 'tigress') return false;
   return list.some((o) => o && o !== deer && o.state !== 'dead' && CAT_SPECIES.has(o.species)
-    && Math.hypot(o.x - x, o.y - y) < SOLITARY_SPACE && Math.hypot(o.x - x, o.y - y) < Math.hypot(o.x - deer.x, o.y - deer.y));
+    && hypot(o.x - x, o.y - y) < SOLITARY_SPACE && hypot(o.x - x, o.y - y) < hypot(o.x - deer.x, o.y - deer.y));
 }
 
 function chooseWalkTarget(state, deer) {
   const lead = followed(state.civGame, deer);
   if (lead) return chooseFollowTarget(state, deer, lead);
   const map = state.map;
-  const distHome = Math.hypot(deer.x - deer.homeX, deer.y - deer.homeY);
+  const distHome = hypot(deer.x - deer.homeX, deer.y - deer.homeY);
   const cx = distHome > 4 ? deer.homeX : deer.x;
   const cy = distHome > 4 ? deer.homeY : deer.y;
   for (let attempt = 0; attempt < 6; attempt++) {
     const ang = animalRand(deer) * TAU;
     const rad = 0.4 + animalRand(deer) * 2;
-    const tx = cx + Math.cos(ang) * rad;
-    const ty = cy + Math.sin(ang) * rad;
+    const tx = cx + cos(ang) * rad;
+    const ty = cy + sin(ang) * rad;
     if (!isGrazeTile(map, tx, ty)) continue;
-    if (Math.hypot(tx - deer.x, ty - deer.y) < 0.3 || tooCloseToCats(state.civGame, deer, tx, ty)) continue;
+    if (hypot(tx - deer.x, ty - deer.y) < 0.3 || tooCloseToCats(state.civGame, deer, tx, ty)) continue;
     walkTo(deer, tx, ty);
     callGroup(state.civGame, deer);
     return true;
@@ -481,11 +482,11 @@ function judgePredators(map, d) {
 /** Run from (x, y). An animal that was calm until now alarms its group; grown cats stand their ground. */
 function bolt(list, d, x, y) {
   const alarmed = d.state !== 'flee';
-  let dx = d.x - x, dy = d.y - y, len = Math.hypot(dx, dy);
+  let dx = d.x - x, dy = d.y - y, len = hypot(dx, dy);
   if (len < 1e-4) {
     dx = -d.fleeX;
     dy = -d.fleeY;
-    len = Math.hypot(dx, dy) || 1;
+    len = hypot(dx, dy) || 1;
   }
   startFlee(d, dx / len, dy / len);
   d.timer = Math.max(d.timer, 20);
@@ -506,7 +507,7 @@ function lookAt(d, target, ticks) {
 function warnOff(d, threat) {
   d.defensiveSwipeTicks = 18;
   const dx = threat.x - d.x, dy = threat.y - d.y;
-  d.swipeDir = ((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8;
+  d.swipeDir = ((Math.round(atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8;
   d.swipeFace = Math.abs(dx - dy) > 1e-6 ? (dx - dy >= 0 ? 1 : -1) : d.screenFace;
 }
 
@@ -544,7 +545,7 @@ function rest(state, d) {
 }
 
 function walk(map, d) {
-  const dx = d.targetX - d.x, dy = d.targetY - d.y, dist = Math.hypot(dx, dy);
+  const dx = d.targetX - d.x, dy = d.targetY - d.y, dist = hypot(dx, dy);
   const speed = dist > STRAY_DISTANCE || (d.species === 'fawn' && dist > FAWN_STRAY) ? DEER_WALK_SPEED * 1.8 : DEER_WALK_SPEED;
   d.timer -= 1;
   if (dist <= speed || dist < 0.05) {
@@ -583,11 +584,11 @@ function flee(state, d, threat) {
     return;
   }
   // Swerve: wide while something is behind it, a slight bend else.
-  const wave = Math.sin(d.stateTicks * 0.06 + (Number(d.seed01) || 0) * TAU);
-  let ang = Math.atan2(d.fleeY, d.fleeX) + wave * (threat ? 0.5 : 0.015);
+  const wave = sin(d.stateTicks * 0.06 + (Number(d.seed01) || 0) * TAU);
+  let ang = atan2(d.fleeY, d.fleeX) + wave * (threat ? 0.5 : 0.015);
   if (d.species === 'fawn') {
     const mother = guardian(list, d), gap = mother ? distance(mother, d) : 0;
-    if (gap > 0.9) ang = Math.atan2(Math.sin(ang) * 0.5 + (mother.y - d.y) / gap, Math.cos(ang) * 0.5 + (mother.x - d.x) / gap);
+    if (gap > 0.9) ang = atan2(sin(ang) * 0.5 + (mother.y - d.y) / gap, cos(ang) * 0.5 + (mother.x - d.x) / gap);
   }
   const close = threat && distance(threat, d) < 1.6 && !(d.foeRest > 0);
   if (steer(state.map, d, ang, fleeSpeed(d), !!close)) {
@@ -626,7 +627,7 @@ function buckAttack(state, d) {
 function openGroundBeside(map, d) {
   for (let r = 0.5; r <= 4; r += 0.5) {
     for (let k = 0; k < 16; k++) {
-      const x = d.x + Math.cos((k * TAU) / 16) * r, y = d.y + Math.sin((k * TAU) / 16) * r;
+      const x = d.x + cos((k * TAU) / 16) * r, y = d.y + sin((k * TAU) / 16) * r;
       if (isPassableLand(map, x, y)) return { x, y };
     }
   }
@@ -748,8 +749,8 @@ function seedNewWorldAnimals(state, map, W, H, seed, center) {
       const ang = hash01(gi * 193 + attempt, 8111, seed ^ 0x4b21) * TAU;
       const rHash = hash01(attempt, gi * 257 + 19, seed ^ 0x3c97);
       const radius = g.minR + rHash * (g.maxR - g.minR);
-      const tx = Math.floor(center.x + Math.cos(ang) * radius);
-      const ty = Math.floor(center.y + Math.sin(ang) * radius);
+      const tx = Math.floor(center.x + cos(ang) * radius);
+      const ty = Math.floor(center.y + sin(ang) * radius);
       if (tx < 2 || ty < 2 || tx >= W - 2 || ty >= H - 2) continue;
       const tile = map.tiles[ty * W + tx];
       const isWater = tile && (tile.terrain === 'water' || tile.terrain === 'deep_water' || tile.water);
@@ -763,8 +764,8 @@ function seedNewWorldAnimals(state, map, W, H, seed, center) {
         const start = Math.floor(hash01(gi, rad, seed ^ 0x71d3) * steps);
         for (let k = 0; k < steps; k++) {
           const ang = ((start + k) / steps) * TAU;
-          const tx = Math.floor(center.x + Math.cos(ang) * rad);
-          const ty = Math.floor(center.y + Math.sin(ang) * rad);
+          const tx = Math.floor(center.x + cos(ang) * rad);
+          const ty = Math.floor(center.y + sin(ang) * rad);
           if (tx < 2 || ty < 2 || tx >= W - 2 || ty >= H - 2) continue;
           if (!isPassableLand(map, tx + 0.5, ty + 0.5)) continue;
           placed = { x: tx + 0.5, y: ty + 0.5 };

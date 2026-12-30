@@ -20,6 +20,7 @@ import { CIV_ERAS } from '../../../config/civ/civRtsEras.js';
 import { CIV_BUILDING_BY_ID } from '../../../config/civ/civUnits.js';
 import { seedCivGame } from '../economy/civHerds.js';
 import { TileClass } from './tileClass.js';
+import { cos, sin } from '../../core/detMath.js';
 
 const RESOURCE_AMOUNTS = Object.freeze({
   wood: 250,
@@ -331,8 +332,8 @@ export function pickFairResourceRingSpots(map, cx, cy, count, minR, maxR, angleO
     const r = minR + (maxR - minR) * t;
     let spot = findNearbyLandTile(
       map,
-      cx + Math.cos(angle) * r,
-      cy + Math.sin(angle) * r,
+      cx + cos(angle) * r,
+      cy + sin(angle) * r,
       6,
     );
     if (avoid) spot = pushOutsideRect(map, spot, avoid);
@@ -524,8 +525,8 @@ export function bootstrapCivRtsWorld(state, opts = {}) {
   const playerVillagers = [];
   for (let i = 0; i < 5; i++) {
     const angle = (i / 5) * Math.PI * 2;
-    const vx = playerAnchor.x + 1.5 + Math.cos(angle) * 2.5;
-    const vy = playerAnchor.y + 1.5 + Math.sin(angle) * 2.5;
+    const vx = playerAnchor.x + 1.5 + cos(angle) * 2.5;
+    const vy = playerAnchor.y + 1.5 + sin(angle) * 2.5;
     const hut = playerHuts[i % playerHuts.length];
     const villager = spawnCivUnit(state, {
       factionId: playerFaction.id,

@@ -12,6 +12,7 @@ import { ATTACK_TICKS, NEW_WORLD_SPECIES } from '../../../config/civ/wildlife.js
 import { LIVESTOCK } from '../../../config/civ/livestock.js';
 import { animalRand, clearLine, distance, getCivDeer, isAlive, isPassableLand, killCivDeer, nearestPerson, setState, stand, steer, stepToLand as stepTowards, tileAt } from './civAnimals.js';
 import { HERD_FLOOR, herdStrength } from './civPredators.js';
+import { atan2, cos, hypot, sin } from '../../core/detMath.js';
 
 
 
@@ -173,7 +174,7 @@ function nearestDeterringDog(list, d) {
 
 function wander(map, d, speed, allowWater = false) {
   if (d.timer > 0) d.timer -= 1;
-  const dist = Math.hypot(d.targetX - d.x, d.targetY - d.y);
+  const dist = hypot(d.targetX - d.x, d.targetY - d.y);
   // The threat is gone or the destination was reached. Don't keep a running
   // or walking state while waiting out the remaining decision timer.
   if (d.state === 'flee' || (d.state === 'walk' && dist <= 0.2)) {
@@ -193,8 +194,8 @@ function wander(map, d, speed, allowWater = false) {
     } else {
       const ang = animalRand(d) * Math.PI * 2;
       const rad = 1.5 + animalRand(d) * 4.5;
-      const tx = d.homeX + Math.cos(ang) * rad;
-      const ty = d.homeY + Math.sin(ang) * rad;
+      const tx = d.homeX + cos(ang) * rad;
+      const ty = d.homeY + sin(ang) * rad;
       if (allowWater ? isWaterTile(map, tx, ty) : (isPassableLand(map, tx, ty) && clearLine(map, d.x, d.y, tx, ty))) {
         d.targetX = tx; d.targetY = ty;
         setState(d, 'walk', 80 + Math.floor(animalRand(d) * 140));
@@ -206,7 +207,7 @@ function wander(map, d, speed, allowWater = false) {
 }
 
 function stepWater(map, d, tx, ty, speed) {
-  const dx = tx - d.x, dy = ty - d.y, len = Math.hypot(dx, dy);
+  const dx = tx - d.x, dy = ty - d.y, len = hypot(dx, dy);
   if (!(len > 1e-4)) return false;
   const nx = d.x + (dx / len) * speed, ny = d.y + (dy / len) * speed;
   if (!isWaterTile(map, nx, ny)) return false;
@@ -218,10 +219,10 @@ function stepWater(map, d, tx, ty, speed) {
 }
 
 function fleeFrom(map, d, tx, ty, speed) {
-  const dx = d.x - tx, dy = d.y - ty, len = Math.hypot(dx, dy) || 1;
+  const dx = d.x - tx, dy = d.y - ty, len = hypot(dx, dy) || 1;
   const fx = d.x + (dx / len) * 5, fy = d.y + (dy / len) * 5;
   setState(d, 'flee', 45);
-  steer(map, d, Math.atan2(fy - d.y, fx - d.x), speed);
+  steer(map, d, atan2(fy - d.y, fx - d.x), speed);
 }
 
 /** Tick one of the 13 new species. Returns true if handled. */

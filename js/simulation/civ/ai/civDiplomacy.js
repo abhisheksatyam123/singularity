@@ -6,6 +6,7 @@
  * sorted pair IDs (`"<lowId>:<highId>"`), so both sides always share one source of truth.
  */
 
+import { hypot } from '../../core/detMath.js';
 export const DIPLO_STATES = Object.freeze(['war', 'neutral', 'peace', 'alliance']);
 export const TRIBUTE_RESOURCES = Object.freeze(['gold', 'food', 'wood', 'stone', 'iron', 'science']);
 
@@ -512,7 +513,7 @@ export function executeSpyAction(state, spyId, action, targetId, opts = {}) {
     if (!ignoreRange && Number.isFinite(spy.x) && Number.isFinite(spy.y)) {
       const bx = (Number(target.x) || 0) + (Number(target.w) || 1) * 0.5;
       const by = (Number(target.y) || 0) + (Number(target.h) || 1) * 0.5;
-      if (Math.hypot(bx - spy.x, by - spy.y) > SPY_ACTION_RANGE) {
+      if (hypot(bx - spy.x, by - spy.y) > SPY_ACTION_RANGE) {
         return { ok: false, reason: 'out_of_range' };
       }
     }
@@ -575,7 +576,7 @@ export function executeSpyAction(state, spyId, action, targetId, opts = {}) {
       return { ok: false, reason: 'target_immune_to_bribe' };
     }
     if (!ignoreRange && Number.isFinite(spy.x) && Number.isFinite(spy.y) && Number.isFinite(target.x) && Number.isFinite(target.y)) {
-      if (Math.hypot(target.x - spy.x, target.y - spy.y) > SPY_ACTION_RANGE) {
+      if (hypot(target.x - spy.x, target.y - spy.y) > SPY_ACTION_RANGE) {
         return { ok: false, reason: 'out_of_range' };
       }
     }
@@ -653,7 +654,7 @@ export function executeSpyAction(state, spyId, action, targetId, opts = {}) {
     if (!ignoreRange && Number.isFinite(spy.x) && Number.isFinite(spy.y)) {
       let inRange = false;
       if (resolvedEntityPos) {
-        inRange = Math.hypot(resolvedEntityPos.x - spy.x, resolvedEntityPos.y - spy.y) <= SPY_ACTION_RANGE;
+        inRange = hypot(resolvedEntityPos.x - spy.x, resolvedEntityPos.y - spy.y) <= SPY_ACTION_RANGE;
       } else {
         const bldgs = Array.isArray(state.civBuildings) ? state.civBuildings : [];
         for (let i = 0; i < bldgs.length; i++) {
@@ -661,7 +662,7 @@ export function executeSpyAction(state, spyId, action, targetId, opts = {}) {
           if (!b || b.factionId !== enemyFaction.id || (Number(b.hp) || 0) <= 0) continue;
           const bx = (Number(b.x) || 0) + (Number(b.w) || 1) * 0.5;
           const by = (Number(b.y) || 0) + (Number(b.h) || 1) * 0.5;
-          if (Math.hypot(bx - spy.x, by - spy.y) <= SPY_ACTION_RANGE) {
+          if (hypot(bx - spy.x, by - spy.y) <= SPY_ACTION_RANGE) {
             inRange = true;
             break;
           }
@@ -670,14 +671,14 @@ export function executeSpyAction(state, spyId, action, targetId, opts = {}) {
           for (let i = 0; i < units.length; i++) {
             const u = units[i];
             if (!u || u.factionId !== enemyFaction.id || u.action === 'dead' || (Number(u.hp) || 0) <= 0) continue;
-            if (Math.hypot((Number(u.x) || 0) - spy.x, (Number(u.y) || 0) - spy.y) <= SPY_ACTION_RANGE) {
+            if (hypot((Number(u.x) || 0) - spy.x, (Number(u.y) || 0) - spy.y) <= SPY_ACTION_RANGE) {
               inRange = true;
               break;
             }
           }
         }
         if (!inRange && Number.isFinite(enemyFaction.capitalX) && Number.isFinite(enemyFaction.capitalY)) {
-          inRange = Math.hypot(enemyFaction.capitalX - spy.x, enemyFaction.capitalY - spy.y) <= SPY_ACTION_RANGE;
+          inRange = hypot(enemyFaction.capitalX - spy.x, enemyFaction.capitalY - spy.y) <= SPY_ACTION_RANGE;
         }
       }
       if (!inRange) {
@@ -837,7 +838,7 @@ function measureBilateralTransitLink(state, fa, fb) {
       1,
       Math.min(
         48,
-        Math.round(Math.hypot(fb.capitalX - fa.capitalX, fb.capitalY - fa.capitalY)),
+        Math.round(hypot(fb.capitalX - fa.capitalX, fb.capitalY - fa.capitalY)),
       ),
     );
     let infraHits = 0;
@@ -869,8 +870,8 @@ function measureBilateralTransitLink(state, fa, fb) {
         owner = territory[sy * width + sx] || 0;
       }
       if (!owner && Number.isFinite(fa?.capitalX) && Number.isFinite(fb?.capitalX)) {
-        const dA = Math.hypot(sx - fa.capitalX, sy - fa.capitalY);
-        const dB = Math.hypot(sx - fb.capitalX, sy - fb.capitalY);
+        const dA = hypot(sx - fa.capitalX, sy - fa.capitalY);
+        const dB = hypot(sx - fb.capitalX, sy - fb.capitalY);
         if (dA <= 16 && dA < dB) owner = fa.id;
         else if (dB <= 16 && dB < dA) owner = fb.id;
       }

@@ -14,6 +14,7 @@ import { CIV_UNIT_BY_ID } from '../../../config/civ/civUnits.js';
 import { applyAnimalDamage } from '../combat/civCombat.js';
 import { getFactionTechMultipliers, issueUnitOrder } from '../units/civUnits.js';
 import { animalRand, clearLine, distance, faceTo, getCivDeer, isAlive, isPassableLand, setState, settlementCenter, stand, startFlee, steer, stepToLand } from './civAnimals.js';
+import { atan2, hypot } from '../../core/detMath.js';
 
 const PLAYER = 1;
 export const FIRST_RAID_TICKS = 40 * 240; // four minutes of peace at normal speed (40 ticks a second)
@@ -103,7 +104,7 @@ function guard(state, raid) {
     if (!u || u.factionId !== PLAYER || u.action === 'dead') continue;
     if (u.raidPost) {
       const foe = getCivDeer(state, u.targetDeerId);
-      if (foe?.raid && isAlive(foe) && Math.hypot(foe.x - u.raidPost.x, foe.y - u.raidPost.y) < GUARD_RANGE + 5) continue;
+      if (foe?.raid && isAlive(foe) && hypot(foe.x - u.raidPost.x, foe.y - u.raidPost.y) < GUARD_RANGE + 5) continue;
       standDown(state, u, foe);
     }
     if (!raiders.length || !isGuard(u) || u.targetUnitId != null || u.targetDeerId != null || u.targetBuildingId != null || u.forceMove === true) continue;
@@ -139,7 +140,7 @@ function standDown(state, u, foe) {
       u.playerOrdered = false;
       if (work.resource != null) u.targetResourceId = work.resource;
     }
-  } else if (Math.hypot(u.x - x, u.y - y) > 1.5) issueUnitOrder(state, [u.id], { type: 'move', x, y });
+  } else if (hypot(u.x - x, u.y - y) > 1.5) issueUnitOrder(state, [u.id], { type: 'move', x, y });
   else u.action = 'idle';
 }
 
@@ -149,12 +150,12 @@ function wayTo(map, d, x, y) {
   const W = map.width | 0, H = map.height | 0, start = Math.floor(d.y) * W + Math.floor(d.x);
   if (from.length < W * H) { from = new Int32Array(W * H); queue = new Int32Array(W * H); }
   from.fill(-1, 0, W * H);
-  let head = 0, tail = 0, best = start, bestDist = Math.hypot(d.x - x, d.y - y);
+  let head = 0, tail = 0, best = start, bestDist = hypot(d.x - x, d.y - y);
   from[start] = start;
   queue[tail++] = start;
   while (head < tail && bestDist > 1) {
     const at = queue[head++], ax = at % W, ay = (at - ax) / W;
-    const dist = Math.hypot(ax + 0.2 - x, ay + 0.2 - y);
+    const dist = hypot(ax + 0.2 - x, ay + 0.2 - y);
     if (dist < bestDist) { bestDist = dist; best = at; }
     for (let k = 0; k < 4; k++) {
       const nx = ax + (k === 0) - (k === 1), ny = ay + (k === 2) - (k === 3), to = ny * W + nx;
@@ -176,12 +177,12 @@ function goTo(state, d, x, y, speed) {
     stepToLand(map, d, x, y, speed);
     return false;
   }
-  if (!r.path || r.ticks % 120 === 0 || Math.hypot(r.path.x - x, r.path.y - y) > 3) r.path = wayTo(map, d, x, y);
+  if (!r.path || r.ticks % 120 === 0 || hypot(r.path.x - x, r.path.y - y) > 3) r.path = wayTo(map, d, x, y);
   const { tiles, shut } = r.path, W = map.width | 0;
   const cx = (i) => (tiles[i] % W) + 0.2, cy = (i) => Math.floor(tiles[i] / W) + 0.2;
   while (tiles.length > 1 && clearLine(map, d.x, d.y, cx(tiles.length - 2), cy(tiles.length - 2))) tiles.pop();
   const last = tiles.length - 1;
-  if (last >= 0 && Math.hypot(cx(last) - d.x, cy(last) - d.y) > 0.15) stepToLand(map, d, cx(last), cy(last), speed);
+  if (last >= 0 && hypot(cx(last) - d.x, cy(last) - d.y) > 0.15) stepToLand(map, d, cx(last), cy(last), speed);
   else if (last > 0) tiles.pop();
   else stand(d);
   return shut;
@@ -231,7 +232,7 @@ export function tickRaider(state, d) {
   if (r.gone > 0) { // on the way out
     r.gone -= 1;
     setState(d, 'flee', 10);
-    steer(state.map, d, Math.atan2(d.y - town.y, d.x - town.x), traits.run * 0.9);
+    steer(state.map, d, atan2(d.y - town.y, d.x - town.x), traits.run * 0.9);
     if (r.gone === 0) endRaid(d, town);
     return true;
   }

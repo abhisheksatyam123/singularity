@@ -62,10 +62,11 @@ import {
   applyPostAttackSkillEffects,
   unitCanMoveAndShoot,
 } from './civSkillEffects.js';
+import { atan2, cos, hypot, pow, sin } from '../../core/detMath.js';
 
 const MAX_SFX_QUEUE = 20;
 const ARMOR_LUT_MAX = 64;
-const ARMOR_MULT_LUT = Float32Array.from({ length: ARMOR_LUT_MAX + 1 }, (_, k) => Math.pow(0.9, k));
+const ARMOR_MULT_LUT = Float32Array.from({ length: ARMOR_LUT_MAX + 1 }, (_, k) => pow(0.9, k));
 const VIOLENT_EXTRA_AGGRO = 8;
 const GARRISON_HEAL_INTERVAL_TICKS = 20;
 const PASSIVE_FLEE_DIST = 6;
@@ -131,7 +132,7 @@ export function getArmorMultiplier(armor) {
   if (a <= 0) return 1.0;
   const idx = a | 0;
   if (idx === a && idx <= ARMOR_LUT_MAX) return ARMOR_MULT_LUT[idx];
-  return Math.pow(0.9, a);
+  return pow(0.9, a);
 }
 
 /**
@@ -441,7 +442,7 @@ function facingDirection(x0, y0, x1, y1) {
   const dx = x1 - x0;
   const dy = y1 - y0;
   if (dx === 0 && dy === 0) return 0;
-  return ((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8;
+  return ((Math.round(atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8;
 }
 
 /**
@@ -501,7 +502,7 @@ function distanceToBuilding(x, y, b) {
   const bh = Number(b.h) || 1;
   const cx = (Number(b.x) || 0) + bw * 0.5;
   const cy = (Number(b.y) || 0) + bh * 0.5;
-  const centerDist = Math.hypot(cx - x, cy - y);
+  const centerDist = hypot(cx - x, cy - y);
   return Math.max(0, centerDist - Math.max(bw, bh) * 0.5);
 }
 
@@ -855,7 +856,7 @@ function maybeStartRetaliation(unit, attacker) {
     // Passive units flee directly away from the attacker without retaliating.
     const dx = unit.x - attacker.x;
     const dy = unit.y - attacker.y;
-    const len = Math.hypot(dx, dy) || 1;
+    const len = hypot(dx, dy) || 1;
     unit.targetUnitId = null;
     unit.targetBuildingId = null;
     unit.targetX = unit.x + (dx / len) * PASSIVE_FLEE_DIST;
@@ -1116,27 +1117,27 @@ function shamanSupportAnchor(ctx, u) {
   const foe = findNearestEnemyUnit(state, enemyGrid, u.x, u.y, SCAN + 2, u.factionId, activeHash.cellSize);
   let gx, gy, deadband = DEADBAND;
   if (foe) {
-    const dx = foe.x - u.x, dy = foe.y - u.y, d = Math.hypot(dx, dy) || 1;
+    const dx = foe.x - u.x, dy = foe.y - u.y, d = hypot(dx, dy) || 1;
     const fx = dx / d, fy = dy / d; // forward: shaman -> threat
     if (d < STANDOFF) {
       gx = foe.x - fx * STANDOFF; gy = foe.y - fy * STANDOFF; // direct retreat to the standoff ring
       deadband = RETREAT_DEADBAND;
     } else {
       gx = cx - fx * BEHIND; gy = cy - fy * BEHIND; // behind the melee-line centroid
-      const gd = Math.hypot(gx - foe.x, gy - foe.y);
+      const gd = hypot(gx - foe.x, gy - foe.y);
       if (gd < STANDOFF) { gx = foe.x - fx * STANDOFF; gy = foe.y - fy * STANDOFF; } // clamp: never closer than standoff
     }
   } else {
     // No threat scanned: hold trailing the fighter centroid (shaman->fighters vector, faction-symmetric).
     gx = cx; gy = cy;
-    const d = Math.hypot(cx - u.x, cy - u.y);
+    const d = hypot(cx - u.x, cy - u.y);
     if (d > 1.2) { const k = (d - 1.2) / d; gx = u.x + (cx - u.x) * k; gy = u.y + (cy - u.y) * k; } // stop 1.2 short of centroid
   }
   const map = state.map;
   if (map && Number.isFinite(map.width) && Number.isFinite(map.height)) {
     gx = Math.max(0.6, Math.min(map.width - 0.6, gx)); gy = Math.max(0.6, Math.min(map.height - 0.6, gy));
   }
-  if (Math.hypot(gx - u.x, gy - u.y) > deadband) {
+  if (hypot(gx - u.x, gy - u.y) > deadband) {
     u.targetX = gx; u.targetY = gy; u.waypoints = null; u.action = 'walk'; u.dir = facingDirection(u.x, u.y, gx, gy);
   } else if (u.action === 'attack' || u.action === 'walk') { u.action = 'idle'; u.vx = 0; u.vy = 0; }
   return { handled: true };
@@ -1163,8 +1164,8 @@ function chieftainSupportAnchor(ctx, u) {
   const foe = findNearestEnemyUnit(state, enemyGrid, u.x, u.y, SCAN + 2, u.factionId, activeHash.cellSize);
   let gx, gy, deadband = DEADBAND;
   if (far) {
-    const cd = foe ? Math.hypot(u.x - foe.x, u.y - foe.y) : Infinity;
-    const d = Math.hypot(far.x - u.x, far.y - u.y);
+    const cd = foe ? hypot(u.x - foe.x, u.y - foe.y) : Infinity;
+    const d = hypot(far.x - u.x, far.y - u.y);
     if (foe && cd < RETREAT_TRIGGER && cd > 1e-6) {
       gx = foe.x + ((u.x - foe.x) / cd) * STANDOFF;
       gy = foe.y + ((u.y - foe.y) / cd) * STANDOFF;
@@ -1179,10 +1180,10 @@ function chieftainSupportAnchor(ctx, u) {
     const cx = line.x, cy = line.y;
     if (foe) {
       let fx = foe.x - cx, fy = foe.y - cy;
-      let fd = Math.hypot(fx, fy);
-      if (fd < 1e-6) { fx = foe.x - u.x; fy = foe.y - u.y; fd = Math.hypot(fx, fy) || 1; }
+      let fd = hypot(fx, fy);
+      if (fd < 1e-6) { fx = foe.x - u.x; fy = foe.y - u.y; fd = hypot(fx, fy) || 1; }
       fx /= fd; fy /= fd;
-      const cdx = u.x - foe.x, cdy = u.y - foe.y, cd = Math.hypot(cdx, cdy);
+      const cdx = u.x - foe.x, cdy = u.y - foe.y, cd = hypot(cdx, cdy);
       if (cd < RETREAT_TRIGGER) {
         // Foe too close: back directly away (safety first, tighter deadband). Hysteresis gap below the
         // STANDOFF ring keeps the chief from flapping between retreat and behind-line slots at the boundary.
@@ -1191,11 +1192,11 @@ function chieftainSupportAnchor(ctx, u) {
         deadband = RETREAT_DEADBAND;
       } else {
         gx = cx - fx * BEHIND; gy = cy - fy * BEHIND; // behind the line centroid, away from the threat
-        if (Math.hypot(gx - foe.x, gy - foe.y) < STANDOFF) { gx = foe.x - fx * STANDOFF; gy = foe.y - fy * STANDOFF; }
+        if (hypot(gx - foe.x, gy - foe.y) < STANDOFF) { gx = foe.x - fx * STANDOFF; gy = foe.y - fy * STANDOFF; }
       }
     } else {
       // No threat in scan: trail the advancing line centroid by BEHIND along chief -> centroid.
-      const d = Math.hypot(cx - u.x, cy - u.y);
+      const d = hypot(cx - u.x, cy - u.y);
       if (d > BEHIND) { const k = (d - BEHIND) / d; gx = u.x + (cx - u.x) * k; gy = u.y + (cy - u.y) * k; }
       else { gx = u.x; gy = u.y; }
     }
@@ -1204,9 +1205,9 @@ function chieftainSupportAnchor(ctx, u) {
   if (map && Number.isFinite(map.width) && Number.isFinite(map.height)) {
     gx = Math.max(0.6, Math.min(map.width - 0.6, gx)); gy = Math.max(0.6, Math.min(map.height - 0.6, gy));
   }
-  if (Math.hypot(gx - u.x, gy - u.y) > deadband) {
+  if (hypot(gx - u.x, gy - u.y) > deadband) {
     if (!Number.isFinite(u.targetX) || !Number.isFinite(u.targetY) ||
-      Math.hypot(u.targetX - gx, u.targetY - gy) > RETARGET) {
+      hypot(u.targetX - gx, u.targetY - gy) > RETARGET) {
       u.waypoints = null; // drop stale A* waypoints from an old order/chase goal
       u.targetX = gx; u.targetY = gy;
     }
@@ -1250,7 +1251,7 @@ function findGuardTarget(ctx, guard, chief) {
 function holdGuardSlot(state, guard, chief) {
   const cvx = Number(chief.vx) || 0;
   const cvy = Number(chief.vy) || 0;
-  const chiefSpeed = Math.hypot(cvx, cvy);
+  const chiefSpeed = hypot(cvx, cvy);
   let gx;
   let gy;
   if (chiefSpeed > 1e-6) {
@@ -1267,15 +1268,15 @@ function holdGuardSlot(state, guard, chief) {
   }
   const angle = (guard.id * GOLDEN_ANGLE) % (Math.PI * 2);
   const radius = CHIEF_GUARD_SLOT_RADIUS + (guard.id % 3) * CHIEF_GUARD_SLOT_STEP;
-  gx = chief.x + Math.cos(angle) * radius;
-  gy = chief.y + Math.sin(angle) * radius;
+  gx = chief.x + cos(angle) * radius;
+  gy = chief.y + sin(angle) * radius;
   const map = state.map;
   if (map && Number.isFinite(map.width) && Number.isFinite(map.height)) {
     gx = Math.max(0.6, Math.min(map.width - 0.6, gx));
     gy = Math.max(0.6, Math.min(map.height - 0.6, gy));
   }
-  if (Math.hypot(gx - guard.x, gy - guard.y) > CHIEF_GUARD_HOLD_DEADBAND) {
-    if (!Number.isFinite(guard.targetX) || !Number.isFinite(guard.targetY) || Math.hypot(guard.targetX - gx, guard.targetY - gy) > 1) {
+  if (hypot(gx - guard.x, gy - guard.y) > CHIEF_GUARD_HOLD_DEADBAND) {
+    if (!Number.isFinite(guard.targetX) || !Number.isFinite(guard.targetY) || hypot(guard.targetX - gx, guard.targetY - gy) > 1) {
       guard.waypoints = null;
     }
     guard.targetX = gx;
@@ -1488,7 +1489,7 @@ function assignChiefGuards(ctx) {
       u.typeId !== 'shaman' &&
       u.stance !== 'stand_ground' &&
       (Number(CIV_UNIT_BY_ID[u.typeId]?.attack) || 0) > 0 &&
-      Math.hypot(u.x - chief.x, u.y - chief.y) <= CHIEF_GUARD_RELEASE_RADIUS;
+      hypot(u.x - chief.x, u.y - chief.y) <= CHIEF_GUARD_RELEASE_RADIUS;
     if (!valid) {
       u.guardChiefId = null;
       continue;
@@ -1515,8 +1516,8 @@ function assignChiefGuards(ctx) {
         o.targetDeerId == null && o.forceMove !== true);
       if (!candidates.length) continue;
       candidates.sort((a, b) => {
-        const da = Math.hypot(a.x - chief.x, a.y - chief.y);
-        const db = Math.hypot(b.x - chief.x, b.y - chief.y);
+        const da = hypot(a.x - chief.x, a.y - chief.y);
+        const db = hypot(b.x - chief.x, b.y - chief.y);
         return da - db || a.id - b.id;
       });
       for (let k = 0; k < candidates.length && count < cap; k++) {
@@ -1778,7 +1779,7 @@ function resumeCombatOrders(ctx, u) {
   if (u.attackMove) {
     const offCourse = u.targetX !== postX || u.targetY !== postY || u.action !== 'walk';
     if (offCourse) {
-      if (Math.hypot(u.x - postX, u.y - postY) > 0.75) {
+      if (hypot(u.x - postX, u.y - postY) > 0.75) {
         u.targetX = postX;
         u.targetY = postY;
         u.waypoints = null; // chase waypoints are stale; movement re-paths to the ordered point
@@ -1796,7 +1797,7 @@ function resumeCombatOrders(ctx, u) {
     u.vy = 0;
   }
   if (stance === 'defensive' && u.action === 'idle') {
-    const distFromPost = Math.hypot(u.x - postX, u.y - postY);
+    const distFromPost = hypot(u.x - postX, u.y - postY);
     if (distFromPost > 0.75) {
       u.targetX = postX;
       u.targetY = postY;
@@ -1813,14 +1814,14 @@ function engageCombatTarget(ctx, u, isCivilian, guardChief) {
   if (targetUnit) {
     tx = targetUnit.x;
     ty = targetUnit.y;
-    dist = Math.hypot(tx - u.x, ty - u.y);
+    dist = hypot(tx - u.x, ty - u.y);
   } else {
     tx = (Number(targetBuilding.x) || 0) + (Number(targetBuilding.w) || 1) * 0.5;
     ty = (Number(targetBuilding.y) || 0) + (Number(targetBuilding.h) || 1) * 0.5;
     dist = distanceToBuilding(u.x, u.y, targetBuilding);
   }
 
-  if (guardChief && Math.hypot(u.x - guardChief.x, u.y - guardChief.y) > CHIEF_GUARD_LEASH) {
+  if (guardChief && hypot(u.x - guardChief.x, u.y - guardChief.y) > CHIEF_GUARD_LEASH) {
     holdGuardSlot(state, u, guardChief);
     return;
   }
@@ -1844,8 +1845,8 @@ function pursueCombatTarget(ctx, u, isCivilian, tx, ty, dist) {
     return;
   }
   if (stance === 'defensive') {
-    const targetDistFromPost = Math.hypot(tx - postX, ty - postY);
-    const unitDistFromPost = Math.hypot(u.x - postX, u.y - postY);
+    const targetDistFromPost = hypot(tx - postX, ty - postY);
+    const unitDistFromPost = hypot(u.x - postX, u.y - postY);
     if (
       targetDistFromPost > DEFENSIVE_PURSUIT_RADIUS ||
       unitDistFromPost > DEFENSIVE_PURSUIT_RADIUS
@@ -1865,7 +1866,7 @@ function pursueCombatTarget(ctx, u, isCivilian, tx, ty, dist) {
   u.dir = facingDirection(u.x, u.y, tx, ty);
   // New chase goal: drop the old order's A* waypoints, which would otherwise keep steering the unit
   // to its previous destination (simulation/civ/units/civUnits.js movement follows waypoints before targetX/targetY).
-  if (!Number.isFinite(u.targetX) || !Number.isFinite(u.targetY) || Math.hypot(u.targetX - tx, u.targetY - ty) > 1) {
+  if (!Number.isFinite(u.targetX) || !Number.isFinite(u.targetY) || hypot(u.targetX - tx, u.targetY - ty) > 1) {
     u.waypoints = null;
     u.waypointIdx = 0;
   }
@@ -1960,7 +1961,7 @@ function resolveCombatAttack(ctx, u, tx, ty) {
     const spreadCfg = Number(def.projectileSpread) || 0;
     const isBallistic = def.ballistic === true || def.homing === false || spreadCfg > 0;
     if (spreadCfg > 0 && state.rngState != null) {
-      const distToAim = Math.hypot(aimX - u.x, aimY - u.y);
+      const distToAim = hypot(aimX - u.x, aimY - u.y);
       const sigma = spreadCfg * distToAim * 0.01;
       const rng = createRng(state);
       aimX += (rng.next() * 2 - 1) * sigma;
@@ -2093,7 +2094,7 @@ function advanceCombatProjectiles(ctx) {
       let didHit = false;
       if (p.targetUnitId != null) {
         const tu = unitById.get(p.targetUnitId);
-        const withinHit = !isBallistic || (tu && Math.hypot(tu.x - p.toX, tu.y - p.toY) <= 1.6);
+        const withinHit = !isBallistic || (tu && hypot(tu.x - p.toX, tu.y - p.toY) <= 1.6);
         if (tu && tu.action !== 'dead' && withinHit) {
           const attackerUnit = p.attackerId != null ? unitById.get(p.attackerId) : null;
           applyUnitDamage(

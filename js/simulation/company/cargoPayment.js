@@ -14,6 +14,7 @@
  */
 import { CARGOS, CARGO_BY_ID } from '../../config/industry/cargos.js';
 import { getSetting } from '../core/settings.js';
+import { pow } from '../core/detMath.js';
 
 /** Economy.cpp kInflationFactors. */
 const INFLATION_FACTORS = [20, 20, 20, 20, 23, 20, 23, 23, 20, 17, 17, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20];
@@ -79,7 +80,7 @@ export function normalisedFactor(state, costIndex) {
 
 /** Economy::getInflationAdjustedCost: costFactor * normalised multiplication factor / 2^divisor (integer, truncating). */
 function getInflationAdjustedCost(state, costFactor, costIndex, divisor) {
-  return Math.trunc((costFactor * normalisedFactor(state, costIndex)) / 2 ** divisor);
+  return Math.trunc((costFactor * normalisedFactor(state, costIndex)) / pow(2, divisor));
 }
 
 /** CargoObject-like payment parameters for a Singularity cargo id (null for unknown cargo). */

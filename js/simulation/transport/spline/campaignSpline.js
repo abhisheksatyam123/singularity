@@ -16,6 +16,7 @@ import { spend } from '../../company/economy.js';
 import { payGoods } from '../../company/campaignEconomy.js';
 import { infiniteMoney } from '../../core/settings.js';
 import { ERR } from '../build/trackRules.js';
+import { hypot } from '../../core/detMath.js';
 
 const FREE = Object.freeze({ ok: true, cost: 0, goods: null });
 
@@ -54,7 +55,7 @@ export function campaignSplineBill(state, points, opts = {}) {
 
   let length = 0;
   const pts = points.filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.y));
-  for (let i = 1; i < pts.length; i++) length += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+  for (let i = 1; i < pts.length; i++) length += hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
   const tiles = Math.max(1, Math.ceil(length - 1e-9));
   let perTile;
   if (bridge) perTile = rail ? COSTS.bridgeRail : COSTS.bridgeRoad;

@@ -6,6 +6,7 @@
  */
 
 import { initSplineNet } from './splineNet.js';
+import { hypot3 } from '../../core/detMath.js';
 
 /**
  * Compute the Euclidean heuristic distance between two spline nodes.
@@ -14,7 +15,7 @@ import { initSplineNet } from './splineNet.js';
  * @returns {number}
  */
 function heuristic(a, b) {
-  return Math.hypot(b.x - a.x, b.y - a.y, (b.z || 0) - (a.z || 0));
+  return hypot3(b.x - a.x, b.y - a.y, (b.z || 0) - (a.z || 0));
 }
 
 /**

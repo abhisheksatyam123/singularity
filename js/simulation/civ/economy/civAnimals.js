@@ -8,6 +8,7 @@ import { clearTileSegment } from '../units/tileWater.js';
 import { allocCivId } from '../units/civUnits.js';
 import { isPalisade } from '../../../config/civ/palisade.js';
 import { CAT_SPECIES, CAT_TRAITS, YOUNG_SPECIES } from '../../../config/civ/wildlife.js';
+import { atan2, cos, hypot, sin } from '../../core/detMath.js';
 
 export const DEER_CARCASS_FOOD = 150;
 export const DEER_FLEE_SPEED = 0.044; // tiles/tick; the most any animal runs from people
@@ -105,7 +106,7 @@ export function settlementCenter(state) {
 
 /* ---- state and movement ---- */
 export const isAlive = (d) => !!d && d.state !== 'dead' && d.hp > 0;
-export const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+export const distance = (a, b) => hypot(a.x - b.x, a.y - b.y);
 
 export function setState(d, state, timer = 0) {
   if (d.state !== state) {
@@ -124,14 +125,14 @@ export function stand(d) {
 export function faceTo(d, x, y) {
   const dx = x - d.x, dy = y - d.y;
   if (Math.abs(dx) + Math.abs(dy) < 1e-6) return;
-  d.dir = ((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8;
+  d.dir = ((Math.round(atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8;
   if (Math.abs(dx - dy) > 1e-6) d.screenFace = dx - dy >= 0 ? 1 : -1;
 }
 
 export function moveAnimal(d, nx, ny) {
   const dx = nx - d.x;
   const dy = ny - d.y;
-  const step = Math.hypot(dx, dy);
+  const step = hypot(dx, dy);
   if (!(step > 0)) return false;
   faceTo(d, nx, ny);
   d.x = nx;
@@ -192,13 +193,13 @@ function canPush(map, d, nx, ny) {
 function separatePair(map, a, b) {
   let dx = b.x - a.x, dy = b.y - a.y;
   const min = spacingRadius(a) + spacingRadius(b);
-  let dist = Math.hypot(dx, dy);
+  let dist = hypot(dx, dy);
   if (dist >= min) return false;
   if (dist < 1e-6) {
     // Deterministic separation direction for two animals standing on the same spot.
     const h = (Math.imul((a.id | 0) + 1, 2654435761) ^ Math.imul((b.id | 0) + 7, 2246822519)) >>> 0;
     const ang = (h / 4294967296) * TAU;
-    dx = Math.cos(ang); dy = Math.sin(ang); dist = 0;
+    dx = cos(ang); dy = sin(ang); dist = 0;
   } else {
     dx /= dist; dy /= dist;
   }
@@ -264,13 +265,13 @@ export function separateGroundAnimals(state) {
 }
 
 export function stepToLand(map, d, tx, ty, speed) {
-  const dist = Math.hypot(tx - d.x, ty - d.y);
-  if (!hasTiles(map) || dist > 16 || !isPassableLand(map, tx, ty)) return steer(map, d, Math.atan2(ty - d.y, tx - d.x), speed);
+  const dist = hypot(tx - d.x, ty - d.y);
+  if (!hasTiles(map) || dist > 16 || !isPassableLand(map, tx, ty)) return steer(map, d, atan2(ty - d.y, tx - d.x), speed);
   if (clearLine(map, d.x, d.y, tx, ty)) d.bank = null;
   else {
     const goal = Math.floor(ty) * map.width + Math.floor(tx);
     const route = d.bank, next = route?.path.at(-1);
-    const stale = next != null && Math.hypot(next % map.width + 0.2 - d.x, Math.floor(next / map.width) + 0.2 - d.y) > 1.3;
+    const stale = next != null && hypot(next % map.width + 0.2 - d.x, Math.floor(next / map.width) + 0.2 - d.y) > 1.3;
     if (!route || stale || route.goal !== goal || (!route.path.length && --route.ttl <= 0)) {
       d.bank = { goal, path: bankRoute(map, d, tx, ty), ttl: 80 };
     }
@@ -279,12 +280,12 @@ export function stepToLand(map, d, tx, ty, speed) {
       const k = path[path.length - 1];
       tx = k % map.width + 0.2;
       ty = Math.floor(k / map.width) + 0.2;
-      if (Math.hypot(tx - d.x, ty - d.y) > 0.05) break;
+      if (hypot(tx - d.x, ty - d.y) > 0.05) break;
       path.pop();
     }
     if (!path.length) { stand(d); return false; }
   }
-  const scale = Math.min(1, speed / Math.max(1e-8, Math.hypot(tx - d.x, ty - d.y)));
+  const scale = Math.min(1, speed / Math.max(1e-8, hypot(tx - d.x, ty - d.y)));
   const nx = d.x + (tx - d.x) * scale, ny = d.y + (ty - d.y) * scale;
   if (!isPassableLand(map, nx, ny)) { d.bank = null; stand(d); return false; }
   return moveAnimal(d, nx, ny);
@@ -299,11 +300,11 @@ const TURNS = [0, 0.45, 0.9, 1.35, 1.9, 2.5, Math.PI];
  */
 export function steer(map, d, ang, speed, cornered = false) {
   const turns = cornered ? 5 : TURNS.length;
-  const side = Math.cos(ang) * d.fleeY - Math.sin(ang) * d.fleeX >= 0 ? 1 : -1;
+  const side = cos(ang) * d.fleeY - sin(ang) * d.fleeX >= 0 ? 1 : -1;
   for (let far = 1; far >= (cornered ? 1 : 0); far--) {
     for (let k = 0; k < turns * 2 - 1; k++) {
       const a = ang + TURNS[(k + 1) >> 1] * (k & 1 ? side : -side);
-      const cx = Math.cos(a), cy = Math.sin(a), nx = d.x + cx * speed, ny = d.y + cy * speed;
+      const cx = cos(a), cy = sin(a), nx = d.x + cx * speed, ny = d.y + cy * speed;
       if (!isPassableLand(map, nx, ny)) continue;
       if (far && !(isPassableLand(map, d.x + cx * 0.6, d.y + cy * 0.6) && isPassableLand(map, d.x + cx * 1.3, d.y + cy * 1.3))) continue;
       d.fleeX = cx;

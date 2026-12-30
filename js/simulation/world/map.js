@@ -7,6 +7,7 @@ import { DEFAULT_SNOW_LINE } from './climate.js';
 import { rotateGrid } from './heightmap.js';
 import { hashSeed, makeRng } from '../core/rng.js';
 import { invalidateBlocks } from '../transport/signals/blockCache.js';
+import { pow, sin } from '../core/detMath.js';
 
 /**
  * Terrain snow starts this many levels above the snow line setting (mapgen snowLine, default 5 = the
@@ -250,12 +251,12 @@ function curveEval(cm, v) {
  */
 function applyVarietyCurves(width, height, values, rng, level) {
   const factor = Math.sqrt(width / height);
-  const sx = Math.min(128, Math.max(1, Math.floor((2 ** level) * factor + 0.5)));
-  const sy = Math.min(128, Math.max(1, Math.floor((2 ** level) / factor + 0.5)));
+  const sx = Math.min(128, Math.max(1, Math.floor((pow(2, level)) * factor + 0.5)));
+  const sy = Math.min(128, Math.max(1, Math.floor((pow(2, level)) / factor + 0.5)));
   const grid = new Uint8Array(sx * sy);
   for (let i = 0; i < grid.length; i++) grid[i] = Math.floor(rng.next() * 4);
   const ease = (f) => { // OTTD xr/yr: sin(sin((2f-1)*pi/2)*pi/2) remapped to 0..1 (tgp.cpp:628-633)
-    const v = Math.sin(Math.sin((2 * f - 1) * Math.PI / 2) * Math.PI / 2);
+    const v = sin(sin((2 * f - 1) * Math.PI / 2) * Math.PI / 2);
     return 0.5 * (v + 1);
   };
   const ht = new Float64Array(4);
@@ -390,7 +391,7 @@ export function generateTerrain(map, rng, opts = {}) {
     const v = values[i];
     if (!noSea && v < sea) { t.terrain = 'water'; t.height = 0; continue; }
     let n = (v - sea) / Math.max(1e-9, top - sea);
-    if (mountainous) n = Math.pow(n, 0.6); // more peaks, full range
+    if (mountainous) n = pow(n, 0.6); // more peaks, full range
     t.height = Math.min(7, Math.floor((n * scale * (cliffsOn ? CLIFF_RELIEF : 1)) * 8));
   }
   finishTerrain(map, rng, opts, forest, dry);

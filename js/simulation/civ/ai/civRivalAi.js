@@ -67,6 +67,7 @@ import {
   tickCampaignRivals,
   allocateAiEscrow,
 } from './campaignRival.js';
+import { cos, hypot, sin } from '../../core/detMath.js';
 export { allocateAiEscrow };
 
 export { CAMPAIGN_AI_DIFFICULTY, runCivAiFaction, spawnCampaignRival };
@@ -293,8 +294,8 @@ function findBuildSpotNear(state, cx, cy, w, h) {
     const steps = 8;
     for (let s = 0; s < steps; s++) {
       const angle = (s * Math.PI * 2) / steps;
-      const tx = Math.round(originX + Math.cos(angle) * radius);
-      const ty = Math.round(originY + Math.sin(angle) * radius);
+      const tx = Math.round(originX + cos(angle) * radius);
+      const ty = Math.round(originY + sin(angle) * radius);
       if (canPlaceAt(state, tx, ty, w, h)) {
         return { x: tx, y: ty };
       }
@@ -619,7 +620,7 @@ function runRivalAmphibiousRaids(state, faction, raidTargetBuilding) {
     if (passengers.length > 0) {
       const destX = Number.isFinite(transport.raidDestX) ? transport.raidDestX : coastSpot.x;
       const destY = Number.isFinite(transport.raidDestY) ? transport.raidDestY : coastSpot.y;
-      const distToDest = Math.hypot(destX - transport.x, destY - transport.y);
+      const distToDest = hypot(destX - transport.x, destY - transport.y);
 
       if (distToDest <= BOARDING_RANGE + 2) {
         const res = disembarkTransport(state, transport.id, enemyX, enemyY);
@@ -659,7 +660,7 @@ function runRivalAmphibiousRaids(state, faction, raidTargetBuilding) {
       ) {
         continue;
       }
-      const dist = Math.hypot(u.x - transport.x, u.y - transport.y);
+      const dist = hypot(u.x - transport.x, u.y - transport.y);
       if (dist <= BOARDING_RANGE) {
         const embarked = embarkUnitIntoTransport(state, u.id, transport.id);
         if (embarked.ok) boardedCount = embarked.passengerCount ?? boardedCount + 1;
@@ -1003,7 +1004,7 @@ function runRivalUnifiedTransitAndBridge(
     const targetY = (Number(raidTargetBuilding.y) || 0) + (Number(raidTargetBuilding.h) || 3) * 0.5;
     const dx = targetX - capX;
     const dy = targetY - capY;
-    const dist = Math.hypot(dx, dy);
+    const dist = hypot(dx, dy);
 
     if (dist >= 4) {
       const steps = Math.max(8, Math.ceil(dist / 1.5));
@@ -1038,7 +1039,7 @@ function runRivalUnifiedTransitAndBridge(
             x: Math.max(1, Math.min(mapW - 2, Math.round(waterLast.x + ux * 1.5))),
             y: Math.max(1, Math.min(mapH - 2, Math.round(waterLast.y + uy * 1.5))),
           };
-          if (Math.hypot(end.x - start.x, end.y - start.y) >= 2) {
+          if (hypot(end.x - start.x, end.y - start.y) >= 2) {
             const bridgeRes = buildUnifiedBridgeSegment(state, start, end, { kind: 'road', factionId: faction.id });
             if (bridgeRes?.ok) {
               spendCost(faction.stockpile, AI_BRIDGE_BUILD_COST);
@@ -1568,7 +1569,7 @@ export function tickCivRivalAi(state) {
         const v = state.civUnits[i];
         if (!v || v.factionId !== faction.id || v.typeId !== 'villager') continue;
         if (!canGarrisonInBuilding(state, v, civicCenter)) continue;
-        if (Math.hypot((Number(v.x) || 0) - cx, (Number(v.y) || 0) - cy) <= 14) {
+        if (hypot((Number(v.x) || 0) - cx, (Number(v.y) || 0) - cy) <= 14) {
           issueUnitOrder(state, [v.id], { type: 'garrison', buildingId: civicCenter.id });
         }
       }
@@ -1597,7 +1598,7 @@ export function tickCivRivalAi(state) {
       const retreatIds = [];
       for (let i = 0; i < landAirMilitary.length; i++) {
         const u = landAirMilitary[i];
-        if (Math.hypot(u.x - capX, u.y - capY) > 8) retreatIds.push(u.id);
+        if (hypot(u.x - capX, u.y - capY) > 8) retreatIds.push(u.id);
       }
       if (retreatIds.length > 0) {
         issueUnitOrder(state, retreatIds, {
@@ -1610,7 +1611,7 @@ export function tickCivRivalAi(state) {
       const stageIds = [];
       for (let i = 0; i < landAirMilitary.length; i++) {
         const u = landAirMilitary[i];
-        if (u.action === 'idle' && Math.hypot(u.x - decision.targetX, u.y - decision.targetY) > 6) {
+        if (u.action === 'idle' && hypot(u.x - decision.targetX, u.y - decision.targetY) > 6) {
           stageIds.push(u.id);
         }
       }
