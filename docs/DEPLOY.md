@@ -181,7 +181,7 @@ bun run deploy check URL...    # does each URL serve the live release's build.js
 ### The server
 
 `tools/deploy/serve.js` (formerly `tools/serve-dist.js`, still behind `bun run serve:dist`):
-`--root --http PORT[,PORT] --https PORT[,PORT] --cert-dir --host --telemetry on|write-only|off`.
+`--root --http PORT[,PORT] --https PORT[,PORT] --cert-dir --host --telemetry on|write-only|off --signaling on|off`.
 Hashed bundles are immutable; unhashed images are cached for a minute; everything else revalidates (ETag);
 text is gzipped; extensionless paths return the app. The service uses `--telemetry off`: `POST /telemetry` gets 405, as on the earlier LAN servers
 (the game ignores it). The legacy company lobby on server.js is separate from the LAN army duel.
@@ -193,7 +193,7 @@ Open **Multiplayer → Open duel lobby** from the regular game (`https://192.168
 1. **Player 1 (Blue)** taps **Host duel (Blue)**. Their browser creates a WebRTC DataChannel offer and runs the only simulation in a local Web Worker (`js/simworker/worker.js`), streaming compact binary deltas (`js/net/snapshotWire.js`) at 20 Hz.
 2. Send the **Invite link** (or `S1O-...` code) to **Player 2 (Red)**. Player 2 opens the link (or pastes the code), gets a **Reply code** (`S1A-...`), and sends it back to Player 1.
 3. Player 1 pastes the Reply code and taps **Connect**. Both tap **Ready** and play directly device-to-device over Wi-Fi with zero game server.
-4. When served from `tools/deploy/serve.js` or `server/duelServer.js` (both expose the stateless `/signal-ws` relay with `signaling: true` in `/healthz` and zero game logic), tapping **Create room** produces a single short link (`https://<host>/?d=XXXX`, or `/d/XXXX`). Opening that link on the second device auto-joins and connects directly via WebRTC — no reply code needed — and the relay deletes the room immediately.
+4. When served from `tools/deploy/serve.js --signaling on` (off by default: the server then only gives files) or `server/duelServer.js` (both expose the stateless `/signal-ws` relay with `signaling: true` in `/healthz` and zero game logic), tapping **Create room** produces a single short link (`https://<host>/?d=XXXX`, or `/d/XXXX`). Opening that link on the second device auto-joins and connects directly via WebRTC — no reply code needed — and the relay deletes the room immediately.
 
 ### Two-player Stone Age duel (LAN, HTTPS 8451)
 

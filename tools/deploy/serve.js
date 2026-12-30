@@ -4,8 +4,9 @@
  * It has no repository imports, so deploy.js copies it next to the releases and the service runs that copy.
  *
  *   serve.js [--root DIR] [--http PORT[,PORT]] [--https PORT[,PORT]] [--cert-dir DIR] [--host ADDR]
- *            [--telemetry on|write-only|off]
+ *            [--telemetry on|write-only|off] [--signaling on|off]
  *
+ * It only gives files unless told otherwise: --signaling on adds the relay for short duel links (/signal-ws).
  * --root may be a symlink (the live `current` link); it is followed on every request, so a deploy
  * needs no restart. With no --http/--https it serves PORT (default 5174), over TLS if TT_TLS_DIR is
  * set. Other env: TT_HOST, TT_DIST_DIR, TT_TELEMETRY_WRITE_ONLY, TT_TELEMETRY_DIR.
@@ -20,6 +21,7 @@ const { values: opt } = parseArgs({
   options: {
     root: { type: 'string' }, http: { type: 'string' }, https: { type: 'string' },
     'cert-dir': { type: 'string' }, host: { type: 'string' }, telemetry: { type: 'string' },
+    signaling: { type: 'string', default: 'off' },
   },
 });
 
@@ -152,7 +154,7 @@ function createSignalHub() {
     },
   };
 }
-const signalHub = createSignalHub();
+const signalHub = opt.signaling === 'on' ? createSignalHub() : null;
 
 async function handle(req, server) {
   const url = new URL(req.url);
@@ -161,9 +163,9 @@ async function handle(req, server) {
   if (p === '/healthz') {
     let build = null;
     try { build = JSON.parse(readFileSync(join(ROOT, 'build.json'), 'utf8')); } catch { /* no stamp */ }
-    return Response.json({ ok: true, build, uptimeS: Math.round(process.uptime()), signaling: true }, { headers: { 'Cache-Control': 'no-store' } });
+    return Response.json({ ok: true, build, uptimeS: Math.round(process.uptime()), signaling: Boolean(signalHub) }, { headers: { 'Cache-Control': 'no-store' } });
   }
-  if (p === '/signal-ws' && server) {
+  if (p === '/signal-ws' && signalHub) {
     if (req.headers.get('origin') !== url.origin) return new Response('Forbidden', { status: 403 });
     if (server.upgrade(req, { data: { signalCode: null, signalRole: null, since: Date.now(), count: 0 } })) return;
     return new Response('Bad Request', { status: 400 });

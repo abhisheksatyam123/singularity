@@ -29,6 +29,7 @@ jobs:
           key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
           restore-keys: bun-${{ runner.os }}-
       - run: bun install --frozen-lockfile
+      - run: python3 -m pip install --break-system-packages pillow==12.1.1 # the image tests read sprites with it
       - run: bun run check
       - run: bun run lint
       - run: bun run check:size
