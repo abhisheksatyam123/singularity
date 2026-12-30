@@ -410,13 +410,11 @@ export function createMultiplayerSession(app, opts = {}) {
     try {
       for (const item of batch) {
         let res;
-        if (typeof game.executeCommand === 'function') {
+        try {
           res = game.executeCommand(item.cmd, item.args, { companyId: item.companyId ?? null, peerId: item.peerId ?? null, factionId: item.factionId });
-        } else {
-          const orig = game.__mpOriginals && game.__mpOriginals[item.cmd];
-          if (typeof orig === 'function') {
-            res = withCompanyContext(game.state, item.companyId ?? null, () => orig.apply(game, item.args), item.peerId ?? null);
-          }
+        } catch (err) { // fails the same way on every browser; the orders after it must still run
+          console.error('Order ' + item.cmd + ' failed', err);
+          res = { ok: false, error: String(err?.message || err) };
         }
         if (item.seq > lastSeq) lastSeq = item.seq;
         if (res && res.ok !== false) {

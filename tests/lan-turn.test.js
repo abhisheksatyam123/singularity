@@ -163,6 +163,21 @@ describe('LAN match', () => {
     t.compare();
   });
 
+  test('an order that throws does not swallow the orders of the same tick', async () => {
+    const t = await party(2), log = console.error;
+    t.run(500);
+    for (const p of t.players) { const g = p.app.game, run = g.executeCommand; g.executeCommand = function (cmd, ...rest) { if (cmd === 'civResearch') throw new Error('broken'); return run.call(this, cmd, ...rest); }; }
+    console.error = () => {};
+    try {
+      const id = t.units(t.host)[0];
+      t.order(t.host, 'civResearch', 'x');
+      t.order(t.host, 'civSetStance', [id], 'defensive');
+      t.run(1000);
+      for (const p of t.players) expect(p.app.game.state.civUnits.find((u) => u.id === id).stance).toBe('defensive');
+    } finally { console.error = log; }
+    t.compare();
+  });
+
   test('a changed game is found within about two seconds and stops the match everywhere', async () => {
     const t = await party(3);
     t.run(1000);

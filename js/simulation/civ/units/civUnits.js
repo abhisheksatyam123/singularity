@@ -1151,7 +1151,8 @@ export function trainCivUnit(state, buildingId, typeId) {
   }
 
   const def = lookupById(CIV_UNIT_BY_ID, typeId);
-  if (def?.battleLabOnly) return { ok: false, reason: 'battle_lab_only' };
+  if (!def) return { ok: false, reason: 'unknown_unit' };
+  if (def.battleLabOnly) return { ok: false, reason: 'battle_lab_only' };
   if (def) {
     const unified = campaignMatch(state);
     const reqEra = def.eraIndex ?? (unified ? CIV_ERA_BY_ID[def.eraId]?.index : null) ?? def.era;

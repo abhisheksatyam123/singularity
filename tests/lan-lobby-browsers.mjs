@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * A whole local game in real browsers, by hand (needs WebGPU): bun tests/lan-lobby-browsers.mjs [players=2] [--firefox] [--shots dir] [--seconds n] [--root dist]
+ * A whole local game in real browsers, by hand (needs WebGPU): bun tests/lan-lobby-browsers.mjs [players=2] [--firefox] [--shots dir] [--seconds n] [--speed 1|2|4] [--root dist]
  * The web server answers only GET for files. Host and guests go through the lobby, play with orders from everybody, then
  * the exact states at the same tick are compared.
  */
@@ -142,6 +142,8 @@ try {
   check(true, 'the bar shows his own stock, not that of player 1');
   }
   const from = await host.evaluate(() => window.__app.game.state.tick), t0 = Date.now();
+  const factor = Number(opt('speed', 1));
+  await host.evaluate((n) => window.__app.mp.requestSpeed(n), factor);
   let k = 0;
   while (Date.now() - t0 < seconds * 1000) {
     k++;
@@ -156,7 +158,7 @@ try {
     await host.waitForTimeout(400);
   }
   const speed = ((await host.evaluate(() => window.__app.game.state.tick)) - from) / ((Date.now() - t0) / 1000);
-  check(speed > 34, 'host runs ' + speed.toFixed(1) + ' of 40 ticks a second');
+  check(speed > 34 * factor, 'host runs ' + speed.toFixed(1) + ' of ' + 40 * factor + ' ticks a second');
 
   await host.evaluate(() => window.__app.mp.requestSpeed(0));
   await host.waitForTimeout(1500);
