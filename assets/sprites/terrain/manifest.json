@@ -89,28 +89,6 @@
         132,
         88
       ]
-    },
-    {
-      "id": "grass_patchy",
-      "file": "grass_patchy.png",
-      "sheet": "0649",
-      "tile": "patchy_grass_dirt",
-      "mean": [
-        124,
-        117,
-        63
-      ]
-    },
-    {
-      "id": "grass_dry",
-      "file": "grass_dry.png",
-      "sheet": "0649",
-      "tile": "dry_steppe_turf",
-      "mean": [
-        164,
-        150,
-        80
-      ]
     }
   ]
 }
