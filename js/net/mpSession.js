@@ -11,6 +11,8 @@
  */
 import { NetClient } from './netClient.js';
 import { buildWsUrl, SERVER_MSG } from './mpProtocol.js';
+import { createTurnGate, TURN_LEAD_TICKS } from './turnGate.js';
+import { authorizeLanCommand } from '../simulation/core/lanOwnership.js';
 import { parseState, serializeState } from '../simulation/core/save/save.js';
 import { flushMultiCoreWorkers } from '../simulation/core/tick.js';
 import { saveHeld } from '../simulation/core/save/saveHold.js';
@@ -28,6 +30,8 @@ const RESYNC_COOLDOWN_MS = 5000;
 const MAX_CHAT_LOG = 200;
 const GUEST_MAX_LAG_TICKS = 160;
 const MAX_CHECKSUM_RING = 64;
+/** LAN match: every browser reports its tick and checksum this often (1 s at normal speed). */
+const LAN_CHECK_TICKS = 40;
 
 /** Serializable mutating methods on `Game` intercepted during active multiplayer sessions (derived from COMMAND_ALLOWLIST). */
 export const MP_INTERCEPT_COMMANDS = Object.freeze(Array.from(COMMAND_ALLOWLIST));
@@ -104,8 +108,19 @@ export function installMultiplayerInterceptor(app) {
       const mp = app.mp;
       // Outside an active multiplayer game, or while applying authoritative remote commands,
       // or during dry-run previews: execute directly against local game state.
-      if (!mp || !mp.isActiveGame() || mp._applyingRemote || isDryRunCall(args)) {
+      const local = !mp || !mp.isActiveGame() || mp._applyingRemote;
+      if (local || isDryRunCall(args)) {
+        // A preview in a LAN match counts for the player's own faction, not for faction 1.
+        if (!local && this.state?.civLan && name === 'civBuild') args[3] = { ...args[3], factionId: app.localFactionId };
         return fn.apply(this, args);
+      }
+      if (this.state?.civLan) {
+        const stopped = mp.getStopReason();
+        if (stopped) return { ok: false, reason: stopped, error: stopped };
+        // The same check runs again on every browser when the order is due.
+        const own = authorizeLanCommand(this.state, name, args, app.localFactionId);
+        if (!own.ok) return own;
+        args = own.args;
       }
 
       // Local dry-run validation for instant error feedback before submitting to server.
@@ -173,6 +188,12 @@ export function createMultiplayerSession(app, opts = {}) {
   let inGame = false;
   let hostTick = null;
   let lastSeq = 0;
+  /** Set during a LAN match (gameMode 'lan_rts'). @type {ReturnType<typeof createTurnGate>|null} */
+  let turns = null;
+  let stopReason = '';
+  /** LAN match: last reported tick of every other player, and checksums waiting for their counterpart. */
+  const peerTicks = new Map();
+  const lanChecks = new Map();
   let resyncPending = false;
   let lastResyncAt = -Infinity;
   let lateCommandCount = 0;
@@ -381,6 +402,133 @@ export function createMultiplayerSession(app, opts = {}) {
     knownPlayers = next;
   };
 
+  /** Run ordered commands on the game, without sending them again. */
+  const applyOrders = (batch) => {
+    const game = app.game;
+    controller._applyingRemote = true;
+    let anyOk = false;
+    try {
+      for (const item of batch) {
+        let res;
+        if (typeof game.executeCommand === 'function') {
+          res = game.executeCommand(item.cmd, item.args, { companyId: item.companyId ?? null, peerId: item.peerId ?? null, factionId: item.factionId });
+        } else {
+          const orig = game.__mpOriginals && game.__mpOriginals[item.cmd];
+          if (typeof orig === 'function') {
+            res = withCompanyContext(game.state, item.companyId ?? null, () => orig.apply(game, item.args), item.peerId ?? null);
+          }
+        }
+        if (item.seq > lastSeq) lastSeq = item.seq;
+        if (res && res.ok !== false) {
+          anyOk = true;
+          if (res.area && app.renderer?.heights) {
+            app.renderer.heights.refreshArea(res.area.x0, res.area.y0, res.area.x1, res.area.y1);
+          }
+          if (app.renderer) app.renderer.invalidateGround(res.area || null);
+          const ns = getNetState();
+          const myPeerId = ns.peerId;
+          if (
+            item.cmd === 'buyVehicle' &&
+            res.vehicle &&
+            res.vehicle.id != null &&
+            item.peerId &&
+            item.peerId === myPeerId
+          ) {
+            const buyWin = app.wm?.windows?.get?.(`buy:${item.args?.[0]}`);
+            if (!buyWin?.keepOpen) app.open?.('orders', res.vehicle.id);
+          }
+          const cfg = ns.config || {};
+          const playMode = cfg.playMode ?? cfg.teamMode ?? ns.playMode ?? 'coop';
+          if (playMode === 'coop' && item.peerId && item.peerId !== myPeerId) {
+            const who = playerNameById(item.peerId);
+            if (item.cmd === 'selectResearch') {
+              const tid = item.args[0];
+              const tName = (tid && TECH_BY_ID[tid] && TECH_BY_ID[tid].name) || tid;
+              pushSystem(tName ? `${who} started researching ${tName}` : `${who} cleared active research`);
+            } else if (item.cmd === 'unlockTech') {
+              const tid = item.args[0];
+              const tName = (tid && TECH_BY_ID[tid] && TECH_BY_ID[tid].name) || tid || 'a technology';
+              pushSystem(`${who} unlocked ${tName}`);
+            } else if (item.cmd === 'borrow') {
+              const amt = Number(item.args[0]);
+              pushSystem(Number.isFinite(amt) && amt > 0 ? `${who} borrowed ${fmtMoney(amt)}` : `${who} borrowed from the bank`);
+            } else if (item.cmd === 'repay') {
+              const amt = Number(item.args[0]);
+              pushSystem(Number.isFinite(amt) && amt > 0 ? `${who} repaid ${fmtMoney(amt)}` : `${who} repaid loan`);
+            } else if (item.cmd === 'demolish') {
+              const dx = Number(item.args[0]);
+              const dy = Number(item.args[1]);
+              pushSystem(Number.isFinite(dx) && Number.isFinite(dy) ? `${who} demolished at (${Math.round(dx)}, ${Math.round(dy)})` : `${who} demolished a tile`);
+            }
+          }
+        } else if (res && res.ok === false && item.peerId && item.peerId === getNetState().peerId) {
+          toast(res.error || `Command ${item.cmd} failed`, 'error');
+        }
+      }
+    } finally {
+      controller._applyingRemote = false;
+    }
+
+    if (anyOk && app.minimap) app.minimap.lastBase = -Infinity;
+  };
+
+  // --- LAN match: every browser runs the same orders on the same tick (turnGate.js) ---
+
+  const endLanMatch = () => {
+    turns = null;
+    stopReason = '';
+    peerTicks.clear();
+    lanChecks.clear();
+    app.localFactionId = null;
+  };
+
+  /** Stop for good: going on would let the games drift apart. */
+  const stopMatch = (reason) => {
+    if (stopReason) return;
+    stopReason = reason;
+    lastError = reason;
+    pushSystem(reason);
+    toast(reason, 'error');
+    notify();
+  };
+
+  const startLanMatch = (msg) => {
+    const { tick } = app.game.state;
+    turns = createTurnGate({ epoch: msg.epoch, tick });
+    netClient.sendReady({ epoch: msg.epoch, tick, checksum: app.game.stateChecksum() });
+  };
+
+  /** Compare the checksums of one tick as soon as both sides are known. */
+  const compareLan = (tick, checksum, peerId) => {
+    const mine = lanChecks.get(tick);
+    if (typeof mine !== 'number') { // this browser is not there yet
+      lanChecks.set(tick, [...(mine || []), { peerId, checksum }]);
+      return;
+    }
+    if (mine !== checksum) stopMatch('The games differ at tick ' + tick + ' (' + playerNameById(peerId) + '). The match cannot go on.');
+  };
+
+  const beforeLanStep = (tick) => {
+    if (tick % LAN_CHECK_TICKS === 0) {
+      const checksum = app.game.stateChecksum(), early = lanChecks.get(tick);
+      lanChecks.set(tick, checksum);
+      for (const e of early || []) compareLan(tick, e.checksum, e.peerId);
+      for (const t of lanChecks.keys()) if (t < tick - 40 * LAN_CHECK_TICKS) lanChecks.delete(t);
+      netClient.sendTickSync({ tick, checksum });
+    }
+    const due = turns.take(tick);
+    if (due.length) applyOrders(due);
+    if (isHost()) netClient.sendSeal({ epoch: turns.epoch, throughTick: tick + TURN_LEAD_TICKS - 1 });
+  };
+
+  /** LAN match, host: how far the slowest connected player is behind, and who it is. */
+  const slowestPlayer = () => {
+    const tick = app.game?.state?.tick ?? 0, here = new Set((getNetState().players || []).map((p) => p.peerId));
+    let peerId = null, behind = 0;
+    for (const [id, t] of peerTicks) if (here.has(id) && tick - t > behind) { behind = tick - t; peerId = id; }
+    return { peerId, behind };
+  };
+
   // --- Wire NetClient events ---
   const onOpen = () => {
     connecting = false;
@@ -388,7 +536,6 @@ export function createMultiplayerSession(app, opts = {}) {
     notify();
   };
   netClient.on('open', onOpen);
-  netClient.on('connected', onOpen);
 
   const onClose = (info) => {
     connecting = false;
@@ -400,6 +547,9 @@ export function createMultiplayerSession(app, opts = {}) {
       checksumRing.clear();
       knownPlayers.clear();
       app.localCompanyId = null;
+      endLanMatch();
+    } else if (turns) {
+      stopMatch('The connection to the host is lost.');
     } else if (inGame) {
       pushSystem('Connection interrupted — attempting to reconnect…');
     }
@@ -407,7 +557,6 @@ export function createMultiplayerSession(app, opts = {}) {
     notify();
   };
   netClient.on('close', onClose);
-  netClient.on('disconnected', onClose);
 
   netClient.on('reconnect_failed', () => {
     stopTickSync();
@@ -421,6 +570,7 @@ export function createMultiplayerSession(app, opts = {}) {
     checksumRing.clear();
     knownPlayers.clear();
     app.localCompanyId = null;
+    endLanMatch();
     notify();
   });
 
@@ -510,8 +660,23 @@ export function createMultiplayerSession(app, opts = {}) {
   };
   netClient.on(SERVER_MSG.MAP_PING || 'map_ping', onMapPing);
 
+  netClient.on('error', (msg) => {
+    if (turns && (msg.code === 'HOST_LOST' || msg.code === 'START_CHECKSUM_MISMATCH')) stopMatch(msg.message);
+  });
+
+  netClient.on('turn_sealed', (msg) => {
+    const broken = turns?.seal(msg);
+    if (broken) stopMatch('The order stream is broken: ' + broken + '.');
+    if (msg.start) { pushSystem('Everybody is ready.'); notify(); }
+  });
+
   netClient.on('cmd_exec', (msg) => {
     if (!msg || !msg.cmd) return;
+    if (turns) {
+      const broken = turns.order(msg);
+      if (broken) stopMatch('The order stream is broken: ' + broken + '.');
+      return;
+    }
     const currentTick = app.game?.state?.tick ?? 0;
     const hasExecTick = Number.isFinite(msg.execTick);
     const execTick = hasExecTick ? msg.execTick : currentTick;
@@ -555,6 +720,8 @@ export function createMultiplayerSession(app, opts = {}) {
       victoryBannerDismissed = false;
       app.mpHud?.hideVictoryBanner?.();
       app.localCompanyId = resolveLocalCompanyId(msg.assignments);
+      endLanMatch();
+      app.localFactionId = msg.seats?.[getNetState().peerId] ?? null; // before the game is shown
       await loadGameFromSnapshot(msg.snapshot);
       inGame = true;
       resyncPending = false;
@@ -567,8 +734,9 @@ export function createMultiplayerSession(app, opts = {}) {
       if (app.wm && app.wm.windows && app.wm.windows.has('mpLobby')) {
         app.wm.close('mpLobby');
       }
-      if (isHost()) startTickSync();
-      else stopTickSync();
+      stopTickSync();
+      if (msg.seats) startLanMatch(msg);
+      else if (isHost()) startTickSync();
       pushSystem('Multiplayer game started!');
       toast('Multiplayer game started!', 'good');
       notify();
@@ -581,6 +749,11 @@ export function createMultiplayerSession(app, opts = {}) {
   });
 
   netClient.on('tick_sync', (msg) => {
+    if (turns) {
+      peerTicks.set(msg.fromPeerId, msg.tick);
+      if (msg.isHost || isHost()) compareLan(msg.tick, msg.checksum, msg.fromPeerId);
+      return;
+    }
     if (!msg || !msg.isHost || !inGame || isHost()) return;
     if (typeof msg.tick === 'number') hostTick = msg.tick;
     if (typeof msg.speed === 'number' && msg.speed !== app.speed) {
@@ -766,6 +939,7 @@ export function createMultiplayerSession(app, opts = {}) {
       pendingCmds.clear();
       checksumRing.clear();
       app.localCompanyId = null;
+      endLanMatch();
       try { netClient.leaveRoom(); } catch { /* ignore */ }
       if (wasInGame) {
         pushSystem('You left the multiplayer room.');
@@ -788,8 +962,8 @@ export function createMultiplayerSession(app, opts = {}) {
       return netClient.updateConfig(patch);
     },
 
-    startGame(snapshot, assignments) {
-      return netClient.startGame(snapshot, assignments);
+    startGame(snapshot, assignments, opts) {
+      return netClient.startGame(snapshot, assignments, opts);
     },
 
     submitCommand(cmd, args, companyId) {
@@ -810,13 +984,7 @@ export function createMultiplayerSession(app, opts = {}) {
       const tx = Math.round(Number(x) || 0);
       const ty = Math.round(Number(y) || 0);
       const clean = String(text || '').trim().slice(0, 120);
-      if (typeof netClient.sendMapPing === 'function') {
-        return netClient.sendMapPing(tx, ty, clean);
-      }
-      if (typeof netClient._send === 'function') {
-        return netClient._send({ type: 'map_ping', x: tx, y: ty, text: clean });
-      }
-      return false;
+      return netClient.sendMapPing(tx, ty, clean);
     },
 
     onGameReplaced() {
@@ -833,6 +1001,7 @@ export function createMultiplayerSession(app, opts = {}) {
      */
     onBeforeStep(tick) {
       if (!inGame || !app.game || saveHeld()) return;
+      if (turns) { beforeLanStep(tick); return; }
       if (!isHost()) recordChecksumMilestone(tick);
       if (pendingCmds.size === 0) return;
       const dueTicks = [];
@@ -849,73 +1018,30 @@ export function createMultiplayerSession(app, opts = {}) {
         if (list) batch.push(...list);
       }
       batch.sort((a, b) => a.seq - b.seq);
+      applyOrders(batch);
+    },
 
-      const game = app.game;
-      controller._applyingRemote = true;
-      let anyOk = false;
-      try {
-        for (const item of batch) {
-          let res;
-          if (typeof game.executeCommand === 'function') {
-            res = game.executeCommand(item.cmd, item.args, { companyId: item.companyId ?? null, peerId: item.peerId ?? null });
-          } else {
-            const orig = game.__mpOriginals && game.__mpOriginals[item.cmd];
-            if (typeof orig === 'function') {
-              res = withCompanyContext(game.state, item.companyId ?? null, () => orig.apply(game, item.args), item.peerId ?? null);
-            }
-          }
-          if (item.seq > lastSeq) lastSeq = item.seq;
-          if (res && res.ok !== false) {
-            anyOk = true;
-            if (res.area && app.renderer?.heights) {
-              app.renderer.heights.refreshArea(res.area.x0, res.area.y0, res.area.x1, res.area.y1);
-            }
-            if (app.renderer) app.renderer.invalidateGround(res.area || null);
-            const ns = getNetState();
-            const myPeerId = ns.peerId;
-            if (
-              item.cmd === 'buyVehicle' &&
-              res.vehicle &&
-              res.vehicle.id != null &&
-              item.peerId &&
-              item.peerId === myPeerId
-            ) {
-              const buyWin = app.wm?.windows?.get?.(`buy:${item.args?.[0]}`);
-              if (!buyWin?.keepOpen) app.open?.('orders', res.vehicle.id);
-            }
-            const cfg = ns.config || {};
-            const playMode = cfg.playMode ?? cfg.teamMode ?? ns.playMode ?? 'coop';
-            if (playMode === 'coop' && item.peerId && item.peerId !== myPeerId) {
-              const who = playerNameById(item.peerId);
-              if (item.cmd === 'selectResearch') {
-                const tid = item.args[0];
-                const tName = (tid && TECH_BY_ID[tid] && TECH_BY_ID[tid].name) || tid;
-                pushSystem(tName ? `${who} started researching ${tName}` : `${who} cleared active research`);
-              } else if (item.cmd === 'unlockTech') {
-                const tid = item.args[0];
-                const tName = (tid && TECH_BY_ID[tid] && TECH_BY_ID[tid].name) || tid || 'a technology';
-                pushSystem(`${who} unlocked ${tName}`);
-              } else if (item.cmd === 'borrow') {
-                const amt = Number(item.args[0]);
-                pushSystem(Number.isFinite(amt) && amt > 0 ? `${who} borrowed ${fmtMoney(amt)}` : `${who} borrowed from the bank`);
-              } else if (item.cmd === 'repay') {
-                const amt = Number(item.args[0]);
-                pushSystem(Number.isFinite(amt) && amt > 0 ? `${who} repaid ${fmtMoney(amt)}` : `${who} repaid loan`);
-              } else if (item.cmd === 'demolish') {
-                const dx = Number(item.args[0]);
-                const dy = Number(item.args[1]);
-                pushSystem(Number.isFinite(dx) && Number.isFinite(dy) ? `${who} demolished at (${Math.round(dx)}, ${Math.round(dy)})` : `${who} demolished a tile`);
-              }
-            }
-          } else if (res && res.ok === false && item.peerId && item.peerId === getNetState().peerId) {
-            toast(res.error || `Command ${item.cmd} failed`, 'error');
-          }
-        }
-      } finally {
-        controller._applyingRemote = false;
+    /** Why the LAN match was stopped, or ''. */
+    getStopReason: () => stopReason,
+
+    /** Factor on the game speed in a LAN match: a guest behind the host catches up, the host waits for slow guests. */
+    getPace() {
+      if (!turns || stopReason) return 1;
+      if (isHost()) {
+        const { behind } = slowestPlayer();
+        return behind > 6 * LAN_CHECK_TICKS ? 0 : behind > 3 * LAN_CHECK_TICKS ? 0.5 : 1;
       }
+      const backlog = turns.limit() - app.game.state.tick;
+      return backlog > LAN_CHECK_TICKS ? 3 : backlog > 2 * TURN_LEAD_TICKS ? 1.25 : 1;
+    },
 
-      if (anyOk && app.minimap) app.minimap.lastBase = -Infinity;
+    /** Name of the player the match waits for, or null. */
+    getWaitingFor() {
+      if (!turns || stopReason) return null;
+      if (!getNetState().started) return 'all players';
+      if (!isHost()) return app.speed > 0 && turns.limit() <= app.game.state.tick ? playerNameById(getNetState().hostId) : null;
+      const { peerId, behind } = slowestPlayer();
+      return behind > 3 * LAN_CHECK_TICKS ? playerNameById(peerId) : null;
     },
 
     /**
@@ -923,6 +1049,7 @@ export function createMultiplayerSession(app, opts = {}) {
      * Host and single-player return `Infinity`.
      */
     getMaxTick() {
+      if (turns) return stopReason ? 0 : turns.limit();
       if (!inGame || isHost()) return Infinity;
       if (hostTick == null) return app.game?.state?.tick ?? 0;
       const spd = Math.max(1, app.speed || 1);

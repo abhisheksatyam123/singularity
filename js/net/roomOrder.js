@@ -1,6 +1,6 @@
 /**
  * Pure deterministic multiplayer room ordering, roster, and snapshot catch-up rules.
- * Shared by `server/rooms.js` (WebSocket relay) and browser-hosted star lockstep (`rtcStar.js`).
+ * Shared by `server/rooms.js` (WebSocket relay) and browser-hosted star lockstep (`rtcRoomClient.js`).
  *
  * No sockets, timers, Date.now, randomness, DOM, Node, Bun, Game, or server/ imports.
  * Every function accepts explicit `room`, `peerId`, `msg`, and `now` inputs and returns
@@ -9,11 +9,14 @@
 import { COMMAND_ALLOWLIST, HOST_ONLY_COMMANDS } from '../simulation/core/commandBus.js';
 import {
   CLIENT_MSG,
+  GAME_MODES,
+  LAN_UNITS_PER_SEAT,
   MAX_PLAYERS,
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
   SERVER_MSG,
 } from './mpProtocol.js';
+import { TURN_LEAD_TICKS } from './turnGate.js';
 
 export { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH };
 
@@ -25,7 +28,7 @@ export const DEFAULT_SPEED_COOLDOWN_MS = 300;
 export const MAX_CMD_LOG = 5000;
 
 export const VALID_PLAY_MODES = new Set(['coop', 'competitive']);
-export const VALID_GAME_MODES = new Set(['singularity', 'classic', 'city', 'republic', 'realistic_republic', 'nation']);
+export const VALID_GAME_MODES = new Set(['singularity', 'classic', 'city', 'republic', 'realistic_republic', 'nation', GAME_MODES.LAN_RTS]);
 export const VALID_VICTORY_MODES = new Set(['sandbox', 'age5', 'age6', 'net_worth']);
 export const PLAYER_COLOURS = ['#2b7fd9', '#d9482b', '#3aa35a', '#d99b2b', '#8c4cd9', '#2ba8a8', '#d94c8c', '#6c7a89'];
 
@@ -33,6 +36,7 @@ const toPeer = (peerId, payload) => ({ to: peerId, payload });
 const toAll = (payload) => ({ to: 'all', payload });
 const toOthers = (exclude, payload) => ({ to: 'others', exclude, payload });
 const errMsg = (peerId, code, message) => toPeer(peerId, { type: SERVER_MSG.ERROR, code, message });
+const isLanRts = (room) => room?.config?.gameMode === GAME_MODES.LAN_RTS;
 
 export function sanitizeName(name, fallback = 'Player') {
   const s = typeof name === 'string' ? name.trim().slice(0, 32) : '';
@@ -75,8 +79,14 @@ export function sanitizeConfig(src = {}, base = null) {
     if (Number.isFinite(src.seed)) next.seed = Math.trunc(src.seed);
     if (Number.isFinite(src.mapSize) && src.mapSize >= 32 && src.mapSize <= 512) next.mapSize = Math.trunc(src.mapSize);
     if (Number.isFinite(src.startYear) && src.startYear >= 1800 && src.startYear <= 2200) next.startYear = Math.trunc(src.startYear);
+    if (src.unitsPerSeat !== undefined && LAN_UNITS_PER_SEAT.includes(Number(src.unitsPerSeat))) {
+      next.unitsPerSeat = Number(src.unitsPerSeat);
+    }
   } else if (typeof next.hostOnlySpeed !== 'boolean') {
     next.hostOnlySpeed = next.playMode === 'competitive';
+  }
+  if (next.gameMode === GAME_MODES.LAN_RTS && !LAN_UNITS_PER_SEAT.includes(next.unitsPerSeat)) {
+    next.unitsPerSeat = LAN_UNITS_PER_SEAT[0];
   }
   if (!VALID_VICTORY_MODES.has(next.victoryMode)) next.victoryMode = 'sandbox';
   if (!Number.isFinite(next.victoryTarget)) next.victoryTarget = 5_000_000;
@@ -118,7 +128,7 @@ export function needsFreshSnapshot(room) {
 }
 
 export function serializeRoom(room) {
-  return {
+  const out = {
     code: room.code,
     status: room.status,
     hostId: room.hostId,
@@ -131,17 +141,16 @@ export function serializeRoom(room) {
     authoritativeTick: room.authoritativeTick,
     nextSeq: room.nextSeq,
   };
+  if (isLanRts(room) && room.seats) out.seats = { ...room.seats };
+  return out;
 }
 
 function lobbyStateMsg(room) {
-  return toAll({
-    type: SERVER_MSG.LOBBY_STATE,
-    room: serializeRoom(room),
-  });
+  return toAll({ type: SERVER_MSG.LOBBY_STATE, room: serializeRoom(room) });
 }
 
 function snapshotPayload(room) {
-  return {
+  const payload = {
     type: SERVER_MSG.STATE_SNAPSHOT,
     snapshot: room.lastSnapshot,
     seq: room.snapshotSeq,
@@ -150,6 +159,51 @@ function snapshotPayload(room) {
     assignments: getAssignments(room),
     cmdLog: room.cmdLog.filter((c) => c.seq > room.snapshotSeq),
   };
+  if (isLanRts(room) && room.seats) {
+    payload.epoch = room.epoch;
+    payload.seats = { ...room.seats };
+  }
+  return payload;
+}
+
+function appendCmdLog(room, entry) {
+  room.cmdLog.push(entry);
+  if (room.cmdLog.length > MAX_CMD_LOG) {
+    room.cmdLog.splice(0, room.cmdLog.length - MAX_CMD_LOG);
+  }
+}
+
+/** Validate `{ [peerId]: factionId }` for `lan_rts`: unique integer factionId 1..8 on present peers. */
+function validateLanSeats(room, rawSeats) {
+  if (!rawSeats || typeof rawSeats !== 'object' || Array.isArray(rawSeats)) {
+    return { error: 'lan_rts requires a seats map { [peerId]: factionId }' };
+  }
+  const seats = {};
+  const seenFactions = new Set();
+  for (const [pid, rawFid] of Object.entries(rawSeats)) {
+    if (!room.players.has(pid)) {
+      return { error: 'Seat references unknown peer: ' + pid };
+    }
+    const fid = Number(rawFid);
+    if (!Number.isInteger(fid) || fid < 1 || fid > MAX_PLAYERS_PER_ROOM) {
+      return { error: 'Invalid factionId for peer ' + pid + ': ' + String(rawFid) };
+    }
+    if (seenFactions.has(fid)) {
+      return { error: 'Duplicate factionId in seats: ' + fid };
+    }
+    seenFactions.add(fid);
+    seats[pid] = fid;
+  }
+  if (seenFactions.size === 0) return { error: 'lan_rts requires at least one seated peer' };
+  return { seats };
+}
+
+/** Compute the next strictly non-decreasing execTick for `lan_rts` without wall-clock extrapolation. */
+function nextLanExecTick(room) {
+  const hostTick = Math.max(room.authoritativeTick, room.snapshotTick);
+  const execTick = Math.max(room.lastExecTick, room.lastSealedTick + 1, hostTick + TURN_LEAD_TICKS);
+  room.lastExecTick = execTick;
+  return execTick;
 }
 
 /** Find a seated player matching `reconnectToken`. */
@@ -170,10 +224,7 @@ export function canJoinRoom(room, peerId, reconnectToken) {
   return room.players.size < MAX_PLAYERS_PER_ROOM;
 }
 
-/**
- * Create initial room state and emitted messages for `room_create`.
- * @param {{ code: string, hostId: string, name?: string, colour?: string, config?: object, reconnectToken?: string|null, now: number }} opts
- */
+/** Create initial room state and emitted messages for `room_create`. */
 export function createRoomState(opts) {
   const { code, hostId, now } = opts;
   const config = sanitizeConfig(opts.config);
@@ -218,11 +269,7 @@ export function createRoomState(opts) {
   return { room, messages };
 }
 
-/**
- * Add or reconnect a peer in `room` and return addressed messages (including late-join catch-up).
- * @param {object} room
- * @param {{ peerId: string, name?: string, colour?: string, reconnectToken?: string, newToken?: string|null, now: number, hostConnected?: boolean }} opts
- */
+/** Add or reconnect a peer in `room` and return addressed messages (including late-join catch-up). */
 export function joinRoom(room, opts) {
   const { peerId, now } = opts;
   let reclaimedKey = null;
@@ -236,11 +283,7 @@ export function joinRoom(room, opts) {
   }
 
   if (room.players.size >= MAX_PLAYERS_PER_ROOM && !existing) {
-    return {
-      ok: false,
-      room,
-      messages: [errMsg(peerId, 'ROOM_FULL', 'Room is full')],
-    };
+    return { ok: false, room, messages: [errMsg(peerId, 'ROOM_FULL', 'Room is full')] };
   }
 
   room.lastActivity = now;
@@ -283,7 +326,7 @@ export function joinRoom(room, opts) {
     lobbyStateMsg(room),
   ];
 
-  if (room.status === 'playing') {
+  if (room.status === 'playing' && !isLanRts(room)) {
     const fresh = needsFreshSnapshot(room);
     if (!fresh && room.lastSnapshot != null) {
       messages.push(toPeer(peerId, snapshotPayload(room)));
@@ -300,18 +343,36 @@ export function joinRoom(room, opts) {
   return { ok: true, room, messages };
 }
 
+/** Check if all remaining seated peers in `lan_rts` are ready; if so, emit the initial seal. */
+function maybeStartLanMatch(room) {
+  if (!isLanRts(room) || room.started || !room.seats || room.readyFailed) return [];
+  const seated = Object.keys(room.seats).filter((pid) => room.players.has(pid));
+  if (seated.length === 0) return [];
+  for (let i = 0; i < seated.length; i++) {
+    if (!room.readyByPeer[seated[i]]) return [];
+  }
+  room.started = true;
+  room.lastSealedTick = room.snapshotTick + TURN_LEAD_TICKS - 1;
+  room.lastExecTick = room.lastSealedTick;
+  return [toAll({
+    type: SERVER_MSG.TURN_SEALED,
+    epoch: room.epoch,
+    throughTick: room.lastSealedTick,
+    seq: room.nextSeq,
+    start: true,
+  })];
+}
+
 /**
- * Remove or disconnect a peer from `room`, preserving competitive seats on unexpected disconnect
- * and migrating `hostId` to the first connected peer.
- * @param {object} room
- * @param {string} peerId
- * @param {{ explicit?: boolean, now: number }} opts
+ * Remove or disconnect a peer from `room`.
+ * In `lan_rts`, guest loss lets others play on (units keep existing state); host loss freezes without migration.
  */
 export function leaveRoom(room, peerId, opts) {
   const { now, explicit = false } = opts;
   const player = room.players.get(peerId);
   const preserveSeat = (
     !explicit &&
+    !isLanRts(room) &&
     room.status === 'playing' &&
     room.config.playMode === 'competitive' &&
     player &&
@@ -326,6 +387,23 @@ export function leaveRoom(room, peerId, opts) {
 
   if (room.players.size === 0) {
     return { room, empty: true, messages: [] };
+  }
+
+  if (isLanRts(room) && room.status === 'playing') {
+    if (room.hostId === peerId) {
+      room.hostLost = true;
+      return {
+        room,
+        empty: false,
+        messages: [
+          lobbyStateMsg(room),
+          toAll({ type: SERVER_MSG.ERROR, code: 'HOST_LOST', message: 'Host disconnected — match frozen' }),
+        ],
+      };
+    }
+    const messages = [lobbyStateMsg(room)];
+    if (!room.started) messages.push(...maybeStartLanMatch(room));
+    return { room, empty: false, messages };
   }
 
   if (room.hostId === peerId) {
@@ -369,6 +447,14 @@ function handleGameStartSnapshot(room, peerId, msg, now) {
     return [errMsg(peerId, 'MISSING_SNAPSHOT', 'game_start_snapshot requires snapshot')];
   }
 
+  const lan = isLanRts(room);
+  let seats = null;
+  if (lan) {
+    const check = validateLanSeats(room, msg.seats);
+    if (check.error) return [errMsg(peerId, 'INVALID_SEATS', check.error)];
+    seats = check.seats;
+  }
+
   room.status = 'playing';
   room.lastSnapshot = msg.snapshot;
   room.snapshotSeq = 0;
@@ -386,7 +472,7 @@ function handleGameStartSnapshot(room, peerId, msg, now) {
     }
   }
 
-  return [toAll({
+  const payload = {
     type: SERVER_MSG.GAME_STARTED,
     code: room.code,
     config: { ...room.config },
@@ -396,12 +482,87 @@ function handleGameStartSnapshot(room, peerId, msg, now) {
     snapshot: room.lastSnapshot,
     assignments: getAssignments(room),
     players: serializePlayers(room),
+  };
+
+  if (lan) {
+    room.epoch = (room.epoch || 0) + 1;
+    room.seats = seats;
+    room.readyByPeer = {};
+    room.readyChecksums = {};
+    room.readyFailed = false;
+    room.started = false;
+    room.hostLost = false;
+    room.lastExecTick = room.snapshotTick;
+    room.lastSealedTick = room.snapshotTick - 1;
+    payload.epoch = room.epoch;
+    payload.seats = { ...seats };
+  }
+
+  return [toAll(payload)];
+}
+
+function handleReady(room, peerId, msg, now) {
+  if (!isLanRts(room) || room.status !== 'playing') {
+    return [errMsg(peerId, 'INVALID_READY', 'ready is only valid during lan_rts start')];
+  }
+  if (!room.seats || !Object.prototype.hasOwnProperty.call(room.seats, peerId)) {
+    return [errMsg(peerId, 'NO_SEAT', 'Peer does not hold a seat in this match')];
+  }
+  if (msg.epoch !== room.epoch) {
+    return [errMsg(peerId, 'EPOCH_MISMATCH', 'Stale match epoch in ready message')];
+  }
+  if (!Number.isFinite(msg.checksum)) {
+    return [errMsg(peerId, 'INVALID_CHECKSUM', 'ready requires a numeric start checksum')];
+  }
+  const checksum = msg.checksum >>> 0;
+  const existingKeys = Object.keys(room.readyChecksums);
+  if (existingKeys.length > 0) {
+    const want = room.readyChecksums[existingKeys[0]];
+    if (want !== checksum) {
+      room.readyFailed = true;
+      return [toAll({
+        type: SERVER_MSG.ERROR,
+        code: 'START_CHECKSUM_MISMATCH',
+        message: 'Start checksum mismatch at tick ' + room.snapshotTick + ' (peer ' + peerId + ': ' + checksum + ' != ' + want + ')',
+      })];
+    }
+  }
+  room.readyByPeer[peerId] = true;
+  room.readyChecksums[peerId] = checksum;
+  room.lastActivity = now;
+  return maybeStartLanMatch(room);
+}
+
+function handleSeal(room, peerId, msg, now) {
+  if (!isLanRts(room) || room.status !== 'playing') return [];
+  if (peerId !== room.hostId) {
+    return [errMsg(peerId, 'NOT_HOST', 'Only the host can seal turns')];
+  }
+  if (!room.started || room.hostLost) return [];
+  if (msg.epoch !== room.epoch) return [];
+  const throughTick = Math.trunc(Number(msg.throughTick));
+  if (!Number.isFinite(throughTick) || throughTick <= room.lastSealedTick) return [];
+  room.lastSealedTick = throughTick;
+  if (throughTick > room.lastExecTick) room.lastExecTick = throughTick;
+  room.lastActivity = now;
+  return [toAll({
+    type: SERVER_MSG.TURN_SEALED,
+    epoch: room.epoch,
+    throughTick,
+    seq: room.nextSeq,
   })];
 }
 
 function handleCmdSubmit(room, peerId, msg, now) {
   if (room.status !== 'playing') {
     return [errMsg(peerId, 'GAME_NOT_STARTED', 'Game has not started yet')];
+  }
+  if (room.hostLost) {
+    return [errMsg(peerId, 'HOST_LOST', 'Host disconnected — match frozen')];
+  }
+  const lan = isLanRts(room);
+  if (lan && !room.started) {
+    return [errMsg(peerId, 'MATCH_NOT_READY', 'Waiting for all seated players to report ready')];
   }
   const cmd = typeof msg.cmd === 'string' ? msg.cmd.trim() : '';
   if (!cmd) {
@@ -418,8 +579,16 @@ function handleCmdSubmit(room, peerId, msg, now) {
     return [errMsg(peerId, 'HOST_ONLY_CMD', 'Host-only command: ' + cmd)];
   }
 
+  let factionId = null;
   let companyId = null;
-  if (room.config.playMode === 'competitive') {
+  if (lan) {
+    if (!room.seats || !Object.prototype.hasOwnProperty.call(room.seats, peerId)) {
+      return [errMsg(peerId, 'NO_SEAT', 'Unseated peers cannot submit commands')];
+    }
+    // Always stamp factionId from the room's frozen seat map; never trust client input.
+    factionId = room.seats[peerId];
+    companyId = player.companyId ?? null;
+  } else if (room.config.playMode === 'competitive') {
     const assigned = player.companyId ?? null;
     if (assigned === null && peerId !== room.hostId) {
       return [errMsg(peerId, 'SPECTATOR_CANNOT_ACT', 'Spectators cannot submit commands in competitive mode')];
@@ -436,29 +605,43 @@ function handleCmdSubmit(room, peerId, msg, now) {
   }
 
   const seq = ++room.nextSeq;
-  const speed = Number.isFinite(room.speed) ? Math.max(0, room.speed) : 1;
-  const elapsedMs = Number.isFinite(room.lastTickSyncAt)
-    ? Math.min(Math.max(0, now - room.lastTickSyncAt), MAX_TICK_EXTRAPOLATION_MS)
-    : 0;
-  const projectedElapsedTicks = speed > 0 ? Math.floor((elapsedMs / 1000) * BASE_TICKS_PER_SEC * speed) : 0;
-  const projectedHostTick = room.authoritativeTick + projectedElapsedTicks;
-  const effSpeed = speed || 1;
-  const leadTicks = Math.max(4, Math.ceil(effSpeed * (effSpeed > 4 ? 20 : 16)));
-  const execTick = Math.max(projectedHostTick + leadTicks, 1);
-
-  const entry = {
-    type: SERVER_MSG.CMD_EXEC,
-    seq,
-    execTick,
-    peerId,
-    companyId,
-    cmd,
-    args: Array.isArray(msg.args) ? msg.args : [],
-  };
-  room.cmdLog.push(entry);
-  if (room.cmdLog.length > MAX_CMD_LOG) {
-    room.cmdLog.splice(0, room.cmdLog.length - MAX_CMD_LOG);
+  let execTick;
+  if (lan) {
+    execTick = nextLanExecTick(room);
+  } else {
+    const speed = Number.isFinite(room.speed) ? Math.max(0, room.speed) : 1;
+    const elapsedMs = Number.isFinite(room.lastTickSyncAt)
+      ? Math.min(Math.max(0, now - room.lastTickSyncAt), MAX_TICK_EXTRAPOLATION_MS)
+      : 0;
+    const projectedElapsedTicks = speed > 0 ? Math.floor((elapsedMs / 1000) * BASE_TICKS_PER_SEC * speed) : 0;
+    const projectedHostTick = room.authoritativeTick + projectedElapsedTicks;
+    const effSpeed = speed || 1;
+    const leadTicks = Math.max(4, Math.ceil(effSpeed * (effSpeed > 4 ? 20 : 16)));
+    execTick = Math.max(projectedHostTick + leadTicks, 1);
   }
+
+  const entry = lan
+    ? {
+      type: SERVER_MSG.CMD_EXEC,
+      epoch: room.epoch,
+      seq,
+      execTick,
+      peerId,
+      companyId,
+      factionId,
+      cmd,
+      args: Array.isArray(msg.args) ? msg.args : [],
+    }
+    : {
+      type: SERVER_MSG.CMD_EXEC,
+      seq,
+      execTick,
+      peerId,
+      companyId,
+      cmd,
+      args: Array.isArray(msg.args) ? msg.args : [],
+    };
+  appendCmdLog(room, entry);
   room.lastActivity = now;
   return [toAll(entry)];
 }
@@ -477,6 +660,7 @@ function handleSpeedReq(room, peerId, msg, ctx) {
   }
   room.speed = spd;
   room.lastActivity = now;
+
   return {
     speedReqAt: now,
     messages: [toAll({ type: SERVER_MSG.SPEED_SET, speed: room.speed, byPeerId: peerId })],
@@ -489,7 +673,7 @@ function handleTickSync(room, peerId, msg, now) {
   if (isHost) {
     if (tick > room.authoritativeTick) room.authoritativeTick = tick;
     room.lastTickSyncAt = now;
-    if (Number.isFinite(msg.speed) && msg.speed >= 0 && msg.speed <= 16) {
+    if (!isLanRts(room) && Number.isFinite(msg.speed) && msg.speed >= 0 && msg.speed <= 16) {
       room.speed = msg.speed;
     }
   }
@@ -583,7 +767,6 @@ function handleMapPing(room, peerId, msg, now) {
  * @param {string} peerId
  * @param {object} msg
  * @param {{ now: number, speedCooldownMs?: number, lastSpeedReqAt?: number, hostConnected?: boolean }} ctx
- * @returns {{ room: object, messages: Array<{ to: string, exclude?: string, payload: object }>, speedReqAt?: number }}
  */
 export function handleRoomAction(room, peerId, msg, ctx) {
   const now = ctx.now;
@@ -594,6 +777,10 @@ export function handleRoomAction(room, peerId, msg, ctx) {
       return { room, messages: handleRoomConfig(room, peerId, msg, now) };
     case CLIENT_MSG.GAME_START_SNAPSHOT:
       return { room, messages: handleGameStartSnapshot(room, peerId, msg, now) };
+    case CLIENT_MSG.READY:
+      return { room, messages: handleReady(room, peerId, msg, now) };
+    case CLIENT_MSG.SEAL:
+      return { room, messages: handleSeal(room, peerId, msg, now) };
     case CLIENT_MSG.CMD_SUBMIT:
       return { room, messages: handleCmdSubmit(room, peerId, msg, now) };
     case CLIENT_MSG.SPEED_REQ: {

@@ -1,7 +1,16 @@
 /**
- * Browser WebSocket multiplayer client with RTT ping measurement and reconnect handling.
+ * Browser WebSocket room client implementing the shared room-client contract.
  */
-import { CLIENT_MSG, SERVER_MSG, buildWsUrl, normalizeRoomCode } from './mpProtocol.js';
+import {
+  CLIENT_MSG,
+  SERVER_MSG,
+  buildWsUrl,
+  createClientState,
+  normalizeRoomCode,
+  reduceServerMessage,
+  resetClientRoomState,
+  snapshotClientState,
+} from './mpProtocol.js';
 
 const PING_INTERVAL_MS = 5_000;
 const MAX_RECONNECT_ATTEMPTS = 5;
@@ -10,12 +19,13 @@ const MAX_RECONNECT_MS = 10_000;
 
 export class NetClient {
   /**
-   * @param {{ WebSocketImpl?: any, pingIntervalMs?: number, maxReconnectAttempts?: number }} [opts]
+   * @param {{ WebSocketImpl?: any, pingIntervalMs?: number, maxReconnectAttempts?: number, now?: () => number }} [opts]
    */
   constructor(opts = {}) {
     this._WebSocketImpl = opts.WebSocketImpl || (typeof globalThis !== 'undefined' ? globalThis.WebSocket : null);
     this._pingIntervalMs = Number.isFinite(opts.pingIntervalMs) ? opts.pingIntervalMs : PING_INTERVAL_MS;
     this._maxReconnectAttempts = Number.isFinite(opts.maxReconnectAttempts) ? opts.maxReconnectAttempts : MAX_RECONNECT_ATTEMPTS;
+    this._now = typeof opts.now === 'function' ? opts.now : () => Date.now();
 
     this._ws = null;
     this._wsUrl = null;
@@ -23,40 +33,22 @@ export class NetClient {
     this._reconnectAttempts = 0;
     this._reconnectTimer = null;
     this._pingTimer = null;
+    this._reconnectToken = null;
+    this._reconnectTokenRoom = null;
     this._lastPlayerProfile = { name: 'Player', colour: null };
     /** @type {Map<string, Set<Function>>} */
     this._listeners = new Map();
-
-    this._state = {
-      connected: false,
-      status: 'disconnected', // 'disconnected' | 'connecting' | 'connected' | 'reconnecting'
-      peerId: null,
-      roomCode: null,
-      isHost: false,
-      hostId: null,
-      room: null,
-      config: null,
-      players: [],
-      companyId: null,
-      reconnectToken: null,
-      speed: 1,
-      rttMs: null,
-      lastSeq: 0,
-      authoritativeTick: 0,
-    };
+    this._state = createClientState();
   }
 
-  /** Subscribe to an event; returns unsubscribe function. */
   on(event, fn) {
     if (!this._listeners.has(event)) this._listeners.set(event, new Set());
     this._listeners.get(event).add(fn);
     return () => this.off(event, fn);
   }
 
-  /** Unsubscribe from an event. */
   off(event, fn) {
-    const set = this._listeners.get(event);
-    if (set) set.delete(fn);
+    this._listeners.get(event)?.delete(fn);
   }
 
   _emit(event, payload) {
@@ -67,20 +59,12 @@ export class NetClient {
     }
   }
 
-  /** Current connection and room state snapshot. */
+  /** Public room client state copy (private reconnect token excluded). */
   getState() {
-    return {
-      ...this._state,
-      players: this._state.players.map((p) => ({ ...p })),
-      config: this._state.config ? { ...this._state.config } : null,
-    };
+    return snapshotClientState(this._state);
   }
 
-  /**
-   * Connect to the multiplayer WebSocket server.
-   * @param {string} [wsUrl]
-   * @returns {Promise<{ peerId: string, serverTime: number }>}
-   */
+  /** Connect to the WebSocket server and resolve with `{ peerId, serverTime }`. */
   connect(wsUrl) {
     const url = wsUrl || this._wsUrl || buildWsUrl();
     this._wsUrl = url;
@@ -185,15 +169,8 @@ export class NetClient {
     }
     this._state.connected = false;
     this._state.status = 'disconnected';
-    this._state.roomCode = null;
-    this._state.room = null;
-    this._state.isHost = false;
-    this._state.hostId = null;
-    this._state.players = [];
-    this._state.companyId = null;
-    this._state.reconnectToken = null;
-    this._state.lastSeq = 0;
-    this._state.authoritativeTick = 0;
+    resetClientRoomState(this._state);
+    this._reconnectToken = null;
     this._reconnectTokenRoom = null;
     this._emit('status', this.getState());
   }
@@ -225,7 +202,7 @@ export class NetClient {
     if (opts.colour) this._lastPlayerProfile.colour = opts.colour;
     const token = typeof opts.reconnectToken === 'string' && opts.reconnectToken
       ? opts.reconnectToken
-      : (this._state.reconnectToken && this._reconnectTokenRoom === norm ? this._state.reconnectToken : undefined);
+      : (this._reconnectToken && this._reconnectTokenRoom === norm ? this._reconnectToken : undefined);
     const payload = {
       type: CLIENT_MSG.ROOM_JOIN,
       code: norm,
@@ -238,15 +215,8 @@ export class NetClient {
 
   leaveRoom() {
     const ok = this._send({ type: CLIENT_MSG.ROOM_LEAVE });
-    this._state.roomCode = null;
-    this._state.room = null;
-    this._state.isHost = false;
-    this._state.hostId = null;
-    this._state.players = [];
-    this._state.companyId = null;
-    this._state.reconnectToken = null;
-    this._state.lastSeq = 0;
-    this._state.authoritativeTick = 0;
+    resetClientRoomState(this._state);
+    this._reconnectToken = null;
     this._reconnectTokenRoom = null;
     this._emit('status', this.getState());
     return ok;
@@ -262,12 +232,29 @@ export class NetClient {
     return this._send({ type: CLIENT_MSG.ROOM_CONFIG, config: patch });
   }
 
-  startGame(snapshot, assignments = {}, tick = 0) {
+  startGame(snapshot, assignments = {}, tickOrOpts = 0) {
+    const isObj = tickOrOpts && typeof tickOrOpts === 'object';
+    const tick = isObj ? (tickOrOpts.tick ?? 0) : tickOrOpts;
+    const msg = { type: CLIENT_MSG.GAME_START_SNAPSHOT, snapshot, assignments, tick };
+    if (isObj && tickOrOpts.seats) msg.seats = tickOrOpts.seats;
+    return this._send(msg);
+  }
+
+  sendReady(payload = {}) {
     return this._send({
-      type: CLIENT_MSG.GAME_START_SNAPSHOT,
-      snapshot,
-      assignments,
-      tick,
+      type: CLIENT_MSG.READY,
+      epoch: payload.epoch ?? this._state.epoch,
+      tick: payload.tick ?? 0,
+      checksum: payload.checksum ?? 0,
+    });
+  }
+
+  sendSeal(payload = {}) {
+    return this._send({
+      type: CLIENT_MSG.SEAL,
+      epoch: payload.epoch ?? this._state.epoch,
+      throughTick: payload.throughTick,
+      seq: payload.seq ?? this._state.lastSeq,
     });
   }
 
@@ -320,108 +307,21 @@ export class NetClient {
   }
 
   _handleServerMessage(msg) {
-    switch (msg.type) {
-      case SERVER_MSG.WELCOME:
-        this._state.peerId = msg.peerId;
-        break;
-      case SERVER_MSG.ROOM_JOINED:
-        this._state.roomCode = msg.code;
-        this._state.isHost = !!msg.isHost;
-        if (typeof msg.reconnectToken === 'string' && msg.reconnectToken) {
-          this._state.reconnectToken = msg.reconnectToken;
-          this._reconnectTokenRoom = msg.code;
-        }
-        this._applyRoom(msg.room);
-        break;
-      case SERVER_MSG.LOBBY_STATE:
-        this._applyRoom(msg.room);
-        break;
-      case SERVER_MSG.GAME_STARTED:
-        if (msg.config) this._state.config = { ...msg.config };
-        if (Array.isArray(msg.players)) this._state.players = msg.players;
-        if (Number.isFinite(msg.tick)) this._state.authoritativeTick = msg.tick;
-        if (Number.isFinite(msg.seq)) this._state.lastSeq = msg.seq;
-        if (Number.isFinite(msg.speed)) this._state.speed = msg.speed;
-        if (msg.assignments && this._state.peerId && Object.prototype.hasOwnProperty.call(msg.assignments, this._state.peerId)) {
-          this._state.companyId = msg.assignments[this._state.peerId];
-        }
-        if (this._state.room) this._state.room = { ...this._state.room, status: 'playing' };
-        break;
-      case SERVER_MSG.CMD_EXEC:
-        if (Number.isFinite(msg.seq)) {
-          const expectedSeq = this._state.lastSeq + 1;
-          if (msg.seq > expectedSeq) {
-            this._emit('seq_gap', {
-              expectedSeq,
-              receivedSeq: msg.seq,
-              lastSeq: this._state.lastSeq,
-              missingCount: msg.seq - expectedSeq,
-              cmd: msg.cmd,
-            });
-          }
-          if (msg.seq > this._state.lastSeq) this._state.lastSeq = msg.seq;
-        }
-        break;
-      case SERVER_MSG.SPEED_SET:
-        if (Number.isFinite(msg.speed)) this._state.speed = msg.speed;
-        break;
-      case SERVER_MSG.TICK_SYNC:
-        if (msg.isHost && Number.isFinite(msg.tick) && msg.tick > this._state.authoritativeTick) {
-          this._state.authoritativeTick = msg.tick;
-        }
-        if (msg.isHost && Number.isFinite(msg.speed)) {
-          this._state.speed = msg.speed;
-        }
-        break;
-      case SERVER_MSG.STATE_SNAPSHOT:
-        if (Number.isFinite(msg.tick)) this._state.authoritativeTick = msg.tick;
-        if (Number.isFinite(msg.seq)) this._state.lastSeq = msg.seq;
-        if (Array.isArray(msg.cmdLog)) {
-          for (const entry of msg.cmdLog) {
-            if (entry && Number.isFinite(entry.seq) && entry.seq > this._state.lastSeq) {
-              this._state.lastSeq = entry.seq;
-            }
-          }
-        }
-        if (Number.isFinite(msg.speed)) this._state.speed = msg.speed;
-        if (msg.assignments && this._state.peerId && Object.prototype.hasOwnProperty.call(msg.assignments, this._state.peerId)) {
-          this._state.companyId = msg.assignments[this._state.peerId];
-        }
-        break;
-      case SERVER_MSG.MAP_PING:
-        break;
-      case SERVER_MSG.PONG:
-        if (Number.isFinite(msg.t)) {
-          this._state.rttMs = Math.max(0, Date.now() - msg.t);
-        }
-        break;
-      default:
-        break;
+    if (msg.type === SERVER_MSG.ROOM_JOINED && typeof msg.reconnectToken === 'string' && msg.reconnectToken) {
+      this._reconnectToken = msg.reconnectToken;
+      this._reconnectTokenRoom = msg.code;
     }
-
+    const { seqGap } = reduceServerMessage(this._state, msg, this._now());
+    if (seqGap) this._emit('seq_gap', seqGap);
     this._emit(msg.type, msg);
     this._emit('message', msg);
-  }
-
-  _applyRoom(room) {
-    if (!room || typeof room !== 'object') return;
-    this._state.room = room;
-    this._state.roomCode = room.code || this._state.roomCode;
-    this._state.hostId = room.hostId || null;
-    this._state.isHost = !!this._state.peerId && room.hostId === this._state.peerId;
-    this._state.config = room.config ? { ...room.config } : this._state.config;
-    this._state.players = Array.isArray(room.players) ? room.players : [];
-    if (Number.isFinite(room.speed)) this._state.speed = room.speed;
-    if (Number.isFinite(room.authoritativeTick)) this._state.authoritativeTick = room.authoritativeTick;
-    const me = this._state.players.find((p) => p.peerId === this._state.peerId);
-    if (me) this._state.companyId = me.companyId ?? null;
   }
 
   _startPingTimer() {
     this._stopPingTimer();
     if (this._pingIntervalMs <= 0) return;
     this._pingTimer = setInterval(() => {
-      this._send({ type: CLIENT_MSG.PING, t: Date.now() });
+      this._send({ type: CLIENT_MSG.PING, t: this._now() });
     }, this._pingIntervalMs);
     if (typeof this._pingTimer.unref === 'function') this._pingTimer.unref();
   }
