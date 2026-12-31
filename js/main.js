@@ -218,7 +218,6 @@ async function main() {
     trace('main: createRenderer done');
   } catch (err) {
     trace('main: createRenderer FAILED', String(err?.message || err));
-    const msg = err && err.message ? err.message : String(err);
     console.error('[boot] WebGPU renderer initialization failed:', err);
     showWebGpuError(err);
     return;
@@ -618,7 +617,6 @@ async function main() {
   let lastGateCount = -1;
   let lastGateNextId = -1;
   let lastGateEraSig = '';
-  const gateErrorHandler = () => {};
   function gateEraSignature(st) {
     const fs = Array.isArray(st?.civFactions) ? st.civFactions : [];
     let sig = '';

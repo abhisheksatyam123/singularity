@@ -589,9 +589,6 @@ html.hc .ui-meter-strip { background: #000000; border-color: #ffffff; box-shadow
   background: rgba(224, 161, 43, 0.10);
 }
 .order-idx { color: var(--ink-muted); text-align: center; font-variant-numeric: tabular-nums; }
-.order-flags { display: flex; flex-direction: column; gap: 2px; }
-.order-row > .order-flags { grid-column: 2 / -1; grid-row: 2; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-.order-flags select { font-size: 11px; width: 118px; padding: 2px 22px 2px 6px; }
 .order-row .name { overflow-wrap: anywhere; min-width: 6em; }
 .order-row .depot-ctl[hidden] { display: none; }
 .order-row .depot-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }

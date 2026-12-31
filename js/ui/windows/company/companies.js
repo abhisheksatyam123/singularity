@@ -54,7 +54,6 @@ function presidentFaceRow(app, refresh){ const wrap=el('p.small.president-face')
 
 /** Buy 25% / Sell 25% buttons for a rival (disabled with the reason as tooltip, shares setting must be on). */
 function shareButtons(app, r) {
-  const state = app.game.state;
   const wrap = el('span');
   const price = money(r.sharePrice);
   for (const action of ['buy', 'sell']) {

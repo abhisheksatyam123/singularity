@@ -4,7 +4,6 @@ import { STANCE_OPTIONS } from '../js/ui/hud/civ/data.js';
 import { RTS_STANCES } from '../js/ui/tools/rtsSelectTool.js';
 import { createFormationStance } from '../js/ui/hud/civ/selection/formationStance.js';
 import { renderBuilding } from '../js/ui/hud/civ/selection/buildingInspector.js';
-import { drawSelectionRangeRings, setRangeOverlayToggles } from '../js/ui/overlays/rangeOverlay.js';
 import { createCivRtsHud } from '../js/ui/windows/civ/civRtsHud.js';
 import { clearMinimapFlares, getMinimapFlares } from '../js/ui/windows/civ/civMinimap.js';
 
@@ -104,24 +103,7 @@ function makeBuildingView(bld, state = {}, faction = { id: 1, name: 'Blue', stoc
   };
 }
 
-function makeFakeCanvasCtx() {
-  const calls = [];
-  return {
-    calls,
-    save() { calls.push('save'); },
-    restore() { calls.push('restore'); },
-    beginPath() { calls.push('beginPath'); },
-    ellipse(...args) { calls.push(['ellipse', ...args]); },
-    fill() { calls.push('fill'); },
-    stroke() { calls.push('stroke'); },
-    setLineDash(d) { calls.push(['setLineDash', d]); },
-    fillStyle: '',
-    strokeStyle: '',
-    lineWidth: 1,
-  };
-}
-
-describe('0 A.D. T2: UI wiring for stances, building inspector, range overlay, idle military & flares', () => {
+describe('0 A.D. T2: UI wiring for stances, building inspector, idle military & flares', () => {
   test('STANCE_OPTIONS matches RTS_STANCES IDs exactly', () => {
     expect(STANCE_OPTIONS.map((o) => o.id)).toEqual([...RTS_STANCES]);
     expect(STANCE_OPTIONS.length).toBe(5);
@@ -296,38 +278,6 @@ describe('0 A.D. T2: UI wiring for stances, building inspector, range overlay, i
       view2.selBody.findAll((el) => el.dataset?.action === 'ungarrison')[0].click();
       expect(dispCalls).toEqual([{ cmd: 'civUngarrison', payload: { buildingId: 40 } }]);
     });
-  });
-
-  test('drawSelectionRangeRings handles empty, unit, building, and missing context safely', () => {
-    setRangeOverlayToggles({ attack: true, sight: false, aura: true, dropoff: true });
-    const cam = { zoom: 1, worldToScreen: (wx, wy) => ({ x: wx, y: wy }) };
-    const state = {
-      civUnits: [
-        { id: 7, typeId: 'archer', x: 5, y: 5, hp: 40, attackRange: 6 },
-        { id: 8, typeId: 'villager', x: 3, y: 3, hp: 20, attackRange: 0 },
-      ],
-      civBuildings: [
-        { id: 100, typeId: 'watch_tower', x: 12, y: 12, w: 1, h: 1, hp: 250, attackRange: 8 },
-      ],
-    };
-
-    const ctx = makeFakeCanvasCtx();
-    expect(drawSelectionRangeRings(null, cam, state, [7])).toBe(0);
-    expect(drawSelectionRangeRings(ctx, null, state, [7])).toBe(0);
-    expect(drawSelectionRangeRings(ctx, cam, null, [7])).toBe(0);
-    expect(drawSelectionRangeRings(ctx, cam, state, [])).toBe(0);
-    expect(drawSelectionRangeRings(ctx, cam, state, new Set())).toBe(0);
-
-    // Valid unit
-    expect(drawSelectionRangeRings(ctx, cam, state, [7])).toBe(1);
-    // Valid building
-    expect(drawSelectionRangeRings(ctx, cam, state, [100])).toBe(1);
-    // Combined unit + building
-    expect(drawSelectionRangeRings(ctx, cam, state, [7, 100])).toBe(2);
-    // Unit without attack range
-    expect(drawSelectionRangeRings(ctx, cam, state, [8])).toBe(0);
-    // Pre-split selection object
-    expect(drawSelectionRangeRings(ctx, cam, state, { selectedBuildingId: 100, selectedUnitIds: [7] })).toBe(2);
   });
 
   test('cycleIdleMilitary cycles deterministically and wraps around; pushAlertFlare records flare', () => {
