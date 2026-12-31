@@ -22,8 +22,9 @@ the first sentence of each. Do not add `.md` files; write a clear header, clear 
 
 ## Rules
 
-- `js/simulation/` and `js/config/` are deterministic and import no UI, renderer or worker code. LAN players compare checksums, so use
-  the game's random numbers and `js/simulation/core/detMath.js`, never `Math.random`, the clock or `Math.sin`. `bun run check` enforces this.
+- `js/simulation/` and `js/config/` import no UI, renderer or worker code. The simulation is deterministic: LAN players compare
+  checksums, so use the game's random numbers and `js/simulation/core/detMath.js`, never `Math.random`, the clock or `Math.sin`. `bun run check` enforces
+  both; the few old exceptions are listed in `tools/checks/boundaries-allow.txt`.
 - UI and renderer read `game.state` and change it only through game commands.
 - `tests/goldens/` holds expected simulation results. A mismatch means the game's behaviour changed: rewrite it only when that was
   intended, with `bun tests/sim-digest.mjs write` and no scenario name (a name drops all other scenarios).

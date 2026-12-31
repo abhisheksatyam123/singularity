@@ -15,7 +15,7 @@
  *  - HTML src/href and inline scripts, CSS url()/@import, Markdown links
  *  - any text naming a moved file (or a wholly moved folder) by its full repo path
  *  - path regexes such as /[\\/]simulation[\\/]civUnits\.js$/, and the module table of
- *    tools/tests/sim-scenarios.mjs: both keep the earlier paths, because sim-digest.mjs loads old trees
+ *    tests/fixtures/sim-scenarios.mjs: both keep the earlier paths, because sim-digest.mjs loads old trees
  * Listed for review, never guessed: bare or partial file names, computed specifiers, import.meta.glob,
  * directory prefixes and globs, directory scans.
  *

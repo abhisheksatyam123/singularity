@@ -1,3 +1,4 @@
+/** Vite config: dev server on 5174 that proxies to server.js, and the production bundle made by tools/build-web.js. */
 import { defineConfig, type Plugin, type ResolvedConfig } from 'vite';
 import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';

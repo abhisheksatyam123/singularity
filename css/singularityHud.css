@@ -1,3 +1,4 @@
+/* Campaign HUD: age themes, bottom dock, phone layout. Loaded by index.html; markup in js/ui/hud/singularityHud.js. */
 .shud-theme-wood  { --bg:#382616; --bg2:#5a3f24; --fg:#f5e6c8; --edge:#9c7542; --accent:#e4b452; --frame-hi:#936b3c; --frame-mid:#614322; --frame-lo:#362210; --rim:#a68454; --stud:#e2c07a; --slot-bg:#332316; --btn-hi:#544232; --btn-lo:#2f241b; }
 .shud-theme-stone { --bg:#383633; --bg2:#57534c; --fg:#f1ebda; --edge:#c9a64a; --accent:#f0cf6a; --frame-hi:#8a8477; --frame-mid:#5b564d; --frame-lo:#34312c; --rim:#b5a170; --stud:#ebd286; --slot-bg:#32302b; --btn-hi:#4d4a44; --btn-lo:#2d2b27; }
 .shud-theme-iron  { --bg:#23272c; --bg2:#3b414a; --fg:#e2e6eb; --edge:#7d8692; --accent:#ced6df; --frame-hi:#6d7682; --frame-mid:#424852; --frame-lo:#24282f; --rim:#89929e; --stud:#d4dce4; --slot-bg:#21252b; --btn-hi:#444a52; --btn-lo:#272b31; }

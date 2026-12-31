@@ -8,6 +8,7 @@
  *
  * Boot: createInitialGame -> createRenderer (WebGPU) -> Minimap -> App -> HUDs -> setupInput -> startLoop.
  * Loop: frame() draws every rAF and refreshes HUD/windows every 250 ms; simulation runs in fixed steps.
+ * Debug handles: window.__game, __app, __renderer (tools/qa/screenshot.js uses them), __ttLog (ui/core/logger.js).
  * Boundary rule (tools/checks/config.js): simulation/ and config/ never import ui/, renderer/, input/, audio/, net/ or workers/.
  */
 import { trace } from './telemetry/bootTrace.js'; // TEMP: Firefox blank-screen diagnosis
@@ -40,12 +41,6 @@ import { attachSimWorkerPool, tickMultiCoreWorkers } from './simulation/core/tic
 import { createWorkerOffload } from './workers/workerOffload.js';
 import { toggleEnvironmentOverlay } from './renderer/overlays/environmentOverlay.js';
 import { toggleBottlenecks } from './renderer/overlays/bottlenecks.js';
-/**
- * Entry point: creates/loads the Game, wires renderer, minimap, UI and the game loop.
- * Globals: `window.__game` (debug handle to the current Game instance), `window.__app` / `window.__renderer`
- *   (debug handles used by tools/qa/screenshot.js) and
- * `window.__ttLog` (file logger handle; see ui/core/logger.js).
- */
 import { HOTKEY_ACTIONS, shortcutTable, effectiveKeys, currentOverrides, onHotkeysChanged, performUndoBuild } from './ui/prefs/hotkeys.js';
 import { initialGame } from './initialGame.js';
 import { Game } from './simulation/core/game.js';

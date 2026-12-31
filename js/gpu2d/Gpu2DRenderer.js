@@ -1,13 +1,14 @@
 /**
  * WebGPU-only 2D-sprite isometric renderer created by js/renderer/core/createRenderer.js (zero Three.js, no Canvas2D world fallback).
  *
- * Frame flow in render():
- *  1. Before beginFrame: sync GroundCache/ObjectChunkCache into _chunkTex (ChunkTextureCache), sync TerrainGpuPass
- *     (terrain + fog-of-war LoS) and NetworkGpuPass (crisp road/rail ribbons), pack buildings into _cityAtlas (CityAtlas) and
- *     vehicles/props into _atlas (2048x2048 SpriteAtlas, 128px cells), and let civWorldLayer.js populate _worldGpu (WorldInstancer).
- *  2. Inside the GPU render pass: TerrainGpuPass -> NetworkGpuPass -> cached chunk textures -> instanced vehicles/cities ->
- *     WorldInstancer shadows, sprites, and x-rays -> endFrame() and flushDestroyed().
- *  3. Foreground transparent 2D overlay (BaseOverlayRenderer with overlayOnly: true) draws labels, ghosts, rings, bars, and aircraft.
+ * Order of work in render():
+ *  1. super.render() draws the transparent 2D overlay (BaseOverlayRenderer with overlayOnly: labels, ghosts, rings, bars). It is
+ *     drawn first but its canvas lies above the GPU canvas.
+ *  2. Before beginFrame: sync the ground and object chunks into _chunkTex, sync TerrainGpuPass (terrain, fog of war) and
+ *     NetworkGpuPass (road and rail ribbons), pack buildings into _cityAtlas and vehicles and props into _atlas, and let
+ *     civWorldLayer.js fill _worldGpu (WorldInstancer).
+ *  3. GPU pass: terrain -> network -> chunk textures -> vehicles and cities -> WorldInstancer shadows, sprites, x-rays;
+ *     then endFrame() and flushDestroyed().
  */
 import { BaseOverlayRenderer } from '../renderer/core/baseOverlayRenderer.js';
 import { drawBridgeVectorTile } from '../renderer/sprites/bridgeVector.js';

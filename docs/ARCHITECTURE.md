@@ -47,11 +47,11 @@ Enforced by `bun run check` (`tools/checks/config.js`):
 
 ## Where the simulation runs (threading)
 
-- **Default (page thread):** `Game.step()` runs on the main thread. Three lazy Web Worker pools spawn zero workers at boot:
+- **Page thread:** the transport game, company multiplayer, and any game when `?simworker=0` is set or workers are missing. Three lazy Web Worker pools spawn zero workers at boot:
   - `simPool` (`js/workers/simPool.js`): offloads env/route/town batches above IPC thresholds when `asyncWorkerHorizon === 0`.
   - `simWorkerPool` (`js/workers/simWorkerPool.js`): opt-in fixed-horizon (`T -> T + K`) economy/spatial/path workers when `asyncWorkerHorizon > 0`. Late replies fall back deterministically to identical sync kernels (`js/workers/simKernels.js`).
   - `saveWorker` (`js/ui/saveWorker.js`): streams JSON + LZ compression off-thread during saves.
-- **Simulation worker (`js/simworker/`):** Battle Lab (`?battle=`) and LAN matches run `Game.step()` in a module worker by default (`?simworker=0` keeps it on the main thread). The page keeps a typed-array mirror and network I/O; company multiplayer still steps on the main thread.
+- **Simulation worker (`js/simworker/`):** Battle Lab (`?battle=`), LAN matches and the campaign run `Game.step()` in a module worker. The campaign moves there when its clock first runs; after two crashes it stays on the page thread. The page keeps a mirror of the state and the network.
 - **Crowd helpers (`js/simworker/crowdPool.js`):** up to 3 (`min(3, cores - 4)`) nested workers share `SharedArrayBuffer` arrays with the sim worker to split separation (from 2,000 units) and nearest-enemy queries (from 400 units). Requires a cross-origin isolated page (COOP/COEP headers); otherwise the sim worker runs those loops alone with identical bits.
 
 ## Determinism rules and why
