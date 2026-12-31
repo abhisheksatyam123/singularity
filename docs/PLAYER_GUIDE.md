@@ -2,7 +2,9 @@
 
 A complete player reference: every tool, window, game system, keyboard shortcut and setting in the game, and what each one does.
 
-Singularity is a city and transport simulation. You build rail, road, tram, water and air networks, carry passengers, mail and freight, and help your towns grow into cities. New games start in the **City sim** play style, which turns on town traffic, happiness-driven growth, civic service upkeep, city taxes, zoning demand, city events and contracts. Pick **Classic transport** in the New game window for a pure transport game, or **Republic** to run a state economy: no rivals, no subsidies, no autonomous town growth, no city taxes, and no zoning, town founding or town authority — you build the housing and industry yourself.
+> **Note:** A new game now starts the **Singularity** civilisation RTS campaign (Stone, Bronze and Iron Age; conquest victory; WebGPU only). This guide documents the **transport and city-sim modes** that remain in the codebase.
+
+Singularity also includes a city and transport simulation. You build rail, road, tram, water and air networks, carry passengers, mail and freight, and help your towns grow into cities. Transport games can use the **City sim** play style, which turns on town traffic, happiness-driven growth, civic service upkeep, city taxes, zoning demand, city events and contracts. Pick **Classic transport** in the New game window for a pure transport game, or **Republic** to run a state economy: no rivals, no subsidies, no autonomous town growth, no city taxes, and no zoning, town founding or town authority — you build the housing and industry yourself.
 
 How to read this guide:
 - UI paths look like **Toolbar > Road+ > Roundabout (3x3)**; default keys look like `V`. Most keys can be rebound (see the keyboard shortcuts table).

@@ -1,9 +1,9 @@
 # Painted Art Drop-In Pipeline
 
-> **Ownership:** this folder is the *shipped* painted-building art only (`manifest.json` + era PNGs under `stone/ bronze/ medieval/`). Unit sheets and sample/test art do **not** belong here — they live under `assets/source/samples/` (not shipped) or `assets/sprites/characters|units/`. See `assets/README.md` and `assets/source/README.md`.
+> **Ownership:** this folder is the *shipped* painted-building art only (`manifest.json` + era PNGs under `stone/`, `bronze/`, `iron/`, `medieval/`, `gunpowder/`, `industrial/`, `modern/`, `ai/`). Unit sheets and sample/test art do **not** belong here — they live under `assets/source/samples/` (not shipped) or `assets/sprites/characters|units/`. See `assets/README.md` and `assets/source/README.md`.
 
-This folder lets painted PNG art replace the procedural Canvas2D art for any
-civilization building type or unit type. The game reads
+This folder supplies painted PNG art for civilization buildings (drawn via
+WebGPU from `manifest.json`). Unit sheets use `assets/sprites/index.json`. The game reads
 `assets/sprites/buildings/manifest.json` once at startup and preloads every image listed
 there. If an entry is missing, malformed, or its image has not finished loading,
 the renderer silently falls back to today's procedural drawing.
@@ -13,19 +13,19 @@ the renderer silently falls back to today's procedural drawing.
 ```json
 {
   "buildings": {
-    "mud_hut": {
-      "src": "assets/sprites/buildings/mud_hut.png",
+    "civic_center": {
+      "src": "assets/sprites/buildings/stone/civic_center.png",
       "anchorX": 0.5,
-      "anchorY": 0.85,
-      "scale": 1.0,
+      "anchorY": 0.766,
+      "scale": 0.394,
       "eras": {
-        "2": "assets/sprites/buildings/mud_hut_bronze.png"
+        "1": "assets/sprites/buildings/bronze/civic_center.png"
       }
     }
   },
   "units": {
     "villager": {
-      "src": "assets/source/samples/villager.png",
+      "src": "<path-to-sheet.png>",
       "anchorX": 0.5,
       "anchorY": 0.95,
       "scale": 1.0,
@@ -59,7 +59,7 @@ the renderer silently falls back to today's procedural drawing.
 
   ```json
   {
-    "src": "assets/source/samples/forager_walk.png",
+    "src": "<path-to-directional-sheet.png>",
     "cellW": 64,
     "cellH": 64,
     "pivotX": 32,
@@ -163,6 +163,4 @@ it, temporarily add to `manifest.json`:
 }
 ```
 
-Reload the game at zoom 2 and check the village. Restore the manifest to empty
-`buildings`/`units` objects when you are done — the sample file is only for
-verification.
+Reload the game at zoom 2 and check the village. Remove the temporary entry from `manifest.json` when you are done — the sample file is only for verification.
