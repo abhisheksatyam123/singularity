@@ -1,7 +1,5 @@
 /**
- * Renderer for player valley & RCT-style curved/elevated/ramped bridges.
- * Supports straight decks, curved 90-degree bridge decks, sloped ramps,
- * overpass decks (overBits), parapets, and support piers down to terrain/water.
+ * Helpers for elevated/ramped bridge deck corners, ground shadows, and ramp abutments.
  */
 import { HALF_W, HALF_H, HEIGHT_STEP } from '../core/iso.js';
 

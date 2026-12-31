@@ -1,4 +1,4 @@
-/** Role silhouette scaling for mapped Stone Age sprite sheets (T4).
+/** Role silhouette scaling for mapped Stone Age sprite sheets.
  * Pure data/math, no DOM. Heights are matched to the approved user reference lineup
  * on the common villager=1.00 baseline, but widths stay close to intrinsic aspect:
  * widthScale = heightScale * build (build within 0.92..1.10) so spears stay honest.

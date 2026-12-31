@@ -1,3 +1,7 @@
+/**
+ * Raster canvas, outline/pinhole cleanup, and 3D-spin stamp helpers for pixel-art machines.
+ * Imported by pixelMachines*.js; reuses scratch flood-fill buffers across frames to avoid allocations.
+ */
 const EMPTY = 46, OUTLINE = 111; // '.', 'o'
 
 // Scratch memory of the flood fill, grown to the biggest canvas once and reused by every frame.

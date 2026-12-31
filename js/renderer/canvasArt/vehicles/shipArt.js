@@ -192,7 +192,6 @@ export function shipScene(modelId, dir, colour, angleRad) {
   const items = [];
   const custom = !!colour && /^#[0-9a-fA-F]{6}$/.test(colour);
   const col = custom ? colour : HULL[modelId] || '#7c2d12';
-  const deck = '#9ca3af';
   if (modelId === 'ship_ferry') {
     hull(items, f, col, '#cbd5e1');
     lbox(items, f, -L * 0.9, L * 0.45, -W * 0.78, W * 0.78, 3, 6, '#f8fafc', '#e5e7eb');

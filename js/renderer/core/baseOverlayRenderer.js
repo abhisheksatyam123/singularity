@@ -48,7 +48,7 @@ import { SMOKE, industryStyle, industryPiece } from '../sprites/buildings.js';
 import { P } from '../sprites/shapes.js';
 import { setSpriteLod } from '../sprites/canvas.js';
 import { Heights } from '../terrain/heights.js';
-import { setPoseMap, poseConsist } from '../net/pose.js';
+import { poseConsist } from '../net/pose.js';
 import { SEGMENT_SPACING } from '../../simulation/core/constants.js';
 import { articParts } from '../../simulation/transport/vehicles/articulated.js';
 import { signalPostSide, signalPostSideSign } from '../transport/signals.js';
@@ -616,7 +616,6 @@ export class BaseOverlayRenderer {
     const animFrame = reduceMotion ? 0 : this.frame;
     this.animFrame = animFrame;
     const map = state.map;
-    setPoseMap(map);
     setHidePeopleSprites(shouldHidePeopleSprites(state) || Boolean(state?.settings?.civRtsMode));
     roadSideSign.value = getSetting(state, 'roadSide') === 'left' ? -1 : 1;
     signalPostSideSign.value = signalPostSide(getSetting(state, 'trainSignalSide'), getSetting(state, 'roadSide'));

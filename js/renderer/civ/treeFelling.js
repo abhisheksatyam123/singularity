@@ -1,3 +1,7 @@
+/**
+ * Deterministic trunk shake, falling angle, and stump/log state for felled tree groves.
+ * Driven by simulation ticks (FALL_TICKS), never a camera clock, so pause/save/pan keep the pose.
+ */
 import { FALL_TICKS } from '../../simulation/civ/economy/civTrees.js';
 import { drawCutWood, groveLook, shoreOffset, treeInstances } from './civTreeArt.js';
 import { drawPixelSprite, pixelTreeFrames } from './pixelSprites.js';

@@ -1,8 +1,9 @@
-// Stone Age people as native pixel art. HOWTO.md explains the whole folder.
-//
-// personRows('<kind>:<clip><frame>:<dir>') returns rows of palette characters, for
-// example personRows('villager:walk3:SW'). Hauling takes an optional load:
-// 'villager:haul3:SW:wood', then '@<outfit>' and '#<light>' (lights.js). Unknown keys return null.
+/**
+ * Registry and row builder for pixel-art humanoid characters in js/renderer/civ/people/.
+ * personRows('<kind>:<clip><frame>:<dir>') returns rows of palette characters (optional ':load', '@outfit', '#light');
+ * unknown keys return null. Add a character module here (keep list order) plus its outfit/weapon entries in equipment.js.
+ * Note: motion.js is a finished experiment kept on purpose and imported only by tests/motion.test.js.
+ */
 import { dressed } from './equipment.js';
 import { LOAD_NAMES } from './views.js';
 import { GROUND } from './geometry.js';
@@ -50,8 +51,6 @@ export function personAnchor(kind) {
   const character = CHARACTERS.get(kind);
   return character ? { x: character.size.originX, y: character.size.originY + GROUND + 1 } : null;
 }
-// The anchor of the usual 80x64 canvas. Prefer personAnchor(kind).
-export const PEOPLE_ANCHOR = personAnchor('villager');
 
 // Splits a key into its parts, or returns null when any of them is unknown.
 export function parseKey(key) {

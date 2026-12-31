@@ -1,10 +1,3 @@
-import {
-  buildLosTextureBytes,
-  buildSharedLosMask,
-  clearLosDirtyRegions,
-  getAlliedFactionIds,
-  getLosDirtyRects,
-} from '../simulation/civ/world/civLos.js';
 /**
  * Native WebGPU procedural isometric terrain (`TerrainGpuPass`).
  *
@@ -23,6 +16,13 @@ import {
  * Roads / rail / stations / bridges stay in GroundCache but in transparent "overlay" mode (no ground base, see
  * Gpu2DRenderer NativeTerrainGroundCache): they composite over this pass.
  */
+import {
+  buildLosTextureBytes,
+  buildSharedLosMask,
+  clearLosDirtyRegions,
+  getAlliedFactionIds,
+  getLosDirtyRects,
+} from '../simulation/civ/world/civLos.js';
 
 import { loadTerrainTextureArray, TERRAIN_LAYERS } from './terrainTextures.js';
 

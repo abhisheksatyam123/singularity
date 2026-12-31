@@ -1,5 +1,5 @@
 /**
- * Road Builder drag ghost (T7, P1 render): while the player drags a road, draw the route as a translucent
+ * Road Builder drag ghost: while the player drags a road, draw the route as a translucent
  * copy of the real road art (svg/roadArt.js junction sprites) in the selected road type's width and markings,
  * instead of plain tile diamonds. Red wash when the route is invalid; white chevrons on one-way types.
  *

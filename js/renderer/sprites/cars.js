@@ -1,8 +1,5 @@
 /**
- * Traffic car sprites: 3-D isometric cars with body types chosen by a hash of car id.
- * Types (20): hatch, sedan, lada, suv, taxi, van, truck, minibus, police, ambulance,
- * coupe, pickup, electric_ev, microcar, limo, suv_luxury, fire_truck, box_truck,
- * tanker_truck, city_shuttle.
+ * Body colour palette for town traffic cars (consumed by canvasArt/vehicles/vehicleArt.js).
  */
 
 /** Realistic body palette; index 16 = taxi yellow. */

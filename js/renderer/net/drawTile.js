@@ -5,18 +5,11 @@
  * neighbour redraws the same span there, so the neighbour's ground never hides a ribbon.
  * Ported from OpenLoco (MIT) track/road layering; geometry is our own (see r6-contract.md).
  */
-import { HALF_W, HALF_H, HEIGHT_STEP } from '../core/iso.js';
 import { getNet } from './index.js';
 import { netActive } from './state.js';
-import { drawRoadSpan } from './drawRoad.js';
-import { roadSurfaceOf } from './roadStyle.js';
-import { drawRailSpan } from './drawRail.js';
 import { packActive } from '../pack/state.js';
 import { netTileSprite, netTexReady } from './texTile.js';
 import { drawSloped } from '../terrain/slope.js';
-
-/** Reusable screen-point buffer. */
-let buf = new Float32Array(256);
 
 /**
  * True when the net draws this tile's road (or rail) surface, so the old per-tile sprite must
@@ -60,49 +53,7 @@ export function drawNetTile(ctx, map, x, y, sx, sy, heights) {
     const gList = railNet.byTile[i];
     if (gList && gList.every((sp) => (railNet.edges[sp.e].trk | 0) >= 2)) return;
   }
-  { // straight road/rail texture (OpenGFX, or procedural) bent along the smooth centreline
-    const s = netTileSprite(map, x, y, packActive() && netTexReady());
-    if (s) drawSloped(ctx, s, sx, sy, heights.tileCorners(x, y));
-    return;
-  }
-  // clip to this tile's (sloped) diamond: later tiles' ground would otherwise cut unclipped ribbons
-  const c = heights.tileCorners(x, y);
-  ctx.save();
-  ctx.beginPath();
-  ctx.moveTo(sx, sy - HALF_H - c[0] * HEIGHT_STEP);
-  ctx.lineTo(sx + HALF_W, sy - c[1] * HEIGHT_STEP);
-  ctx.lineTo(sx, sy + HALF_H - c[2] * HEIGHT_STEP);
-  ctx.lineTo(sx - HALF_W, sy - c[3] * HEIGHT_STEP);
-  ctx.closePath();
-  ctx.clip();
-  const t = map.tiles[i];
-  for (const kind of ['road', 'rail']) {
-    const net = getNet(map, kind);
-    const list = net.byTile[i];
-    if (!list) continue;
-    const bits = kind === 'rail' ? (t.tunnel ? 0 : t.rail | 0) : (t.road | 0);
-    if (bits && !net.covered[i]) continue; // node tile keeps its own sprite
-    for (const sp of list) {
-      const e = net.edges[sp.e];
-      const np = e.pts.length >> 1;
-      const i0 = Math.max(0, sp.i0 - 1), i1 = Math.min(np - 1, sp.i1 + 1);
-      const n = i1 - i0 + 1;
-      if (buf.length < 2 * n) buf = new Float32Array(2 * n * 2);
-      const P = e.pts;
-      for (let k = 0; k < n; k++) {
-        const px = P[2 * (i0 + k)], py = P[2 * (i0 + k) + 1];
-        const h = heights.surfaceH(px, py);
-        buf[2 * k] = (px - py) * HALF_W;
-        buf[2 * k + 1] = (px + py) * HALF_H - h * HEIGHT_STEP;
-      }
-  if (kind === 'road') {
-        const tile = map.tiles[i];
-        const paved = (tile.avenue | 0) > 0 || tile.owner === 'town';
-        drawRoadSpan(ctx, e, i0, buf, n, paved, e.cls | 0, ogfx, tile.highway === 1, roadSurfaceOf(tile));
-      } else {
-        drawRailSpan(ctx, e, i0, buf, n, ogfx);
-      }
-    }
-  }
-  ctx.restore();
+  // straight road/rail texture (OpenGFX, or procedural) bent along the smooth centreline
+  const s = netTileSprite(map, x, y, packActive() && netTexReady());
+  if (s) drawSloped(ctx, s, sx, sy, heights.tileCorners(x, y));
 }

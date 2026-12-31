@@ -1,7 +1,15 @@
 /**
- * Civ+RTS world layer. World sprites (terrain ornaments, trees, deposits, buildings, units, effects) are submitted
- * to the WebGPU WorldInstancer; there is no Canvas2D fallback for any of them. The transparent 2D overlay above the
- * GPU canvas carries only labels, selection rings, bars, projectiles, floating events and the marquee.
+ * Civ+RTS world layer: submits all world sprites to WebGPU WorldInstancer (no Canvas2D world fallback) and draws
+ * labels, selection rings, bars, projectiles, floating events, and the marquee on the transparent 2D overlay.
+ *
+ * One frame in drawCivRtsWorld():
+ *  1. Resolve viewport & visible tileBounds; cull offscreen deposits, groves, buildings, units, flora, and events.
+ *  2. Push support auras, village ground, flora, and tree groves (wind sway via treeWind.js / felling via treeFelling.js).
+ *  3. Smooth unit positions/facing (civMotion.js), compute LOD step (civSpriteCache.js civUnitLodStep), pick clip/pose
+ *     (civUnitSprites.js unitPoseFor), and submit unit/building/deposit sprites into WorldInstancer in depth order.
+ *  4. Record building occluders and push unit x-rays; draw projectiles (civSprites.js), commuters, and event cues on ctx.
+ * Add a new unit look in civ/people/ (or pixelMachines*.js / pixelMounted*.js), buildings in civBuildingModels.js or
+ * pixelBuildingStates.js, and animals in pixelFauna.js / pixelCats.js / pixelHoofed.js / pixelNewAnimals.js.
  */
 
 import {
@@ -202,7 +210,6 @@ function gpuAddSupportAuras(gi, state, camera, heights, zoom, tileBounds, viewW,
     chieftain: auraSpriteSlot(gi, 'chieftain', GENERAL_AURA_RADIUS, '#facc15'),
   };
   if (!slots.shaman || !slots.chieftain) return false;
-  let pushed = 0;
   for (let i = 0; i < state.civUnits.length; i++) {
     const u = state.civUnits[i];
     let r = 0, slot = null;
@@ -219,7 +226,7 @@ function gpuAddSupportAuras(gi, state, camera, heights, zoom, tileBounds, viewW,
     if (!Number.isFinite(sp.x) || !Number.isFinite(sp.y)) continue;
     if (sp.x + sw * 0.5 < 0 || sp.x - sw * 0.5 > viewW || sp.y + sh * 0.5 < 0 || sp.y - sh * 0.5 > viewH) continue;
     // Exact 1.25 world units per texel; hard alpha 0/255 dashed ring, no shadow.
-    if (gi.push(slot, sp.x, sp.y, sw, sh, 0.5, 0.5, { shadow: false })) pushed++;
+    gi.push(slot, sp.x, sp.y, sw, sh, 0.5, 0.5, { shadow: false });
   }
   return true;
 }

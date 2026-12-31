@@ -1,5 +1,5 @@
 /**
- * Wave 20 Track C2 — Factory Conduits Renderer Layer (elevated steel truss conveyors & flanged fluid pipelines).
+ * Factory conduits renderer: elevated steel truss conveyors and flanged fluid pipelines.
  * Render-only layer: never mutates simulation state, zero imports from js/ui/.
  */
 import { tileToScreen } from '../core/iso.js';

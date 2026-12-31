@@ -297,7 +297,7 @@ export class Minimap {
     }
     // link graph overlay (hotkey ,): one line per link between station tiles, usage colours
     if (this.renderer.showLinks) {
-      const state = this.renderer.game.state, m = state.map;
+      const state = this.renderer.game.state;
       const pos = new Map();
       for (const st of state.stations || []) pos.set(st.id, st);
       ctx.lineCap = 'round';

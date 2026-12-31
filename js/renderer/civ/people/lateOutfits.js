@@ -105,12 +105,6 @@ export const LATE_CHEST = {
     .uTTTTTTTt.`)),
 };
 
-export const LATE_WAIST = {
-  scholar_4: art(`qQTTTTTQq\nqQTyyYTQq\nqQTTTTTQq\nyyTTTTTyy`),
-  scholar_5: art(`QQTTTTTQQ\nQQTyyYTQQ\nQQTTTTTQQ\nzzTTTTTzz`),
-  scholar_6: art(`VVvTTTVvV\nVVvTTTVvV\nVVvTTTVvV\nuTTTTTTTT`),
-  scholar_7: art(`MMvTTTVMM\nVVvTTTVVV\nuTTVVVTTu\nMMTTTTTMM`),
-};
 
 // ---------------------------------------------------------------- Hats & Helmets (Eras 4-7)
 // Large, readable silhouettes that sit over the top of any head art.

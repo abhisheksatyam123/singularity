@@ -1,20 +1,6 @@
 /**
- * Atmosphere Overlay Renderer (render-only; never mutates simulation state).
- * Renders world-space night window lights & vehicle headlights, screen-space dawn/dusk/night
- * ambient tinting, and deterministic animated weather particles (rain, snow, fog, winter blizzard).
- * No imports from js/ui/.
- */
-
-
-/**
- * Render the atmosphere overlay: world-space night building lights & car headlights,
- * screen-space ambient lighting tint, and dynamic weather particles.
- *
- * @param {CanvasRenderingContext2D} ctx
- * @param {any} game Game instance or state object
- * @param {any} heights Heights helper (optional)
- * @param {{x0:number,x1:number,y0:number,y1:number}|null} range Visible tile range
- * @param {{width?:number,height?:number,dpr?:number,dayNight?:boolean,weather?:boolean}|null} [viewport=null]
+ * Toggle helpers for the day/night and weather overlay flags on a renderer instance.
+ * Imported by js/ui/hud/cityHud.js and js/ui/windows/city/constructionManager.js.
  */
 
 /**

@@ -39,9 +39,6 @@ export const CAT_KINDS = Object.freeze(['lion', 'lioness', 'cub', 'tiger', 'tigr
 
 const ADULT = { idle: 4, walk: 8, run: 8, stalk: 6, attack: 6, eat: 4, sit: 2, sleep: 2, pet: 2, death: 4 };
 const CUB = { idle: 4, walk: 8, run: 8, play: 6, eat: 4, sit: 2, sleep: 2, pet: 2, death: 4 };
-const names = (clips) => Object.entries(clips).flatMap(([clip, n]) => Array.from({ length: n }, (_, i) => clip + i));
-/** Every canonical pose of any cat; catRows() returns null where a kind lacks the clip. */
-export const CAT_POSES = Object.freeze([...new Set([...names(ADULT), ...names(CUB), 'dead'])]);
 
 /* ---- faces: hand-drawn, facing right, same skull position in every one ---- */
 const LIONESS_FACES = {

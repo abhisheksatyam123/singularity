@@ -1,11 +1,11 @@
 /**
- * W4a — Pure WebGPU unified instanced world renderer.
+ * Unified WebGPU instanced world sprite renderer: ShelfAtlas, WORLD_SPRITE_WGSL shader, and WorldInstancer passes.
  *
- *  - ShelfAtlas: multi-page 2048x2048 shelf packer (2px padding), one texture-array layer per page. Any drawable (HTMLImageElement PNG/WebP, ImageBitmap,
- *    OffscreenCanvas, HTMLCanvasElement baked from SVG/procedural art) is uploaded ONCE per key and then costs nothing.
- *  - WORLD_SPRITE_WGSL: one instanced pipeline (64-byte instances) with two modes: upright sprite, and a REAL sheared
- *    silhouette cast shadow (the sprite's own alpha, sheared along the sun and squashed onto the ground plane).
- *  - WorldInstancer: per-frame collection (depth order preserved) -> one draw per nonempty pass.
+ *  - ShelfAtlas: multi-page 2048x2048 texture-array packer (2px padding, up to 6 pages capped by maxTextureArrayLayers).
+ *    Each drawable or SpritePainter art-code upload keeps its slot until evicted; pages touched this frame are pinned.
+ *  - WORLD_SPRITE_WGSL: 64-byte (16 float) instances in shadow, upright sprite, and x-ray buffers (renderShadows /
+ *    renderSprites / renderXray). Alpha markers 254/253/252 (teamMark) swap up to MAX_TEAMS=64 faction ramps in the shader.
+ *  - Ground passes (TerrainGpuPass in terrainGpu.js, NetworkGpuPass in networkGpu.js) draw before these sprite passes.
  */
 
 import { isPixelArtEnabled } from './pixelArt.js';

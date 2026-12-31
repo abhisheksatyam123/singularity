@@ -1,8 +1,10 @@
 /**
- * Shared arbitrary-angle 3D isometric projection, back-face culling, and normal
- * shading for pure-code Path2D moving bodies (trains, buses, trams, cars, trucks,
- * ships, aircraft). Enables smooth 16-heading (22.5-degree) rotation along curved
- * roads, roundabouts, curved rails, diagonal tracks, and flight/water paths.
+ * Shared arbitrary-angle 3D isometric projection, back-face culling, and normal shading for pure-code Path2D sprites.
+ *
+ * Folder layout (all synchronous, deterministic, zero-raster procedural canvas art baked into atlas sprites):
+ *  - vehicles/: 16-heading moving bodies (vehicleArt.js, aircraftArt.js, shipArt.js)
+ *  - infrastructure/: ground, road, rail, and station/depot tiles (groundArt.js, roadArt.js, railArt.js, stationArt.js)
+ *  - buildings/: town, industry, residential, civic, utility, culture, and tech art (buildingArt.js and sibling modules)
  *
  * Coordinate convention (matches js/renderer/net/pose.js & js/renderer/core/iso.js):
  *  - Tile-space heading angle `ang` (radians):

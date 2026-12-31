@@ -246,7 +246,6 @@ export function drawVillagePlazas(ctx, state, projectTileRaw, zoom, bounds = nul
     // yard on a stepped site rode up to ~12px above the model and poked out behind it).
     const projectTile = (x, y) => projectTileRaw(x, y, c);
     const st = PLAZA_STYLE[era];
-    const hub = HUB_TYPES.has(b.typeId);
     const w = Number.isFinite(b.w) && b.w > 0 ? b.w : 1;
     const h = Number.isFinite(b.h) && b.h > 0 ? b.h : 1;
     const m = plazaMargin(b.typeId, w, h);

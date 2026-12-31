@@ -897,7 +897,7 @@ function buildRecyclingPlant(items) {
  * ============================================================================================== */
 
 function buildFireStation(items) {
-  const { u0, u1, v0, v1 } = groundPlot(items, 2, 2, PAL.paving, PAL.pavingDark);
+  const { u0, u1, v1 } = groundPlot(items, 2, 2, PAL.paving, PAL.pavingDark);
   face(items, [u0 + 0.06, -0.10, 0.2, u1 - 0.06, -0.10, 0.2, u1 - 0.06, v1 - 0.06, 0.2, u0 + 0.06, v1 - 0.06, 0.2], PAL.concreteLight, PAL.concreteDark, 0.65);
   line(items, [u0 + 0.10, v1 - 0.08, 0.3], [u1 - 0.10, v1 - 0.08, 0.3], PAL.fireRed, 1.4);
   contactShadow(items, -1.30, -1.16, 0.36, -0.02, 0.24, 0.045);

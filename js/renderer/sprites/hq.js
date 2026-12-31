@@ -1,5 +1,5 @@
 /**
- * Company headquarters sprite (T31): a 2x2 office block in the company colours that grows one storey per level
+ * Company headquarters sprite: a 2x2 office block in company colours that grows one storey per level
  * (levels 0..4). Procedural, same box/poly helpers as the depot sprites; cached per level.
  */
 import { makeSprite } from './canvas.js';

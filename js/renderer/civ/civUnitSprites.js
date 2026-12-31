@@ -466,7 +466,6 @@ export function unitPoseFor(unit, tick = 0, now = nowMs(), eraIndex = null, kind
   // Hit flinch/chief/shaman gestures, death timing and close-up (lodStep<=1) are unchanged.
   const lodStep = Number(poseOpts?.lodStep) || 1;
   const lodQuantized = lodStep > 1 && basePose !== 'death' && u.typeId !== 'chieftain' && u.typeId !== 'shaman';
-  const effTick = lodQuantized && Number.isFinite(Number(tick)) ? Math.floor(Number(tick) / lodStep) * lodStep : tick;
   const baseCarry = kind === 'villager' ? workerResource(u, basePose) : null;
   const chief = u.typeId === 'chieftain' ? chieftainGesture(u, tick, basePose, eraIndex, kind) : null;
   const striking = chief?.pose === 'attack' || chief?.pose === 'ground_slam';
@@ -561,7 +560,6 @@ export function unitPoseFor(unit, tick = 0, now = nowMs(), eraIndex = null, kind
  */
 export function getUnitSprite(kind, srcDir8, pose, frame, teamColor, carryType = null, eraIndex = 0, sub = 0, variant = undefined, typeId = null, realEraIndex = null, zoom = null, phase = null) {
   const k = VALID_KINDS.has(kind) ? kind : (unitSpriteKindForTypeId(kind) || 'villager');
-  const era = normalizeUnitSpriteEra(eraIndex);
   const dirKey = DIR5[srcDir8] ? Number(srcDir8) : 3;
   const p = normalizeUnitPose(k, pose);
   const frames = framesForUnitPose(p);
@@ -569,7 +567,7 @@ export function getUnitSprite(kind, srcDir8, pose, frame, teamColor, carryType =
   const carry = carryType || p === 'haul' ? normalizeUnitCarry(carryType) : (p === 'forage' ? 'food' : '');
   const colorKey = typeof teamColor === 'string' && teamColor ? teamColor.toLowerCase() : '#3b82f6';
   // Baked sprite atlas body: used when loaded and supported; missing sprite draws nothing (never a vector figure).
-  // realEraIndex = the unit's real era (CIV_ERAS index 0..7) for era-specific index entries; `era` above stays the vector bucket.
+  // realEraIndex = the unit's real era (CIV_ERAS index 0..7) for era-specific index entries.
   if (spriteResolve({ kind: k, typeId, variant, eraIndex: realEraIndex, pose: p, carry })) {
     if (!spriteStats.ready) {
       preloadSpriteUnits();
@@ -1414,10 +1412,4 @@ export function isUnitRosterSpriteReady(state) {
   }
   return true;
 }
-
-/* -------------------------------------------------------------------------- */
-/* Per-unit draw & debug era telemetry                                        */
-/* -------------------------------------------------------------------------- */
-
-const unitKindEraDrawCounts = Object.create(null);
 
