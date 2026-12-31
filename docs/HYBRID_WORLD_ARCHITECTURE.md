@@ -1,6 +1,6 @@
 # Hybrid World Architecture
 
-Singularity + Civ RTS runs on a **3-Layer Hybrid World Architecture** that separates discrete landscape storage from continuous transport networks and continuous unit motion. Across **Waves 1–24**, all three layers have been implemented and unified with live Age of Empires / Rise of Nations mechanics, WebGPU rendering, and a **500 vs 500 Mass War** scenario. Unit movement, AI and combat (`tickCivRts`) run on the main thread; only Battle Lab battles (unless opened with `?simworker=0`) step in a worker (see SPEC_THREADING_ARCHITECTURE.md). GPU rendering does not speed them up.
+Singularity + Civ RTS runs on a **3-Layer Hybrid World Architecture** that separates discrete landscape storage from continuous transport networks and continuous unit motion. New matches cap progression at **Iron & Classical Age** (`LAST_PLAYABLE_ERA = 2` in `js/config/progression/eraTable.js`, conquest-only victory); older saves, Battle Lab and mass war can span all 8 defined eras. Unit movement, AI and combat (`tickCivRts`) run on the main thread; only Battle Lab battles (unless opened with `?simworker=0`) step in a worker (see SPEC_THREADING_ARCHITECTURE.md). GPU rendering does not speed them up.
 
 | Layer | Spatial Representation | Responsibility | Primary Modules |
 | :--- | :--- | :--- | :--- |
@@ -16,8 +16,8 @@ The integer tile grid (`state.map.tiles`) is strictly limited to slowly changing
 
 - **Terrain & Elevation**: Land, water, heightmap slopes, and biome classification (`tile.terrain`, `tile.height`).
 - **Resource Deposits**: Forests, stone quarries, gold/iron veins, and oil fields anchored to tile coordinates (`civGathering.js`).
-- **Territory Ownership & Borders**: `state.civTerritory` stores a flat `Array<number>` of length `map.width * map.height` (`0` = unowned, otherwise owning `factionId`) computed by `civTerritory.js` from completed buildings (`31` total buildings including `6` World Wonders, `2` classic fortifications — `watchtower`, `castle` — plus `air_defense_turret` and `missile_silo`) and era `borderBonus`, producing crisp Rise-of-Nations border edge segments (`getTerritoryBorderSegments`) and driving hostile border attrition.
-- **Skirmish Presets (`civSkirmishPresets.js`)**: Four authored multi-faction layouts (`continental_divide`, `archipelago_straits`, `highland_crossroads`, `mass_war_arena`) bootstrap balanced starting terrain, territory, and supply routes.
+- **Territory Ownership & Borders**: `state.civTerritory` stores a flat `Array<number>` of length `map.width * map.height` (`0` = unowned, otherwise owning `factionId`) computed by `civTerritory.js` from completed buildings (`53` defined buildings including `6` World Wonders, fortifications, `air_defense_turret` and `missile_silo`) and era `borderBonus`, producing crisp Rise-of-Nations border edge segments (`getTerritoryBorderSegments`) and driving hostile border attrition.
+- **Skirmish Presets (`civSkirmishPresets.js`)**: Six authored multi-faction layouts (`continental_divide`, `archipelago_straits`, `highland_crossroads`, `mass_war_arena`, `two_v_two_alliance`, `four_kingdoms_ffa`) bootstrap balanced starting terrain, territory, and supply routes.
 
 Keeping Layer 1 strictly for landscape and territory prevents grid quantization artifacts from leaking into vehicle curves or RTS unit movement.
 
@@ -38,7 +38,7 @@ Classic tile-based transit games suffer from 4-bit / 8-way cardinal bitmask rest
 
 ## Layer 3: Continuous Float Unit Space, 48/Tick A* Budget & Unit Rendering
 
-All **57 trainable Civ-RTS units** (villagers, infantry, chariots, battle tanks, naval transports, submarines, aircraft, and drones) live in continuous floating-point world coordinates `(u.x, u.y)` rather than snapping to tile centers:
+All **61 defined Civ-RTS units** (villagers, infantry, chariots, battle tanks, naval transports, submarines, aircraft, and drones) live in continuous floating-point world coordinates `(u.x, u.y)` rather than snapping to tile centers:
 
 - **Budgeted Macro Pathfinding (`civPathfinder.js`)**: Bounded 8-way A* over Layer 1 terrain (`'land'`, `'naval'`, `'air'`) enforces a strict **`MAX_ASTAR_PATHS_PER_TICK = 48`** per-tick pathfinding budget paired with an LRU path cache, keeping frame times smooth even during **500 vs 500 Mass War** engagements.
 - **String-Pulling Path Smoothing (`civSteering.js`)**: `smoothUnitPath` applies greedy line-of-sight pruning (`hasLineOfSight`, sampling at 0.45-tile intervals against terrain and completed building footprints) to strip grid zigzag corners so units march in clean straight lines at any angle.
@@ -52,11 +52,11 @@ All **57 trainable Civ-RTS units** (villagers, infantry, chariots, battle tanks,
 
 | System | Implemented Capabilities | Primary Modules |
 | :--- | :--- | :--- |
-| **Content & Progression** | 8 Eras, **74 technologies**, **57 trainable units**, **31 buildings** (6 World Wonders + 2 fortifications + AA/Missile Silo), **61 unit model IDs**, **5-slot gear system** (62 catalog entries / 61 equippable), **30 procedural Web Audio SFX** (`MAX_CIV_VOICES = 24`) | `civRtsEras.js`, `civUnits.js`, `civUnitInventory.js`, `civSprites.js`, `civSfx.js` |
+| **Content & Progression** | 8 defined Eras (new matches cap at Iron & Classical, index `2`), **111 technologies**, **61 unit types**, **53 buildings** (incl. 6 World Wonders), **5-slot gear system** (62 catalog entries), recorded SFX manifest (`assets/audio/sfx/manifest.json`) + procedural Web Audio (`MAX_CIV_VOICES = 24`) | `civRtsEras.js`, `civUnits.js`, `civUnitInventory.js`, `civSprites.js`, `civSfx.js` |
 | **Tactical Combat & Auras** | Hard/soft unit counters, General (+damage/armor), Monk (heal/conversion), and Supply Wagon (attrition immunity + reload) auras, hostile border attrition, City Capture assimilation | `civCombat.js`, `civSupply.js`, `civTerritory.js` |
 | **Strategic & Covert Ops** | Diplomacy & Tribute (War, Peace, Alliance, Trade Pact, resource gifts), Spy infiltration/sabotage/bribe ops, Wonder Victory countdowns, Objectives & Victory Summary | `civDiplomacy.js`, `civWonders.js`, `civVictory.js` |
 | **Naval, Air & Missile Warfare** | Naval Transports (embark/disembark land squads), Submarine stealth & detection, Carrier sorties, Fighter/Bomber raids, AA interception, ICBM/Tactical Missile strikes | `civNaval.js`, `civAirMissile.js` |
-| **Economy, AI & Mass War** | Active Trade Carts, multi-phase Rival AI, **4 Skirmish Presets**, **500 vs 500 Mass War** scenario & live war analytics, Tactical Minimap with territory/battle overlays | `civRivalAi.js`, `civSkirmishPresets.js`, `civWarScenario.js`, `civWarStats.js`, `minimap.js` |
+| **Economy, AI & Mass War** | Active Trade Carts, multi-phase Rival AI, **6 Skirmish Presets**, **500 vs 500 Mass War** scenario & live war analytics, Tactical Minimap with territory/battle overlays | `civRivalAi.js`, `civSkirmishPresets.js`, `civWarScenario.js`, `civWarStats.js`, `minimap.js` |
 
 ---
 

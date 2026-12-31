@@ -178,7 +178,7 @@ bun run deploy check URL...    # does each URL serve the live release's build.js
 - Open tabs: hashed `vite-assets/` of the kept releases are hard-linked into each new release (and into the
   target of a rollback), so a tab can still lazy-load its own chunks. Unhashed `assets/` are replaced, so
   reload tabs after a change to art (a browser may reuse an image for up to a minute).
-- `assets/sprites/review` (a hand-published review gallery) is carried over from the live release.
+- The optional `assets/sprites/review` directory (a hand-published review gallery outside git) is carried over from the live release if present.
 - A server restart is only needed when `serve.js` itself changed (`systemctl --user restart singularity-web`).
 - Ctrl-C or `systemctl stop` (SIGINT, SIGTERM) removes the lock and the staging folder. If that happens during
   the check, the new release stays live and `unchecked`; `deploy rollback` goes back.
@@ -187,7 +187,7 @@ bun run deploy check URL...    # does each URL serve the live release's build.js
 
 ### The server
 
-`tools/deploy/serve.js` (formerly `tools/serve-dist.js`, still behind `bun run serve:dist`):
+`tools/deploy/serve.js` (behind `bun run serve:dist`):
 `--root --http PORT[,PORT] --https PORT[,PORT] --cert-dir --host --telemetry on|write-only|off --signaling on|off`.
 Hashed bundles are immutable; unhashed images are cached for a minute; everything else revalidates (ETag);
 text is gzipped; extensionless paths return the app. The service uses `--telemetry off`: `POST /telemetry` gets 405, as on the earlier LAN servers
@@ -249,53 +249,27 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj /CN=192.168.1.14 \
 chmod 600 key.pem
 ```
 
-### Migration runbook: 8088, 8449, 8450 from `tasks/` to the service (once)
+### Live services & publishing releases
 
-Run from `/home/abhi/projects/singulariy`, on a `main` that contains `tools/deploy/`. Steps 1-4 do not touch the
-running servers. After migration all three ports serve the same release (today 8450 has a newer build than
-8088/8449).
+Two `systemd --user` units run out of `~/.local/share/singularity/` (templates in `tools/deploy/systemd/`):
 
-1. Certificates:
-   ```sh
-   H=~/.local/share/singularity; mkdir -p $H/certs && chmod 700 $H/certs
-   cp tasks/2026-12-17-unify/artifacts/lan-cert/{cert,key}.pem $H/certs/ && chmod 600 $H/certs/key.pem
-   ```
-2. Seed with exactly what is live, then publish what should be live afterwards:
-   ```sh
-   bun run deploy --from tasks/2026-12-17-unify/artifacts/w13-site --no-check
-   bun run deploy --no-check       # fresh build of main; or --from tasks/2026-12-22-phone-https/artifacts/https-site
-   ```
-   The seed keeps the review gallery and the chunks that open tabs use; `bun run deploy rollback` returns to it.
-3. Rehearse on spare ports (Ctrl-C when done), and open `https://192.168.1.14:5402/` on a device:
-   ```sh
-   ~/.bun/bin/bun $H/bin/serve.js --root $H/current --http 5401 --https 5402 --telemetry off
-   ```
-4. Install the unit without starting it: the first three commands under "Install the service" except `enable`
-   (`mkdir`, `cp`, `daemon-reload`).
-5. Cut over. Find the old processes (19946 and 142884 when this was written) and check them before killing:
-   ```sh
-   ss -ltnp | grep -E ':(8088|8449|8450)\b'
-   ps -o pid,cmd -p 19946,142884                 # must be serve-lan.mjs and serve-https-8450.mjs
-   kill 19946 142884 && systemctl --user enable --now singularity-web
-   ```
-   **Expected downtime: a few seconds** (from `kill` to the service listening; an estimate, not measured on
-   these ports). A page being loaded at that moment needs a reload; a running game continues in the browser.
-6. Verify:
-   ```sh
-   systemctl --user status singularity-web --no-pager
-   bun run deploy check http://127.0.0.1:8088 https://localhost:8449 https://localhost:8450
-   ```
-   and load `https://192.168.1.14:8449/` and `:8450/` on a device. Keep `tasks/` as it is until satisfied.
+| Unit | Ports | Root / binary | Notes |
+| --- | --- | --- | --- |
+| `singularity-web.service` | HTTP `8088`, HTTPS `8449,8450` | `bin/serve.js` serving `current -> releases/<time>-<commit>/` | `--telemetry off`, certs in `certs/{cert,key}.pem`. |
+| `singularity-duel.service` | HTTPS + WebSocket `8451` | `duel/duelServer.mjs` serving `duel/dist/` | Reads `duel/lan.env`; separate from regular web deploys. |
 
-**Undo the migration** (also a few seconds of downtime), back to the servers in `tasks/`:
+Publish a new web release (builds `dist/`, validates it, switches `current` atomically, and checks HTTP 8088):
+
 ```sh
-systemctl --user disable --now singularity-web
-cd /home/abhi/projects/singulariy
-setsid nohup ~/.bun/bin/bun tasks/2026-12-17-unify/artifacts/serve-lan.mjs \
-  --root tasks/2026-12-17-unify/artifacts/w13-site --http 8088 --https 8449 >/tmp/serve-lan.log 2>&1 &
-setsid nohup ~/.bun/bin/bun tasks/2026-12-22-phone-https/artifacts/serve-https-8450.mjs >/tmp/serve-8450.log 2>&1 &
+bun run deploy                    # build, verify, publish, check
+bun run deploy -- --from DIR      # publish a prebuilt directory instead of building
+bun run deploy list               # list kept releases (SINGULARITY_KEEP, default 5)
+bun run deploy rollback [RELEASE] # switch current back to the previous (or named) release
+bun run deploy check http://127.0.0.1:8088 https://localhost:8449 https://localhost:8450
 ```
-A bad release after migration needs no undo: `bun run deploy rollback`.
+
+Open tabs keep their lazy chunks because hashed `vite-assets/` are hard-linked from kept releases.
+A restart of `singularity-web` is only needed when `tools/deploy/serve.js` itself changed.
 
 ---
 
