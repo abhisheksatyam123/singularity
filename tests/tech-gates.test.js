@@ -1,3 +1,5 @@
+// Protects canonical { ok: false, reason: tech_locked, tech } refusals and full accounting of all 30 CIV_SKILLS.
+// Covers techUnlockRegistry.js, techGates.js, civCombat.js and civSkills.js.
 import { expect, test } from 'bun:test';
 import { tickCivCombat } from '../js/simulation/civ/combat/civCombat.js';
 import { CIV_UNIT_BY_ID } from '../js/config/civ/civUnits.js';

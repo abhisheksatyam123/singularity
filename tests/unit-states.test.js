@@ -1,3 +1,5 @@
+// Protects action-to-clip mapping across unit kinds, unknown action fallback, walk triggers and death/hit interrupt priority.
+// Covers civMotion.js, civUnitSprites.js and unitStates.js.
 import { expect, test } from 'bun:test';
 import { civDisplayUnit, civMotionFrame } from '../js/renderer/civ/civMotion.js';
 import { framesForUnitPose, normalizeUnitPose, unitPoseFor } from '../js/renderer/civ/civUnitSprites.js';

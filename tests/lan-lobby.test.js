@@ -1,3 +1,5 @@
+// Protects URL hash invite code parsing, unique faction/colour assignment for 8 players, start blockers and viewer faction IDs.
+// Covers lanLobby.js and viewerFaction.js.
 import { afterEach, expect, test } from 'bun:test';
 import { inviteCodeFrom, inviteLink, seatPlayers, startBlocker } from '../js/ui/windows/system/lanLobby.js';
 import { isRivalFaction, setViewerFaction, viewerFaction, viewerFactionId } from '../js/renderer/civ/viewerFaction.js';

@@ -1,3 +1,5 @@
+// Protects per-building roster/orders, build progress states and independent training, crafting and research progress display.
+// Covers civUnits.js, civRtsEras.js and buildingPanel.js.
 import { expect, test } from 'bun:test';
 import { CIV_BUILDINGS } from '../js/config/civ/civUnits.js';
 import { CIV_TECHS } from '../js/config/civ/civRtsEras.js';

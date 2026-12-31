@@ -3,7 +3,7 @@
  * Per-tick digest of Battle Lab battles, for proving a sim refactor is behaviour-identical (exact float bits).
  *
  *   bun tests/sim-digest.mjs [compare] [id[:ticks] ...]   compare with the committed golden (default: all in it)
- *   bun tests/sim-digest.mjs write [id[:ticks] ...]       (re)write the golden (default: DEFAULTS)
+ *   bun tests/sim-digest.mjs write                        rewrite the full golden (NO scenario name; passing one drops the others)
  *   --golden <file>    use another golden file
  *
  * Ids are those of sim-scenarios.mjs or of the Battle Lab. The former also assert counts showing that the run

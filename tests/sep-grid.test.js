@@ -1,3 +1,5 @@
+// Protects contiguous separation grid parity with Map-hash pass including extreme/non-finite coords and non-numeric IDs.
+// Covers civSpatialHash.js and civSteering.js.
 import { describe, expect, test } from 'bun:test';
 import { cellKey, rebuildCivSpatialHash } from '../js/simulation/civ/units/civSpatialHash.js';
 import { hasSplineBridgeAt } from '../js/simulation/transport/spline/splineNet.js';

@@ -1,3 +1,5 @@
+// Protects exact colour byte encoding, pixel-for-pixel plant/animal painting and canvas-free team recolouring.
+// Covers worldInstancer.js, spritePainter.js, pixelSprites.js and pixelPeople.js.
 import { expect, test } from 'bun:test';
 import { ShelfAtlas } from '../js/gpu2d/worldInstancer.js';
 import { artCodes, artPalette, packColour, paintedPixels } from '../js/gpu2d/spritePainter.js';

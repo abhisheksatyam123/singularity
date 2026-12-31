@@ -1,3 +1,5 @@
+// Protects versioned WebRTC star signal code round-trips, corruption/expiry rejection and shared helper re-exports.
+// Covers rtcSignal.js, rtcStar.js and webrtcDuel.js using tests/fixtures/rtc-fake.js.
 import { describe, expect, test } from 'bun:test';
 import { createFakeRtcWorld } from './fixtures/rtc-fake.js';
 import {

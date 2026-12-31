@@ -1,3 +1,5 @@
+// Protects UI stance option parity with RTS_STANCES, formation/stance dispatch, building inspector cancel orders and range/alert wiring.
+// Covers js/ui/hud/civ/data.js, formationStance.js, buildingInspector.js and rtsSelectTool.js.
 import { describe, expect, test } from 'bun:test';
 
 import { STANCE_OPTIONS } from '../js/ui/hud/civ/data.js';

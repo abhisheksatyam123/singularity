@@ -1,3 +1,5 @@
+// Protects continuous grass/flower flora across zoomed-out pans and wildlife visibility under zoom and crowding.
+// Covers civGroundFlora.js and civWildlife.js.
 import { test, expect } from 'bun:test';
 import { drawGroundFloraPass } from '../js/renderer/civ/civGroundFlora.js';
 import { appendCivWildlife } from '../js/renderer/civ/civWildlife.js';

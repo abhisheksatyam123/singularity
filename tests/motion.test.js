@@ -1,3 +1,5 @@
+// Protects planted-foot stride velocity, integer-pixel screen sliding and attack reach/guard timing.
+// Covers character.js, equipment.js, motion.js and rig.js.
 import { expect, test } from 'bun:test';
 import '../js/renderer/civ/people/people.js';
 import { CHARACTERS } from '../js/renderer/civ/people/character.js';

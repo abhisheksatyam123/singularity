@@ -1,3 +1,5 @@
+// Protects duel seat ownership, forged/invalid order rejection, shared clock, pause, resume, snapshot and timeout rules.
+// Covers duel.js, duelProtocol.js and rtsSelectTool.js.
 import { test, expect } from 'bun:test';
 import { createDuelHub, duelOrder } from '../server/duel.js';
 import { createRtsSelectController } from '../js/ui/tools/rtsSelectTool.js';

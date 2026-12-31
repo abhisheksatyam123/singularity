@@ -1,3 +1,5 @@
+// Protects deterministic campaign rival spawning and ensures the default human_history_10k campaign remains rival-free unless requested.
+// Covers campaignRival.js, civRivalAi.js, campaignResearch.js and civLivestock.js.
 import { describe, expect, test } from 'bun:test';
 import { Game } from '../js/simulation/core/game.js';
 import {

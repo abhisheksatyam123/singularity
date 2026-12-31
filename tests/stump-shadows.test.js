@@ -1,3 +1,5 @@
+// Protects forest tint removal on final tree fall, save persistence, replanting restore and depleted-grove silhouette suppression.
+// Covers terrainGpu.js, map.js, civTrees.js, treeFelling.js and civWorldLayer.js.
 import {test, expect} from 'bun:test';
 import {BIOME_ID, packMapTextureData} from '../js/gpu2d/terrainGpu.js';
 import {getChunkVersion} from '../js/simulation/world/map.js';

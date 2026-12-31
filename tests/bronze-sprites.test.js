@@ -1,3 +1,5 @@
+// Protects early weapon visuals and equipment isolation, directional sprite rendering for early gear/vehicles and attack cooldown alignment.
+// Covers civUnits.js, civWeapons.js, civArmory.js, pixelPeople.js and pixelSprites.js.
 import { expect, test } from 'bun:test';
 import { CIV_UNIT_BY_ID } from '../js/config/civ/civUnits.js';
 import { CIV_WEAPONS } from '../js/config/civ/civWeapons.js';

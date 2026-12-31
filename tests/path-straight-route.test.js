@@ -1,3 +1,5 @@
+// Protects gate passability during pathfinding/smoothing, river blocking unless bridged and cached detour snapping.
+// Covers civPathfinder.js.
 import { expect, test } from 'bun:test';
 import { findCivUnitPath, getCivPathStats } from '../js/simulation/civ/units/civPathfinder.js';
 

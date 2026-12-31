@@ -1,3 +1,4 @@
+// Large-battle browser benchmark with isolated local server.
 // SIM=main steps on the page's thread; HELPERS=n sets the helper threads (default: as the game does).
 // bun tools/bench/bench-battle.mjs [output.json] [seconds per corner] [units per faction] [map edge] [zoom]
 import { chromium } from 'playwright';

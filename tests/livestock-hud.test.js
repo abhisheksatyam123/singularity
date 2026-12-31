@@ -1,3 +1,5 @@
+// Protects new-game rival preferences, URL query parsing and livestock/wildlife HUD wiring.
+// Covers newGamePrefs.js, livestockUi.js, buildingPanel.js and wildlifeInspector.js.
 import { expect, test, describe } from 'bun:test';
 import {
   DEFAULT_RIVALS,

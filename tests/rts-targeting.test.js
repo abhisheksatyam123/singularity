@@ -1,3 +1,5 @@
+// Protects explicit Move/Shift-queue precedence, Gather validation on live villagers and non-firing on drag or cancel.
+// Covers rtsSelectTool.js.
 import { test, expect } from 'bun:test';
 import { createRtsSelectController } from '../js/ui/tools/rtsSelectTool.js';
 

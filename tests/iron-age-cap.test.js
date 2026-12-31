@@ -1,3 +1,5 @@
+// Protects Iron Age unlock paths, tech requirements from Bronze Age onward and the campaign-only animal pen gate.
+// Covers civRtsEras.js, civUnits.js, campaignResearch.js and livestock.js.
 import { describe, expect, test } from 'bun:test';
 import { Game } from '../js/simulation/core/game.js';
 import { CIV_ERAS, CIV_TECHS } from '../js/config/civ/civRtsEras.js';

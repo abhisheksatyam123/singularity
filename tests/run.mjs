@@ -1,5 +1,17 @@
 #!/usr/bin/env bun
-/** `bun run test`: every check in tests/, each in its own process. */
+/**
+ * Test runner: executes every suite under tests/ (each bun:test batch or standalone script in its own process).
+ * Run all:     bun run test
+ * Run one:     bun test tests/<name>.test.js   (or: bun test -t "<pattern>" tests/<name>.test.js)
+ * Plain check: bun tests/<name>.test.mjs       (also combat-regression.mjs and sim-digest.mjs)
+ *
+ * Kinds of tests:
+ * - *.test.js  — bun:test unit and integration suites (headless, fast).
+ * - *.test.mjs — standalone scripts using custom check() helpers (exit 1 on failure).
+ * - *-browsers.mjs — Playwright real-browser probes (not run by `bun run test`).
+ * - sim-digest.mjs — per-tick digest compared with tests/goldens/sim-digest.json (see its header before rewriting).
+ * - fixtures/ — shared helpers, fake WebGPU/RTC mocks, and saved baseline data.
+ */
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
 

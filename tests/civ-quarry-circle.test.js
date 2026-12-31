@@ -1,3 +1,5 @@
+// Protects building a quarry from wood when stone is exhausted, build menu price parity and legacy save compatibility.
+// Covers techGates.js, civMining.js and startBuild.js.
 import { test, expect } from 'bun:test';
 import { Game } from '../js/simulation/core/game.js';
 import { campaignBuildCost } from '../js/simulation/civ/progression/techGates.js';

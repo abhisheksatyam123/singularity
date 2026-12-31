@@ -1,3 +1,5 @@
+// Protects multiplayer order authorization (forged/dead/friendly/OOB rejection) and duel sync checksum stability across mirror differences.
+// Covers duelProtocol.js, snapshot.js and snapshotWire.js.
 import { describe, expect, test } from 'bun:test';
 import { Game } from '../js/simulation/core/game.js';
 import { createSnapshotApplier, createSnapshotPacker } from '../js/simworker/snapshot.js';

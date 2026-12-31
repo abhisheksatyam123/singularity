@@ -1,3 +1,5 @@
+// Protects shared team-independent unit textures, team colour table/flag propagation through shadows/x-rays and overflow team colours.
+// Covers worldInstancer.js, spritePainter.js, pixelPeople.js and pixelSprites.js.
 import { expect, test } from 'bun:test';
 import { MAX_TEAMS, teamMark, WORLD_SPRITE_WGSL, WorldInstancer } from '../js/gpu2d/worldInstancer.js';
 import { paintedPixels } from '../js/gpu2d/spritePainter.js';

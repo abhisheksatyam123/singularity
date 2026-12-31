@@ -1,3 +1,5 @@
+// Protects civ config normalization, check-civ-config.js --strict passing, matching techReq/techRequired fields and battle-lab unit separation.
+// Covers js/config/civ/civUnits.js and tools/checks/check-civ-config.js.
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';

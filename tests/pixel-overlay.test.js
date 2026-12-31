@@ -1,3 +1,5 @@
+// Protects GPU sprite grid alignment under pan/zoom/DPR, dirty-rect clearing and gap-free integer line/ellipse plotting.
+// Covers pixelArt.js, pixelOverlay.js and civUnitSprites.js.
 import { expect, test } from 'bun:test';
 import { pixelSnappedView, zoomForArtScale } from '../js/gpu2d/pixelArt.js';
 import {

@@ -1,3 +1,5 @@
+// Protects CIV_TECHS and campaignTechs DAG validity, era monotonicity and resolution of buildings, units and Chronicle milestones.
+// Covers civRtsEras.js, campaignResearch.js, civUnits.js, civWeapons.js and civSkills.js.
 import { expect, test } from 'bun:test';
 import { CIV_ERAS, CIV_TECHS, CIV_TECH_BY_ID } from '../js/config/civ/civRtsEras.js';
 import { campaignTechs, campaignTechById } from '../js/config/civ/campaignResearch.js';

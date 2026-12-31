@@ -1,3 +1,5 @@
+// Unit and end-to-end tests for tools/refactor/move-modules.mjs (import rewriting, regexes, idempotence, reverse).
+// Run: bun test tools/refactor/move-modules.test.js
 import { describe, expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';

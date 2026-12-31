@@ -1,3 +1,5 @@
+// Protects campaign material research billing/exclusivity/timing, settlement discovery gates and one-time migration of old saves.
+// Covers campaignResearch.js, civTick.js and wildernessMap.js.
 import { expect, test } from 'bun:test';
 import { Game } from '../js/simulation/core/game.js';
 import { getCivFaction } from '../js/simulation/civ/units/civUnits.js';

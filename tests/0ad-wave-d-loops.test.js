@@ -1,3 +1,5 @@
+// Protects ghost building rendering under fog of war and viewer LOS mask resolution.
+// Covers civWorldLayer.js and viewerFaction.js.
 import { setViewerFaction } from '../js/renderer/civ/viewerFaction.js';
 import { describe, expect, test } from 'bun:test';
 

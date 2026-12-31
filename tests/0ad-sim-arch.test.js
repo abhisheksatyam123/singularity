@@ -1,3 +1,5 @@
+// Protects the non-enumerable unit/building registry cache, deserialization recovery and deterministic grantFactionTech behaviour.
+// Covers civRegistry.js and techGates.js.
 import { describe, expect, test } from 'bun:test';
 import {
   getCivRegistry,

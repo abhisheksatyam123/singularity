@@ -1,3 +1,5 @@
+// Protects 2000v2000 Battle Lab spawning while keeping MAX_SIM_CITIZENS at 2000 for subsequent skirmishes.
+// Covers game.js and civUnits.js.
 import { expect, test } from 'bun:test';
 import { Game } from '../js/simulation/core/game.js';
 import { MAX_SIM_CITIZENS, spawnCivUnit } from '../js/simulation/civ/units/civUnits.js';

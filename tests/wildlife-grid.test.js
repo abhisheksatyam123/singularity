@@ -1,3 +1,5 @@
+// Protects indexed wildlife threat lookup parity with direct scans across cell boundaries, ties, flee range and grid resets.
+// Covers ambientWildlife.js.
 import { test, expect } from 'bun:test';
 import { collectThreats, createEnv, threatened } from '../js/renderer/civ/ambientWildlife.js';
 

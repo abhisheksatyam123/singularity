@@ -1,3 +1,5 @@
+// Protects civ music bridge transitions, ambience music hook and replay parsing/checksum verification including the tools/sim/replay.mjs CLI.
+// Covers music bridge, CivAmbienceController and replayRecorder.js.
 import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

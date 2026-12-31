@@ -1,3 +1,5 @@
+// Protects the bounded set of construction/damage sprite states and ensures bare foundations never show fire.
+// Covers pixelBuildingStates.js.
 import { expect, test } from 'bun:test';
 import { buildingStateLook } from '../js/renderer/civ/pixelBuildingStates.js';
 

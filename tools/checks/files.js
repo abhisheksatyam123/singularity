@@ -1,3 +1,4 @@
+// Repo root path and recursive source-file walker shared by check-boundaries.js, check-size.js and check-docs.js.
 import { readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 

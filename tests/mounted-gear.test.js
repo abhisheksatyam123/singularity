@@ -1,3 +1,5 @@
+// Protects mounted crew gear eligibility, default fallback rendering and distinct visuals per loadout across poses/views.
+// Covers civWeapons.js, civArmory.js, mountedCrew.js, pixelMounted.js and pixelBronzeVehicles.js.
 import { expect, test } from 'bun:test';
 import { CIV_WEAPON_BY_ID } from '../js/config/civ/civWeapons.js';
 import { equipUnitFromArmory } from '../js/simulation/civ/economy/civArmory.js';

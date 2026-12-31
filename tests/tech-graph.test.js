@@ -1,3 +1,5 @@
+// Protects campaign and skirmish research map layouts: every tech placed once inside its era band with forward-pointing links.
+// Covers techGraph.js, civRtsEras.js and campaignResearch.js.
 import { expect, test } from 'bun:test';
 import { CIV_ERAS, CIV_TECHS } from '../js/config/civ/civRtsEras.js';
 import { campaignTechs } from '../js/config/civ/campaignResearch.js';

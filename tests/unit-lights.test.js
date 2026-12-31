@@ -1,3 +1,5 @@
+// Protects per-unit torches/headlights across ages/facings/actions, untouched daytime frames, dropped torches on death and crowd caps.
+// Covers pixelPeople.js, people.js and settlementLights.js.
 import { test, expect } from 'bun:test';
 import { CIV_UNIT_BY_ID } from '../js/config/civ/civUnits.js';
 import { personFrame, personFrameKey, personKindFor } from '../js/renderer/civ/pixelPeople.js';

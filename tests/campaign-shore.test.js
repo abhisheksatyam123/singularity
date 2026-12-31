@@ -1,3 +1,5 @@
+// Protects corner-contact water blocking, noise-puddle removal and dry opening unit placement with no tiny stranded islands.
+// Covers campaignShore.js, map.js and tileWater.js.
 import { test, expect } from 'bun:test';
 import { Game } from '../js/simulation/core/game.js';
 import { cleanCampaignShore } from '../js/simulation/world/campaignShore.js';

@@ -1,3 +1,5 @@
+// Protects wildlife view-distance calculation, hot/warm/asleep LOD tiers and boundary hysteresis.
+// Covers civWildlife.js.
 import { test, expect } from 'bun:test';
 import { appendCivWildlife, ambientHerds, advanceHerdLod, herdViewDistance, lodPhase, lodTierForDistance, viewDistanceTiles, SHOW_TILES, HOT_TILES, WARM_TILES, WARM_INTERVAL, WARM_MAX_STEP } from '../js/renderer/civ/civWildlife.js';
 

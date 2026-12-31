@@ -1,3 +1,5 @@
+// Protects warm registry updates on reinforcement, ranged retargeting of doomed enemies, gatehouse shortlists and dynamic iso depth sorting.
+// Covers isoDepthSort.js, civRegistry.js and civCombat.js.
 import { expect, test } from 'bun:test';
 import { sortIsoRenderItems } from '../js/renderer/core/isoDepthSort.js';
 import { getCivRegistry, invalidateCivRegistry } from '../js/simulation/civ/units/civRegistry.js';

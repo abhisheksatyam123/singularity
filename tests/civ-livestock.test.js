@@ -1,3 +1,5 @@
+// Protects livestock config/tech DAG, deterministic wild animal seeding and taming rules including death/re-order failure handling.
+// Covers livestock.js, campaignResearch.js and civLivestock.js.
 import { expect, test } from 'bun:test';
 import { Game } from '../js/simulation/core/game.js';
 import { LIVESTOCK, UNIT_LIVESTOCK, livestockNeed } from '../js/config/civ/livestock.js';

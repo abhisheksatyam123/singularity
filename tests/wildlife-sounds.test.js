@@ -1,3 +1,5 @@
+// Protects wildlife audio mute, pause, off-screen culling and cooldown rules via tests/fixtures/wildlife-sounds.fixture.mjs.
+// Covers js/audio/wildlifeSfx.js.
 import { test, expect } from 'bun:test';
 
 // Keep the fake window, localStorage and AudioContext out of the shared test process.

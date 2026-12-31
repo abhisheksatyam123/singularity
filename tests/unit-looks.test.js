@@ -1,3 +1,5 @@
+// Protects equivalence between shared look key lookup and explicit key strings across units, ages, items and poses.
+// Covers civUnits.js, civWeapons.js and pixelPeople.js.
 import { expect, test } from 'bun:test';
 import { CIV_UNIT_TYPES } from '../js/config/civ/civUnits.js';
 import { CIV_WEAPON_BY_ID } from '../js/config/civ/civWeapons.js';
