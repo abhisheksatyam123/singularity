@@ -38,7 +38,7 @@ No runtime dependencies and no build step in dev: the browser loads native ES mo
 - [`docs/DEPLOY.md`](docs/DEPLOY.md) — Static hosting, atomic release deploys (`bun run deploy`), systemd services, LAN duels, HTTPS certificates and Tailscale hosting.
 - `docs/decisions/` — Why transport/economy/settings/UI/map rules are as they are (`transport.md`, `economy.md`, `settings.md`, `ui.md`, `map-and-climate.md`, plus `settings-round-ab.md` and `settings-round-ac.md` cited by `js/simulation/core/settings.js`).
 
-Code-level overviews live in file headers and folder READMEs: [`js/README.md`](js/README.md), [`js/simulation/civ/README.md`](js/simulation/civ/README.md), [`js/renderer/README.md`](js/renderer/README.md), [`js/gpu2d/README.md`](js/gpu2d/README.md), [`js/simworker/README.md`](js/simworker/README.md), [`js/net/README.md`](js/net/README.md), [`tools/README.md`](tools/README.md).
+Each code file explains itself in the comment at its top; `bun run map <folder>` lists them. Coding agents start at [`AGENTS.md`](AGENTS.md).
 
 ## Campaign basics
 

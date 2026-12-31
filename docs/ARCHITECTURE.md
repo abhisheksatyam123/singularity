@@ -1,6 +1,6 @@
 # Architecture
 
-Cross-cutting rules that do not fit in a single file header. File-level contracts live at the top of each module; folder overviews live in `js/*/README.md` (linked from [`README.md`](../README.md)).
+What no single file can say. Everything else is in the comment at the top of each file: `bun run map <folder>`.
 
 ## Two games in one codebase
 
