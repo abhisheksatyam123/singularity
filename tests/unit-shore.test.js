@@ -1,3 +1,5 @@
+// Protects short-order inlet detours against stale waypoints, walkable 1-tile banks and clean termination for unreachable goals.
+// Covers civUnits.js and tileWater.js.
 import { expect, test } from 'bun:test';
 import { tickCivUnits } from '../js/simulation/civ/units/civUnits.js';
 import { isDryFooting } from '../js/simulation/civ/units/tileWater.js';

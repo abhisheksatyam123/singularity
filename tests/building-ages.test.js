@@ -1,8 +1,8 @@
-// Artist B (job T11): later-age looks of the core buildings. Every age a player
+// Later-age looks of the core buildings. Every age a player
 // reaches for these buildings must resolve to a picture drawn for this age (or an
 // allowed shared neighbour), the PNGs must be real hard-alpha pixel art, and the
 // manifest framing must stay on the building's footprint/anchor.
-// Round 2 (reviewer): approved size = scale 0.347222 and picture widths 2x2 96 art px (99 units),
+// Approved size = scale 0.347222 and picture widths 2x2 96 art px (99 units),
 // 3x2 120 (124), 3x3 144 (149), 1x1 walls/gate/house 60 art px (~60 units).
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';

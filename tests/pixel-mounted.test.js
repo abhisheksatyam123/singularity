@@ -1,3 +1,5 @@
+// Protects mounted/siege/wagon/artillery/ship IDs across eras, mounted: key mirroring and zero edge clipping on all 4 sides.
+// Covers pixelMounted.js, pixelMountedCore.js, pixelSprites.js and civUnits.js.
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { CIV_UNIT_BY_ID } from '../js/config/civ/civUnits.js';

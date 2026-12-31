@@ -1,3 +1,5 @@
+// Protects peacock pixel palette/clips, roaming/dance state syncing without touching sim state and dry-land avoidance rules.
+// Covers pixelGarden.js, gardenWildlife.js and ambientPlacement.js.
 import { expect, test } from 'bun:test';
 import { GARDEN_PALETTES, gardenRows } from '../js/renderer/civ/pixelGarden.js';
 import { appendGarden } from '../js/renderer/civ/gardenWildlife.js';

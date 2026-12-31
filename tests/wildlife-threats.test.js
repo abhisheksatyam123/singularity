@@ -1,3 +1,5 @@
+// Protects predator fear/alert radii, stalking stealth, dry-land fleeing beside shores and determinism.
+// Covers civHerds.js, civAnimals.js and wildlife.js.
 import { test, expect } from 'bun:test';
 import { tickCivGame } from '../js/simulation/civ/economy/civHerds.js';
 import { isPassableLand } from '../js/simulation/civ/economy/civAnimals.js';

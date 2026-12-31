@@ -1,3 +1,5 @@
+// Protects RoomHub scripted transcript parity, pure roomOrder rules and live two-client WebSocket error handling.
+// Covers server/rooms.js, netClient.js and roomOrder.js.
 import { describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { RoomHub } from '../server/rooms.js';

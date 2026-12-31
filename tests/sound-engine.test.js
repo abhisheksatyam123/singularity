@@ -1,3 +1,5 @@
+// Protects SoundGroup OGG path existence, entity mappings, non-repeating shuffle, voice caps, priority stealing and spatial attenuation.
+// Covers soundGroups.js, soundEngine.js and civAmbience.js.
 import { test, expect } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { CIV_BUILDINGS } from '../js/config/civ/civUnits.js';

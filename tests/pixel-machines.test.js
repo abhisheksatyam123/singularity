@@ -1,3 +1,5 @@
+// Protects era 6/7 machine roster, machine: key contract, mirroring and full non-clipped rendering across clips and views.
+// Covers pixelMachines.js, pixelPeople.js and civUnits.js.
 import { expect, test } from 'bun:test';
 import { personHeadHeight, UNIT_PIXEL_UNITS } from '../js/renderer/civ/pixelPeople.js';
 import { CIV_UNIT_BY_ID } from '../js/config/civ/civUnits.js';

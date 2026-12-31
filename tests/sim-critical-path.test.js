@@ -1,3 +1,5 @@
+// Protects collision-free spatial hash cell keys, negative/huge coordinate queries and exact separation distance parity.
+// Covers civSpatialHash.js, civSteering.js, civCombat.js and civUnits.js.
 import { expect, test } from 'bun:test';
 import { cellKey, createCivSpatialHash, rebuildCivSpatialHash, queryUnitsInRadius, queryUnitsInRect } from '../js/simulation/civ/units/civSpatialHash.js';
 import { applyLocalSeparationPass, computeSeparationVector } from '../js/simulation/civ/units/civSteering.js';

@@ -1,3 +1,5 @@
+// Protects building PNG format rules (hard alpha, palette cap, 3x nearest-neighbour) and manifest anchor, scale, footprint and era mappings.
+// Covers assets/sprites/buildings/manifest.json and civUnits.js.
 import { expect, test } from 'bun:test';
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';

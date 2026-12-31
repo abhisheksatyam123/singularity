@@ -1,3 +1,5 @@
+// Protects travelling gust periodicity, bounded shared wind poses and wind bypass for distant or dead trees.
+// Covers treeWind.js.
 import { test, expect } from 'bun:test';
 import { TREE_PRESETS, windPose, drawWindTree } from '../js/renderer/civ/treeWind.js';
 

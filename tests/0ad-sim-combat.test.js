@@ -1,3 +1,5 @@
+// Protects region connectivity (islands, corridors, goal snapping) and spatial hash bucket pooling with caller-supplied out buffers.
+// Covers civRegionMap.js and civSpatialHash.js.
 import { describe, expect, test } from 'bun:test';
 import {
   createCivSpatialHash,

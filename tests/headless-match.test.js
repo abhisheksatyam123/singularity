@@ -1,3 +1,5 @@
+// Protects --start-age accelerated headless starts granting prerequisite techs while keeping starting treasuries equal.
+// Covers tools/sim/headless-match.mjs.
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';

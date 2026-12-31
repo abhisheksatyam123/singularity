@@ -1,11 +1,11 @@
 #!/usr/bin/env bun
-import { createHash } from 'crypto';
 /**
  * Print a short hash of a random world's state after N days, to prove changes leave random
  * (non-scenario) worlds identical. Hashes the raw state (NOT the save encoding): save-format
  * changes such as dropping per-tick traffic scratch must not move this pin.
  * Usage: bun tools/world-hash.js [seed] [days]
  */
+import { createHash } from 'crypto';
 import { Game } from '../js/simulation/core/game.js';
 import '../js/simulation/core/constants.js';
 

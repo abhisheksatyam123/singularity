@@ -1,3 +1,5 @@
+// Protects pinned IEEE-754 bit patterns of deterministic math helpers so cross-engine lockstep stays identical.
+// Covers js/simulation/core/detMath.js.
 import { describe, expect, test } from 'bun:test';
 import { hypot, hypot3, sin, cos, atan2, pow } from '../js/simulation/core/detMath.js';
 

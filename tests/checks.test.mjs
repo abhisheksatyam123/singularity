@@ -8,7 +8,7 @@ let failures = 0;
 const ok = (cond, name, info = '') => { if (!cond) failures++; console.log((cond ? 'ok   ' : 'FAIL ') + name + (!cond && info ? `\n${info}` : '')); };
 
 /** Run one tool on a miniature repository made of `files`, with empty baselines. */
-function run(tool, files) {
+function run(tool, files, args = []) {
   const dir = mkdtempSync(join(tmpdir(), 'tt-checks-'));
   try {
     // Exclude standalone repo checker check-civ-config.js (its relative imports target real js/config/civ/).
@@ -28,7 +28,7 @@ function run(tool, files) {
       mkdirSync(dirname(join(dir, name)), { recursive: true });
       writeFileSync(join(dir, name), text);
     }
-    const r = Bun.spawnSync([process.execPath, join(dir, 'tools', tool)], { cwd: dir });
+    const r = Bun.spawnSync([process.execPath, join(dir, 'tools', tool), ...args], { cwd: dir });
     return { code: r.exitCode, out: r.stdout.toString() + r.stderr.toString() };
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -119,6 +119,39 @@ for (const [name, code] of [
 {
   const r = run('check-imports.js', { 'js/a.js': 'export const = ;' });
   ok(r.code !== 0 && /SYNTAX js\/a\.js/.test(r.out), 'imports: syntax error', r.out);
+}
+
+// ---------- docs, headers and links ----------
+{
+  const pkg = JSON.stringify({ scripts: { lint: 'bun tools/lint.js', test: 'bun tests/run.mjs' } });
+  const good = {
+    'package.json': pkg,
+    'server.js': '// Minimal server entry point used by docs check test.\n',
+    'js/good.js': '// Good header explaining what this module does and who calls it.\nexport const x = 1;\n',
+    'tools/good.py': '"""Python helper that explains its purpose clearly."""\nx = 1\n',
+    'tests/good.test.js': '// Covers good.js behaviour for the docs check test.\nexport const ok = true;\n',
+    'docs/guide.md': 'See [good](../js/good.js) and `js/good.js` and `bun run lint`.\n',
+  };
+  const okRes = run('checks/check-docs.js', good);
+  ok(okRes.code === 0, 'check-docs passes on valid headers, links, paths and scripts', okRes.out);
+
+  const listRes = run('checks/check-docs.js', good, ['--list', 'js']);
+  ok(listRes.code === 0 && /js\/good\.js — Good header explaining/.test(listRes.out), 'check-docs --list prints folder summary', listRes.out);
+
+  const badHeader = run('checks/check-docs.js', { ...good, 'js/nohead.js': 'export const y = 2;\n' });
+  ok(badHeader.code !== 0 && /js\/nohead\.js:1: missing header comment/.test(badHeader.out), 'check-docs rejects missing header', badHeader.out);
+
+  const badLink = run('checks/check-docs.js', { ...good, 'docs/guide.md': 'See [nope](../js/missing.js).\n' });
+  ok(badLink.code !== 0 && /docs\/guide\.md:1: broken link/.test(badLink.out), 'check-docs rejects broken markdown link', badLink.out);
+
+  const badPath = run('checks/check-docs.js', { ...good, 'docs/guide.md': 'Edit `js/missing.js`.\n' });
+  ok(badPath.code !== 0 && /docs\/guide\.md:1: missing path/.test(badPath.out), 'check-docs rejects missing backtick path', badPath.out);
+
+  const badScript = run('checks/check-docs.js', { ...good, 'docs/guide.md': 'Run `bun run nonexistent`.\n' });
+  ok(badScript.code !== 0 && /docs\/guide\.md:1: unknown script/.test(badScript.out), 'check-docs rejects unknown bun run script', badScript.out);
+
+  const ignoredOut = run('checks/check-docs.js', { ...good, 'docs/guide.md': 'Outputs go to `dist/app.js`, `tasks/a/b.png` and `scratchpad/tmp.png`.\n' });
+  ok(ignoredOut.code === 0, 'check-docs skips ignored output folders', ignoredOut.out);
 }
 
 console.log(failures ? `${failures} failed` : 'all passed');

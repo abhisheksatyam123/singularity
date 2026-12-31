@@ -1,3 +1,5 @@
+// Protects deterministic modifier evaluation order (ADD/MULT/OVERRIDE), stacking/expiry, XP promotions and JSON round-trip.
+// Covers civModifiers.js.
 import { describe, expect, test } from 'bun:test';
 import {
   MOD_STAT,

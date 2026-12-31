@@ -1,3 +1,5 @@
+// Protects player move orders from full-basket hijacking, automatic forager stopping at capacity and partial-delivery waiting/resuming.
+// Covers civUnits.js and civGathering.js.
 import { test, expect } from 'bun:test';
 import { Game } from '../js/simulation/core/game.js';
 import { issueUnitOrder, tickCivUnits } from '../js/simulation/civ/units/civUnits.js';

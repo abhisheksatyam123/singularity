@@ -1,3 +1,5 @@
+// Protects auto-targeting filters, shared animation UV validity, dry-foot shoreline probes, separation pass and mobile WebKit canvas uploads.
+// Covers civCombat.js, civUnits.js and worldInstancer.js.
 import { expect, test } from 'bun:test';
 import { tickCivCombat } from '../js/simulation/civ/combat/civCombat.js';
 import { spawnCivUnit } from '../js/simulation/civ/units/civUnits.js';

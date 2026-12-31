@@ -1,3 +1,5 @@
+// Protects Stone Workshop/Armory and Mud Hut registration, hauling/crafting loops and delegated commander automation.
+// Covers civUnits.js, civWeapons.js, civArmory.js, civGathering.js and civStorage.js.
 import { expect, test } from 'bun:test';
 import { CIV_BUILDING_BY_ID, CIV_UNIT_BY_ID } from '../js/config/civ/civUnits.js';
 import { CIV_WEAPONS, resolveEquippedUnitStats } from '../js/config/civ/civWeapons.js';

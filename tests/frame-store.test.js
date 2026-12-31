@@ -1,3 +1,5 @@
+// Protects frame store capacity/LRU eviction, negative caching of missing sprites and exact regeneration of dropped unit pictures.
+// Covers frameStore.js, pixelPeople.js, people.js and unitFrameBudget.js.
 import { afterEach, expect, test } from 'bun:test';
 import { createFrameStore } from '../js/renderer/civ/frameStore.js';
 import { drawFrame, FRAME_STORE_BYTES, frameStoreStats, hasFrame, personFrame, personFrameKey, personKindFor } from '../js/renderer/civ/pixelPeople.js';

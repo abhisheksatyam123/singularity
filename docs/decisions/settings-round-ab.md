@@ -6,12 +6,12 @@ Date: 2026-11-10. Commit `52cd160` (code), this doc and tests in the follow-up c
 
 | TT key | OpenTTD setting | OpenTTD default | TT default | Code (file:line) |
 |---|---|---|---|---|
-| `infiniteMoney` | `difficulty.infinite_money` | false (`difficulty_settings.ini:318`) | false | `settings.js` `infiniteMoney(state)`; `trackRules.js` `checkMoney`; `shares.js` tradeShare/shareBlock; `loco/companyManager.js` updateMonthly1 (no debt count, no bankruptcy); `statusbar.js` shows ∞ |
-| `cargoAgingRate` | `economy.cargo_aging_rate` | 100 (`economy_settings.ini:387`) | 100 | `loco/economy.js` calculateDeliveredCargoPayment scales the transit days (`economy.cpp:966`) |
+| `infiniteMoney` | `difficulty.infinite_money` | false (`difficulty_settings.ini:318`) | false | `settings.js` `infiniteMoney(state)`; `trackRules.js` `checkMoney`; `shares.js` tradeShare/shareBlock; `js/simulation/company/companyManager.js` updateMonthly1 (no debt count, no bankruptcy); `statusbar.js` shows ∞ |
+| `cargoAgingRate` | `economy.cargo_aging_rate` | 100 (`economy_settings.ini:387`) | 100 | `js/simulation/company/economy.js` calculateDeliveredCargoPayment scales the transit days (`economy.cpp:966`) |
 | `serviceAtHelipad` | `order.serviceathelipad` | true (`game_settings.ini:82`) | false | `orders.js` arriveAtStation: a helicopter on a helipad calls `servicePerformed` (`aircraft_cmd.cpp:1583`) |
 | `townFounding` | `economy.found_town` | Forbidden (`economy_settings.ini:76`) | 'allowed' | `cmdFound.js` foundTown refuses when 'forbidden' |
 
-All four have one `SETTING_META` entry (`js/ui/settingsGroups.js`), as the settings invariant requires.
+All four have one `SETTING_META` entry (`js/ui/prefs/settingsGroups.js`), as the settings invariant requires.
 
 ## Decisions (TT default kept on purpose)
 
@@ -24,8 +24,8 @@ All four have one `SETTING_META` entry (`js/ui/settingsGroups.js`), as the setti
 
 ## Tests
 
-- `tests/roundABSettings.test.js` (15 tests): defaults and UI entries; infinite money on/off for purchases, share buys, and debt bankruptcy; cargo aging 100 / 200 / 0; found town allowed / forbidden; serviceAtHelipad off / on / on a plain tile. The helipad "on" test was checked to fail when the gate is forced off.
-- `tests/playthrough.test.js` (6 tests): a scripted coal line runs 100 days, delivers coal, gains money, and a save/load round trip gives an equal game that then continues identically for 20 days.
+- roundABSettings.test.js (historical, removed) (15 tests): defaults and UI entries; infinite money on/off for purchases, share buys, and debt bankruptcy; cargo aging 100 / 200 / 0; found town allowed / forbidden; serviceAtHelipad off / on / on a plain tile. The helipad "on" test was checked to fail when the gate is forced off.
+- playthrough.test.js (historical, removed) (6 tests): a scripted coal line runs 100 days, delivers coal, gains money, and a save/load round trip gives an equal game that then continues identically for 20 days.
 
 ## Not yet covered (need a design, not invented here)
 
@@ -33,4 +33,4 @@ All four have one `SETTING_META` entry (`js/ui/settingsGroups.js`), as the setti
 - Town and station noise: no noise model in TT.
 
 ## Superseded 2026-11-14
-Default values stated above were changed by approved flips (see `defaults-decisions-2026-11-14.md`). Current: see `js/simulation/settings.js` DEFAULT_SETTINGS.
+Default values stated above were changed by approved flips (see `defaults-decisions-2026-11-14.md`). Current: see `js/simulation/core/settings.js` DEFAULT_SETTINGS.

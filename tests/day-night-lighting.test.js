@@ -1,3 +1,5 @@
+// Protects the 4-minute campaign day cycle, clock/lighting sync across speeds/wraps and continuous periodic lighting with no midnight jump.
+// Covers game.js, loop.js, settlementLights.js and timeOfDayGrade.js.
 import { test, expect } from 'bun:test';
 import { Game } from '../js/simulation/core/game.js';
 import { BASE_TPS } from '../js/ui/core/loop.js';

@@ -1,3 +1,5 @@
+// Protects hunt target selection (living adult animals only) and hunt order eligibility (villagers/soldiers, not ships).
+// Covers rtsSelectTool.js and groupOrders.js.
 import { test, expect } from 'bun:test';
 import { huntableAtPoint } from '../js/ui/tools/rtsSelectTool.js';
 import { applicableUnitIds } from '../js/ui/tools/transport/groupOrders.js';

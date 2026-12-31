@@ -1,3 +1,5 @@
+// Protects silent wood stockpile delivery, ground-only wildlife grass parting, predator steering and one-shot sound cues.
+// Covers civGathering.js, plantSway.js and wildlife behaviour.
 import { expect, test } from 'bun:test';
 import { Game } from '../js/simulation/core/game.js';
 import { getCivFaction } from '../js/simulation/civ/units/civUnits.js';

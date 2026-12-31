@@ -1,3 +1,5 @@
+// Protects urgent-first deduplicated picture worker dispatch, fallback on worker error and byte parity with main-thread drawing.
+// Covers pictureWorkers.js, pixelPeople.js and unitFrameBudget.js.
 import { afterEach, expect, test } from 'bun:test';
 import { createPictureWorkers } from '../js/renderer/civ/pictureWorkers.js';
 import { acceptFrame, drawFrame, personFrame } from '../js/renderer/civ/pixelPeople.js';

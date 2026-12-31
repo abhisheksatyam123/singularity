@@ -1,3 +1,5 @@
+// Protects TileClass bitset queries, non-overlapping civ bootstrap resource placement and skip-when-idle fast paths.
+// Covers tileClass.js, civBootstrap.js and civNaval.js.
 import { describe, expect, test } from 'bun:test';
 import { TileClass, createTileClassSet } from '../js/simulation/civ/world/tileClass.js';
 import { bootstrapCivRtsWorld, pickFairResourceRingSpots } from '../js/simulation/civ/world/civBootstrap.js';

@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * Headless Workforce Economy Balance Harness (Phase H).
+ * Headless workforce economy balance harness.
  *
  * Simulates 25 game years of mining depletion, commuter shift rotation, storage back-pressure,
  * and truck/bus/train route economics, and checks every KPI against WORKFORCE_KPI_BANDS.

@@ -1,3 +1,5 @@
+// Protects sprite recording cache invalidation on page repack, x-ray ghost parity and batched health bar geometry/colours.
+// Covers worldInstancer.js, civWorldLayer.js and civMarkers.js.
 import { expect, test } from 'bun:test';
 import { WorldInstancer } from '../js/gpu2d/worldInstancer.js';
 import { pushUnitXrays } from '../js/renderer/civ/civWorldLayer.js';

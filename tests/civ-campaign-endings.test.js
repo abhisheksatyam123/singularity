@@ -1,3 +1,5 @@
+// Protects immediate player defeat when wiped out and rival elimination leaving remaining factions fighting until one survives.
+// Covers civVictory.js and campaignCiv.js.
 import { test, expect, describe } from 'bun:test';
 import { Game } from '../js/simulation/core/game.js';
 import { evaluateCivVictory, getCivScenarioObjectives, ECONOMIC_HOLD_TICKS, DEFEAT_GRACE_TICKS } from '../js/simulation/civ/ai/civVictory.js';

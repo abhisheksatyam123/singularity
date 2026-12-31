@@ -1,3 +1,5 @@
+// Protects units and gatherers from getting stuck on shoreline corners.
+// Covers civUnits.js and civTick.js.
 import { test, expect } from 'bun:test';
 import { Game } from '../js/simulation/core/game.js';
 import { issueUnitOrder } from '../js/simulation/civ/units/civUnits.js';

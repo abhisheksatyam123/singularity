@@ -1,3 +1,5 @@
+// Protects multiplayer interceptor target snapshotting, nested command faction scoping and pre-tactics checksum compatibility.
+// Covers mpSession.js, commandBus.js and stateChecksum.js.
 import { expect, test } from 'bun:test';
 import { installMultiplayerInterceptor } from '../js/net/mpSession.js';
 import { executeCommand, withCompanyContext } from '../js/simulation/core/commandBus.js';

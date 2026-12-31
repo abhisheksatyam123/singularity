@@ -1,3 +1,5 @@
+// Protects frame-budgeted animation drawing so crowds always show frames, attack on time and finish death poses promptly.
+// Covers unitFrameBudget.js.
 import { afterAll, beforeEach, expect, test } from 'bun:test';
 import { MAX_DEATH_LAG, MAX_LAG_FRAMES, clearHeldPoses, forgetHeldPose, heldPose, heldPoseStats, setFrameClock } from '../js/renderer/civ/unitFrameBudget.js';
 

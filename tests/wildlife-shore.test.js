@@ -1,3 +1,5 @@
+// Protects land animal steering around inlets and pride pathing to shoreline kills without entering water.
+// Covers civAnimals.js and civHerds.js.
 import { test, expect } from 'bun:test';
 import { stepToLand, isPassableLand } from '../js/simulation/civ/economy/civAnimals.js';
 import { tickCivGame, killCivDeer } from '../js/simulation/civ/economy/civHerds.js';

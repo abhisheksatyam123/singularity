@@ -1,3 +1,5 @@
+// Protects binary snapshot wire chunking, signal code/URL round-tripping and mock WebRTC DataChannel order/snapshot exchange.
+// Covers webrtcDuel.js, duelProtocol.js, snapshot.js and snapshotWire.js.
 import { test, expect } from 'bun:test';
 import { Game } from '../js/simulation/core/game.js';
 import { createSnapshotApplier, createSnapshotPacker } from '../js/simworker/snapshot.js';

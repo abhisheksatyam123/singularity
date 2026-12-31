@@ -1,3 +1,5 @@
+// Protects unique resource node/tree ID generation on new games and duplicate-ID repair when loading old saves.
+// Covers game.js and civTrees.js.
 import { test, expect } from 'bun:test';
 import { Game } from '../js/simulation/core/game.js';
 import { materializeTreeResource, findNearestTreeGrove } from '../js/simulation/civ/economy/civTrees.js';

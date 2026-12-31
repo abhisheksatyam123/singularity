@@ -1,3 +1,5 @@
+// Protects wildlife inspector view-model shape for null, deer and predator selections including stats, hunger and pride size.
+// Covers wildlifeInspector.js, rtsSelectTool.js, wildlifeClips.js and pixelSprites.js.
 import { test, expect } from 'bun:test';
 import { wildlifeInspectorModel, wildlifePortraitKey, wildlifePortraitSrc, clearWildlifePortraitCache } from '../js/ui/hud/wildlifeInspector.js';
 import { createRtsSelectController } from '../js/ui/tools/rtsSelectTool.js';

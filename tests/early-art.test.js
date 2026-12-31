@@ -1,3 +1,5 @@
+// Protects early building variant plot fit, world/HUD sprite parity, field harvest/regrowth cells and construction handoff.
+// Covers assets/sprites/buildings/manifest.json, civRtsEras.js and civUnits.js.
 import { expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';

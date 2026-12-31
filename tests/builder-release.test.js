@@ -1,3 +1,5 @@
+// Protects releasing approaching builders when a lumber camp finishes regardless of tick processing order.
+// Covers game.js, civUnits.js and civGathering.js.
 import { expect, test } from 'bun:test';
 import { Game } from '../js/simulation/core/game.js';
 import { issueUnitOrder } from '../js/simulation/civ/units/civUnits.js';

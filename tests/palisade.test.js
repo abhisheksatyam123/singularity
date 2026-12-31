@@ -1,3 +1,5 @@
+// Protects palisade neighbor joining without parallel rungs, gate end-only connections and 3-tile rotated gate replacement.
+// Covers palisade.js, civUnits.js, civTick.js and civRaids.js.
 import { test, expect } from 'bun:test';
 import { Game } from '../js/simulation/core/game.js';
 import { LINK, gateFootprint, wallLinks } from '../js/config/civ/palisade.js';

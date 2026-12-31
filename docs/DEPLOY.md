@@ -178,7 +178,7 @@ bun run deploy check URL...    # does each URL serve the live release's build.js
 - Open tabs: hashed `vite-assets/` of the kept releases are hard-linked into each new release (and into the
   target of a rollback), so a tab can still lazy-load its own chunks. Unhashed `assets/` are replaced, so
   reload tabs after a change to art (a browser may reuse an image for up to a minute).
-- The optional `assets/sprites/review` directory (a hand-published review gallery outside git) is carried over from the live release if present.
+- The optional assets/sprites/review directory (a hand-published review gallery outside git) is carried over from the live release if present.
 - A server restart is only needed when `serve.js` itself changed (`systemctl --user restart singularity-web`).
 - Ctrl-C or `systemctl stop` (SIGINT, SIGTERM) removes the lock and the staging folder. If that happens during
   the check, the new release stays live and `unchecked`; `deploy rollback` goes back.
@@ -255,8 +255,8 @@ Two `systemd --user` units run out of `~/.local/share/singularity/` (templates i
 
 | Unit | Ports | Root / binary | Notes |
 | --- | --- | --- | --- |
-| `singularity-web.service` | HTTP `8088`, HTTPS `8449,8450` | `bin/serve.js` serving `current -> releases/<time>-<commit>/` | `--telemetry off`, certs in `certs/{cert,key}.pem`. |
-| `singularity-duel.service` | HTTPS + WebSocket `8451` | `duel/duelServer.mjs` serving `duel/dist/` | Reads `duel/lan.env`; separate from regular web deploys. |
+| `singularity-web.service` | HTTP `8088`, HTTPS `8449,8450` | deployed `serve.js` under bin/ serving `current -> releases/<time>-<commit>/` | `--telemetry off`, certs in `certs/{cert,key}.pem`. |
+| `singularity-duel.service` | HTTPS + WebSocket `8451` | deployed `duelServer.mjs` under duel/ serving `duel/dist/` | Reads `duel/lan.env`; separate from regular web deploys. |
 
 Publish a new web release (builds `dist/`, validates it, switches `current` atomically, and checks HTTP 8088):
 

@@ -10,7 +10,7 @@
     "check:dist": "bun tools/check-dist.js",
     "serve:dist": "bun tools/deploy/serve.js",
     "deploy": "bun tools/deploy/deploy.js",
-    "check": "bun tools/check-imports.js && bun tools/check-boundaries.js && bun tools/checks/check-civ-config.js --strict",
+    "check": "bun tools/check-imports.js && bun tools/check-boundaries.js && bun tools/checks/check-civ-config.js --strict && bun tools/checks/check-docs.js",
     "check:civ-config": "bun tools/checks/check-civ-config.js --strict",
     "check:size": "bun tools/check-size.js",
     "lint": "bun tools/lint.js",
@@ -24,7 +24,9 @@
     "typecheck": "tsc --noEmit",
     "test": "bun tests/run.mjs",
     "bench:sim": "bun tests/sim-bench.mjs",
-    "bench:render": "bun tools/bench/bench-render.js"
+    "bench:render": "bun tools/bench/bench-render.js",
+    "check:docs": "bun tools/checks/check-docs.js",
+    "map": "bun tools/checks/check-docs.js --list"
   },
   "devDependencies": {
     "@webgpu/types": "^0.1.74",

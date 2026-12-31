@@ -1,3 +1,5 @@
+// Protects ground species overlap separation, head-on sidestepping, shore safety and determinism.
+// Covers civHerds.js, civAnimals.js and wildlife.js.
 import { test, expect } from 'bun:test';
 import { tickCivGame } from '../js/simulation/civ/economy/civHerds.js';
 import { isPassableLand } from '../js/simulation/civ/economy/civAnimals.js';

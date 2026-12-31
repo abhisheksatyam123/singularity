@@ -1,3 +1,5 @@
+// Protects dirty-only territory caching, compact LOS grid, barter curve, resource spatial search, snapshot territory sync and AI escrow.
+// Covers civTerritory.js, civRivalAi.js, snapshot.js and terrainGpu.js hooks.
 import { describe, expect, test } from 'bun:test';
 
 import {

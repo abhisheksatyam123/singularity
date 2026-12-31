@@ -1,3 +1,5 @@
+// Protects active felling trunk pivoting, save-driven acceleration/timber, shore-safe counts and signed GPU pivot packing.
+// Covers treeFelling.js, civTreeArt.js, groveTrunks.js and worldInstancer.js.
 import { expect, test } from 'bun:test';
 import { trunkPose } from '../js/renderer/civ/treeFelling.js';
 import { treeInstances } from '../js/renderer/civ/civTreeArt.js';

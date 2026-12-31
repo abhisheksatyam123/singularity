@@ -1,3 +1,5 @@
+// Protects tactical state machine wiring (GATHERING/STAGING/ATTACKING/RETREATING), target priority, home defense and JSON save/reload.
+// Covers civRivalAi.js and campaignRival.js.
 import { describe, expect, test } from 'bun:test';
 import { Game } from '../js/simulation/core/game.js';
 import { initCivState } from '../js/simulation/civ/units/civUnits.js';

@@ -1,3 +1,5 @@
+// Protects spatial building index parity with brute-force scans across damage, destruction, capture and distance ties.
+// Covers civBuildingIndex.js and civSteering.js.
 import { describe, expect, test } from 'bun:test';
 import {
   BUILDING_CELL_SIZE, buildBuildingIndex, buildingTileSet, createBuildingIndex, findNearestHostileBuilding,

@@ -1,3 +1,5 @@
+// Protects faction road counting across reloads (including spline roads) and rival road construction pricing.
+// Covers game.js, campaignResearch.js and campaignRival.js.
 import { test, expect } from 'bun:test';
 import { Game } from '../js/simulation/core/game.js';
 import { campaignResearchStatus, campaignTechById } from '../js/config/civ/campaignResearch.js';

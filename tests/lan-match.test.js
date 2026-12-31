@@ -1,3 +1,5 @@
+// Protects deterministic LAN match seeding/reload, rules checksum inclusion and no-AI-takeover for human seats.
+// Covers lanMatch.js, stateChecksum.js, commandBus.js and lanOwnership.js.
 import { describe, expect, test } from 'bun:test';
 import { createLanMatch, defaultLanMapSize } from '../js/simulation/civ/battle/lanMatch.js';
 import { Game } from '../js/simulation/core/game.js';

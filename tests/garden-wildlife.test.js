@@ -1,3 +1,5 @@
+// Protects garden wildlife pixel validity and opening civic center species counts by day and night (fireflies).
+// Covers civWildlife.js, pixelSprites.js and ambientPlacement.js.
 import { test, expect } from 'bun:test';
 import { Game } from '../js/simulation/core/game.js';
 import { appendCivWildlife, wildlifePixelKey } from '../js/renderer/civ/civWildlife.js';
