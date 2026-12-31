@@ -1228,5 +1228,187 @@
       }
     }
   },
-  "units": {}
+  "units": {},
+  "native": {
+    "adobe_house": [
+      null,
+      {"src": "assets/sprites/buildings/early/bronze/adobe_house.png", "anchorY": 0.708333, "points": [{"fx": "window", "x": 44, "y": 37, "w": 7, "h": 12}, {"fx": "worker", "x": 39, "y": 69, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/iron/adobe_house.png", "anchorY": 0.708333, "points": [{"fx": "window", "x": 43, "y": 35, "w": 7, "h": 11}, {"fx": "worker", "x": 38, "y": 69, "dir": 1, "pose": "build"}]}
+    ],
+    "animal_pen": [
+      {"src": "assets/sprites/buildings/early/stone/animal_pen.png", "anchorY": 0.678571, "points": [{"fx": "animals", "x": 39, "y": 37}]},
+      {"src": "assets/sprites/buildings/early/bronze/animal_pen.png", "anchorY": 0.678571, "points": [{"fx": "animals", "x": 39, "y": 37}]},
+      {"src": "assets/sprites/buildings/early/iron/animal_pen.png", "anchorY": 0.678571, "points": [{"fx": "animals", "x": 40, "y": 37}]}
+    ],
+    "archery_range": [
+      null,
+      {"src": "assets/sprites/buildings/early/bronze/archery_range.png", "anchorY": 0.690476, "points": [{"fx": "worker", "x": 49, "y": 81, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/iron/archery_range.png", "anchorY": 0.678571, "points": [{"fx": "worker", "x": 51, "y": 81, "dir": 1, "pose": "build"}]}
+    ],
+    "armory_workshop": [
+      {"src": "assets/sprites/buildings/early/stone/armory_workshop.png", "anchorY": 0.708333, "points": [{"fx": "worker", "x": 38, "y": 69, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/bronze/armory_workshop.png", "anchorY": 0.690141, "points": [{"fx": "fire", "x": 63, "y": 44}, {"fx": "smoke", "x": 68, "y": 8}, {"fx": "worker", "x": 41, "y": 68, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/iron/armory_workshop.png", "anchorY": 0.708333, "points": [{"fx": "smoke", "x": 27, "y": 8}, {"fx": "worker", "x": 39, "y": 69, "dir": 1, "pose": "build"}]}
+    ],
+    "barracks": [
+      {"src": "assets/sprites/buildings/early/stone/barracks.png", "anchorY": 0.686047, "points": [{"fx": "window", "x": 48, "y": 52, "w": 12, "h": 22}, {"fx": "worker", "x": 51, "y": 83, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/bronze/barracks.png", "anchorY": 0.689655, "points": [{"fx": "window", "x": 25, "y": 55, "w": 12, "h": 19}, {"fx": "worker", "x": 53, "y": 84, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/iron/barracks.png", "anchorY": 0.709677, "points": [{"fx": "window", "x": 45, "y": 48, "w": 10, "h": 17}, {"fx": "worker", "x": 53, "y": 90, "dir": 1, "pose": "build"}]}
+    ],
+    "bronze_smithy": [
+      null,
+      {"src": "assets/sprites/buildings/early/bronze/bronze_smithy.png", "anchorY": 0.730769, "points": [{"fx": "fire", "x": 33, "y": 56}, {"fx": "smoke", "x": 26, "y": 16}, {"fx": "worker", "x": 38, "y": 75, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/iron/bronze_smithy.png", "anchorY": 0.74359, "points": [{"fx": "fire", "x": 26, "y": 60}, {"fx": "smoke", "x": 24, "y": 13}, {"fx": "worker", "x": 36, "y": 75, "dir": 1, "pose": "build"}]}
+    ],
+    "chariot_stable": [
+      null,
+      {"src": "assets/sprites/buildings/early/bronze/chariot_stable.png", "anchorY": 0.693182, "points": [{"fx": "worker", "x": 52, "y": 85, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/iron/chariot_stable.png", "anchorY": 0.704545, "points": [{"fx": "worker", "x": 50, "y": 85, "dir": 1, "pose": "build"}]}
+    ],
+    "chariot_yard": [
+      null,
+      {"src": "assets/sprites/buildings/early/bronze/chariot_yard.png", "anchorY": 0.697674, "points": [{"fx": "worker", "x": 50, "y": 83, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/iron/chariot_yard.png", "anchorY": 0.686047, "points": [{"fx": "worker", "x": 53, "y": 83, "dir": 1, "pose": "build"}]}
+    ],
+    "civic_center": [
+      {"src": "assets/sprites/buildings/early/stone/civic_center.png", "anchorY": 0.686047, "points": [{"fx": "fire", "x": 24, "y": 74}, {"fx": "smoke", "x": 34, "y": 18}, {"fx": "worker", "x": 52, "y": 83, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/bronze/civic_center.png", "anchorY": 0.705882, "points": [{"fx": "fire", "x": 11, "y": 29}, {"fx": "fire", "x": 116, "y": 22}, {"fx": "window", "x": 55, "y": 61, "w": 13, "h": 26}, {"fx": "worker", "x": 58, "y": 99, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/iron/civic_center.png", "anchorY": 0.732143, "points": [{"fx": "window", "x": 43, "y": 67, "w": 10, "h": 19}, {"fx": "worker", "x": 60, "y": 109, "dir": 1, "pose": "build"}]}
+    ],
+    "gatehouse": [
+      null,
+      {"src": "assets/sprites/buildings/early/bronze/gatehouse.png", "anchorY": 0.784091, "points": []},
+      {"src": "assets/sprites/buildings/early/iron/gatehouse.png", "anchorY": 0.69863, "points": []}
+    ],
+    "granary": [
+      {"src": "assets/sprites/buildings/early/stone/granary.png", "anchorY": 0.756757, "points": [{"fx": "window", "x": 21, "y": 37, "w": 9, "h": 12}, {"fx": "worker", "x": 32, "y": 71, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/bronze/granary.png", "anchorY": 0.743243, "points": [{"fx": "window", "x": 26, "y": 36, "w": 9, "h": 14}, {"fx": "worker", "x": 34, "y": 71, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/iron/granary.png", "anchorY": 0.72973, "points": [{"fx": "worker", "x": 35, "y": 71, "dir": 1, "pose": "build"}]}
+    ],
+    "granary_silo": [
+      null,
+      {"src": "assets/sprites/buildings/early/bronze/granary_silo.png", "anchorY": 0.75, "points": [{"fx": "worker", "x": 39, "y": 81, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/iron/granary_silo.png", "anchorY": 0.761905, "points": [{"fx": "worker", "x": 37, "y": 81, "dir": 1, "pose": "build"}]}
+    ],
+    "irrigation_sluice": [
+      null,
+      {"src": "assets/sprites/buildings/early/bronze/irrigation_sluice.png", "anchorY": 0.666667, "points": [{"fx": "worker", "x": 28, "y": 45, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/iron/irrigation_sluice.png", "anchorY": 0.645833, "points": [{"fx": "worker", "x": 28, "y": 45, "dir": 1, "pose": "build"}]}
+    ],
+    "lumber_camp": [
+      {"src": "assets/sprites/buildings/early/stone/lumber_camp.png", "anchorY": 0.693548, "points": [{"fx": "worker", "x": 33, "y": 59, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/bronze/lumber_camp.png", "anchorY": 0.693548, "points": [{"fx": "worker", "x": 34, "y": 59, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/iron/lumber_camp.png", "anchorY": 0.693548, "points": [{"fx": "worker", "x": 33, "y": 59, "dir": 1, "pose": "build"}]}
+    ],
+    "market": [
+      null,
+      {"src": "assets/sprites/buildings/early/bronze/market.png", "anchorY": 0.662162, "points": [{"fx": "worker", "x": 48, "y": 71, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/iron/market.png", "anchorY": 0.689189, "points": [{"fx": "worker", "x": 44, "y": 71, "dir": 1, "pose": "build"}]}
+    ],
+    "monastery": [
+      null,
+      null,
+      {"src": "assets/sprites/buildings/early/iron/monastery.png", "anchorY": 0.736842, "points": [{"fx": "window", "x": 35, "y": 70, "w": 6, "h": 13}, {"fx": "worker", "x": 58, "y": 111, "dir": 1, "pose": "build"}]}
+    ],
+    "mud_hut": [
+      {"src": "assets/sprites/buildings/early/stone/mud_hut.png", "anchorY": 0.744681, "points": [{"fx": "window", "x": 33, "y": 31, "w": 7, "h": 10}, {"fx": "worker", "x": 17, "y": 44, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/bronze/mud_hut.png", "anchorY": 0.78, "points": [{"fx": "window", "x": 13, "y": 32, "w": 6, "h": 12}, {"fx": "worker", "x": 15, "y": 47, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/iron/mud_hut.png", "anchorY": 0.73913, "points": [{"fx": "window", "x": 15, "y": 26, "w": 5, "h": 11}, {"fx": "worker", "x": 17, "y": 43, "dir": 1, "pose": "build"}]}
+    ],
+    "mudbrick_wall": [
+      null,
+      {"src": "assets/sprites/buildings/early/bronze/mudbrick_wall.png", "anchorY": 0.775, "points": []},
+      {"src": "assets/sprites/buildings/early/iron/mudbrick_wall.png", "anchorY": 0.775, "points": []}
+    ],
+    "palisade_gate": [
+      {"src": "assets/sprites/buildings/early/stone/palisade_gate.png", "anchorY": 0.744681, "points": []},
+      {"src": "assets/sprites/buildings/early/bronze/palisade_gate.png", "anchorY": 0.719512, "points": []},
+      {"src": "assets/sprites/buildings/early/iron/palisade_gate.png", "anchorY": 0.733333, "points": []}
+    ],
+    "palisade_wall": [
+      {"src": "assets/sprites/buildings/early/stone/palisade_wall.png", "anchorY": 0.790698, "points": []},
+      {"src": "assets/sprites/buildings/early/bronze/palisade_wall.png", "anchorY": 0.790698, "points": []},
+      {"src": "assets/sprites/buildings/early/iron/palisade_wall.png", "anchorY": 0.790698, "points": []}
+    ],
+    "pottery_kiln": [
+      null,
+      {"src": "assets/sprites/buildings/early/bronze/pottery_kiln.png", "anchorY": 0.712121, "points": [{"fx": "fire", "x": 43, "y": 39}, {"fx": "smoke", "x": 45, "y": 5}, {"fx": "worker", "x": 35, "y": 63, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/iron/pottery_kiln.png", "anchorY": 0.666667, "points": [{"fx": "fire", "x": 43, "y": 48}, {"fx": "smoke", "x": 48, "y": 5}, {"fx": "worker", "x": 40, "y": 63, "dir": 1, "pose": "build"}]}
+    ],
+    "quarry_camp": [
+      null,
+      {"src": "assets/sprites/buildings/early/bronze/quarry_camp.png", "anchorY": 0.676471, "points": [{"fx": "worker", "x": 41, "y": 65, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/iron/quarry_camp.png", "anchorY": 0.690141, "points": [{"fx": "worker", "x": 41, "y": 68, "dir": 1, "pose": "build"}]}
+    ],
+    "research_hall": [
+      null,
+      {"src": "assets/sprites/buildings/early/bronze/research_hall.png", "anchorY": 0.75, "points": [{"fx": "window", "x": 55, "y": 45, "w": 8, "h": 16}, {"fx": "worker", "x": 35, "y": 77, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/iron/research_hall.png", "anchorY": 0.75, "points": [{"fx": "window", "x": 38, "y": 47, "w": 7, "h": 15}, {"fx": "worker", "x": 37, "y": 77, "dir": 1, "pose": "build"}]}
+    ],
+    "river_port": [
+      null,
+      {"src": "assets/sprites/buildings/early/bronze/river_port.png", "anchorY": 0.679487, "points": [{"fx": "worker", "x": 48, "y": 75, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/iron/river_port.png", "anchorY": 0.653846, "points": [{"fx": "worker", "x": 52, "y": 75, "dir": 1, "pose": "build"}]}
+    ],
+    "shipyard": [
+      null,
+      {"src": "assets/sprites/buildings/early/bronze/shipyard.png", "anchorY": 0.7, "points": [{"fx": "worker", "x": 53, "y": 87, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/iron/shipyard.png", "anchorY": 0.689655, "points": [{"fx": "worker", "x": 53, "y": 84, "dir": 1, "pose": "build"}]}
+    ],
+    "siege_workshop": [
+      null,
+      null,
+      {"src": "assets/sprites/buildings/early/iron/siege_workshop.png", "anchorY": 0.727273, "points": [{"fx": "window", "x": 40, "y": 70, "w": 13, "h": 27}, {"fx": "worker", "x": 65, "y": 118, "dir": 1, "pose": "build"}]}
+    ],
+    "storage_depot": [
+      null,
+      {"src": "assets/sprites/buildings/early/bronze/storage_depot.png", "anchorY": 0.702703, "points": [{"fx": "worker", "x": 41, "y": 71, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/iron/storage_depot.png", "anchorY": 0.69863, "points": [{"fx": "worker", "x": 41, "y": 70, "dir": 1, "pose": "build"}]}
+    ],
+    "storage_pit": [
+      {"src": "assets/sprites/buildings/early/stone/storage_pit.png", "anchorY": 0.673077, "points": [{"fx": "worker", "x": 30, "y": 49, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/bronze/storage_pit.png", "anchorY": 0.673077, "points": [{"fx": "worker", "x": 29, "y": 49, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/iron/storage_pit.png", "anchorY": 0.653846, "points": [{"fx": "worker", "x": 31, "y": 49, "dir": 1, "pose": "build"}]}
+    ],
+    "timber_house": [
+      null,
+      {"src": "assets/sprites/buildings/early/bronze/timber_house.png", "anchorY": 0.756757, "points": [{"fx": "window", "x": 29, "y": 45, "w": 8, "h": 13}, {"fx": "worker", "x": 32, "y": 71, "dir": 1, "pose": "build"}]},
+      {"src": "assets/sprites/buildings/early/iron/timber_house.png", "anchorY": 0.756757, "points": [{"fx": "window", "x": 30, "y": 44, "w": 7, "h": 14}, {"fx": "worker", "x": 32, "y": 71, "dir": 1, "pose": "build"}]}
+    ],
+    "wall_gate": [
+      null,
+      {"src": "assets/sprites/buildings/early/bronze/wall_gate.png", "anchorY": 0.78125, "points": []},
+      {"src": "assets/sprites/buildings/early/iron/wall_gate.png", "anchorY": 0.762712, "points": []}
+    ],
+    "watch_tower": [
+      {"src": "assets/sprites/buildings/early/stone/watch_tower.png", "anchorY": 0.864865, "points": [{"fx": "window", "x": 16, "y": 23, "w": 8, "h": 6}]},
+      {"src": "assets/sprites/buildings/early/bronze/watch_tower.png", "anchorY": 0.864865, "points": []},
+      {"src": "assets/sprites/buildings/early/iron/watch_tower.png", "anchorY": 0.864865, "points": []}
+    ],
+    "watchtower": [
+      null,
+      {"src": "assets/sprites/buildings/early/bronze/watchtower.png", "anchorY": 0.888889, "points": [{"fx": "fire", "x": 23, "y": 19}]},
+      {"src": "assets/sprites/buildings/early/iron/watchtower.png", "anchorY": 0.894737, "points": [{"fx": "fire", "x": 33, "y": 54}]}
+    ],
+    "wonder_colosseum": [
+      null,
+      null,
+      {"src": "assets/sprites/buildings/early/iron/wonder_colosseum.png", "anchorY": 0.71875, "points": []}
+    ],
+    "wonder_colossus": [
+      null,
+      {"src": "assets/sprites/buildings/early/bronze/wonder_colossus.png", "anchorY": 0.824675, "points": [{"fx": "fire", "x": 37, "y": 17}]},
+      {"src": "assets/sprites/buildings/early/bronze/wonder_colossus.png", "anchorY": 0.824675, "points": [{"fx": "fire", "x": 37, "y": 17}]}
+    ],
+    "wonder_pyramids": [
+      null,
+      {"src": "assets/sprites/buildings/early/bronze/wonder_pyramids.png", "anchorY": 0.697183, "points": []},
+      {"src": "assets/sprites/buildings/early/bronze/wonder_pyramids.png", "anchorY": 0.697183, "points": []}
+    ],
+    "wonder_terracotta_army": [
+      null,
+      null,
+      {"src": "assets/sprites/buildings/early/iron/wonder_terracotta_army.png", "anchorY": 0.666667, "points": []}
+    ]
+  }
 }

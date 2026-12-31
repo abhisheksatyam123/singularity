@@ -203,8 +203,9 @@ test('manifest entries load through paintedSprites for every era they cover', as
       for (const era of eras) {
         const entry = mod.getPaintedBuilding(id, era);
         expect(entry, 'loads ' + id + ' era ' + era).toBeTruthy();
-        expect(entry.src, id + ' era ' + era + ' source').toBe('assets/sprites/buildings/' + sub + '/' + id + '.png');
-        expect(entry.scale, id + ' era ' + era + ' scale').toBeCloseTo(SCALE, 6);
+        const dir = era === 1 ? 'early/bronze' : era === 2 ? 'early/iron' : sub;
+        expect(entry.src, id + ' era ' + era + ' source').toBe('assets/sprites/buildings/' + dir + '/' + id + '.png');
+        expect(entry.scale, id + ' era ' + era + ' scale').toBeCloseTo(era <= 2 ? 1.25 / 1.2 : SCALE, 6);
         expect(entry.anchorX, id + ' era ' + era + ' anchorX').toBe(0.5);
       }
     }

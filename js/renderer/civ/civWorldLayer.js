@@ -24,7 +24,8 @@ import { isPalisade, wallLinks } from '../../config/civ/palisade.js';
 import { drawPalisade, gateItems } from './palisadeSprites.js';
 import { facingFor, gateAxisOf } from './gateFacing.js';
 import { isFacedGate } from '../../config/civ/palisade.js';
-import { getPaintedBuilding } from '../core/paintedSprites.js';
+import { drawEarlySite } from './earlyArt.js';
+import { BUILDING_VISUAL_SCALE, getPaintedBuilding } from '../core/paintedSprites.js';
 import { getStaticSprite, statics as spriteStaticStats } from '../core/staticSprites.js';
 import { drawPersonCanvas, personFlip, personFrame, personFrameKey, personHeadHeight, personKindFor, personSlot, UNIT_PIXEL_UNITS } from './pixelPeople.js';
 import { heldPose, notePaintTime } from './unitFrameBudget.js';
@@ -65,7 +66,7 @@ import {
   isOwnSelectableBuilding,
 } from './civSelectionCues.js';
 import { drawFelling } from './treeFelling.js';
-import { pushCivResourcePixelArt, targetRing, drawCivResourceArt } from './civResourceArt.js';
+import { drawGatherable, pushCivResourcePixelArt, targetRing, drawCivResourceArt } from './civResourceArt.js';
 import { setCampaignGround, getSeason } from '../canvasArt/infrastructure/groundArt.js';
 import { sortIsoRenderItems } from '../core/isoDepthSort.js';
 import {
@@ -1147,7 +1148,9 @@ function gpuAddBuilding(gi, item) {
   const h = img ? Number(img.naturalHeight) || 0 : 0;
   if (!(w > 0 && h > 0) || img.complete === false || w > 2040 || h > 2040) return false;
   const units = (Number.isFinite(entry.scale) && entry.scale > 0 ? entry.scale : 1) * BUILDING_VISUAL_SCALE;
-  const slot = pixelSlot(gi, 'pb:' + typeId + ':' + era, img, { x: 0, y: 0, w, h }, w * units, h * units);
+  // Do not quantize or scale a second time. The source key also replaces any cached fallback after decode.
+  const slot = entry.native ? gi.getSlot('pxs:pb:' + entry.src, () => ({ source: img, w, h }))
+    : pixelSlot(gi, 'pb:' + typeId + ':' + era, img, { x: 0, y: 0, w, h }, w * units, h * units);
   if (!slot) return false;
   const k = PIXEL_UNITS * item.zoom;
   const ax = Number.isFinite(Number(entry.anchorX)) ? Number(entry.anchorX) : 0.5;
@@ -1181,7 +1184,6 @@ function pushWorkshopArtisan(gi, ctx, item, zoom, team) {
 
 /** W6a: completed procedural/era buildings baked ONCE per (type, era, team colour) at 2x and instanced on the GPU. */
 const GPU_PROC_BAKE_SCALE = 2;
-const BUILDING_VISUAL_SCALE = 1.2;
 function gpuAddProceduralBuilding(gi, item, factionColor) {
   const b = item.entity;
   if (!gi || !b || !(item.zoom > 0)) return false;
@@ -1644,12 +1646,13 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
   // the buildings/units in Pass 3. Other games keep the immediate marker pass.
   const campaign = state.history10k?.enabled === true;
   setCampaignGround(campaign);
-  const campaignResources = [];
+  const factionById = new Map(factions.map((f) => [f?.id, f]));
+  const campaignResources = [], fields = [];
   const resources = Array.isArray(state.civResources) ? state.civResources : [];
   const resMargin = 64 * zoom;
   for (let i = 0; i < resources.length; i++) {
     const res = resources[i];
-    if (!res || !(res.amount > 0)) continue;
+    if (!res || (!(res.amount > 0) && res.kind !== 'farm')) continue;
     // Carcasses are drawn as dead deer by appendCivWildlife (campaign wildlife).
     if (campaign && res.kind === 'carcass') continue;
     if (res.isTreeGrove && viewport?.transparency?.trees) continue; // OTTD trees-invisible toggle
@@ -1657,13 +1660,21 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
     if (isTileOutsideBounds(tileBounds, res.x, res.y)) continue;
 
     const margin = res.isTreeGrove ? 175 * zoom : resMargin;
-    const sp = projectTile(state, camera, heights, res.x, res.y);
+    // Farm resources use half-offset gathering coordinates. The tile sprite lives on its integer centre.
+    const farm = res.kind === 'farm';
+    const tx = farm ? res.tileX ?? Math.floor(res.x) : res.x, ty = farm ? res.tileY ?? Math.floor(res.y) : res.y;
+    const sp = projectTile(state, camera, heights, tx, ty);
     if (
       sp.x < -margin ||
       sp.x > viewW + margin ||
       sp.y < -margin ||
       sp.y > viewH + margin
     ) {
+      continue;
+    }
+    // Always underneath the farmer, including while depleted. The terrain keeps its furrows during loading.
+    if (farm) {
+      fields.push({ entity: res, sx: sp.x, sy: sp.y });
       continue;
     }
     campaignResources.push({ res, sx: sp.x, sy: sp.y });
@@ -1707,13 +1718,16 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
   if (!decalView || decalCtx) {
     drawVillageFootpaths(decalCtx || ctx, state, (tx, ty, level) => projectTile(state, camera, heights, tx, ty, level), zoom, tileBounds, decalView);
   }
+  // Paint nearer crop rows last, independent of the order in which the tiles were cultivated.
+  fields.sort((a, b) => a.sy - b.sy);
+  for (const field of fields) drawGatherable(gi, ctx, field, zoom, factionById.get(field.entity.factionId));
   // Support auras on the live main ctx (NOT the camera-cached GPU ground decal,
   // which would burn in moving units): redrawn every frame, under all sprites
   // on both backends, at every zoom (no LOD gate).
   gpuAddSupportAuras(gi, state, camera, heights, zoom, tileBounds, viewW, viewH); // WebGPU-only; no Canvas2D aura pass
 
   let drawList = [];
-  // ALL resource nodes (campaign + standard) join the same depth sort as buildings/units/trees,
+  // Non-field resource nodes join the same depth sort as buildings/units/trees,
   // so a villager south of a berry bush correctly walks in front of it.
   for (let i = 0; i < campaignResources.length; i++) {
     const cr = campaignResources[i];
@@ -1834,7 +1848,7 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
       hpPct,
     };
     if (b.typeId === 'palisade_wall') item.wallMask = links.get(Math.floor(b.x) + ',' + Math.floor(b.y)) || 0;
-    if (isFacedGate(b.typeId)) item.gateAxis = gateAxisOf(b, state.civBuildings);
+    if (isFacedGate(b.typeId) || (b.typeId === 'mudbrick_wall' && era <= 2)) item.gateAxis = gateAxisOf(b, state.civBuildings);
     if (nightAlpha > 0 && gi?.lights) collectSettlementLight(gi.lights, item, zoom, fireTick);
     if (b.typeId === 'palisade_gate') drawList.push(...gateItems(item, units));
     else drawList.push(item);
@@ -2053,7 +2067,6 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
   const xrayUnits = [], xrayOccs = [];
   const unitNight = nightAlpha > 0.3 && gi?.lights ? { strength: nightAlpha, lamps: [] } : null;
   const served = servedBuildings(state.civUnits || []);
-  const factionById = new Map(factions.map((f) => [f?.id, f]));
   if (gi) setGpuCorpseFlushActive(true);
   try {
   for (let i = 0; i < drawList.length; i++) {
@@ -2105,6 +2118,8 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
           hovered: item.hovered, selected: item.selected, season: item.season, alpha: 1,
           waterMask: item.waterMask | 0, time: windT,
         });
+      } else if (drawGatherable(gi, ctx, item, zoom)) {
+        // Native deposit.
       } else if (campaign) {
         if (!pushCivResourcePixelArt(gi, ctx, item.sx, item.sy, zoom, item.entity, { waterMask: item.waterMask | 0 })) drawCivResourceArt(ctx, item.sx, item.sy, zoom, item.entity, tick, nightAlpha, { waterMask: item.waterMask | 0 });
       } else {
@@ -2125,6 +2140,7 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
         else drawSonarSweep(ctx, item.sx, item.sy + 2 * zoom, 46 * zoom, timeSec);
       }
       if (isPalisade(item.entity)) drawPalisade(gi, ctx, item, zoom, factionColor);
+      else if (item.constructionPct < 1 && drawEarlySite(gi, ctx, item, zoom)) { /* foundation or frame */ }
       else if (!gi && drawFoundationCanvas(ctx, { ...item, zoom }, factionColor, BUILDING_VISUAL_SCALE)) { /* staked out */ }
       else if (!(gi && (gpuAddBuilding(gi, { ...item, zoom }) || gpuAddProceduralBuilding(gi, { ...item, zoom }, factionColor)
         || gpuAddBuildingState(gi, { ...item, zoom }, factionColor, timeSec, BUILDING_VISUAL_SCALE)))) drawFacingModel(ctx, item, {

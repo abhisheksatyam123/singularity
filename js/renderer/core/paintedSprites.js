@@ -28,14 +28,17 @@
  * }
  */
 
+import { ART_PIXEL_UNITS } from '../../gpu2d/pixelArt.js';
 import { packedEarthStamp } from './packedEarth.js';
 
+// The world enlarges legacy buildings. Native PNGs already use the world's exact art grid.
+export const BUILDING_VISUAL_SCALE = 1.2;
 const MANIFEST_URL = 'assets/sprites/buildings/manifest.json';
 
 const state = {
   started: false,
   loaded: false,
-  manifest: { buildings: {}, units: {} },
+  manifest: { buildings: {}, units: {}, native: {} },
   /** @type {Map<string, HTMLImageElement>} */
   buildingImages: new Map(),
   /** @type {Map<string, HTMLImageElement>} */
@@ -114,8 +117,14 @@ function loadManifestOnce() {
         // W8: code-registered static sprites (registerStaticSprite) survive the manifest load and win over it.
         state.manifest = {
           buildings: { ...(isObject(data.buildings) ? data.buildings : {}), ...registered.buildings },
+          native: isObject(data.native) ? data.native : {},
           units: { ...(isObject(data.units) ? data.units : {}), ...registered.units },
         };
+        // Native variants are exact-age overrides: never carry Iron into an uncapped later age.
+        for (const [id, variants] of Object.entries(state.manifest.native)) {
+          if (!Array.isArray(variants)) continue;
+          for (const v of variants) if (v?.src) preload(state.buildingImages, id + '|' + v.src, v.src);
+        }
         for (const typeId of Object.keys(state.manifest.buildings)) {
           preloadEntry(state.buildingImages, typeId, state.manifest.buildings[typeId]);
         }
@@ -178,20 +187,31 @@ loadManifestOnce();
  *  Empty: the core buildings now have age-appropriate painted art through age 7. */
 export const PAINTED_MAX_ERA = Object.freeze({});
 
+function nativePicture(typeId, era) {
+  if (registered.buildings[typeId]) return null;
+  const variant = state.manifest.native[typeId]?.[Math.round(era)];
+  if (!variant?.src) return null;
+  const img = state.buildingImages.get(typeId + '|' + variant.src);
+  if (!img || (img.complete && !isImageReady(img))) return null;
+  return { ...variant, img, typeId, eraIndex: era, native: true, anchorX: 0.5, scale: ART_PIXEL_UNITS / BUILDING_VISUAL_SCALE };
+}
+
 /**
  * Return a ready painted entry for a building type (optionally era-specific), or null.
  *
  * @param {string} typeId
  * @param {number} [eraIndex=0]
- * @returns {{ img: HTMLImageElement, src: string, anchorX: number, anchorY: number, scale: number, typeId: string, eraIndex: number } | null}
+ * @returns {{ img: HTMLImageElement, src: string, anchorX: number, anchorY: number, scale: number, typeId: string, eraIndex: number, native?: boolean, points?: object[] } | null}
  */
 export function getPaintedBuilding(typeId, eraIndex = 0) {
   try {
     if (typeof typeId !== 'string' || typeId.length === 0) return null;
     if (!state.loaded) return null;
+    const era = finiteOr(Number(eraIndex), 0);
+    const native = nativePicture(typeId, era);
+    if (native && isImageReady(native.img)) return native;
     const entry = state.manifest.buildings[typeId];
     if (!isObject(entry)) return null;
-    const era = finiteOr(Number(eraIndex), 0);
     // Beyond the last intentionally shared painted variant, fall through to the
     // procedural era model (e.g. Era IV+ Town Center, not a Medieval castle).
     const cap = PAINTED_MAX_ERA[typeId];
@@ -248,9 +268,11 @@ export function getPaintedBuilding(typeId, eraIndex = 0) {
 export function getPaintedBuildingSrc(typeId, eraIndex = 0) {
   try {
     if (typeof typeId !== 'string' || !typeId || !state.loaded) return null;
+    const era = Math.round(finiteOr(Number(eraIndex), 0));
+    const native = nativePicture(typeId, era);
+    if (native) return native.src;
     const entry = state.manifest.buildings[typeId];
     if (!isObject(entry)) return null;
-    const era = Math.round(finiteOr(Number(eraIndex), 0));
     const cap = PAINTED_MAX_ERA[typeId];
     if (cap !== undefined && era > cap) return null;
     const eraRec = isObject(entry.eras) ? entry.eras : null;
@@ -400,6 +422,7 @@ export function drawPaintedBuilding(ctx, entry, opts = {}) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, scale);
+    if (entry.native) ctx.imageSmoothingEnabled = false;
     ctx.scale(spriteScale, spriteScale * rise);
     ctx.drawImage(img, -w * anchorX, -h * anchorY, w, h);
     ctx.restore();

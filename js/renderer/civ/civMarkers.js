@@ -6,6 +6,8 @@
  * function only paints using values passed in by `civWorldLayer.js`.
  */
 
+import { ART_PIXEL_UNITS } from '../../gpu2d/pixelArt.js';
+import { getPaintedBuilding } from '../core/paintedSprites.js';
 import { palisadeTop } from './palisadeSprites.js';
 import { AOE_BUILDING_MODEL_TYPES } from '../models/aoeBuildingModels.js';
 import { CORE_BUILDING_MODEL_TYPES } from '../models/coreBuildingModels.js';
@@ -312,6 +314,8 @@ export function estimateBuildingRoofHeight(typeId, eraIndex = 0, constructionPct
   const pct = clamp(Number.isFinite(constructionPct) ? constructionPct : 1, 0, 1);
   if (pct < 0.34 && !id.startsWith('palisade_')) return 22;
 
+  const picture = getPaintedBuilding(id, era);
+  if (picture?.native) return picture.img.naturalHeight * picture.anchorY * ART_PIXEL_UNITS;
   const isGrand =
     id === 'civic_center' ||
     id === 'arcology' ||

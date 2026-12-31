@@ -2,7 +2,7 @@
  * Busy buildings look busy: smoke, fire, window light, a turning wheel, a worker or the animals of a pen, at points
  * from buildingActivity.data.js. Reads the simulation, changes nothing; all motion follows the tick.
  */
-import { getPaintedBuilding } from '../core/paintedSprites.js';
+import { BUILDING_VISUAL_SCALE, getPaintedBuilding } from '../core/paintedSprites.js';
 import { drawPersonCanvas, personFrameKey, personSlot } from './pixelPeople.js';
 import { PIXEL_UNITS, pixelCanvas } from './pixelSprites.js';
 import { BUILDING_ACTIVITY } from './buildingActivity.data.js';
@@ -53,12 +53,15 @@ function fallback(typeId, era) {
 }
 
 /** Points of a table keyed by building picture, as offsets from the ground anchor in world px; null without an entry. */
-export function picturePoints(typeId, era, table) {
+export function picturePoints(typeId, era, table, lighting = false) {
   const entry = getPaintedBuilding(typeId, era);
-  const list = entry && table[entry.src.replace(/^.*assets\/sprites\/buildings\//, '')];
+  if (!entry) return null;
+  // Native pictures store activity points with their framing. Legacy lights have a separate table.
+  const list = entry.points ?? table[entry.src.replace(/^.*assets\/sprites\/buildings\//, '')];
   if (!list) return null;
-  const k = entry.scale * 1.2, w = entry.img.naturalWidth, h = entry.img.naturalHeight; // 1.2 = BUILDING_VISUAL_SCALE
-  return list.map((p) => ({ ...p, at: [(p.x - w * entry.anchorX) * k, (p.y - h * entry.anchorY) * k], size: [(p.w || 0) * k, (p.h || 0) * k] }));
+  const points = lighting && entry.points ? list.filter((p) => p.fx === 'window' || p.fx === 'fire') : list;
+  const k = entry.scale * BUILDING_VISUAL_SCALE, w = entry.img.naturalWidth, h = entry.img.naturalHeight;
+  return points.map((p) => ({ ...p, at: [(p.x - w * entry.anchorX) * k, (p.y - h * entry.anchorY) * k], size: [(p.w || 0) * k, (p.h || 0) * k] }));
 }
 
 /** Points of a mirrored picture. */

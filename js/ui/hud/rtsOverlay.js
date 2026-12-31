@@ -1,3 +1,4 @@
+import { viewerFaction } from '../../renderer/civ/viewerFaction.js';
 import { drawPalisadePlan } from '../../renderer/civ/palisadeSprites.js';
 
 const WORK_MARKERS = {
@@ -78,7 +79,7 @@ export function createRtsOverlay({ container, getRenderer, getRts, getGame, getT
     if (!walls.length) return;
     ctx.save();
     ctx.globalAlpha = 0.82;
-    drawPalisadePlan(ctx, walls, st?.civBuildings || [], (x, y) => proj(r, x, y), r.camera.zoom);
+    drawPalisadePlan(ctx, walls, st?.civBuildings || [], (x, y) => proj(r, x, y), r.camera.zoom, viewerFaction(st)?.color, viewerFaction(st)?.eraIndex);
     ctx.restore();
   }
 
@@ -143,7 +144,7 @@ export function createRtsOverlay({ container, getRenderer, getRts, getGame, getT
       if (gate) {
         ctx.save();
         ctx.globalAlpha = place.ok ? 0.85 : 0.5;
-        drawPalisadePlan(ctx, [{ typeId: place.typeId, x: place.x, y: place.y, w: place.w, h: place.h, orientation: place.orientation }], [], (x, y) => proj(r, x, y), r.camera.zoom);
+        drawPalisadePlan(ctx, [{ typeId: place.typeId, x: place.x, y: place.y, w: place.w, h: place.h, orientation: place.orientation }], [], (x, y) => proj(r, x, y), r.camera.zoom, viewerFaction(st)?.color, viewerFaction(st)?.eraIndex);
         ctx.restore();
       }
       label(ctx, place.name + (place.ok ? '' : ' - ' + String(place.reason).replace(/_/g, ' ')), m.x, m.y - (gate ? 72 * r.camera.zoom : 8), place.ok);

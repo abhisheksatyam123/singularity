@@ -19,6 +19,7 @@ export function gateAxisOf(gate, buildings) {
 
 /** { typeId: whose picture to draw, mirror: draw it flipped } for a building of this age facing its wall. */
 export function facingFor(typeId, era, axis) {
+  if (typeId === 'mudbrick_wall' && axis === 'y' && getPaintedBuilding(typeId, era)?.native) return { typeId, mirror: true };
   if (!isFacedGate(typeId) || axis !== 'y') return { typeId, mirror: false };
   const own = getPaintedBuilding(typeId + '_y', era), base = getPaintedBuilding(typeId, era);
   if (own && base && folder(own.src) === folder(base.src)) return { typeId: typeId + '_y', mirror: false };

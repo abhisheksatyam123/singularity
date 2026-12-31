@@ -15,6 +15,7 @@
 
 import { drawInteractiveTreeGrove } from './civTreeArt.js';
 import { drawSpriteResourceNode } from '../core/staticSprites.js';
+import { drawEarlyFrame } from './earlyArt.js';
 import { drawPixelSprite } from './pixelSprites.js';
 
 const TAU = Math.PI * 2;
@@ -492,4 +493,34 @@ export function pushCivResourcePixelArt(gi, ctx, sx, sy, zoom, res, opts = null)
   if (res.kind === 'bundle') return drawPixelSprite(gi, null, 'deposit:bundle:0', sx, sy, zoom, { shadow: true });
   const flat = type === 'oil';
   return drawPixelSprite(gi, null, 'deposit:' + type + ':' + level, sx + n.x * zoom, sy + (n.y + 6) * zoom, zoom, { flip: Math.floor(seedOf(res)) % 2 !== 0, shadow: !flat });
+}
+
+// Cosmetic variation only. Crop appearance depends on the real stock, not a second growth timer.
+const STAPLES = ['grain', 'wheat', 'millet', 'barley', 'vegetables', 'pulses', 'legumes', 'roots', 'maize'];
+const IRRIGATED = [...STAPLES, 'paddy', 'vineyard', 'flax', 'garden', 'herbs', 'dates', 'olive', 'apple', 'banana', 'citrus', 'fig', 'nut_tree'];
+const DEPOSITS = new Set(['food', 'wood', 'stone', 'iron', 'gold']);
+
+export function cropFrame(res, faction) {
+  const fraction = res.amount / Math.max(1, res.maxAmount);
+  const seed = seedOf(res);
+  if (!(fraction > 0)) return 'tilled';
+  if (fraction < 0.35) return seed % 2 ? 'seedlings' : 'sprouts';
+  const techs = faction?.unlockedTechs;
+  if (fraction < 0.65) return techs?.includes('crop_rotation') ? 'rotation' : 'rows';
+  const crops = techs?.includes('irrigation_canals') ? IRRIGATED : STAPLES;
+  return crops[seed % crops.length];
+}
+
+export function drawGatherable(gi, ctx, item, zoom, faction) {
+  const res = item.entity, farm = res.kind === 'farm';
+  if (!farm && (res.kind || !DEPOSITS.has(res.type))) return false;
+  const n = farm ? { x: 0, y: 0 } : shoreNudge(item.waterMask);
+  const sx = item.sx + n.x * zoom, sy = item.sy + n.y * zoom;
+  if (res.hovered || res.selected) {
+    ctx.save(); ctx.translate(sx, sy); ctx.scale(zoom, zoom); targetRing(ctx, !!res.selected); ctx.restore();
+  }
+  if (farm) return drawEarlyFrame(gi, ctx, cropFrame(res, faction), sx, sy, zoom, 50, 13);
+  const fraction = clamp(res.amount / (res.maxAmount || 100), 0, 1);
+  const width = Math.round((18 + Math.ceil(fraction * 3) * 6) * (item.waterMask ? 0.78 : 1));
+  return drawEarlyFrame(gi, ctx, res.type, sx, sy, zoom, width, Math.round(width / 5));
 }

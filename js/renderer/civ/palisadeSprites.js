@@ -1,5 +1,6 @@
 /** Puts the palisade pictures of palisadeArt.js on the map (WebGPU atlas or Canvas2D), on ghosts and on HUD buttons. */
-import { gateAxis, gateOpening, isPalisade, wallLinks } from '../../config/civ/palisade.js';
+import { getPaintedBuilding } from '../core/paintedSprites.js';
+import { LINK, gateAxis, gateOpening, isPalisade, wallLinks } from '../../config/civ/palisade.js';
 import { GATE_PARTS, STAGES, gatePicture, palisadeHeight, wallPicture } from './palisadeArt.js';
 import { PIXEL_UNITS } from './pixelSprites.js';
 
@@ -15,7 +16,7 @@ function picture(key, make) {
   let c = canvases.get(key);
   if (!c) {
     if (canvases.size > 400) canvases.clear();
-    canvases.set(key, c = toCanvas(make()));
+    canvases.set(key, c = make());
   }
   return c;
 }
@@ -31,14 +32,59 @@ function look(item, team) {
   const b = item.entity, stage = stageOf(item.constructionPct ?? 1, item.constructionPct < 1 ? 1 : item.hpPct ?? 1);
   if (b.typeId === 'palisade_wall') {
     const seed = (((b.x * 7 + b.y * 3) % 4) + 4) % 4, mask = item.wallMask | 0;
-    return ['pal:w' + mask + ':' + stage + ':' + seed, () => wallPicture(mask, stage, seed)];
+    return ['pal:w' + mask + ':' + stage + ':' + seed, () => toCanvas(wallPicture(mask, stage, seed))];
   }
   const axis = gateAxis(b), open = !!item.gateOpen;
-  return ['pal:g' + axis + item.gatePart + (open ? 1 : 0) + ':' + stage + ':' + (item.gatePart === 'mid' ? team : ''), () => gatePicture(axis, item.gatePart, { open, stage, team })];
+  return ['pal:g' + axis + item.gatePart + (open ? 1 : 0) + ':' + stage + ':' + (item.gatePart === 'mid' ? team : ''), () => toCanvas(gatePicture(axis, item.gatePart, { open, stage, team }))];
+}
+
+// The supplied gate faces along map Y. Split at its two posts so a unit can pass behind
+// the near tower. The moving leaves and faction flag still follow the simulation.
+function paintedPart(entry, item, flip, team) {
+  const w = entry.img.naturalWidth, h = entry.img.naturalHeight;
+  const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const c = cv.getContext('2d'), part = item.gatePart;
+  const ay = Math.round(entry.anchorY * h);
+  if (flip) { c.translate(w, 0); c.scale(-1, 1); }
+  if (!part) c.drawImage(entry.img, 0, 0);
+  else {
+    const left = w / 2 - 11, right = w / 2 + 9;
+    const x = part === 'front' ? 0 : part === 'back' ? right : left;
+    const end = part === 'front' ? left : part === 'back' ? w : right;
+    if (part === 'mid' && !item.gateOpen) {
+      // A closed pair of plank doors below the lintel. Feet follow the tile's 2:1 slope.
+      for (let i = left - 2; i < right + 2; i++) {
+        const y = ay - Math.floor((i - w / 2) / 2);
+        c.fillStyle = i === w / 2 || i % 4 === 0 ? '#422819' : i % 4 === 1 ? '#b88148' : '#855233';
+        c.fillRect(i, y - 32, 1, 32);
+        c.fillStyle = '#56321b';
+        for (const dy of [6, 23]) c.fillRect(i, y - dy, 1, 2);
+      }
+    }
+    c.drawImage(entry.img, x, 0, end - x, h, x, 0, end - x, h);
+    if (part === 'mid') {
+      // The Stone walkway is lower than the two later lintels. Plant the pole in the deck.
+      const top = [27, 16, 22][entry.eraIndex] - 15, pole = w / 2;
+      c.fillStyle = '#472f1f'; c.fillRect(pole, top, 1, 18);
+      c.fillStyle = team; c.fillRect(pole + 1, top, 9, 5); c.fillRect(pole + 1, top + 5, 6, 1);
+    }
+  }
+  return { source: cv, w, h, ax: w / 2, ay };
+}
+
+function paintedLook(item, team) {
+  if ((item.constructionPct ?? 1) < 1 || (item.hpPct ?? 1) < 0.7) return null;
+  const entry = getPaintedBuilding(item.entity.typeId, item.eraIndex);
+  if (!entry?.native) return null;
+  const mask = item.wallMask | 0, eastWest = mask & (LINK.E | LINK.W), northSouth = mask & (LINK.N | LINK.S);
+  if (eastWest && northSouth) return null; // keep connected corners and junctions
+  const flip = item.gatePart ? gateAxis(item.entity) === 'x' : !northSouth;
+  const key = ['pal:art', entry.src, flip, item.gatePart, item.gatePart === 'mid' ? team + item.gateOpen : ''].join(':');
+  return [key, () => paintedPart(entry, item, flip, team)];
 }
 
 export function drawPalisade(gi, ctx, item, zoom, team) {
-  const [key, make] = look(item, team), k = PIXEL_UNITS * zoom;
+  const [key, make] = paintedLook(item, team) || look(item, team), k = PIXEL_UNITS * zoom;
   const pic = picture(key, make);
   if (gi) {
     const slot = gi.getSlot(key, () => pic);
@@ -70,11 +116,11 @@ export function gateItems(item, units) {
 }
 
 /** Draws a plan (walls and gates that do not exist yet) over the map. `project(x, y)` gives screen px of a tile centre. */
-export function drawPalisadePlan(ctx, plan, existing, project, zoom, team = '#3a6bb4') {
+export function drawPalisadePlan(ctx, plan, existing, project, zoom, team = '#3a6bb4', eraIndex = 0) {
   const links = wallLinks([...existing.filter(isPalisade), ...plan]);
   const items = plan.flatMap((b) => {
     const cx = b.x + ((b.w || 1) - 1) / 2, cy = b.y + ((b.h || 1) - 1) / 2, s = project(cx, cy);
-    const item = { entity: b, sx: s.x, sy: s.y, constructionPct: 1, hpPct: 1, depth: b.x + b.y, wallMask: links.get(b.x + ',' + b.y) || 0 };
+    const item = { entity: b, eraIndex, sx: s.x, sy: s.y, constructionPct: 1, hpPct: 1, depth: b.x + b.y, wallMask: links.get(b.x + ',' + b.y) || 0 };
     return b.typeId === 'palisade_gate' ? gateItems({ ...item }, []) : [item];
   });
   items.sort((a, b) => a.depth - b.depth);

@@ -47,11 +47,11 @@ export function appendCostChips(parent, cost, stockpile = null) {
 
 // Building thumbnails resolve through the shared painted-sprite manifest
 // (js/renderer/core/paintedSprites.js getPaintedBuildingSrc) instead of duplicating
-// per-era paths here. chariot_stable is a HUD-only alias of chariot_yard art.
+// per-era paths here. Prefer a distinct picture when one exists.
 
 export function resolveBuildingPaintedPath(typeId, eraIndex = 0) {
-  const id = BUILDING_ICON_ALIASES[typeId] || typeId;
-  return palisadeIcon(id) || getPaintedBuildingSrc(id, eraIndex);
+  return getPaintedBuildingSrc(typeId, eraIndex) || palisadeIcon(typeId)
+    || getPaintedBuildingSrc(BUILDING_ICON_ALIASES[typeId], eraIndex);
 }
 
 export function buildingHudIconKey(bDef, typeId) {

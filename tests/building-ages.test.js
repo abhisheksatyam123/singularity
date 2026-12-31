@@ -267,7 +267,7 @@ describe('later-age building looks', () => {
         expect(skipLegacyPainted(id, age), `${id} age ${age} not skipped`).toBe(false);
       }
       for (const [ageStr, sub] of Object.entries(ages)) {
-        const rel = `assets/sprites/buildings/${sub}/${id}.png`;
+        const rel = ageStr === '2' ? 'assets/sprites/buildings/early/iron/' + id + '.png' : `assets/sprites/buildings/${sub}/${id}.png`;
         const got = lookups[id][ageStr].world;
         expect(got?.src, `${id} world age ${ageStr}`).toBe(rel);
         expect(got.eraIndex).toBe(Number(ageStr));

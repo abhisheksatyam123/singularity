@@ -55,7 +55,7 @@ function emitters(item) {
   const b = item.entity, typeId = b.typeId, era = item.eraIndex || 0;
   if (b.completed === false || b.hp <= 0 || item.constructionPct < 1 || DARK.has(typeId)) return [];
   const facing = facingFor(typeId, era, item.gateAxis);
-  const points = picturePoints(facing.typeId, era, TABLE);
+  const points = picturePoints(facing.typeId, era, TABLE, true);
   if (!points) {
     const f = (era === 0 && STONE_FIRES[typeId]) || FIRES[typeId];
     return f ? [{ x: f[0], y: f[1], reach: f[2], power: f[3], height: f[4], side: f[5] || 0, hole: [0, 0, 0, 0] }] : [];

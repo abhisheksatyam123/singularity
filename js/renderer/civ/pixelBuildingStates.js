@@ -115,7 +115,7 @@ export function gpuAddBuildingState(gi, item, teamColor, timeSec, visualScale) {
   const fw = Number(item.bw) || 0, fh = Number(item.bh) || 0;
   const units = SIZE / BAKE_SCALE * visualScale, artPx = Math.round(units / PIXEL_UNITS);
   // art still loading is baked under its own key and replaced once the picture is there
-  const art = (getPaintedBuilding(typeId, era) ? 'p' : '') + (getStaticSprite('buildings', typeId, 0, era) ? 's' : '');
+  const art = (getPaintedBuilding(typeId, era)?.src || '') + (getStaticSprite('buildings', typeId, 0, era) ? 's' : '');
   const key = ['pxd:site', typeId, era, teamColor, fw + 'x' + fh, art, look.key, look.frame, mirror ? 'm' : ''].join(':');
   return pushSite(gi, item, key, artPx, () => {
     const cv = new OffscreenCanvas(SIZE, SIZE), c = cv.getContext('2d');
