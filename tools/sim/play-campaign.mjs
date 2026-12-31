@@ -9,7 +9,8 @@ const argv = process.argv.slice(2);
 const opt = (name) => { const i = argv.indexOf('--' + name); return i < 0 ? null : argv[i + 1]; };
 const only = opt('only')?.split(',') ?? null;
 const out = resolve(opt('out') || 'scratchpad/play-campaign');
-const GAME = 'http://localhost:8466/?singularity=1&scenario=human_history_10k&rivals=2&difficulty=normal';
+// simworker=0: the fixtures write to the page's game state, which is only a mirror when a worker runs the campaign.
+const GAME = 'http://localhost:8466/?singularity=1&scenario=human_history_10k&rivals=2&difficulty=normal&simworker=0';
 const URL_ = GAME + '&fresh=1'; // no question about an earlier save: every stage starts the same
 mkdirSync(out, { recursive: true });
 
@@ -182,10 +183,11 @@ stages.research = async () => {
   await g.deselect(); // with a unit selected the Tech Tree button is hidden
   await g.button('Tech Tree');
   await g.audit('02-techtree');
-  await g.page.getByRole('button', { name: /Fire Hearths/ }).tap(); await g.wait(500);
+  await g.page.getByRole('button', { name: /Fire Hearths/ }).first().tap(); await g.wait(500);
+  await g.button('Start Research');
   await g.button(/Close/);
   const p = await g.player();
-  check('tapping a technology card starts research', p.research === 'fire_hearths' || p.techs.includes('fire_hearths'), String(p.research));
+  check('a technology card and Start Research begin research', p.research === 'fire_hearths' || p.techs.includes('fire_hearths'), String(p.research));
 };
 
 // Taming, the way the lead asked: a real touch tap, the menu stays, Tame, the animal becomes ours.

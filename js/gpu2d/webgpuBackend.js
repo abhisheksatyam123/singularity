@@ -99,19 +99,14 @@ export async function createWebGpu2DBackend(canvas, opts = {}) {
   const gpu = globalThis.navigator?.gpu;
   if (!webGpuSecureContextOk()) throw new WebGpuUnavailableError('insecure-context','WebGPU requires a secure context (HTTPS or localhost); this page is not secure.');
   if (!gpu) throw new WebGpuUnavailableError('no-gpu','WebGPU not available (navigator.gpu missing — use a current Chrome/Edge/Firefox/Safari, or enable dom.webgpu.enabled in Firefox about:config).');
-  const tr = (s, d) => globalThis.__ttTrace?.(s, d);
-  const diag = globalThis.__ttDiag || '';
   // Apple mobile WebKit (iPad/iPhone, incl. CriOS/FxiOS) silently uploads blank pixels via
   // copyExternalImageToTexture for HTMLCanvasElement sources: force the getImageData/writeTexture path there.
   const appleMobileWebKit = /iP(hone|ad|od)|CriOS|FxiOS|EdgiOS|OPiOS/.test(globalThis.navigator?.userAgent || '');
-  tr('gpu: requestAdapter start');
   const adapter = await gpu.requestAdapter();
-  tr('gpu: adapter', adapter ? { fallback: adapter.isFallbackAdapter ?? adapter.info?.isFallbackAdapter, vendor: adapter.info?.vendor, arch: adapter.info?.architecture, desc: adapter.info?.description } : null);
   if (!adapter) throw new WebGpuUnavailableError('adapter-unavailable','WebGPU adapter unavailable (navigator.gpu.requestAdapter() returned null).');
   let device;
   try { device = await adapter.requestDevice(); } catch (e) { throw new WebGpuUnavailableError('device-unavailable','WebGPU device request failed: '+(e?.message||e), e); }
   if (!device) throw new WebGpuUnavailableError('device-unavailable','WebGPU device request returned no device.');
-  tr('gpu: device ok');
   let deviceLost = false;
   let disposed = false;
   device.addEventListener?.('uncapturederror', (ev) => {
@@ -141,10 +136,9 @@ export async function createWebGpu2DBackend(canvas, opts = {}) {
   });
 
   ctx.configure({ device, format, alphaMode: 'premultiplied' });
-  tr('gpu: configured', { format, w: canvas.width, h: canvas.height });
   // Submit an immediate initial clear frame so Firefox WebRender never stalls waiting
   // for a configured WebGPU canvas's first swapchain texture before firing rAF.
-  if (diag !== 'noclear') try {
+  try {
     const initView = ctx.getCurrentTexture().createView();
     const initEnc = device.createCommandEncoder();
     const initPass = initEnc.beginRenderPass({
@@ -157,7 +151,6 @@ export async function createWebGpu2DBackend(canvas, opts = {}) {
     });
     initPass.end();
     device.queue.submit([initEnc.finish()]);
-    tr('gpu: initial clear submitted');
   } catch (e) {
     console.warn('[webgpu2d] initial clear skipped:', e);
   }
@@ -191,7 +184,6 @@ export async function createWebGpu2DBackend(canvas, opts = {}) {
     },
     primitive: { topology: 'triangle-list' },
   });
-  tr('gpu: pipeline created');
 
   const bindGroupLayout = pipeline.getBindGroupLayout(0);
   const pxFilter = isPixelArtEnabled() ? 'nearest' : 'linear';
@@ -353,7 +345,6 @@ export async function createWebGpu2DBackend(canvas, opts = {}) {
         if (disposed || deviceLost) return false;
         try {
           ctx.configure({ device, format, alphaMode: 'premultiplied' });
-          tr('gpu: configured', { format, w: canvas.width, h: canvas.height });
           currentTex = ctx.getCurrentTexture();
         } catch (err) {
           console.error('[webgpu2d] getCurrentTexture failed:', err);

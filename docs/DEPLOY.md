@@ -317,4 +317,4 @@ Do **not** use `tailscale funnel` unless you intend to make the game publicly re
 - For a plain LAN (no Tailscale), `TT_HOST=0.0.0.0 PORT=8080 sh tools/host.sh start` exposes the build to the
   local network instead; combine with the host firewall as needed. Note plain LAN `http://` is not a secure
   context, so WebGPU won't start there — put a TLS terminator (e.g. your own HTTPS reverse proxy / self-signed
-  cert accepted by the client) in front, or use `http://localhost` on the host itself. There is no Canvas/`?diag=`/force-canvas fallback to switch to.
+  cert accepted by the client) in front, or use `http://localhost` on the host itself. There is no Canvas fallback to switch to.

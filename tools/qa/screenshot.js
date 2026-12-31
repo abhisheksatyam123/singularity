@@ -109,6 +109,7 @@ async function sceneInPage(name) {
       }
       if (!found) throw new Error('road-surfaces: no 3 parallel land rows');
       const x = found.x, y = found.y, x1 = x + 13;
+      g.state.nation = { ...g.state.nation, unlocked: [...(g.state.nation?.unlocked || [])] };
       ok('dirt road (no tech)', g.buildRoad(x, y, x1, y, { roadType: 'street' }));
       g.state.nation.unlocked.push('masonry_roads');
       ok('cobble road (masonry_roads)', g.buildRoad(x, y + 3, x1, y + 3, { roadType: 'street' }));
@@ -161,8 +162,8 @@ async function sceneInPage(name) {
       zoom = 1.2;
       break;
     }
-    case 'vehicles': case 'vehicles-road': case 'vehicles-ship': case 'vehicles-air': case 'vehicles-animals': {
-      // vehicle fleet (trains, buses, trucks, ships, aircraft); advance a few days so they move, then frame one kind
+    case 'vehicles-ship': case 'vehicles-air': case 'vehicles-animals': {
+      // carts on a road, or ships or aircraft placed for show
       if (name === 'vehicles-animals') {
         g = Game.create({ seed: 4242, width: 96, height: 96, nationMode: true, frontier: true });
         app.setGame(g);
@@ -198,29 +199,17 @@ async function sceneInPage(name) {
         pts = [{ x: run.x + 5, y: run.y }]; zoom = 3;
         break;
       }
-      if (name === 'vehicles-ship' || name === 'vehicles-air') {
-        // synthetic display-only vehicles (sim is paused): ships on a water run, aircraft over land at several altitudes
-        g = Game.create({ seed: 3, width: 128, height: 128 });
-        app.setGame(g);
-        const air = name === 'vehicles-air';
-        const run = runH(g, 9, air ? land : water, 2, 2, []);
-        if (!run) throw new Error(name + ': no run');
-        const mk = (id, kind, modelId, x, y, extra) => Object.assign({ id: 900000 + id, kind, modelId, state: 'running', tx: x, ty: y, path: [{ x: x, y: y }, { x: x + 1, y: y }], pathIndex: 0, progress: 0.5, history: [{ x: x, y: y }, { x: x - 1, y: y }], load: { amount: 0 }, capacity: 10, wagons: 0, speed: 0.1, cargoId: 'PASS', ownerId: null }, extra || {});
-        const models = air ? ['ac_li2', 'ac_a320', 'ac_b777', 'ac_tricario', 'air_evtol_taxi'] : ['ship_ferry', 'ship_cargo', 'ship_oiltanker', 'ship_hydrofoil'];
-        models.forEach((m, i) => g.state.vehicles.push(mk(i, air ? 'aircraft' : 'ship', m, run.x + 1 + i * (air ? 1.6 : 2), run.y, air ? { alt: [0, 0.4, 1, 0.6, 0.2][i] } : {})));
-        log.push('synthetic ' + models.join(','));
-        pts = [{ x: run.x + 4, y: run.y }]; zoom = 4;
-        break;
-      }
-      g = Game.create({ scenario: 'human_history_10k', seed: 1 });
+      // synthetic display-only vehicles (sim is paused): ships on a water run, aircraft over land at several altitudes
+      g = Game.create({ seed: 3, width: 128, height: 128 });
       app.setGame(g);
-      if (g.stepDays) g.stepDays(3);
-      const want = name === 'vehicles' ? 'train' : name === 'vehicles-road' ? 'road' : name === 'vehicles-ship' ? 'ship' : 'aircraft';
-      const cand = g.state.vehicles.filter((v) => v.kind === want && v.state !== 'depot' && (want !== 'train' || v.wagons > 2));
-      if (!cand.length) throw new Error(name + ': no vehicle of kind ' + want);
-      const v = cand[Math.floor(cand.length / 3)];
-      log.push('vehicle ' + v.id + ' ' + v.modelId + ' at ' + v.tx + ',' + v.ty);
-      pts = [{ x: v.tx, y: v.ty }]; zoom = 5;
+      const air = name === 'vehicles-air';
+      const run = runH(g, 9, air ? land : water, 2, 2, []);
+      if (!run) throw new Error(name + ': no run');
+      const mk = (id, kind, modelId, x, y, extra) => Object.assign({ id: 900000 + id, kind, modelId, state: 'running', tx: x, ty: y, path: [{ x: x, y: y }, { x: x + 1, y: y }], pathIndex: 0, progress: 0.5, history: [{ x: x, y: y }, { x: x - 1, y: y }], load: { amount: 0 }, capacity: 10, wagons: 0, speed: 0.1, cargoId: 'PASS', ownerId: null }, extra || {});
+      const models = air ? ['ac_li2', 'ac_a320', 'ac_b777', 'ac_tricario', 'air_evtol_taxi'] : ['ship_ferry', 'ship_cargo', 'ship_oiltanker', 'ship_hydrofoil'];
+      models.forEach((m, i) => g.state.vehicles.push(mk(i, air ? 'aircraft' : 'ship', m, run.x + 1 + i * (air ? 1.6 : 2), run.y, air ? { alt: [0, 0.4, 1, 0.6, 0.2][i] } : {})));
+      log.push('synthetic ' + models.join(','));
+      pts = [{ x: run.x + 4, y: run.y }]; zoom = 4;
       break;
     }
     case 'curves': {
@@ -271,7 +260,7 @@ async function sceneInPage(name) {
 }
 /* eslint-enable no-undef */
 
-export const SCENES = ['stone-age', 'road-surfaces', 'bridges', 'town', 'vehicles', 'vehicles-road', 'vehicles-ship', 'vehicles-air', 'vehicles-animals', 'curves'];
+export const SCENES = ['stone-age', 'road-surfaces', 'bridges', 'town', 'vehicles-ship', 'vehicles-air', 'vehicles-animals', 'curves'];
 
 function freePort() {
   return new Promise((res, rej) => {

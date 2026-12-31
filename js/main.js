@@ -4,14 +4,13 @@
  * Folders under js/:
  *   simulation/ (deterministic game rules, never imports UI), config/ (data tables),
  *   renderer/ + gpu2d/ (WebGPU drawing), audio/, net/ (multiplayer/LAN), input/,
- *   simworker/ + workers/ (off-thread helpers), telemetry/ (boot trace), ui/ (HUD, tools, windows).
+ *   simworker/ + workers/ (off-thread helpers), telemetry/ (performance and error reports), ui/ (HUD, tools, windows).
  *
  * Boot: createInitialGame -> createRenderer (WebGPU) -> Minimap -> App -> HUDs -> setupInput -> startLoop.
  * Loop: frame() draws every rAF and refreshes HUD/windows every 250 ms; simulation runs in fixed steps.
  * Debug handles: window.__game, __app, __renderer (tools/qa/screenshot.js uses them), __ttLog (ui/core/logger.js).
  * Boundary rule (tools/checks/config.js): simulation/ and config/ never import ui/, renderer/, input/, audio/, net/ or workers/.
  */
-import { trace } from './telemetry/bootTrace.js'; // TEMP: Firefox blank-screen diagnosis
 import { preloadSpriteUnits } from './renderer/core/spriteAtlases.js';
 import { preloadUnitSpritesForState, isUnitRosterSpriteReady } from './renderer/civ/civUnitSprites.js';
 import { showLoading, hideLoading, setLoadingText, showLoadingFailure } from './ui/core/loading.js';
@@ -206,25 +205,20 @@ async function main() {
     return openDuel(canvas, $('viewport'));
   }
 
-  trace('main: before initialGame');
   let boot;
   try {
     boot = await initialGame();
   } catch (err) {
-    trace('main: initialGame FAILED', String(err?.message || err));
     console.error('[boot] initial game/sprite loading failed:', err);
     showLoadingFailure('Could not load unit sprites', err);
     return;
   }
   const { game, source, bootLoadError, battle } = boot;
-  trace('main: initialGame done');
   window.__game = game;
   let renderer;
   try {
     renderer = await createRenderer(canvas, game);
-    trace('main: createRenderer done');
   } catch (err) {
-    trace('main: createRenderer FAILED', String(err?.message || err));
     console.error('[boot] WebGPU renderer initialization failed:', err);
     showWebGpuError(err);
     return;
@@ -758,7 +752,6 @@ async function main() {
   app.onGameChanged(() => { if (campaignGame) { simWorker?.dispose(); simWorker = null; campaignGame = null; } });
   document.addEventListener('visibilitychange', () => { if (document.hidden) simWorker?.setSpeed(0); }, { signal });
 
-  trace('main: starting loop');
   const loop = startLoop({
     getGame: () => app.game,
     getSpeed: () => (unitSpriteHold || !renderer.gpuUsable ? 0 : app.effectiveSpeed() * app.mp.getPace()),
@@ -784,7 +777,6 @@ async function main() {
       workerOffload.step(app, renderer, now, isSimCacheDue);
       setAudioCamera(renderer.camera);
       const tRender = performance.now();
-      globalThis.__ttTraceRender?.();
       const paused = !renderer.gpuUsable || app.effectiveSpeed() === 0;
       setWildlifeSoundSink(paused || document.hidden ? null : playWildlifeSound);
       try { renderer.render(dt, { paused }); }

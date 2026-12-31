@@ -352,16 +352,15 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
   }
 
   async _initBackend(opts) {
-    const diag = globalThis.__ttDiag || '';
     // WebGPU-only: no Canvas world fallback on any platform (incl. Apple/mobile, whose
     // blank-upload quirk is handled inside the GPU upload paths + probe). Fail loudly instead.
     if (this._gpuInitInFlight) return this._gpuInitPromise;
     this._gpuInitInFlight = true;
-    const run = this._initBackendInner(opts, diag);
+    const run = this._initBackendInner(opts);
     this._gpuInitPromise = run.finally(() => { this._gpuInitInFlight = false; this._gpuInitPromise = null; });
     return this._gpuInitPromise;
   }
-  async _initBackendInner(opts, diag) {
+  async _initBackendInner(opts) {
     const onDeviceLost = (info) => {
       if (this._destroyed || this._unloading) return;
       // reason 'destroyed' = device.destroy() called by our own teardown/replacement: not a failure, never recover/fatal.
@@ -410,7 +409,6 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
       const e = new WebGpuUnavailableError('device-unavailable','WebGPU backend did not provide a usable device/render pass.');
       this._enterGpuFatal(e); throw e;
     }
-    globalThis.__ttTrace?.('renderer: backend ready', { diag, canvasW: this.gpuCanvas.width, canvasH: this.gpuCanvas.height });
     if (this._destroyed) {
       be.dispose?.();
       return;
@@ -480,7 +478,6 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
     try { this._worldGpu?.markUnloading?.(); } catch {}
     this._terrainGpu = null; this._networkGpu = null; this._worldGpu = null; this.gpuInstancer = null;
     if (this._groundCache && 'nativeTerrain' in this._groundCache) { this._groundCache.nativeTerrain = false; this._groundCache.nativeNetwork = false; }
-    globalThis.__ttTrace?.('renderer: gpu fatal', { kind: this._gpuFatalError.kind, message: this._gpuFatalError.message });
     try { globalThis.__showWebGpuError?.(this._gpuFatalError); } catch {}
     try { window.__gpuFatalError = this._gpuFatalError; } catch {}
   }
@@ -838,12 +835,6 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
 
     if (!this._gpuBackend || this._gpuBackend.isLost || !this._chunkTex || !this._atlas) return;
     if (!needsWorld && isPaused) return;
-    const diagMode = globalThis.__ttDiag || '';
-    if (diagMode === 'noframe') return;
-    if (diagMode === 'nodraw') {
-      if (this._gpuBackend.beginFrame({ clearColor: [0.2, 0.5, 0.2, 1], camX: cam.x, camY: cam.y, zoom: cam.zoom, dpr: this.dpr, viewW: cam.viewW, viewH: cam.viewH, gradeMix: 0, nightEmissive: 0, gradeTint: [1, 1, 1] })) this._gpuBackend.endFrame();
-      return;
-    }
 
     this._lastCamKey = camKey;
     this._lastTick = tick;
