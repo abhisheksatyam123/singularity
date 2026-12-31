@@ -27,8 +27,8 @@ goals below. Large features (signals, aircraft, ships, multiplayer) should be di
   - UI/renderer never mutate `game.state` directly; they call Game commands.
   - One responsibility per file; split files that grow beyond ~400 lines.
   - Named exports, JSDoc on exported functions, ES modules, no new runtime dependencies.
-- Update `docs/ARCHITECTURE.md` (module map, state shape, Game API, data flow) when you change the state shape or Game API, and bump
-  `state.version` with a migration in `js/simulation/core/save/save.js` if old saves would break.
+- Update `docs/ARCHITECTURE.md` when you change cross-cutting rules (layers, tick/frame flow, threading, determinism or save policy), and bump
+  `SAVE_REVISION` with a migration in `js/simulation/core/save/saveMigrate.js` if old saves need conversion.
 
 ### Pull request validation
 Before opening a PR:
