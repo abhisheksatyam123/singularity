@@ -1,9 +1,9 @@
 /**
  * Unified 8-era Singularity HUD shell (top bar, minimap slot, selection dock, command/orders deck).
  * Driven every 250 ms from js/main.js using the pure snapshot in hudViewModel.js; patches existing DOM nodes
- * via setText/key checks instead of rebuilding. Phone/narrow layout (<= 900 px) is handled by CSS media queries
- * in singularityHud.css and pixelHud.css, hiding secondary pills and switching the bottom dock to a compact grid.
+ * via setText/key checks instead of rebuilding. mobileHud.js arranges these same controls for phones.
  */
+import { createMobileHud } from './mobileHud.js';
 import { createSelectionCard } from './selectionCard.js';
 import { wildlifeInspectorModel } from './wildlifeInspector.js';
 import { palisadeIcon } from '../../renderer/civ/palisadeSprites.js';
@@ -697,12 +697,14 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
     const place = sel.pendingBuildTypeId ? rts.getPlacement?.() : null;
     // The path tool already supplies Undo / Done and a placement hint.
     const tool = getTool?.() || null;
+    mobile.target(!!(tool || sel.pendingBuildTypeId || sel.touchSelectMode || sel.moveArmed || sel.gatherArmed || sel.attackMoveArmed || sel.rallyArmed || sel.farmArmed));
     if (tool?.id === 'footpath') { selbar.hidden = true; return; }
     const plan = tool?.id === 'palisade_wall' ? tool.plan() : null;
     btnToolDone.hidden = btnToolCancel.hidden = selToolBar.hidden = !tool || !!plan;
     let hint = Date.now() < hintUntil ? hintText : '';
     if (tool && !hint) hint = (tool.label || 'Line tool') + ' is on: tap or drag to lay it. Done/Cancel, or Box select, Move, Attack-move or Stop, leaves it.';
     if (plan && Date.now() >= hintUntil) hint = planHint(plan);
+    else if (sel.pendingBuildTypeId) hint = 'Tap the map to position the building, then Confirm.';
     if (place) hint = place.placed ? (place.ok ? 'Tap the ghost again or Confirm to build ' + place.name + '.' : 'Cannot build here: ' + String(place.reason).replace(/_/g, ' ') + '. Tap another spot.') : 'Tap the map to position ' + place.name + '.';
     else if (sel.moveArmed) hint = 'Move • Choose a destination.';
     else if (sel.gatherArmed) hint = 'Gather • Choose a tree or resource.';
@@ -950,7 +952,6 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
     try { m = inspectorModel(); } catch { m = null; }
     inspModel = m;
     inspInfo.hidden = !m;
-    info.hidden = !!m; options.hidden = !!m;
     overview.classList.toggle('is-inspecting', !!m);
     el.classList.toggle('is-inspecting', !!m); // widens the command panel (CSS)
     if (!m) { delete overview.dataset.kind; return; }
@@ -1037,6 +1038,9 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
     if (b && onToggleLens) onToggleLens(b.dataset.id);
   });
 
+  const mobile = createMobileHud(el, { info, options, overview, grid, selbar, orders: ord, age: ageGateEl, livestock: livestockBox,
+    clock: clockEl, speed, topRight: right, controls,
+    openCatalogue: () => onCommand('build') });
   const originalParent = minimapWrap?.parentNode;
   const originalNext = minimapWrap?.nextSibling;
   let visible = null;
@@ -1237,6 +1241,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
     updateStoreBanner();
     updateCatalogue(era.index);
     updateSelbar();
+    mobile.inspect(inspModel, o);
     if (inspModel?.kind === 'building') {
       gridKey = '';
       return;
@@ -1321,6 +1326,6 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
     el, update,
     setVisible,
     refreshSelection: updateSelbar,
-    destroy() { setVisible(false); el.remove(); },
+    destroy() { mobile.destroy(); setVisible(false); el.remove(); },
   };
 }

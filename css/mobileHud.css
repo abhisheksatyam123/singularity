@@ -1,0 +1,158 @@
+/* Phone campaign HUD: a slim resource strip, a small floating dock and one short panel at a time.
+ * mobileHud.js moves the live controls here only at phone sizes. The doubled id outranks the desktop and coarse-pointer rules. */
+#singularity-hud.is-mobile {
+  --safe-l: max(6px, env(safe-area-inset-left));
+  --safe-r: max(6px, env(safe-area-inset-right));
+  --safe-b: env(safe-area-inset-bottom);
+  --plate: #24170fe0;
+  --text: system-ui, sans-serif;
+}
+/* The map runs under the dock; the desktop bar's reserved strip (civRts.css) would show as a black band. */
+#viewport:has(#singularity-hud.is-mobile) { padding-bottom:0; }
+#singularity-hud.is-mobile button { border-radius:8px; touch-action:manipulation; }
+
+/* Top: icon and number only. The world shows between the resources and the two buttons. */
+#singularity-hud#singularity-hud.is-mobile > .shud-topbar {
+  height:44px; top:env(safe-area-inset-top); padding:0 var(--safe-r) 0 var(--safe-l); gap:8px;
+  justify-content:space-between; border:0; background:none; box-shadow:none; pointer-events:none;
+}
+#singularity-hud.is-mobile .shud-topbar > * { pointer-events:auto; }
+#singularity-hud.is-mobile .shud-top-left,
+#singularity-hud.is-mobile .shud-top-right > .shud-pill { display:none; }
+#singularity-hud.is-mobile .shud-top-right {
+  flex:0 1 auto; min-width:0; height:30px; padding:0 4px; overflow-x:auto; scrollbar-width:none;
+  background:var(--plate); border-radius:15px;
+}
+#singularity-hud.is-mobile .shud-pills .shud-pill { --px:16px; display:flex; flex:none; flex-direction:row; align-items:center; gap:4px; padding:0 7px; border:0; box-shadow:none; }
+#singularity-hud.is-mobile .shud-pills .shud-pill svg { width:18px; }
+#singularity-hud.is-mobile .shud-pills .shud-pill span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+#singularity-hud.is-mobile .shud-pills .shud-pill b { font:700 14px/1 var(--text); }
+#singularity-hud#singularity-hud.is-mobile .shud-controls { gap:0; }
+#singularity-hud#singularity-hud.is-mobile .shud-controls button {
+  position:relative; width:44px; height:44px; font-size:15px; background:none; border:0; box-shadow:none; z-index:0;
+}
+/* 44 px for the finger, 32 px for the eye. */
+#singularity-hud.is-mobile .shud-controls button::before { content:''; position:absolute; inset:6px; z-index:-1; border-radius:50%; background:var(--plate); }
+
+/* Bottom: a floating dock. The tray only gets a background while a panel is open. */
+.shud-tray { position:absolute; inset:auto 0 0; z-index:30; display:flex; flex-direction:column; align-items:center; padding:0 var(--safe-r) calc(6px + var(--safe-b)) var(--safe-l); pointer-events:none; }
+.shud-tray > * { pointer-events:auto; }
+.shud-tray:not([data-panel='']) { background:#24170f; border-top:1px solid var(--frame-hi); border-radius:14px 14px 0 0; }
+.shud-nav { display:flex; justify-content:center; height:48px; padding:0 4px; background:var(--plate); border-radius:14px; }
+.shud-tray:not([data-panel='']) .shud-nav { background:none; }
+#singularity-hud#singularity-hud .shud-nav button, #singularity-hud#singularity-hud .shud-restore {
+  flex-direction:column; gap:3px; width:62px; height:48px; padding:0 2px; background:none; border:0; box-shadow:none;
+  color:var(--muted); font:600 11px/1.1 var(--text); touch-action:none; white-space:nowrap; overflow:hidden;
+}
+#singularity-hud#singularity-hud .shud-nav button[data-panel=select] { display:block; width:76px; text-overflow:ellipsis; text-align:center; }
+#singularity-hud#singularity-hud .shud-nav button[data-panel=select]::before { display:block; margin:0 auto 3px; }
+#singularity-hud#singularity-hud .shud-nav button[aria-expanded=true] { color:var(--gold); box-shadow:inset 0 -2px var(--gold); border-radius:0; }
+#singularity-hud#singularity-hud .shud-nav .shud-hide { width:44px; }
+.shud-nav [data-panel]::before, #singularity-hud .shud-tray .shud-sel-idle::before {
+  content:''; flex:none; width:24px; height:24px; image-rendering:pixelated;
+  background:url('../assets/sprites/hud/controls.png') calc(-24px * var(--tile)) 0 / 1600% 100%;
+}
+.shud-nav [data-panel=town] { --tile:15; }
+.shud-nav [data-panel=select], .shud-sel-idle { --tile:4; }
+.shud-nav [data-panel=build] { --tile:8; }
+.shud-hide::before, .shud-restore::before { content:''; width:9px; height:9px; border:solid var(--gold); border-width:0 2px 2px 0; transform:translateY(-2px) rotate(45deg); }
+#singularity-hud#singularity-hud .shud-restore { width:56px; height:44px; background:var(--plate); border-radius:14px; }
+.shud-restore::before { transform:translateY(2px) rotate(225deg); }
+#singularity-hud.is-immersive > :not(.shud-tray), #singularity-hud.is-immersive .shud-selbar { display:none; }
+
+.shud-sheet { order:1; width:100%; max-height:min(46dvh,300px); overflow-y:auto; overscroll-behavior:contain; padding:6px 0 2px; scrollbar-width:none; }
+.shud-tray .shud-selbar { order:2; }
+/* Hide inactive panels at the parent so the game's hidden attributes still own the live controls. */
+#singularity-hud .shud-tray:not([data-panel=town]) .shud-town,
+#singularity-hud#singularity-hud.is-mobile > .shud-bottom-left,
+#singularity-hud .shud-tray:not([data-panel=select]) :is(.shud-overview,.shud-orders,.shud-cmd-strip),
+#singularity-hud .shud-tray:not([data-panel=build]) .shud-build,
+#singularity-hud .shud-tray:not([data-panel=build],[data-panel=select]) .shud-build-grid,
+#singularity-hud:not(.is-inspecting) .shud-tray[data-panel=select] :is(.shud-overview,.shud-build-grid),
+#singularity-hud.is-inspecting .shud-tray:not(.is-targeting) .shud-selrow,
+#singularity-hud .shud-tray:not([data-panel=select],.is-targeting) .shud-selrow,
+#singularity-hud#singularity-hud .shud-tray.is-targeting .shud-nav { display:none; }
+#singularity-hud .shud-tray :is(.shud-overview,.shud-orders,.shud-build-grid) { position:static; width:100%; height:auto; min-height:0; border:0; background:none; box-shadow:none; }
+
+/* Selection tools and the hint while an order waits for a tap on the map. */
+#singularity-hud .shud-tray .shud-selbar { position:static; width:100%; max-width:420px; align-items:stretch; gap:6px; }
+#singularity-hud .shud-tray .shud-selrow { gap:6px; background:none; padding:0; }
+#singularity-hud .shud-tray .shud-selbtn { flex:1 0 auto; min-height:44px; gap:6px; padding:4px 10px; font:600 13px/1.1 var(--text); }
+#singularity-hud .shud-tray .shud-unit-count { display:none; }
+#singularity-hud .shud-tray .shud-selhint:not(:empty) { padding:6px 10px; text-align:center; font:600 13px/1.3 var(--text); white-space:normal; border:0; border-radius:10px; background:var(--plate); }
+#singularity-hud .shud-tray .shud-seltool { display:flex; gap:6px; margin-top:6px; }
+#singularity-hud .shud-tray .shud-sel-confirm { background:linear-gradient(#44643a,#24402b); color:#dcffc3; }
+#singularity-hud .shud-tray .shud-sel-cancel { background:linear-gradient(#854433,#53291e); }
+
+/* Town: time and speed, one row of windows, the three commanders. */
+#singularity-hud .shud-town { display:grid; gap:6px; }
+#singularity-hud .shud-town-time { display:flex; align-items:center; justify-content:space-between; order:1; }
+#singularity-hud#singularity-hud .shud-town-time .shud-clock { display:block; border:0; box-shadow:none; padding:0 6px; font:600 14px/1 var(--text); }
+#singularity-hud .shud-town-time .shud-command { min-width:64px; height:44px; font:700 15px/1 var(--text); }
+#singularity-hud#singularity-hud .shud-town .shud-options { display:grid; grid-template:auto / repeat(6,minmax(0,1fr)); gap:4px; }
+#singularity-hud#singularity-hud .shud-town .shud-options .shud-command { --px:24px; flex-direction:column; height:54px; min-height:0; padding:2px 0; gap:3px; background:none; border:0; box-shadow:none; font:600 11px/1.1 var(--text); }
+#singularity-hud .shud-town .shud-info { display:block; padding:0; }
+#singularity-hud .shud-town :is(.shud-emblem,.shud-capital,.shud-hint,.shud-panel-title,.shud-info strong) { display:none; }
+#singularity-hud#singularity-hud .shud-town .shud-cmd-bar { display:flex; gap:6px; margin:0; }
+#singularity-hud#singularity-hud .shud-town .shud-cmd-pill { flex:1; min-height:44px; border-radius:8px; font:12px/1.2 var(--text); }
+#singularity-hud .shud-town .shud-cmd-pill :is(b,span) { font:inherit; }
+#singularity-hud .shud-town :is(.shud-age-gate,.shud-livestock-pills):not([hidden]) { display:flex; flex-wrap:wrap; justify-content:center; position:static; max-width:none; padding:2px; border:0; background:none; box-shadow:none; font:600 12px/1.2 var(--text); white-space:normal; }
+
+/* Selection: who, how healthy, doing what; then the orders in one row. */
+#singularity-hud#singularity-hud .shud-tray .shud-overview { padding:0 4px; grid-template-columns:minmax(0,1fr) !important; }
+#singularity-hud#singularity-hud .shud-tray .shud-inspect-info:not([hidden]) { display:block; }
+#singularity-hud .shud-tray .shud-profile:not(.is-group) { grid-template-columns:44px minmax(0,1fr); gap:4px 8px; }
+#singularity-hud .shud-tray .shud-role { display:none; }
+#singularity-hud .shud-tray .shud-name { margin:0 0 4px; font:700 16px/1.1 var(--text); }
+#singularity-hud .shud-tray .shud-stats { gap:12px; margin:0; }
+#singularity-hud .shud-tray .shud-stat { flex:none; flex-direction:row; gap:4px; padding:0; background:none; border:0; box-shadow:none; font:600 12px/1.2 var(--text); }
+#singularity-hud .shud-tray .shud-stat span { font:12px/1.2 var(--text); }
+#singularity-hud .shud-tray :is(.shud-task,.shud-carried) { font:600 12px/1.2 var(--text); }
+#singularity-hud .shud-tray .shud-equip-row { overflow-x:auto; scrollbar-width:none; }
+#singularity-hud#singularity-hud .shud-tray[data-panel=select] .shud-build-grid:not(.bp-deck) { display:block; padding:6px 0 0; overflow:visible; }
+#singularity-hud#singularity-hud .shud-tray .shud-cmd-strip { position:static; display:flex; height:auto; gap:4px; padding:0; border:0; background:none; }
+#singularity-hud#singularity-hud .shud-tray .shud-order-btn { flex:1 1 0; min-width:0; height:48px; flex-direction:column; gap:3px; padding:2px 0; font:600 11px/1.1 var(--text); }
+#singularity-hud#singularity-hud .shud-tray .shud-order-btn[data-act=deselect] { color:var(--paper); border-color:#6b4e38; background:#3a281b; }
+#singularity-hud .shud-tray .shud-stat span { color:#d8c3a0; }
+#singularity-hud .shud-tray .shud-order-btn.is-locked { opacity:.8; }
+
+/* Build: one row that slides sideways, so the map stays in view. */
+#singularity-hud#singularity-hud .shud-tray[data-panel=build] .shud-build-grid { display:flex; gap:6px; padding:0; overflow-x:auto; overflow-y:hidden; overscroll-behavior:contain; scrollbar-width:none; scroll-snap-type:x proximity; }
+#singularity-hud#singularity-hud .shud-tray .shud-build { flex:0 0 82px; flex-direction:column; justify-content:center; height:76px; padding:3px 2px; scroll-snap-align:start; }
+#singularity-hud .shud-tray .shud-build :is(img,svg) { width:90%; height:38px; max-height:38px; margin:0; align-self:center; }
+#singularity-hud .shud-tray .shud-build-label { flex:none; display:block; text-align:center; font:600 11px/1.15 var(--text); letter-spacing:0; }
+
+/* Building: a short status card, then its products in one sliding row like Build. */
+#singularity-hud#singularity-hud .shud-tray .bp-card { width:100%; height:auto; gap:5px; }
+#singularity-hud .shud-tray .bp-head { gap:10px; }
+#singularity-hud .shud-tray .bp-scene { width:64px; height:52px; flex:none; }
+#singularity-hud .shud-tray .bp-identity { gap:3px; }
+#singularity-hud .shud-tray .bp-name { font-size:17px; }
+#singularity-hud .shud-tray .bp-stats { flex-wrap:nowrap; overflow:hidden; }
+#singularity-hud .shud-tray .bp-tasks { border:0; background:none; box-shadow:none; }
+#singularity-hud .shud-tray .bp-task { min-height:0; padding:0 4px; }
+#singularity-hud .shud-tray .bp-task .bp-art { --size:20px; }
+#singularity-hud .shud-tray :is(.bp-task-line,.bp-subject) { display:inline; margin-right:6px; font-size:14px; }
+#singularity-hud#singularity-hud.has-building .shud-tray[data-panel=select] .bp-deck { height:122px; grid-template:44px minmax(0,1fr) / minmax(0,1fr); gap:5px; padding:6px 0 0; }
+#singularity-hud#singularity-hud .shud-tray :is(.bp-header,.bp-tools) { gap:2px; }
+#singularity-hud#singularity-hud .shud-tray .bp-header button:not([aria-pressed=true]) span { display:none; }
+#singularity-hud#singularity-hud .shud-tray .bp-header button { flex:none; min-width:44px; min-height:44px; padding:0 6px; }
+#singularity-hud#singularity-hud .shud-tray .bp-page:has(> .bp-product) { display:flex; gap:6px; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; }
+#singularity-hud#singularity-hud .shud-tray .bp-page > .bp-product { flex:0 0 160px; flex-direction:row; justify-content:flex-start; text-align:left; height:100%; padding:4px 8px; }
+
+@media (max-width:740px), (pointer:coarse) and (max-height:500px) {
+  body.shud-active #viewport#viewport #toasts { top:calc(48px + env(safe-area-inset-top)); }
+  body.shud-active.shud-catalog .civ-rts-hud.is-campaign .civ-rts-cmdbar { bottom:0; height:min(72dvh,480px); padding-bottom:max(6px,env(safe-area-inset-bottom)); }
+  body.shud-active #tool-action-bar { bottom:calc(12px + env(safe-area-inset-bottom)); left:8px; right:8px; width:auto; max-width:none; transform:none; }
+  body.shud-active #tool-action-bar .tab-btn { min-height:44px; }
+}
+@media (max-width:350px) {
+  #singularity-hud#singularity-hud .shud-town .shud-options { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+/* Landscape: the open panel is a narrower sheet with status and orders side by side. */
+@media (orientation:landscape) {
+  .shud-tray { max-width:620px; margin-inline:auto; }
+  .shud-sheet { max-height:52dvh; }
+  #singularity-hud .shud-tray .bp-stats { flex-wrap:wrap; }
+  .is-inspecting .shud-tray[data-panel=select] .shud-sheet { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.6fr); gap:10px; align-items:start; }
+}

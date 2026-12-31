@@ -185,7 +185,7 @@ body.shud-active { --dock: clamp(142px,19vh,180px); --left: 31%; --right: 26%; }
 .shud .shud-sel-confirm:disabled { opacity:.45; }
 .shud .shud-sel-cancel { background:linear-gradient(180deg,#b91c1c,#7f1d1d); }
 .shud-options .shud-command { min-height:40px; touch-action:manipulation; }
-@media(max-width:900px){.shud > .shud-overview .shud-info.shud-inspect-info{display:flex !important;}.shud-inspect-info .shud-hint{display:block !important;}}
+@media(max-width:900px){.shud > .shud-overview .shud-info.shud-inspect-info:not([hidden]){display:flex;}.shud-inspect-info .shud-hint{display:block !important;}}
 /* T4 compact (<=1150px): inspector actions must shrink/wrap inside the overview column, not overflow into build grid. */
 @media(max-width:1150px){.shud > .shud-overview .shud-inspect-options{min-width:0;}.shud > .shud-overview .shud-inspect-options .shud-command{min-height:0;font-size:9px;padding:2px 3px;overflow:hidden;}}
 @media(max-width:900px){.shud > .shud-overview{grid-template-columns:58% 42%;}.shud > .shud-overview .shud-inspect-options{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(3,auto);}.shud > .shud-overview .shud-inspect-options .shud-command{min-width:0;white-space:normal;}}
@@ -202,10 +202,6 @@ body.shud-active { --dock: clamp(142px,19vh,180px); --left: 31%; --right: 26%; }
 .shud-active.shud-catalog .shud-cat-close { display:block; position:sticky; top:0; z-index:2; align-self:flex-end; flex:none; min-width:96px; min-height:44px; margin:0 0 4px auto; background:#4a3425; color:#ffefc4; border:1px solid #c9a86a; border-radius:5px; font:700 13px/1 sans-serif; }
 .shud-active.shud-catalog .civ-rts-cmdbar .civ-cmd-grid .civ-cmd-cost { display:block; white-space:normal; font-size:11px; line-height:1.15; }
 .shud-active.shud-catalog .civ-rts-cmdbar .civ-cmd-btn[data-research]:not([data-research=""]) { border-style:dashed; opacity:.85; }
-/* Phone, nothing selected: the overview is taller than the dock assumes, so "Box select / Idle Villagers" goes above it. */
-@media (max-width:740px) and (min-height:501px) {
-  body.shud-active:not(:has(.civ-cmd-select:not([hidden]):not(.campaign-sel-empty))) #singularity-hud#singularity-hud#singularity-hud > .shud-selbar { bottom:430px; }
-}
 /* Touch screens: every small control is at least 44 px for the finger; the pictures keep their size. */
 @media (pointer:coarse) {
   #singularity-hud#singularity-hud .shud-controls button { width:44px; height:44px; }

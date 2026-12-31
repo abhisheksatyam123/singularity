@@ -217,21 +217,6 @@ body .win .set-group .btn { justify-self: start; }
 @media (min-width: 1151px) and (max-width: 1220px) {
   #singularity-hud .shud-pill { gap: 2px 5px; padding-inline: 7px; }
 }
-/* Phone dock: full width, and the selection row sits above the inspector, not on top of it. */
-@media (max-width: 740px) {
-  #singularity-hud#singularity-hud > .shud-build-grid { width: auto; }
-  #singularity-hud#singularity-hud > .shud-selbar { bottom: 376px; }
-}
-@media (pointer: coarse) and (max-height: 500px) {
-  #singularity-hud#singularity-hud > .shud-build-grid { width: auto; }
-}
-/* Landscape phone: six commands in two compact rows, fully above the build deck. */
-@media (pointer: coarse) and (max-height: 500px) {
-  #singularity-hud#singularity-hud > .shud-overview { top: auto; bottom: 132px; height: 88px; min-height: 0; padding: 4px 8px; }
-  #singularity-hud#singularity-hud > .shud-selbar { bottom: 226px; }
-  #singularity-hud .shud-options { grid-template-rows: repeat(2, 38px); gap: 4px; }
-  #singularity-hud .shud-options .shud-command { flex-direction: row; height: 38px; min-height: 0; gap: 5px; font-size: 13px; }
-}
 /* Top bar: the pixel face is larger than the old system font, so tighten the resource row below 1350px. */
 @media (max-width: 1350px) and (min-width: 741px) {
   #singularity-hud .shud-pill span { font-size: 12px; }

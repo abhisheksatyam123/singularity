@@ -180,13 +180,6 @@
 @media(min-width:741px) and (max-width:1000px) {
   #singularity-hud.has-building { --left:16%; --right:47%; }
 }
-@media(max-width:740px) and (min-height:501px) {
-  #singularity-hud#singularity-hud.has-building { --bp-actions:180px; --bp-info:158px; }
-  #singularity-hud#singularity-hud.has-building > .shud-overview { bottom:var(--bp-actions); height:var(--bp-info); padding:7px 9px; }
-  #singularity-hud#singularity-hud.has-building > .bp-deck { height:var(--bp-actions); }
-  #singularity-hud#singularity-hud.has-building > .shud-bottom-left { display:none; }
-  #singularity-hud#singularity-hud.has-building > .shud-selbar { bottom:calc(var(--bp-actions) + var(--bp-info)); }
-}
 @media(max-height:500px) {
   #singularity-hud#singularity-hud.has-building { --left:0px; --right:53%; --dock:154px; }
   #singularity-hud#singularity-hud.has-building > .shud-bottom-left { display:none; }

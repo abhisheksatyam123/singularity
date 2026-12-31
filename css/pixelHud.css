@@ -398,42 +398,6 @@ body.shud-active:not(.shud-catalog) .civ-rts-cmdbar {display:none!important;}
   #singularity-hud .shud-selhint:not(:empty) {font-size:12px;}
 }
 
-/* Phone command layout: a full-width thumb dock instead of a squeezed desktop panel.
-   Phones keep every desktop command. The order strip and tile grid scroll inside the deck. */
-@media (max-width:740px), (pointer:coarse) and (max-height:500px) {
-  #singularity-hud#singularity-hud > .shud-bottom-left {
-    display:block;left:6px;top:58px;bottom:auto;right:auto;width:92px;height:62px;
-    padding:2px;border:2px solid #7d5932;background:#2b1b10;box-shadow:0 3px 0 #120a05;
-  }
-  #singularity-hud#singularity-hud > .shud-bottom-left > :not(.shud-radar):not(.shud-layers) { display:none; }
-  #singularity-hud#singularity-hud > .shud-overview {
-    left:0;right:0;top:auto;bottom:184px;height:auto;min-height:88px;
-    grid-template-columns:minmax(0,1fr)!important;padding:7px 9px;gap:4px;
-    border-top:3px solid #c79b53;
-  }
-  #singularity-hud#singularity-hud > .shud-overview.is-inspecting { right:0; }
-  #singularity-hud#singularity-hud > .shud-selbar {
-    left:0;right:0;bottom:324px;max-width:none;justify-content:flex-start;overflow-x:auto;padding:4px 6px;
-    scrollbar-width:none;
-  }
-  #singularity-hud#singularity-hud > .shud-build-grid {
-    left:0;right:0;bottom:0;top:auto;height:184px;
-    grid-template-columns:repeat(4,minmax(0,1fr));
-    grid-template-rows:52px;grid-auto-rows:76px;
-    gap:6px;padding:6px 6px 8px;overflow-y:auto;overscroll-behavior:contain;
-    border-top:3px solid #c79b53;
-  }
-  #singularity-hud#singularity-hud > .shud-build-grid .shud-cmd-strip {
-    height:52px;top:-6px;gap:6px;padding:0 0 6px;
-  }
-  #singularity-hud .shud-order-btn { height:44px;font-size:13px;min-height:44px; }
-  #singularity-hud .shud-order-btn .shud-pix-ico { width:20px;height:20px; }
-  #singularity-hud .shud-build { min-height:72px; }
-  #singularity-hud .shud-build-label { font-size:11px; }
-  #singularity-hud .shud-stat { flex-direction:column; }
-  #singularity-hud .shud-carried { display:block; }
-}
-
 /* Make room for the three commander names without shrinking their touch targets. */
 @media (pointer:coarse) and (min-width:901px) and (max-width:1350px) {
   #singularity-hud .shud-info :is(.shud-capital,.shud-emblem) { max-width:40px; }
@@ -446,15 +410,6 @@ body.shud-active:not(.shud-catalog) .civ-rts-cmdbar {display:none!important;}
   #singularity-hud .shud-build-grid { grid-template-columns:repeat(auto-fit,minmax(74px,1fr)); }
   #singularity-hud .shud-build-grid .shud-build-label { font-size:12px; line-height:12px; }
   #singularity-hud .shud-build-grid .shud-build :is(img,svg) { max-height:26px; }
-}
-
-/* Landscape phones: the same dock, shorter. Map keeps the upper area. */
-@media (pointer:coarse) and (max-height:500px) {
-  #singularity-hud#singularity-hud > .shud-build-grid { left:0;right:0;width:auto;max-width:none;height:132px;grid-auto-rows:62px;grid-template-rows:44px;padding:4px 6px 6px; }
-  #singularity-hud#singularity-hud > .shud-build-grid .shud-cmd-strip { height:44px; }
-  #singularity-hud#singularity-hud > .shud-overview { bottom:140px;min-height:0;height:76px;padding:4px 8px; }
-  #singularity-hud#singularity-hud > .shud-selbar { bottom:222px; }
-  #singularity-hud .shud-order-btn { height:36px;min-height:36px; }
 }
 
 /* Messages appear under the top bar: the bottom belongs to the command deck and its buttons. */

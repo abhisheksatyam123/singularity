@@ -21,8 +21,8 @@ const check = (name, ok, detail = '') => { if (!ok) failed++; note((ok ? 'ok    
 
 const browser = await chromium.launch({ args: ['--no-sandbox', '--enable-unsafe-webgpu', '--use-angle=swiftshader', '--enable-features=Vulkan', '--enable-unsafe-swiftshader', '--enable-precise-memory-info'] });
 
-async function open(width = 1180, height = 820, address = URL_) {
-  const context = await browser.newContext({ viewport: { width, height }, hasTouch: true });
+async function open(width = 1180, height = 820, address = URL_, isMobile = false) {
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile });
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   const seen = (text) => errors.push('[' + width + 'x' + height + '] ' + text);
@@ -94,11 +94,30 @@ function tools(page) {
     }
     return found;
   }, [w, h, count]);
-  const deselect = () => page.getByRole('button', { name: 'Deselect' }).first().tap({ timeout: 1500 }).catch(() => {});
+  const isMobile = () => state(() => Boolean(document.querySelector('#singularity-hud.is-mobile')));
+  const panel = () => state(() => document.querySelector('.shud-tray')?.getAttribute('data-panel') ?? null);
+  const hudHidden = () => state(() => {
+    const vis = (sel) => { const e = document.querySelector(sel), r = e?.getBoundingClientRect(); return Boolean(r?.width && r?.height && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden' && Number(getComputedStyle(e).opacity) > 0); };
+    return vis('.shud-restore') && !vis('.shud-topbar');
+  });
+  async function openPanel(name) {
+    if (!await isMobile() || await panel() === name) return await panel() === name;
+    await page.locator('.shud-nav [data-panel="' + name + '"]').first().tap();
+    await wait(350);
+    return await panel() === name;
+  }
+  async function swipe(from, to) {
+    const cdp = await page.context().newCDPSession(page);
+    const send = (type, pt) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pt ? [{ x: Math.round(pt.x), y: Math.round(pt.y) }] : [] });
+    await send('touchStart', from); await wait(40);
+    for (let i = 1; i <= 8; i++) { await send('touchMove', { x: from.x + (to.x - from.x) * i / 8, y: from.y + (to.y - from.y) * i / 8 }); await wait(25); }
+    await send('touchEnd'); await cdp.detach().catch(() => {}); await wait(450);
+  }
+  const deselect = async () => { if (await isMobile() && await state(() => window.__app.rtsController.selectedUnitIds.length > 0)) await openPanel('select'); await page.getByRole('button', { name: 'Deselect' }).first().tap({ timeout: 1500 }).catch(() => {}); };
   /** The full building list behind the "Buildings" button: every category tab. Returns false when it stays hidden. */
   async function catalogue(label) {
     const tabs = page.locator('.civ-campaign-build-tab:visible');
-    if (!await tabs.count()) { await button('Buildings'); }
+    if (!await tabs.count()) { if (await isMobile()) await openPanel('town'); await button('Buildings'); }
     await page.locator('.civ-campaign-build-tab:visible').first().waitFor({ timeout: 3000 }).catch(() => {});
     for (let i = 0; i < await tabs.count(); i++) {
       await tabs.nth(i).tap(); await wait(300);
@@ -110,6 +129,7 @@ function tools(page) {
   /** Palette (or catalogue) button, tap on the ground, Confirm. Returns the new building, if any. */
   async function build(label, typeId, spot) {
     const before = (await player()).buildings.map((b) => b.id);
+    if (await isMobile()) await openPanel('build');
     const palette = page.locator('button.shud-build:visible', { hasText: label }).first();
     if (await palette.count()) { await palette.tap(); await wait(450); } else if (!await catalogue(label)) return null;
     await tap(spot[0], spot[1]);
@@ -135,7 +155,7 @@ function tools(page) {
     }
     return { small: [...small], off: [...off], clipped: [...clipped] };
   }).then(async (r) => { await shot(name); note('audit ' + name + ': under 44 px [' + r.small.join('; ') + ']' + (r.off.length ? ' off screen [' + r.off.join('; ') + ']' : '') + (r.clipped.length ? ' text cut [' + r.clipped.join('; ') + ']' : '')); return r; });
-  return { wait, state, shot, button, speed, at, tap, player, selected, daylight, selectVillager, freeSpots, build, catalogue, deselect, grant, text, audit };
+  return { wait, state, shot, button, speed, at, tap, player, selected, daylight, selectVillager, freeSpots, build, catalogue, deselect, grant, text, audit, isMobile, panel, hudHidden, openPanel, swipe };
 }
 
 const stages = {};
@@ -398,7 +418,7 @@ await run('catalogue', async () => {
     await p.state(() => { const s = window.__game.state, f = s.civFactions[0]; f.eraIndex = 1; f.eraId = 'bronze_age'; if (s.history10k) s.history10k.historicalYear = -3000; });
     note('fixture: ' + label + ' Bronze Age, technologies and materials granted');
     const isOpen = () => p.state(() => document.body.classList.contains('shud-catalog'));
-    const toggle = async () => { await p.deselect(); await p.page.getByRole('button', { name: 'Buildings' }).first().tap(); await p.wait(700); };
+    const toggle = async () => { await p.deselect(); if (await p.isMobile()) await p.openPanel('town'); await p.page.getByRole('button', { name: 'Buildings' }).first().tap(); await p.wait(700); };
     await toggle();
     check(label + ' Buildings opens the list', await p.page.locator('.civ-campaign-build-tab:visible').count() > 0);
     const tabs = p.page.locator('.civ-campaign-build-tab:visible'), seen = [];
@@ -432,6 +452,7 @@ await run('catalogue', async () => {
       await p.selectVillager();
       const had = (await p.player()).buildings.length;
       // With the builder still selected: the common tiles, else "All buildings" and the right tab.
+      if (await p.isMobile()) await p.openPanel('build');
       const tile = p.page.locator('button.shud-build:visible', { hasText: name }).first();
       if (await tile.count()) await tile.tap();
       else {
@@ -450,6 +471,7 @@ await run('catalogue', async () => {
       check(label + ' ' + name + ' is placed', (await p.player()).buildings.length > had);
     }
     await p.selectVillager();
+    if (await p.isMobile()) await p.openPanel('select');
     await p.page.getByRole('button', { name: /^Farm|Cultivate/ }).first().tap(); await p.wait(400);
     await p.tap(spots[3][0] + 1, spots[3][1] + 1); await p.speed(4); await p.wait(5000);
     check(label + ' a farm field is laid', await p.state(([x, y]) => window.__game.state.map.tiles.filter((t) => t.building?.farmland).length > 0, spots[3]));
@@ -504,17 +526,19 @@ await run('resume', async () => {
 await run('touch', async () => {
   for (const [w, h] of [[1180, 820], [820, 1180], [390, 844]]) {
     const p = await open(w, h);
-    const r = await p.state(() => {
-      const targets = [...document.querySelectorAll('.shud-controls button, .shud-lens, .shud-cmd-pill')].filter((e) => e.getBoundingClientRect().height);
+    const probe = (sel) => {
+      const targets = [...document.querySelectorAll(sel)].filter((e) => { const b = e.getBoundingClientRect(), cs = getComputedStyle(e); return b.width > 0 && b.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden'; });
       const name = (e) => (e.getAttribute('aria-label') || e.innerText || e.title).trim().replace(/\s+/g, ' ').slice(0, 18);
       const small = targets.filter((e) => { const b = e.getBoundingClientRect(); return b.width < 43.5 || b.height < 43.5; }).map(name);
       const covered = targets.filter((e) => { const b = e.getBoundingClientRect(); return [[0.5, 0.5], [0.15, 0.15], [0.85, 0.15], [0.15, 0.85], [0.85, 0.85]].some(([fx, fy]) => { const t = document.elementFromPoint(b.x + b.width * fx, b.y + b.height * fy); return !t || !(e === t || e.contains(t)); }); }).map(name);
-      const controls = document.querySelector('.shud-controls').getBoundingClientRect();
-      const under = [...document.querySelectorAll('.shud-topbar .shud-pill, .shud-clock')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && b.right > controls.left + 1 && b.left < controls.right - 1; }).map((e) => e.innerText.replace(/\s+/g, ' '));
+      const controls = document.querySelector('.shud-controls')?.getBoundingClientRect();
+      const under = controls?.width ? [...document.querySelectorAll('.shud-topbar .shud-pill, .shud-clock')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && b.right > controls.left + 1 && b.left < controls.right - 1; }).map((e) => e.innerText.replace(/\s+/g, ' ')) : [];
       return { count: targets.length, small, covered, under };
-    });
+    };
+    const mobile = await p.isMobile();
+    const r = await p.state(probe, mobile ? '.shud-controls button, .shud-cmd-pill, .shud-nav button, .shud-hide' : '.shud-controls button, .shud-lens, .shud-cmd-pill');
     await p.shot('60-touch-' + w);
-    check(w + 'x' + h + ' small controls are 44 px and free', !r.small.length && !r.covered.length && !r.under.length, JSON.stringify(r));
+    check(w + 'x' + h + ' small controls are 44 px and free', r.count > 0 && !r.small.length && !r.covered.length && !r.under.length, JSON.stringify(r));
     await p.context.close();
   }
 });
@@ -524,12 +548,74 @@ await run('portrait', async () => {
     const p = await open(w, h);
     await p.audit('20-hud-' + w);
     await p.selectVillager();
+    if (await p.isMobile()) check(w + 'x' + h + ' villager selection opens select tray', await p.panel() === 'select', String(await p.panel()));
     await p.audit('21-villager-' + w);
     await p.deselect();
+    if (await p.isMobile()) await p.openPanel('town');
     await p.button('Tech Tree'); await p.audit('22-tech-' + w); await p.button(/Close/);
     await p.page.getByText('☰').tap(); await p.wait(600); await p.audit('23-menu-' + w);
     await p.context.close();
   }
+});
+
+await run('mobile', async () => {
+  const p = await open(390, 844, URL_, true);
+  const space = () => p.state(() => {
+    const vis = (e) => { const r = e?.getBoundingClientRect(), cs = e && getComputedStyle(e); return Boolean(r?.width && r?.height && cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0); };
+    const top = document.querySelector('.shud-topbar'), t = vis(top) ? Math.max(0, top.getBoundingClientRect().bottom) : 0;
+    const bots = [...document.querySelectorAll('.shud-nav, .shud-tray, .shud-restore')].filter(vis), b = bots.length ? Math.min(innerHeight, ...bots.map((e) => e.getBoundingClientRect().top)) : innerHeight;
+    return { t: Math.round(t), b: Math.round(b), freeH: Math.max(0, Math.round(b - t)), ratio: +((Math.max(0, b - t)) / innerHeight).toFixed(2) };
+  });
+  const nav = () => p.state(() => { const r = document.querySelector('.shud-nav')?.getBoundingClientRect(); return r?.height ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; });
+  const sized = async (label, sel) => {
+    const r = await p.state((s) => { const es = [...document.querySelectorAll(s)].filter((e) => { const b = e.getBoundingClientRect(), cs = getComputedStyle(e); return b.width && b.height && cs.display !== 'none' && cs.visibility !== 'hidden'; }); return { n: es.length, bad: es.filter((e) => { const b = e.getBoundingClientRect(); return b.width < 43.5 || b.height < 43.5; }).map((e) => (e.innerText || e.className).trim().slice(0, 16) + ':' + Math.round(e.getBoundingClientRect().width) + 'x' + Math.round(e.getBoundingClientRect().height)) }; }, sel);
+    check(label, r.n > 0 && !r.bad.length, JSON.stringify(r));
+  };
+  check('mobile HUD enabled and tray closed', await p.isMobile() && await p.panel() === '', String(await p.panel()));
+  const closedSpace = await space();
+  check('390x844 keeps majority map space', closedSpace.ratio >= 0.55, JSON.stringify(closedSpace));
+  await sized('390x844 nav/hide targets >= 44px', '.shud-nav button, .shud-hide');
+  await p.audit('70-mobile-start');
+  const n1 = await nav();
+  await p.swipe(n1, { x: n1.x, y: n1.y - 120 });
+  check('swipe up opens tray', Boolean(await p.panel()), String(await p.panel()));
+  await p.shot('71-mobile-open');
+  const n2 = await nav();
+  await p.swipe(n2, { x: n2.x, y: Math.min(842, n2.y + 120) });
+  check('swipe down closes tray', await p.panel() === '', String(await p.panel()));
+  const n3 = await nav();
+  await p.swipe(n3, { x: n3.x, y: n3.y + 100 });
+  const hiddenSpace = await space();
+  check('second swipe down hides HUD and expands map', await p.hudHidden() && hiddenSpace.freeH > closedSpace.freeH, JSON.stringify({ hidden: await p.hudHidden(), closedSpace, hiddenSpace }));
+  await p.shot('72-mobile-hidden');
+  await sized('restore target >= 44px', '.shud-restore');
+  await p.page.locator('.shud-restore').tap(); await p.wait(400);
+  check('tap restore brings HUD back', !await p.hudHidden() && await p.panel() === '');
+  check('town/build tabs open, the active tab closes, there is no map', await p.openPanel('town') && await p.page.locator('.shud-options button:visible', { hasText: 'Buildings' }).count() > 0 && await p.openPanel('build') && await p.page.locator('button.shud-build:visible').count() > 0 && await p.page.locator('#minimap:visible').count() === 0 && (await p.page.locator('.shud-nav [data-panel="build"]').tap(), await p.wait(350), await p.panel() === ''));
+  const vid = await p.selectVillager();
+  check('selecting villager auto-opens select tray', vid != null && await p.panel() === 'select', JSON.stringify({ vid, panel: await p.panel() }));
+  await sized('order buttons >= 44px', '.shud-order-btn');
+  await p.audit('73-mobile-select');
+  await p.openPanel('build');
+  await p.page.locator('button.shud-build:not(.shud-build-all):visible:not(:disabled)').first().tap(); await p.wait(400);
+  check('arming placement closes tray and hides nav', await p.panel() === '' && !await nav());
+  const [spot] = await p.freeSpots(2, 2, 1);
+  if (spot) {
+    await p.tap(spot[0], spot[1]);
+    check('placement Confirm/Cancel visible', await p.page.getByRole('button', { name: 'Confirm' }).first().isVisible() && await p.page.getByRole('button', { name: 'Cancel' }).first().isVisible());
+    await p.shot('74-mobile-place');
+    await p.page.getByRole('button', { name: 'Cancel' }).first().tap(); await p.wait(350);
+    check('Cancel restores nav', Boolean(await nav()));
+  }
+  await p.page.setViewportSize({ width: 844, height: 390 }); await p.wait(500);
+  check('844x390 landscape stays mobile', await p.isMobile() && (await space()).freeH >= 180, JSON.stringify(await space()));
+  await p.audit('75-mobile-landscape');
+  await p.openPanel('build');
+  const box = await p.state(() => document.querySelector('.shud-tray')?.getBoundingClientRect().toJSON());
+  check('844x390 tray fits viewport', Boolean(box && box.top >= -1 && box.bottom <= 391), JSON.stringify(box));
+  await p.page.setViewportSize({ width: 1180, height: 820 }); await p.wait(500);
+  check('1180x820 desktop clears .is-mobile', !await p.isMobile());
+  await p.context.close();
 });
 
 /** Every native machine next to a soldier, then the death of all of them: fall and wreck. */
