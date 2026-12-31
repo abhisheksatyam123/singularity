@@ -418,7 +418,6 @@ export function extractCleanCell(png, x0, y0, x1, y1, flip, glowAlpha = false, b
       const touchesBg = (x > 0 && bg[p - 1]) || (x < w - 1 && bg[p + 1]) || (y > 0 && bg[p - w]) || (y < h - 1 && bg[p + w]);
       if (touchesBg) {
         const mx = Math.max(rgba[i], rgba[i + 1], rgba[i + 2]);
-        const mn = Math.min(rgba[i], rgba[i + 1], rgba[i + 2]);
         if (mx < 36) {
           // Soft dark matte feather so outlines stay crisp on green grass
           rgba[i + 3] = Math.round(Math.max(0, (mx - 6) / 30) * 255);
@@ -555,7 +554,7 @@ export function extractCleanCell(png, x0, y0, x1, y1, flip, glowAlpha = false, b
         if (isCyanHaze(i)) { cv[np] = 1; cm[np] = 1; cstate[np] = 2; cq[cqt++] = np; continue; }
         if (stt === 2) {
           const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2];
-          const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+          const mx = Math.max(r, g, b);
           // Dark background/glow core enclosed inside an aura ring or beam: only accept near-black
           // or bluish-dark pixels so warm dark character outlines inside the ring are preserved.
           const darkBlue = b > r + 4 && mx <= 48;

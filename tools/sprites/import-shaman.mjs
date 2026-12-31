@@ -238,7 +238,7 @@ function pruneGlowMatte(cell) {
     for (let x = 0; x < w; x++) { const di=(y*w+x)*4; if (rgba[di+3]>20 && rgba[di+1] > rgba[di] + 15) { if(x<gMin)gMin=x; if(x>gMax)gMax=x; } }
     if (gMax < 0) continue;
     let x = 0;
-    while (x < w) { const di=(y*w+x)*4;
+    while (x < w) {
       const cand = (xx) => { const di=(y*w+xx)*4; if(!rgba[di+3]) return false; const r=rgba[di],g=rgba[di+1],b=rgba[di+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b); return mx<64 && mx-mn<30; }; // very dark neutral incl dark-tinted glow matte; bright green sparkles (mx>=64) spared
       if (!cand(x)) { x++; continue; }
       let x1 = x; while (x1 + 1 < w && cand(x1+1)) x1++;
@@ -256,7 +256,7 @@ function pruneGlowMatte(cell) {
   if (lastGreenY >= 0) for (let x = 0; x < w; x++) { const di=(lastGreenY*w+x)*4; if (rgba[di+3]>20 && rgba[di+1] > rgba[di] + 15) { if(x<ringMin)ringMin=x; if(x>ringMax)ringMax=x; } }
   if (lastGreenY >= 0) for (let y = lastGreenY + 1; y < h; y++) {
     let x = 0;
-    while (x < w) { const di=(y*w+x)*4;
+    while (x < w) {
       const cand2 = (xx) => { const d2=(y*w+xx)*4; if(!rgba[d2+3]) return false; const r=rgba[d2],g=rgba[d2+1],b=rgba[d2+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b); return mx<64 && mx-mn<30; }; // very dark neutral incl dark-tinted glow matte; bright green sparkles (mx>=64) spared
       if (!cand2(x)) { x++; continue; }
       let x1 = x; while (x1 + 1 < w && cand2(x1+1)) x1++;
@@ -270,7 +270,7 @@ function pruneGlowMatte(cell) {
     if (mx<115 && mx-mn<30) { rgba[di]=rgba[di+1]=rgba[di+2]=rgba[di+3]=0; cleared++; } } // bottom 12 rows only
   // Also: neutral blue-gray protrusion rows just above bottom band (y<h-12): clear runs >=8 left of first green px on row
   for (let y = Math.max(0, h - 30); y < h - 12; y++) { let g0=-1; for(let x=0;x<w;x++){const d2=(y*w+x)*4; if(rgba[d2+3]>20&&rgba[d2+1]>rgba[d2]+15){g0=x;break;}} if(g0<1) continue;
-    let x=0; while(x<g0){ const d2=(y*w+x)*4; const cand3=(xx)=>{const d3=(y*w+xx)*4; if(!rgba[d3+3])return false; const r=rgba[d3],g=rgba[d3+1],b=rgba[d3+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b); return mx<115&&mx-mn<30;};
+    let x=0; while(x<g0){ const cand3=(xx)=>{const d3=(y*w+xx)*4; if(!rgba[d3+3])return false; const r=rgba[d3],g=rgba[d3+1],b=rgba[d3+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b); return mx<115&&mx-mn<30;};
       if(!cand3(x)){x++;continue;} let x1=x; while(x1+1<g0&&cand3(x1+1))x1++; if(x1-x+1>=3) for(let k=x;k<=x1;k++){const dk=(y*w+k)*4; rgba[dk]=rgba[dk+1]=rgba[dk+2]=rgba[dk+3]=0; cleared++;} x=x1+1; } }
   return cleared;
 }
