@@ -18,7 +18,7 @@ are built from delivered materials.
 1. **Opt-in settings, unchanged defaults.** Each country-game system is a setting (default off) that the **Republic**
    play style turns on. Classic (OpenTTD-like) and City sim games and their saves stay byte-identical.
 2. **Deterministic simulation.** No `Math.random`, no DOM in `js/simulation/`. Iteration happens in id or array order.
-   Save, load and replay must give the same state (`bun tools/simulate-city.js` checks "determinism MATCH").
+   Save, load and replay must give the same state (`bun tools/world-hash.js` checks determinism).
 3. **Aggregates before agents.** Model pools and flows (workers per building, storage per building) rather than
    individual citizens, so large maps stay fast in a browser.
 4. **Every system is visible.** Each new rule gets an inspector row, an overlay or a window entry, plus a
@@ -31,10 +31,9 @@ are built from delivered materials.
 ### 2.1 Platform
 | Area | State |
 |---|---|
-| Stack | Plain JS ES modules in the browser, Canvas 2D isometric renderer, Bun dev server (`server.js`), web build `bun run build:web` → `dist/` |
+| Stack | Plain JS ES modules in the browser, WebGPU isometric renderer (+ 2D overlay), Bun dev server (`server.js`), web build `bun run build:web` → `dist/` |
 | Size | ~97k lines of JS: simulation 198 files / 43.7k lines (incl. `loco/` OpenLoco-style game loop, `scenarios/`), renderer 148 / 25.9k, UI 144 / 21.6k, config 21 / 3.8k, web workers 4 / 1.5k |
 | Tests | 499 test files, 3774 tests, all passing (`bun test`, ~5.5–6 min); import checker `bun tools/check-imports.js` |
-| Headless harness | `bun tools/simulate-city.js --seed N --years N --settings k=v,…`: monthly KPIs, invariants, save/load determinism check |
 | Saves | Whole state as JSON (`js/simulation/core/save/save.js`) with packed formats for real-map scenarios; autosave; save slots |
 | Settings | 188 settings (`DEFAULT_SETTINGS`, `js/simulation/core/settings.js`), grouped in `js/ui/prefs/settingsGroups.js` |
 | Maps | Random worlds 64–192 tiles per side (`js/ui/windows/system/newGame.js:94`); real-map scenarios Moscow, Tokyo, Mumbai, London (`js/simulation/core/scenarios.js`); scenario editor; temperate, sub-arctic, sub-tropical and toyland climates |
@@ -189,23 +188,23 @@ Utilities (Phase C) are large, separate network systems and can be built in para
 - The modern bus-station style exists in data but cannot be selected from any tool.
 
 ## 8. Progress log
-| Date | Milestone | State | Setting | Task folder |
-|---|---|---|---|---|
-| 2026-11-29 | R1 Republic play style | done | `republicMode` | scratchpad/wr-direction.md |
-| 2026-11-29 | R2 Workforce | done | `workforce` | scratchpad/wr-direction.md |
-| 2026-11-29 | R3 Physical resources | done | `physicalResources` | tasks/2026-11-29-wr-r3-physical-resources |
-| 2026-11-29 | R3.1 Exact cargo mapping | done: cargos BAUX ALUM CONC ELEC VEHI CGDS; docks + airports (electronics) bridged; freight vehicles refit by class | (under `physicalResources`) | tasks/2026-11-29-wr-phase-a |
-| 2026-11-29 | R4 Construction from materials | done: sites need steel + concrete, deliveries go to sites first, "Buy imports" fallback | `materialConstruction` | tasks/2026-11-29-wr-phase-a |
-| 2026-11-29 | R4.1 Warehouses and distribution offices | done: warehouse (cap 400), distribution office (radius 12, 40 units/cycle) | `distributionOffices` | tasks/2026-11-29-wr-phase-a |
-| — | R5 Merge the economies | waiting on decision 6.2 (replace vs hide classic industries) | — | — |
-| 2026-11-29 | R6 Citizen consumption | done: shops need food + goods, 20% of town happiness, Town window Needs row | `citizenNeeds` | tasks/2026-11-29-wr-phase-b |
-| 2026-11-29 | R9 Power grid v1 | done: coal plant (2 coal/cycle, 400 units), substations r8/link16, factories need power, `no power` shortage | `powerGrid` | tasks/2026-11-29-wr-phase-b |
-| 2026-11-29 | R7 Population dynamics | done: cohorts, births/deaths/aging, education-gated skilled jobs, migration | `populationDynamics` | tasks/2026-11-29-wr-phase-c |
-| 2026-11-29 | R10 Water network v1 | done: pump/tower/sewage plant, 600 rated, 1 job = 1 unit, water + sewage cargos | `waterNetwork` | tasks/2026-11-29-wr-phase-c |
-| 2026-11-29 | R8 Public services | done: police/fire stations + hospital/school/university cover `pop+jobs` within 10 tiles up to 120/120/100/150 points, staffing-scaled, nearest first; deterministic monthly fires (2% at zero cover, 3% repair, half output until covered again) and up to 6 crime happiness points; services 12% of town happiness; inspector and Town window rows | `publicServices` | tasks/2026-11-29-wr-phase-d |
-| 2026-11-29 | R11 Fuel and vehicles | done (v1): fuel depot (300 storage, radius 12) and coal→fuel refinery (3→4 per cycle), Fuel (`FUEL`) supply-only cargo + GOOD refit, running vehicles burn 1/day from a 10-unit tank and stall when empty; inert without a completed depot; vehicle production/import stays with R5 | `fuelSupply` | tasks/2026-11-29-wr-phase-d |
-| 2026-11-29 | R12 Customs and trade | done (v1): customs house (`3×2`, $24,000, 24 jobs) covers freight stations within 8 tiles; factories export through a station within 6 tiles of a customs station; export revenue 60% local (ledger) / 40% hard currency (`state.customs.hardCurrency`); exports without customs are blocked and earn nothing; export/import price tables drift `0.8`–`1.25` monthly by seed and month; Trade window via Ctrl+K and Finances. Imports are not routed through customs (`settleImport` has no caller yet) | `customs` | tasks/2026-11-29-wr-phase-e |
-| 2026-11-29 | R13 State budget | done (v1): monthly ledger (income: trade, retail, taxes; expense: wages, upkeep, utilities, interest); wages 12 per staffed worker; retail 35% of shop sales; utility upkeep 1%; cash moved only for wages, retail and utilities; local and hard loans; bankruptcy after 3 months at the ceiling (−10 happiness in every town), hard debt above 50,000 (same penalty); Budget window via Finances and Ctrl+K. Contracts do not yet feed the state plan (`otherIn`/`otherOut` are 0)| `stateBudget` | tasks/2026-11-29-wr-phase-e |
-| — | R14 country scale, R15 management UI | open | — | — |
+| Date | Milestone | State | Setting |
+|---|---|---|---|
+| 2026-11-29 | R1 Republic play style | done | `republicMode` |
+| 2026-11-29 | R2 Workforce | done | `workforce` |
+| 2026-11-29 | R3 Physical resources | done | `physicalResources` |
+| 2026-11-29 | R3.1 Exact cargo mapping | done: cargos BAUX ALUM CONC ELEC VEHI CGDS; docks + airports (electronics) bridged; freight vehicles refit by class | (under `physicalResources`) |
+| 2026-11-29 | R4 Construction from materials | done: sites need steel + concrete, deliveries go to sites first, "Buy imports" fallback | `materialConstruction` |
+| 2026-11-29 | R4.1 Warehouses and distribution offices | done: warehouse (cap 400), distribution office (radius 12, 40 units/cycle) | `distributionOffices` |
+| — | R5 Merge the economies | waiting on decision 6.2 (replace vs hide classic industries) | — |
+| 2026-11-29 | R6 Citizen consumption | done: shops need food + goods, 20% of town happiness, Town window Needs row | `citizenNeeds` |
+| 2026-11-29 | R9 Power grid v1 | done: coal plant (2 coal/cycle, 400 units), substations r8/link16, factories need power, `no power` shortage | `powerGrid` |
+| 2026-11-29 | R7 Population dynamics | done: cohorts, births/deaths/aging, education-gated skilled jobs, migration | `populationDynamics` |
+| 2026-11-29 | R10 Water network v1 | done: pump/tower/sewage plant, 600 rated, 1 job = 1 unit, water + sewage cargos | `waterNetwork` |
+| 2026-11-29 | R8 Public services | done: police/fire stations + hospital/school/university cover `pop+jobs` within 10 tiles up to 120/120/100/150 points, staffing-scaled, nearest first; deterministic monthly fires (2% at zero cover, 3% repair, half output until covered again) and up to 6 crime happiness points; services 12% of town happiness; inspector and Town window rows | `publicServices` |
+| 2026-11-29 | R11 Fuel and vehicles | done (v1): fuel depot (300 storage, radius 12) and coal→fuel refinery (3→4 per cycle), Fuel (`FUEL`) supply-only cargo + GOOD refit, running vehicles burn 1/day from a 10-unit tank and stall when empty; inert without a completed depot; vehicle production/import stays with R5 | `fuelSupply` |
+| 2026-11-29 | R12 Customs and trade | done (v1): customs house (`3×2`, $24,000, 24 jobs) covers freight stations within 8 tiles; factories export through a station within 6 tiles of a customs station; export revenue 60% local (ledger) / 40% hard currency (`state.customs.hardCurrency`); exports without customs are blocked and earn nothing; export/import price tables drift `0.8`–`1.25` monthly by seed and month; Trade window via Ctrl+K and Finances. Imports are not routed through customs (`settleImport` has no caller yet) | `customs` |
+| 2026-11-29 | R13 State budget | done (v1): monthly ledger (income: trade, retail, taxes; expense: wages, upkeep, utilities, interest); wages 12 per staffed worker; retail 35% of shop sales; utility upkeep 1%; cash moved only for wages, retail and utilities; local and hard loans; bankruptcy after 3 months at the ceiling (−10 happiness in every town), hard debt above 50,000 (same penalty); Budget window via Finances and Ctrl+K. Contracts do not yet feed the state plan (`otherIn`/`otherOut` are 0)| `stateBudget` |
+| — | R14 country scale, R15 management UI | open | — |
 
 Republic play style now enables all thirteen W&R systems: `republicMode`, `workforce`, `physicalResources`, `materialConstruction`, `distributionOffices`, `citizenNeeds`, `powerGrid`, `populationDynamics`, `waterNetwork`, `publicServices`, `fuelSupply`, `customs`, `stateBudget`.
