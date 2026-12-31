@@ -1,46 +1,6 @@
 /**
- * R8 Public services v1 — police, fire, health and education cover buildings inside a radius up to
- * a capacity, and uncovered fires / crime cost the city. Pure and deterministic (no Math.random,
- * no DOM, no UI/renderer imports).
- *
- * Gated by the `publicServices` setting. With the setting off nothing is computed, `state.publicServices`
- * is never created, `serviceStatus()` returns 1 for every service and `computeCityHappiness` keeps its
- * historical weights, so every game behaves exactly as before.
- *
- * Model (same shape as the R9 power grid): coverage is a point budget, not a network. A provider
- * building (police_station; fire_station; hospital; school + university) offers `capacity` points of
- * its service, scaled by its staffed share when the `workforce` setting is on. A consumer building
- * demands `pop + jobs` points. Providers are resolved by id from the specs, so this module does not
- * depend on the catalogue merge in js/config/city/cityBuildings.js.
- *
- * Who needs what (the documented `needsService` table):
- *  - residential: police, fire, health, education
- *  - commercial / office / industrial / agriculture (workplaces): police, fire, health
- *  - civic (public buildings, parks, stations): police, fire
- *  - anything else (zero residents and zero jobs, unknown specs): nothing
- *
- * Assignment: per service, consumers that need it are sorted by distance to their nearest provider
- * (ascending, ties by building id) and each takes points from its nearest provider with capacity
- * left (ties by provider id). Nearest buildings are covered first, so when demand exceeds capacity
- * the farthest ones end up uncovered — the same greedy rule the water tower uses.
- *
- * `state.publicServices` is created lazily only while the setting is on:
- *   { police: { providers: [{ id, capacity, used }], covered: [buildingId...], coveredPoints,
- *               demand, ratio }, fire: {...}, health: {...}, education: {...},
- *     byBuilding: { [buildingId]: { police, fire, health, education, score } },
- *     score,          // 0..100 citywide coverage of what each building needs, minus crime
- *     crimePenalty,   // 0..POLICE_CRIME_PENALTY_MAX happiness points lost to uncovered crime
- *     events: { fires, firesThisMonth, repairCost, lastRepairCost },
- *     monthKey }      // year * 12 + month of the last tickPublicServices pass (-1 before it)
- *
- * Monthly events are deterministic: the fire roll for a building is a hash of
- * (state.seed, 'publicServices:fire', year, month, building id) — the same draws for the same
- * save, with no RNG stream to advance (save/load stays byte-identical).
- *
- * Wave 18 (Republic Mode): a failed fire roll sets `b.onFire = true` and
- * `b.fireTicksRemaining = 4 * TICKS_PER_DAY`. If a dispatched firetruck reaches the building before
- * the timer expires it extinguishes the fire with no damage; otherwise `tickActiveFires` converts
- * it to `b.damaged = true` and charges `REPAIR_COST_RATE`.
+ * Public services coverage (police, fire, health, education) using a radius-limited point budget.
+ * Gated by the `publicServices` setting; inert when off. Pure and deterministic.
  */
 import {
   EDUCATION_CAPACITY,

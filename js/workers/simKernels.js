@@ -478,7 +478,6 @@ export function computeEnvironmentBand(payload) {
 
   const W = map.width;
   const H = map.height;
-  const N = W * H;
   const tiles = map.tiles;
 
   const y0 = Math.max(0, Math.min(H - 1, Math.floor(payload.y0 ?? 0)));

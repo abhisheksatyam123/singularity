@@ -1,24 +1,6 @@
 /**
- * Snapshot of the Civ+RTS world from a sim worker to the main thread's mirror `state` (plan and field audit:
- * tasks/2026-12-22-scale-units, notes/worker-design.md and notes/main-thread-reads.md).
- *
- * Worker:  const packer = createSnapshotPacker(state);
- *          const { message, transfer } = packer.pack(); postMessage(message, transfer);   // post at once
- *          packer.recycle(returnedBuffers);
- * Main:    const applier = createSnapshotApplier(mirrorState);
- *          returnToWorker(applier.receive(message));   // every message, in order
- *          returnToWorker(applier.commit());           // before reading the mirror (once per frame)
- *
- * A message has two parts. `reliable` (spawns, changed fields, lists, events) is a delta, so `receive` applies it for
- * every message. `frame` (the per-unit and per-projectile typed arrays) is complete, so only the latest one needs
- * applying: `commit` does that, and skipped frames lose nothing.
- *
- * Mirror objects keep their identity per id, arrays are updated in place in source order.
- * `packer.pack` drains `state.civSfxQueue` (nothing in the sim reads it); the other source state is not modified.
- *
- * Fractions travel in Float64 columns, so they are exact: a save made from the mirror holds what the worker holds,
- * positions are drawn, picked and sent back as command coordinates, and HUD code compares hp with maxHp. Any value a column cannot hold (other type, NaN, fraction in an int column) travels
- * uncompressed in `odd`, so the encoding never changes a value's type.
+ * Delta snapshot packer (worker) and applier (main-thread mirror) for Civ+RTS world state.
+ * Buffers are transferred and recycled across `ack` messages to keep GC overhead low.
  */
 
 const NULL = -0x80000000;

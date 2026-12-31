@@ -1,43 +1,6 @@
 /**
- * R10 Water network v1 — water pumps, towers and a sewage plant, and the buildings they serve.
- * Pure and deterministic (no Math.random, no DOM, no UI/renderer imports).
- *
- * Gated by the `waterNetwork` setting. With the setting off nothing is computed, `state.waterNetwork`
- * is never created and `waterRatio()` returns 1, so every game behaves exactly as before.
- *
- * Reuses the R9 power-grid model (js/simulation/city/utilities/powerGrid.js): v1 has no pipe tiles, the network is a
- * node graph. A pump, a tower and a sewage plant are nodes; two nodes are linked when the Manhattan
- * distance between their origins is at most `WATER_LINK_RANGE` (16 tiles) and linked nodes form one
- * network. Every completed consumer building (a building with jobs > 0 or pop > 0, water buildings
- * excluded) is assigned to its nearest tower within `WATER_TOWER_RADIUS` (8 tiles, ties by tower id).
- * A consumer outside every tower radius is dry (ratio 0). A network's ratio is
- * min(1, supply / demand).
- *
- * Supply is a RATING, like the power grid's POWER_PLANT_CAPACITY: a pump that ran in the last supply
- * cycle rates `WATER_PUMP_CAPACITY` (600) for its network, scaled by its staffed share when the
- * `workforce` setting is on. The pump's recipe output stays `{ water: 6 }` — the physical, truckable
- * water stock it produces per cycle — so network rating and stock production are deliberately
- * separate (the same split as the coal plant's 2 coal/cycle fuel vs its 400 MW rating).
- * A sewage plant rates `SEWAGE_PLANT_CAPACITY` (600) per cycle for display and treatment; it burns
- * `sewage: 2` per cycle from its own storage (physical resources).
- *
- * Demand is 1 unit per job in Classic mode (residential buildings with jobs 0 demand 0). Under
- * `republicMode`, residential buildings also demand `Math.ceil((spec.pop || spec.capacity || 0) * 0.2)`
- * water units, every active network generates `sewageDemand = round3(0.8 * actualWaterConsumed)`,
- * and `state.waterNetwork.untreatedSewage` exposes total untreated sewage across networks.
- * Under Wave 18 (`republicMode`), unpiped buildings with an active Technical Services tanker
- * delivery (`state.technicalServices?.tankerWaterUntil?.[c.id] > state.tick`) receive emergency
- * `ratio = 0.65`.
- *
- * A pump "runs" in a supply cycle when its recipe ran: simulation/industry/supplyChain.js writes `building.lastRan` for
- * water buildings while the setting is on, and this module reads it at the start of the next cycle
- * (networks are recomputed each supply cycle, v1), so a pump that first gets workers supplies water
- * one cycle later — the usual one-cycle lag of the rest of the supply chain.
- *
- * `state.waterNetwork` is created lazily only while the setting is on:
- *   Classic:  { networks: [{ id, supply, demand, ratio, sewageCapacity, sewageDemand, sewageRatio, nodes: [buildingId...] }],
- *               byBuilding: { [consumerBuildingId]: ratio }, dry: numberOfConsumersAtZero }
- *   Republic: adds `untreatedSewage: number`.
+ * Water pump, tower, and sewage plant coverage graph (lazy `state.waterNetwork`).
+ * Pure and deterministic; gated by `waterNetwork` (returns ratio 1 when off).
  */
 import {
   SEWAGE_PLANT_CAPACITY,

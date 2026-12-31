@@ -7,14 +7,10 @@
  *  - Reusable non-enumerable Float32Array scratch buffers & squared-distance checks.
  *  - Precomputed per-faction tile counts, `landTotal`, and FNV-1a content checksum
  *    stored off-JSON on `state._civTerritoryMeta` for O(1) victory/UI/checksum reads.
- *  - Optional BFS connectivity bitmask (`connected`) from civic center roots for
- *    opt-in disconnected outpost decay (`tickTerritoryDecay`).
  */
 
 import { CIV_BUILDING_BY_ID } from '../../../config/civ/civUnits.js';
 import { CIV_ERA_BY_ID, getCivEraByIndex } from '../../../config/civ/civRtsEras.js';
-
-const ROOT_TYPES = new Set(['civic_center', 'town_center', 'capital']);
 
 /** Check if a tile array is readable (standard Array or TypedArray view). */
 function isReadableTerritory(t) {
@@ -74,8 +70,6 @@ function ensureTerritoryMeta(state, total) {
       ownedTotal: 0,
       checksum: 0,
       bSig: -1,
-      connected: null,
-      bfsQueue: null,
     };
     Object.defineProperty(state, '_civTerritoryMeta', {
       value: meta,
@@ -114,65 +108,6 @@ function getFactionBorderBonus(state, factionId, hasColosseumByFaction) {
   return 0;
 }
 
-/**
- * Compute BFS connectivity from completed root buildings (civic centers) through
- * same-owner territory tiles. Stored as `Uint8Array` (1 = connected, 0 = isolated).
- */
-function computeConnectedMask(meta, territory, width, height, buildings) {
-  const total = width * height;
-  if (!meta.connected || meta.connected.length !== total) {
-    meta.connected = new Uint8Array(total);
-  } else {
-    meta.connected.fill(0);
-  }
-  if (!meta.bfsQueue || meta.bfsQueue.length !== total) {
-    meta.bfsQueue = new Int32Array(total);
-  }
-  const connected = meta.connected;
-  const q = meta.bfsQueue;
-  let head = 0;
-  let tail = 0;
-
-  for (let i = 0; i < buildings.length; i++) {
-    const b = buildings[i];
-    if (!b || !b.completed || (Number(b.hp) || 0) <= 0 || !b.factionId) continue;
-    if (!ROOT_TYPES.has(b.typeId)) continue;
-    const def = CIV_BUILDING_BY_ID[b.typeId] ?? null;
-    const bw = Number(b.w ?? def?.footprint?.w) || 1;
-    const bh = Number(b.h ?? def?.footprint?.h) || 1;
-    const tx = Math.max(0, Math.min(width - 1, Math.floor((Number(b.x) || 0) + bw * 0.5)));
-    const ty = Math.max(0, Math.min(height - 1, Math.floor((Number(b.y) || 0) + bh * 0.5)));
-    const idx = ty * width + tx;
-    if (territory[idx] === b.factionId && !connected[idx]) {
-      connected[idx] = 1;
-      q[tail++] = idx;
-    }
-  }
-
-  while (head < tail) {
-    const idx = q[head++];
-    const owner = territory[idx];
-    const x = idx % width;
-    const y = (idx - x) / width;
-
-    if (x > 0) {
-      const n = idx - 1;
-      if (!connected[n] && territory[n] === owner) { connected[n] = 1; q[tail++] = n; }
-    }
-    if (x + 1 < width) {
-      const n = idx + 1;
-      if (!connected[n] && territory[n] === owner) { connected[n] = 1; q[tail++] = n; }
-    }
-    if (y > 0) {
-      const n = idx - width;
-      if (!connected[n] && territory[n] === owner) { connected[n] = 1; q[tail++] = n; }
-    }
-    if (y + 1 < height) {
-      const n = idx + width;
-      if (!connected[n] && territory[n] === owner) { connected[n] = 1; q[tail++] = n; }
-    }
-  }
-}
 
 /**
  * Recompute `state.civTerritory` (flat `Array<number>` of length `map.width * map.height`,
@@ -184,7 +119,6 @@ function computeConnectedMask(meta, territory, width, height, buildings) {
  * so victory evaluation, HUD, and `stateChecksum` run in O(1).
  *
  * @param {object} state
- * @param {{ computeConnected?: boolean }} [opts]
  * @returns {number[]}
  */
 /**
@@ -219,7 +153,7 @@ function computeTerritoryInputSig(state) {
   return h >>> 0;
 }
 
-export function rebuildCivTerritory(state, opts = undefined) {
+export function rebuildCivTerritory(state) {
   if (!state || typeof state !== 'object') return [];
 
   const { width, height } = getMapDims(state);
@@ -243,7 +177,6 @@ export function rebuildCivTerritory(state, opts = undefined) {
     meta.checksum = 2166136261 >>> 0;
     meta.version++;
     meta.territoryRef = territory;
-    meta.connected = null;
     state.civTerritory = territory;
     state.civTerritoryDirty = false;
     return territory;
@@ -358,11 +291,6 @@ export function rebuildCivTerritory(state, opts = undefined) {
   meta.version++;
   meta.territoryRef = territory;
 
-  if (opts?.computeConnected || state.settings?.territoryDecay) {
-    computeConnectedMask(meta, territory, width, height, buildings);
-  } else {
-    meta.connected = null;
-  }
 
   state.civTerritory = territory;
   state.civTerritoryDirty = false;
@@ -373,10 +301,9 @@ export function rebuildCivTerritory(state, opts = undefined) {
  * Dirty-only entry point: rebuilds territory strictly when missing, wrong length,
  * or `state.civTerritoryDirty` is truthy. Zero work on clean ticks.
  * @param {object} state
- * @param {{ computeConnected?: boolean }} [opts]
  * @returns {number[]|ArrayLike<number>}
  */
-export function ensureCivTerritory(state, opts = undefined) {
+export function ensureCivTerritory(state) {
   if (!state || typeof state !== 'object') return [];
   const { width, height } = getMapDims(state);
   const expected = width * height;
@@ -392,7 +319,7 @@ export function ensureCivTerritory(state, opts = undefined) {
   ) {
     return cur;
   }
-  return rebuildCivTerritory(state, opts);
+  return rebuildCivTerritory(state);
 }
 
 /**
@@ -423,64 +350,6 @@ export function getTerritoryStats(state) {
     version: meta.version,
     checksum: meta.checksum,
   };
-}
-
-/**
- * Return true if tile `(tx, ty)` is connected to its owner's civic center root.
- * When connectivity mask has not been computed (decay disabled), returns true for owned tiles.
- */
-export function isTileConnected(state, tx, ty) {
-  if (!state || !isReadableTerritory(state.civTerritory)) return false;
-  const { width, height } = getMapDims(state);
-  if (width <= 0 || height <= 0) return false;
-  const x = Math.floor(tx);
-  const y = Math.floor(ty);
-  if (x < 0 || y < 0 || x >= width || y >= height) return false;
-  const idx = y * width + x;
-  if (!state.civTerritory[idx]) return false;
-  const meta = getTerritoryMeta(state);
-  if (!meta?.connected || meta.connected.length !== width * height) return true;
-  return meta.connected[idx] === 1;
-}
-
-/**
- * Opt-in 0 A.D. TerritoryDecay helper: applies gentle HP decay to completed non-root
- * buildings isolated from their owner's civic center network.
- * No-op unless `state.settings?.territoryDecay` or `opts.force` is enabled.
- * @param {object} state
- * @param {{ intervalTicks?: number, decayPerPulse?: number, force?: boolean }} [opts]
- * @returns {number} number of buildings decayed this tick
- */
-export function tickTerritoryDecay(state, opts = undefined) {
-  if (!state || (!state.settings?.territoryDecay && !opts?.force)) return 0;
-  const interval = Math.max(1, Number(opts?.intervalTicks) || 60);
-  if (!opts?.force && (Number(state.tick) || 0) % interval !== 0) return 0;
-  const { width, height } = getMapDims(state);
-  if (width <= 0 || height <= 0) return 0;
-  const territory = ensureCivTerritory(state, { computeConnected: true });
-  const meta = getTerritoryMeta(state);
-  if (!meta) return 0;
-  if (!meta.connected || meta.connected.length !== width * height) {
-    computeConnectedMask(meta, territory, width, height, Array.isArray(state.civBuildings) ? state.civBuildings : []);
-  }
-  const decay = Math.max(1, Number(opts?.decayPerPulse) || 2);
-  const buildings = Array.isArray(state.civBuildings) ? state.civBuildings : [];
-  let decayed = 0;
-  for (let i = 0; i < buildings.length; i++) {
-    const b = buildings[i];
-    if (!b || !b.completed || (Number(b.hp) || 0) <= 0 || !b.factionId) continue;
-    if (ROOT_TYPES.has(b.typeId)) continue;
-    const def = CIV_BUILDING_BY_ID[b.typeId] ?? null;
-    const bw = Number(b.w ?? def?.footprint?.w) || 1;
-    const bh = Number(b.h ?? def?.footprint?.h) || 1;
-    const tx = Math.max(0, Math.min(width - 1, Math.floor((Number(b.x) || 0) + bw * 0.5)));
-    const ty = Math.max(0, Math.min(height - 1, Math.floor((Number(b.y) || 0) + bh * 0.5)));
-    const idx = ty * width + tx;
-    if (territory[idx] === b.factionId && meta.connected[idx] === 1) continue;
-    b.hp = Math.max(1, (Number(b.hp) || 1) - decay);
-    decayed++;
-  }
-  return decayed;
 }
 
 /**

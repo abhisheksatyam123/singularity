@@ -206,10 +206,6 @@ export const SUPPLY_AND_RESEARCH_BUILDINGS = [
   },
 ];
 
-/** Lookup map from building id to spec object. */
-export const SUPPLY_BUILDING_BY_ID = Object.fromEntries(
-  SUPPLY_AND_RESEARCH_BUILDINGS.map((b) => [b.id, b]),
-);
 
 // ---------------------------------------------------------------------------------------------
 // R4.1 Local logistics (distributionOffices setting): warehouses + distribution offices.
@@ -334,10 +330,6 @@ export const TYPED_STORAGE_BUILDINGS = [
   },
 ];
 
-/** Lookup map from typed storage building id to spec object. */
-export const TYPED_STORAGE_BUILDING_BY_ID = Object.fromEntries(
-  TYPED_STORAGE_BUILDINGS.map((b) => [b.id, b]),
-);
 
 /**
  * Wave 3 Track C — 8 secondary W&R:SR production buildings (quarry, sawmill, brickworks,
@@ -541,10 +533,6 @@ export const SECONDARY_PRODUCTION_BUILDINGS = [
   },
 ];
 
-/** Lookup map from secondary production building id to spec object. */
-export const SECONDARY_PRODUCTION_BUILDING_BY_ID = Object.fromEntries(
-  SECONDARY_PRODUCTION_BUILDINGS.map((b) => [b.id, b]),
-);
 
 /** Wave 17 Track 17A — Republic Mode domestic timber extraction and district heating buildings. */
 export const LOGGING_CAMP_ID = 'logging_camp';
@@ -605,10 +593,6 @@ export const REPUBLIC_SURVIVAL_BUILDINGS = [
   },
 ];
 
-/** Lookup map from Republic survival building id to spec object. */
-export const REPUBLIC_SURVIVAL_BUILDING_BY_ID = Object.fromEntries(
-  REPUBLIC_SURVIVAL_BUILDINGS.map((b) => [b.id, b]),
-);
 
 /** R4.1 logistics + Wave 1 Track B typed storage + Wave 3 Track C secondary plants (merged into CITY_BUILDINGS). */
 export const LOGISTICS_BUILDINGS = [
@@ -977,7 +961,3 @@ export const AI_ROBOTICS_BUILDINGS = [
   },
 ];
 
-/** Lookup map from AI/Robotics building id to spec object. */
-export const AI_ROBOTICS_BUILDING_BY_ID = Object.fromEntries(
-  AI_ROBOTICS_BUILDINGS.map((b) => [b.id, b]),
-);

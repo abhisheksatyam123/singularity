@@ -1,12 +1,6 @@
 /**
- * T29 farm fields (OpenLoco Industry::expandGrounds / isFarmTileProducing / calculateFarmProduction, OpenTTD
- * PlantFarmField). Opt-in: only when the farmFields setting is on; default games never call into this file.
- *
- * A farm plants field tiles on free grass in a ring around its footprint. A field is a plain tile property
- * (tile.field = industryId, no building), so save/load round-trips it with the map. The farm's production rate
- * (ind.productionRate, 0..255) is the field count against FARM_NUM_FIELDS, as OpenLoco's
- * productionRate = relativeFarmSize * 256 / farmNumFields (fields stand in for OpenLoco's 25-tile units).
- * Clearing: building over a field costs COSTS.clearField and removes it (trackRules clearingCost / clearTerrain).
+ * Optional farm field tiles around a farm footprint scaling `productionRate` (ported from OpenLoco).
+ * Opt-in via the `farmFields` setting; default games never call this module.
  */
 import { INDUSTRY_BY_ID } from '../../config/industry/industries.js';
 import '../../config/transport/costs.js';

@@ -1,11 +1,6 @@
 /**
- * Wave 20 Track C1 — Physical utility conduits (power lines, water pipes, heating pipes)
- * and deterministic auto-derived visual link graphs.
- * Pure and deterministic (zero DOM, zero Math.random, zero UI/renderer imports).
- *
- * `state.utilityLinks` (`{ nextId: 1, links: [] }`) is strictly lazy and is NEVER initialized
- * unless `placeUtilityLink` commits a real link (not on dryRun or read-only queries), preserving
- * byte-identical Classic Mode world hashes.
+ * Physical utility conduits (power lines, water pipes, heating pipes) and corridor connectivity.
+ * Pure and deterministic; `state.utilityLinks` is allocated lazily on the first placed link.
  */
 import { spend } from '../../company/economy.js';
 import { ERR, coordsOk, checkMoney } from '../../transport/build/trackRules.js';

@@ -1,3 +1,7 @@
+/**
+ * Tile-scaled city building catalog (pure static config, zero simulation or DOM imports).
+ * Merges supply, logistics, power, water, service, fuel, customs, utility, and rail-construction specs.
+ */
 import { SUPPLY_AND_RESEARCH_BUILDINGS, LOGISTICS_BUILDINGS, POWER_BUILDINGS, WATER_BUILDINGS, AI_ROBOTICS_BUILDINGS } from '../industry/supplyBuildings.js';
 import { SERVICE_BUILDINGS } from './serviceBuildings.js';
 import { FUEL_BUILDINGS } from './fuelBuildings.js';
@@ -967,13 +971,6 @@ export const CITY_BUILDING_CATEGORIES = [
 
 /** Lookup map from building id to spec object. */
 export const CITY_BUILDING_BY_ID = Object.fromEntries(CITY_BUILDINGS.map((b) => [b.id, b]));
-
-/** Map from category id to array of matching building specs. */
-export const CITY_BUILDINGS_BY_CATEGORY = CITY_BUILDINGS.reduce((acc, b) => {
-  if (!acc[b.category]) acc[b.category] = [];
-  acc[b.category].push(b);
-  return acc;
-}, Object.fromEntries(CITY_BUILDING_CATEGORIES.map((c) => [c, []])));
 
 /**
  * Compute rotated footprint dimensions and tile coordinates anchored at `(cx, cy)`.

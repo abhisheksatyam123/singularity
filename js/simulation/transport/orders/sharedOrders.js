@@ -1,3 +1,6 @@
+/**
+ * Shared order lists across vehicles: edits on one member sync to every vehicle in its `orderGroup`.
+ */
 import { sharers, leaveOrderGroup } from './orderGroupState.js';
 export { sharers, leaveOrderGroup };
 /**

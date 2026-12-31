@@ -1,3 +1,6 @@
+/**
+ * Deterministic trunk-count and young-grove hash helpers shared by simulation and terrain painters.
+ */
 export function groveHash(seed, salt) {
   let h = (Math.imul((seed ^ salt) | 0, 0x27d4eb2d) ^ (salt << 7)) | 0;
   h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);

@@ -1,3 +1,6 @@
+/**
+ * Ship infrastructure commands: build docks, ship depots, and buoy waypoints.
+ */
 import { isBuoyStation } from '../../core/state.js';
 export { isBuoyStation };
 /**

@@ -1,9 +1,6 @@
 /**
- * Wave 20 Track C3 — Rail Construction Office (RCO) & Deterministic Tracklayer Engine.
- * Pure deterministic simulation module — ZERO DOM, ZERO Math.random, ZERO circular imports.
- *
- * State lives lazily in `state.construction.railOffices` and `state.construction.tracklayers`
- * and is NEVER created unless an RCO is registered, keeping Classic Mode and inactive saves byte-identical.
+ * Rail Construction Office and deterministic tracklayer dispatch engine.
+ * Pure and deterministic; `state.construction.railOffices` and `tracklayers` are allocated lazily.
  */
 import {
   RAIL_CONSTRUCTION_DEFAULT_RANGE,

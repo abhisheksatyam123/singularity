@@ -1,19 +1,6 @@
 /**
- * Wave 18 Track 18-3 — Technical Services Office & Dispatched Municipal Fleets.
- * Pure deterministic simulation module — ZERO DOM, ZERO Math.random, ZERO circular imports.
- *
- * Strictly gated on `getSetting(state, 'republicMode') === true`. In Classic Mode every entry
- * point is an inert no-op and `state.technicalServices` is never allocated.
- *
- * Dispatched fleet roles (routed over the road graph via `findPath` and advanced tile-by-tile):
- *  - `snowplow`: patrols snowy road tiles within `TECH_SERVICE_RADIUS` (20) and sets
- *    `tile.snowClearedUntil = state.tick + 3 * TICKS_PER_DAY` (simulation/transport/vehicles/movement.js skips snow penalty).
- *  - `garbage`: routes `office -> highest-waste building -> nearest recycling_plant/recycling_center -> office`,
- *    collecting up to `25` waste units and crediting `state.technicalServices.collectedWasteCycle`.
- *  - `firetruck`: dispatches from `fire_station` or `technical_services_office` to buildings with
- *    `b.onFire === true`, extinguishing `b.onFire = false` on arrival and preventing `b.damaged = true`.
- *  - `water_tanker` / `sewage_tanker`: delivers emergency water to unpiped dry buildings
- *    (`tankerWaterUntil[b.id] = state.tick + 5 * TICKS_PER_DAY`) or services untreated sewage.
+ * Technical Services Office and dispatched municipal fleets (snowplow, garbage, firetruck, tankers).
+ * Pure and deterministic; strictly gated on `republicMode` (inert no-op otherwise).
  */
 import { DIRS, TICKS_PER_DAY, dirBetween } from '../../core/constants.js';
 import { getSetting } from '../../core/settings.js';

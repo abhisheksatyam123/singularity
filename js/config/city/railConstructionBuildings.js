@@ -1,9 +1,5 @@
 /**
- * Wave 20 Track C3 — Rail Construction Office & Rail Construction Vehicles catalog.
- * Pure static config (zero simulation or DOM imports).
- *
- * Kept in its own export so `CONSTRUCTION_VEHICLES` (7 keys), `ROBOTIC_CONSTRUCTION_VEHICLES` (3 keys),
- * and `CITY_BUILDINGS` stay untouched until wired by Gate C0.
+ * Rail Construction Office building and rail construction vehicle catalogs (pure static config).
  */
 
 /** Building ID for the Rail Construction Office. */
@@ -42,10 +38,6 @@ export const RAIL_CONSTRUCTION_BUILDINGS = [
   },
 ];
 
-/** Lookup map from rail construction building id to spec object. */
-export const RAIL_CONSTRUCTION_BUILDING_BY_ID = Object.fromEntries(
-  RAIL_CONSTRUCTION_BUILDINGS.map((b) => [b.id, b]),
-);
 
 /**
  * Specialized rail-bound construction vehicles dispatched by Rail Construction Offices.

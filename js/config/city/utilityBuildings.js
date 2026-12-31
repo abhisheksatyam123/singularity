@@ -1,7 +1,5 @@
 /**
- * Wave 20 Track C1 — Utility distribution buildings (pure static config; zero simulation/DOM imports).
- * Follows the exact `CITY_BUILDINGS` schema so Gate C0 can merge `...UTILITY_BUILDINGS`
- * directly into `js/config/city/cityBuildings.js`.
+ * Utility distribution building specs merged into `CITY_BUILDINGS` (pure static config).
  */
 
 /** Building id of the 1x1 zero-pollution District Heat Exchanger. */

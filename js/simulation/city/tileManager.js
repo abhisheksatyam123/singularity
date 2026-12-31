@@ -1,21 +1,6 @@
 /**
- * Ported from OpenLoco (MIT), src/Map/TileManager.cpp: tick (0x00463ABA) / updateYearly (0x0047AB9B), and the building
- * part of the tile loop, src/Map/BuildingElement.cpp BuildingElement::tick (0x0042DF8B).
- *
- * TileManager::tick visits 1/256 of the map per tick (every 16th tile in x and y, start offset advanced by 9 each
- * tick -> every tile is visited once per 256 ticks, ~2.7 days). We do the same, only handling tiles with a house.
- * Surface/tree/road/industry element ticks have no TT counterpart here (industries and trees are handled elsewhere).
- *
- * BuildingElement mapping (tile.building {type:'house', level, variant, townId}):
- *  - unk5u (3 bit counter) -> building.ageTick; age (0..63) -> building.age. Houses are always "constructed" (TT places
- *    finished houses), so the construction animation phase is skipped.
- *  - age >= 40: removal if rand16 <= 16 (OpenLoco removes the building and lets the town re-grow). Replacement is done in
- *    place here (new variant, age 0, same level) so hand-built districts do not vanish.
- *  - producedCargoType/producedQuantity -> passengers = HOUSE_POP[level]/3 per month, mail = pop/15 per month; the
- *    quantity Q (byte) is derived so the expected production of the original randArr formula (amount = r/4+1 for r < Q)
- *    matches those monthly figures (11.4 tile ticks per house per month).
- *  - StationManager::deliverCargoToNearbyStations -> cargo.js servingStations/deliverToStations on the cached coverage.
- *  - town->var_19C[i][0|1] (produced/transported) -> town.passengersThisMonth/mailThisMonth, transportedThisMonth.
+ * Periodic house tile tick (ported from OpenLoco TileManager / BuildingElement, MIT).
+ * Visits 1/256 of the map per tick so every house ages and produces passengers/mail deterministically.
  */
 import { servingStations, deliverToStations } from '../transport/stations/cargo.js';
 import { buildCoverage, cityBuildingEquivPop } from '../transport/stations/stations.js';

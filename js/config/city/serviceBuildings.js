@@ -1,16 +1,6 @@
 /**
- * R8 Public services: police and fire stations, plus Wave 18 Technical Services Office
- * and Parts-Based Repair Workshop.
- *
- * The health and education providers already exist in the catalogue (`hospital` in
- * js/config/city/cityBuildings.js, `school` there and `university` in js/config/industry/supplyBuildings.js),
- * so this file adds the civic & technical service buildings. Same pattern as R9/R10: a separate
- * export merged with `...SERVICE_BUILDINGS` in js/config/city/cityBuildings.js, so the existing
- * catalogue tests that count entries stay readable (the lead owns that merge).
- *
- * Coverage is a point budget like the power grid's capacity: a station covers up to
- * `*_CAPACITY` residents/jobs inside `SERVICE_RADIUS` Manhattan tiles (see
- * js/simulation/city/publicServices.js).
+ * Civic and technical service building specs (police, fire, technical services, repair workshop).
+ * Coverage uses a point budget inside `SERVICE_RADIUS` Manhattan tiles (see `publicServices.js`).
  */
 
 /** Manhattan coverage radius (tiles) shared by every public-service station. */

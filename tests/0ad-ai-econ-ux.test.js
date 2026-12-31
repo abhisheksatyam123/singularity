@@ -8,9 +8,6 @@ import {
   getTerritoryStats,
   getTileOwner,
   getTerritoryBorderSegments,
-  isTileConnected,
-  rebuildCivTerritory,
-  tickTerritoryDecay,
 } from '../js/simulation/civ/world/civTerritory.js';
 import {
   LOS_EXPLORED,
@@ -129,27 +126,6 @@ describe('0 A.D. T2: dirty-only territory, O(1) victory, viewModels & checksum',
     expect(terrPath.pct).toBeGreaterThan(0);
   });
 
-  test('opt-in tickTerritoryDecay damages disconnected non-root outposts only', () => {
-    const state = {
-      tick: 60,
-      settings: { territoryDecay: true },
-      map: makeMap(30, 30),
-      civFactions: [{ id: 1, isPlayer: true, eraIndex: 0 }],
-      civBuildings: [
-        { id: 1, factionId: 1, typeId: 'civic_center', x: 3, y: 3, w: 2, h: 2, completed: true, hp: 500, territoryRadius: 4 },
-        { id: 2, factionId: 1, typeId: 'watchtower', x: 25, y: 25, w: 1, h: 1, completed: true, hp: 100, territoryRadius: 2 },
-      ],
-      civTerritoryDirty: true,
-    };
-    rebuildCivTerritory(state, { computeConnected: true });
-    expect(isTileConnected(state, 4, 4)).toBe(true);
-    expect(isTileConnected(state, 25, 25)).toBe(false);
-
-    const decayed = tickTerritoryDecay(state, { decayPerPulse: 7 });
-    expect(decayed).toBe(1);
-    expect(state.civBuildings[0].hp).toBe(500);
-    expect(state.civBuildings[1].hp).toBe(93);
-  });
 });
 
 describe('0 A.D. T2: compact 2-bit-per-player LOS grid & GPU hooks', () => {

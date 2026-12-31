@@ -1,18 +1,5 @@
 /**
- * Per-vehicle daily/monthly economics.
- * Ported from OpenLoco (MIT), src/Vehicles/VehicleHead.cpp (updateDaily 0x004B8340, updateBreakdown 0x004BA8D4,
- * updateMonthly 0x004C3C65, calculateRunningCost 0x004BA5B0) and VehicleBogie.cpp sub_4BA873 (breakdown timeout).
- *
- * Mapping to Singularity: one JS vehicle = one OpenLoco train (head + cars). OpenLoco stores reliability as
- * percent*256 (0..25600); Singularity keeps v.reliability as 0..1, so rel16 = reliability*25600.
- * VehicleObject.obsolete -> obsoleteYear() below (successor model intro + 5). VehicleObject.runCostFactor ->
- * v.runningCost (yearly, summed over the engine and wagons). Breakdown duration (5 days) is run by movement.js
- * via v.state='broken' / v.breakdownTicks. Servicing: entering a depot (movement.enterDepot) restores reliability;
- * the breakdown timer is re-armed here the next day (v.timeoutToBreakdown == null).
- *
- * Wave 18 (Republic Mode): accumulates daily `v.wear` (0..100%), triggers `v.serviceDue = true` at
- * `WEAR_SERVICE_THRESHOLD` (60), and scales reliability loss by `(1 + (v.wear || 0) / 100)`.
- * Classic Mode remains 100% unchanged and never allocates `v.wear`.
+ * Per-vehicle daily reliability decay, breakdowns, obsolescence, and monthly running cost (OpenLoco port).
  */
 import { TICKS_PER_DAY } from '../../core/constants.js';
 import { VEHICLE_MODELS } from '../../../config/transport/vehicles.js';

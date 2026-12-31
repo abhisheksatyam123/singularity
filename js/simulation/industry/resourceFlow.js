@@ -65,9 +65,6 @@ export function initIndustryReserves(ind, state, opts = null) {
   const reserveMult = opts && Number.isFinite(opts.initialFraction)
     ? Math.max(0.05, Math.min(1, opts.initialFraction))
     : (Number.isFinite(settingFrac) ? Math.max(0.05, Math.min(1, settingFrac)) : 1);
-  const effectiveRichness = tilesCount > 0
-    ? totalRichness
-    : WORKFORCE_RULES.defaultMineReserveTiles * WORKFORCE_RULES.defaultMineRichness;
   const richnessAvg = tilesCount > 0
     ? Math.round(totalRichness / tilesCount)
     : WORKFORCE_RULES.defaultMineRichness;

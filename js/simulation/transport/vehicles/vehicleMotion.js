@@ -1,3 +1,6 @@
+/**
+ * Vehicle speed, acceleration, drag, and distance-per-tick math (ported from OpenLoco, MIT).
+ */
 import { getSetting } from '../../core/settings.js';
 import { engineList, engineWeightById, extraEngineCount } from './consistEngines.js';
 import { MODEL_BY_ID } from '../../../config/transport/vehicles.js';

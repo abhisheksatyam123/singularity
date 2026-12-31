@@ -1,11 +1,9 @@
 /**
- * Game loop ported from OpenLoco (MIT, https://github.com/OpenLoco/OpenLoco):
- *   GameScene::tick   (src/Scenes/GameScene.cpp, 0x0046ABCB)
- *   tickDate          (src/Scenes/GameScene.cpp, 0x004968C7)
- *   updateDayCounter  (src/Date.cpp)
- * The managers below mirror OpenLoco's World/*Manager.cpp, Economy.cpp and Vehicles/VehicleManager.cpp;
- * each one is a module in this folder exporting the same entry points (tick/updateDaily/updateMonthly/...).
- * Pure: no DOM. `game` = { state, rng, ctx, events }.
+ * Advances one simulation tick for the transport/city world and dispatches daily, monthly, and yearly passes.
+ * Ported from OpenLoco GameScene::tick / tickDate (MIT). Pure: no DOM; `game` = { state, rng, ctx, events }.
+ *
+ * Per-tick order: vehicles, tile ticks, town ticks, stations, disasters, and Civ+RTS (`civTick.js`).
+ * Date rollovers trigger daily upkeep/subsidies, monthly company/city/industry updates, and yearly reports.
  */
 import { advanceDay } from './date.js';
 import * as TileManager from '../city/tileManager.js';

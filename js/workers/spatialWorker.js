@@ -1,7 +1,6 @@
 /**
- * Wave 19A Track 2 — Specialized Spatial Web Worker (`ROLE_SPATIAL`).
- * Executes 16-20 tick cadence jobs (`env_grid`, `diagnostics`, `ai_candidates`)
- * with in-worker signature-keyed static map caching and zero-copy transferable replies.
+ * Spatial Web Worker (`ROLE_SPATIAL`) running cadence jobs (`env_grid`, `diagnostics`, `ai_candidates`).
+ * Keep `handleSpatialMessage`: `bindWorkerLoop` registers the worker message handler as a side effect.
  */
 import { ROLE_SPATIAL } from './poolProtocol.js';
 import { runSpatialCadenceJob } from './simKernels.js';

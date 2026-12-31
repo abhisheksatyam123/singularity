@@ -98,9 +98,5 @@ export const SINGULARITY_STAGES = Object.freeze([
   }),
 ]);
 
-export const SINGULARITY_STAGE_BY_ID = Object.freeze(
-  Object.fromEntries(SINGULARITY_STAGES.map((s) => [s.id, s])),
-);
-
 /** Conversion rate: $1,000 of R&D wealth invested yields 1.0 base Research Point (scaled by researchMult). */
 export const WEALTH_PER_BASE_RP = 1000;

@@ -1,27 +1,6 @@
 /**
- * R11 Fuel and vehicles — vehicles burn fuel taken from fuel depots & gas stations.
- * Pure and deterministic (no Math.random, no DOM, no UI/renderer imports).
- *
- * Gated by the `fuelSupply` setting. With the setting off nothing is computed, `state.fuelNetwork`
- * is never created and `vehicleFuelRatio()` returns 1, so every game behaves exactly as before.
- *
- * In Classic mode (`republicMode: false`), the network is only ACTIVE once at least one completed
- * refuel station (`fuel_depot` or `gas_station`) exists (see `fuelActive`): a state with no depot
- * stays completely inert so turning the setting on cannot gridlock a map that never opted in.
- * Under `republicMode`, liquid-fuel vehicles always burn fuel from Day 1 (even with 0 depots),
- * electric/non-liquid vehicles remain 100% exempt via `vehicleUsesLiquidFuel()`, and vehicles refuel
- * on adjacent road tiles (`REPUBLIC_STATION_REFUEL_RADIUS = 1`) of a stocked `gas_station` /
- * `fuel_depot` OR within `REPUBLIC_CUSTOMS_REFUEL_RADIUS = 6` of an active border `customs_house`.
- *
- * Wave 18: road vehicles with fuel ratio <= `LOW_FUEL_DETOUR_RATIO` (0.25) in Republic Mode detour
- * to the nearest reachable stocked `gas_station` / `fuel_depot` / `customs_house` via
- * `needsFuelDetour` and `findNearestRefuelGoals`.
- *
- * `state.fuelNetwork` is created lazily only while the setting is on:
- *   { depots: [{ id, x, y, stored, capacity }],
- *     byVehicle: { [vehicleId]: { tank, depotId, inRange } },
- *     lastBurnTick: number|null, burned: number }
- * `depots` is a plain snapshot (no object references) so the state stays JSON-serializable.
+ * Fuel network and per-vehicle fuel burn from fuel depots and gas stations.
+ * Pure and deterministic; gated by `fuelSupply` (and inactive in Classic mode until a station exists).
  */
 import {
   FUEL_BUILDING_BY_ID,

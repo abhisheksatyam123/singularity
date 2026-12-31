@@ -1,13 +1,5 @@
 /**
- * Engine list of a consist (leaf module: imports only the model table, so vehicleMotion.js and
- * trainRealistic.js can use it without an import cycle; consist.js re-exports engineList).
- *
- * engineList(v) = model ids of the engines pulling a vehicle, lead engine first. Today a train has exactly
- * one engine (v.modelId); multi-engine consists (spec phase 2) will append extra ids. Non-trains have none.
- * Lists are shared, frozen arrays (no per-tick allocation in the motion hot path).
- *
- * Engine weight (tons) and multihead come from the engine model: `weight` (absent = 60, the historical
- * TT engine constant) and `multihead` (absent = singlehead). Only the defaults are used today.
+ * Leaf helper returning a vehicle consist's frozen engine model id list (avoids import cycles).
  */
 import { MODEL_BY_ID } from '../../../config/transport/vehicles.js';
 

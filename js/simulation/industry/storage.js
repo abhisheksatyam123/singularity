@@ -1,6 +1,5 @@
 /**
- * Typed Storage Enforcement & Direct Factory Connections (Wave 1 Track B).
- * Pure deterministic simulation module — ZERO DOM, ZERO Math.random, ZERO renderer/UI imports.
+ * Typed storage class enforcement and direct factory connections (pure deterministic simulation module).
  */
 import { CITY_BUILDING_BY_ID } from '../../config/city/cityBuildings.js';
 import { BUILDING_RECIPES } from '../../config/industry/supplyChain.js';

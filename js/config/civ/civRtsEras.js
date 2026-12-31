@@ -80,14 +80,6 @@ export const CIV_RESOURCES = Object.freeze([
 ]);
 
 /**
- * Lookup map of resource definitions keyed by resource id.
- * @type {Readonly<Record<string, (typeof CIV_RESOURCES)[number]>>}
- */
-export const CIV_RESOURCE_BY_ID = Object.freeze(
-  Object.fromEntries(CIV_RESOURCES.map((res) => [res.id, res]))
-);
-
-/**
  * Eight progressive historical and futuristic eras from Stone Age to Singularity.
  * @type {ReadonlyArray<{
  *   id: string,

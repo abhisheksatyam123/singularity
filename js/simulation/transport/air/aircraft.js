@@ -1,3 +1,6 @@
+/**
+ * Aircraft helpers: Bresenham flight paths, altitude ramp, and airport runway layout.
+ */
 import { airportTypeId, AIRPORT_TYPES } from './airportTypes.js';
 
 /**

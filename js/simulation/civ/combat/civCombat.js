@@ -1,3 +1,7 @@
+/**
+ * Civ+RTS combat, projectiles, counters, General/Monk auras, stances, supply penalty, and city capture.
+ * Uses the spatial hash for large battles; pure deterministic module (no DOM, no clock, no Math.random).
+ */
 import { resolveEquippedUnitStats } from '../../../config/civ/civWeapons.js';
 /**
  * Pure Civ+RTS combat, projectile, AoE/RoN counter-multiplier, General/Monk auras,

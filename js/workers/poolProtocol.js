@@ -1,9 +1,6 @@
 /**
- * Wave 19A Track 2 — Multi-Core Worker Pool Protocol.
- * Versioned message envelopes, FNV-1a 32-bit dirty-signature hashing,
- * and Transferable ArrayBuffer packing/unpacking helpers.
- *
- * Pure ES module — ZERO DOM, ZERO Math.random, ZERO UI/renderer imports.
+ * Worker pool message envelopes, FNV-1a dirty-signature hashing, and transferable buffer codecs.
+ * Pure ES module (no DOM, no Math.random, no UI or renderer imports).
  */
 
 export const PROTOCOL_VERSION = 1;

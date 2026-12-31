@@ -1,7 +1,6 @@
 /**
- * Wave 19A Track 2 — Specialized Pathfinding Web Worker (`ROLE_PATH`).
- * Executes batched deterministic road-BFS (CO/DO/Technical Services), road/rail/tram A*,
- * ship water A* path jobs, and Civ+RTS `civ_batch_paths` offload jobs with in-worker caching.
+ * Pathfinding Web Worker (`ROLE_PATH`) running batched road/rail/ship A* and `civ_batch_paths` jobs.
+ * Keep `handlePathMessage`: `bindWorkerLoop` registers the worker message handler as a side effect.
  */
 import { ROLE_PATH, unpackPathBatchPayload } from './poolProtocol.js';
 import { runPathBatchJob } from './simKernels.js';

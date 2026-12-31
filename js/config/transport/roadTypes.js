@@ -33,7 +33,6 @@ export const ROAD_TYPES = Object.freeze([
 
 /** The 2 active player-facing road types: 2-Lane Road ('street') and 4-Lane Highway ('avenue'). */
 export const PLAYER_ROAD_TYPE_IDS = Object.freeze(['street', 'avenue']);
-export const ROAD_TYPE_IDS = ROAD_TYPES.map((t) => t.id);
 /** @param {string} id @returns {typeof ROAD_TYPES[number]|undefined} */
 export function roadType(id) { return ROAD_TYPES.find((t) => t.id === id); }
 

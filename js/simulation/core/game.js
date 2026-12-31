@@ -1,3 +1,8 @@
+/**
+ * Composition root for the simulation: owns plain-JSON `state`, seeded RNG, events, tick loop, and commands.
+ * Pure simulation module: no DOM access. Runs on the main thread or inside js/simworker/host.js.
+ * Mutating methods are wrapped by commandBus / net/mpSession.js / simworker/client.js; keep state JSON-safe.
+ */
 import { clearTreesInFootprint } from '../civ/economy/civTrees.js';
 import { markFoundationUncommitted, cancelCivBuilding, setBuildingGateMode } from '../civ/economy/civFoundations.js';
 import { buildViaduct } from '../transport/build/viaduct.js';
