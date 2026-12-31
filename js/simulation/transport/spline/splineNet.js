@@ -508,39 +508,6 @@ export function buildSplineChain(state, points, opts = {}) {
   };
 }
 
-/**
- * Remove a spline segment by ID, unlink it from its endpoints, and prune any
- * resulting orphan nodes.
- * @param {object} state
- * @param {number} segId
- * @returns {boolean}
- */
-export function removeSplineSegment(state, segId) {
-  const net = state?.splineNet;
-  if (!net || !Array.isArray(net.segments)) return false;
-
-  const idx = net.segments.findIndex((s) => s && s.id === segId);
-  if (idx === -1) return false;
-
-  const [removed] = net.segments.splice(idx, 1);
-  const endpointIds = [removed.fromNodeId, removed.toNodeId];
-
-  for (let i = 0; i < endpointIds.length; i++) {
-    const nodeIdx = net.nodes.findIndex((n) => n && n.id === endpointIds[i]);
-    if (nodeIdx === -1) continue;
-    const node = net.nodes[nodeIdx];
-    if (Array.isArray(node.segIds)) {
-      const sIdx = node.segIds.indexOf(segId);
-      if (sIdx !== -1) node.segIds.splice(sIdx, 1);
-    }
-    if (!node.segIds || node.segIds.length === 0) {
-      net.nodes.splice(nodeIdx, 1);
-    }
-  }
-
-  return true;
-}
-
 const ROAD_SYNERGY_RADIUS = 2.2;
 const WHEELED_OR_MOUNTED_TYPES = new Set([
   'war_chariot',

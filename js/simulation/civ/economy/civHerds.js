@@ -28,7 +28,6 @@ export { DEER_CARCASS_FOOD, DEER_FLEE_SPEED, getCivDeer, killCivDeer };
 export { noteAnimalStruck } from './civPredators.js';
 
 export const DEER_MAX_COUNT = 20;
-export const DEER_DEFAULT_HP = 30;
 export const DEER_WALK_SPEED = 0.014; // tiles/tick
 export const DEER_FLEE_RADIUS = 2; // tiles
 export const DEER_HERD_COUNT = 4;

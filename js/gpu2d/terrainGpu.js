@@ -26,9 +26,6 @@ import {
 
 import { loadTerrainTextureArray, TERRAIN_LAYERS } from './terrainTextures.js';
 
-export const TILE_W = 64;
-export const TILE_H = 32;
-export const HEIGHT_PX = 8;
 
 /** R channel of the map data texture. */
 export const BIOME_ID = Object.freeze({
@@ -747,8 +744,6 @@ export class TerrainGpuPass {
     this.device = null; // cancels a pending texture load
   }
 }
-
-export function createTerrainGpuPass(device, format) { return new TerrainGpuPass(device, format); }
 
 /**
  * 1-line bridge between `civLos.js` and `TerrainGpuPass.syncLos()`.

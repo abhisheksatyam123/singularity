@@ -479,9 +479,6 @@ const SOUNDS = {
   },
 };
 
-/** List of all registered synthesized sound names. */
-export const SOUND_NAMES = Object.freeze(Object.keys(SOUNDS));
-
 /** Resolve the traction-specific departure sound name for a train model (or vehicle). */
 export function trainDepartureSound(model, v = null) {
   if (!model && !v) return 'depart_train';

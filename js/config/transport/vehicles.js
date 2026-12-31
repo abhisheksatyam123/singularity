@@ -237,5 +237,3 @@ export const ALL_VEHICLES = [
 /** Lookup by id. */
 export const MODEL_BY_ID = Object.fromEntries(ALL_VEHICLES.map((m) => [m.id, m]));
 
-/** Ticks a vehicle needs to reach max speed from standstill. */
-export const ACCEL_TICKS = { train: 90, road: 40, aircraft: 30 };

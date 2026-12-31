@@ -102,14 +102,6 @@ export function getCurrentTechAge(state, companyId = undefined) {
   return TECH_AGES[idx];
 }
 
-/** Alias for `getCurrentTechAge`. */
-export const getTechAge = getCurrentTechAge;
-
-/** Return the current progression age id string (e.g. `'ai_robotics_age'`). */
-export function getTechEra(state, companyId = undefined) {
-  return getCurrentTechAge(state, companyId).id;
-}
-
 /**
  * Pure read-only check for whether automatic town evolution (town growth, zoning auto-development,
  * and funding new buildings) is currently blocked until Information Age.

@@ -6,7 +6,6 @@ import { DIRS } from '../core/constants.js';
 import { DEFAULT_SNOW_LINE } from './climate.js';
 import { rotateGrid } from './heightmap.js';
 import { hashSeed, makeRng } from '../core/rng.js';
-import { invalidateBlocks } from '../transport/signals/blockCache.js';
 import { pow, sin } from '../core/detMath.js';
 
 /**
@@ -938,46 +937,3 @@ export function limitSlopes(map, cap = 1) {
 
 /** True if tile is land without anything built on it (forest counts as free). */
 
-/**
- * Clear a rectangle of tiles to grass (removes houses, industries touching it, track).
- * Intended for scenario setup/tests; does not touch stations/depots/vehicles.
- * @param {object} state game state
- */
-export function clearArea(state, x0, y0, x1, y1, terrain = 'grass') {
-  const map = state.map;
-  const xa = Math.max(0, Math.min(x0, x1)), xb = Math.min(map.width - 1, Math.max(x0, x1));
-  const ya = Math.max(0, Math.min(y0, y1)), yb = Math.min(map.height - 1, Math.max(y0, y1));
-  const killIndustries = new Set();
-  for (let y = ya; y <= yb; y++) {
-    for (let x = xa; x <= xb; x++) {
-      const t = map.tiles[y * map.width + x];
-      if (t.building && t.building.type === 'industry') killIndustries.add(t.building.industryId);
-    }
-  }
-  for (const ind of state.industries) {
-    if (!killIndustries.has(ind.id)) continue;
-    for (let y = ind.y; y < ind.y + ind.h; y++) {
-      for (let x = ind.x; x < ind.x + ind.w; x++) {
-        const t = map.tiles[y * map.width + x];
-        t.building = null; t.owner = null;
-      }
-    }
-    markAreaDirty(map, { x0: ind.x, y0: ind.y, x1: ind.x + ind.w - 1, y1: ind.y + ind.h - 1 });
-  }
-  state.industries = state.industries.filter((i) => !killIndustries.has(i.id));
-  for (let y = ya; y <= yb; y++) {
-    for (let x = xa; x <= xb; x++) {
-      const t = map.tiles[y * map.width + x];
-      t.terrain = terrain; t.rail = 0; t.road = 0; t.building = null; t.owner = null;
-      for (const n of neighbours(map, x, y)) {
-        n.tile.rail &= ~(n.dir.bit === 1 ? 4 : n.dir.bit === 2 ? 8 : n.dir.bit === 4 ? 1 : 2);
-        n.tile.road &= ~(n.dir.bit === 1 ? 4 : n.dir.bit === 2 ? 8 : n.dir.bit === 4 ? 1 : 2);
-      }
-    }
-  }
-  markAreaDirty(map, { x0: xa, y0: ya, x1: xb, y1: yb }, 1);
-  invalidateBlocks(state);
-  for (const town of state.towns) {
-    town.houses = town.houses.filter((h) => h.x < xa || h.x > xb || h.y < ya || h.y > yb);
-  }
-}

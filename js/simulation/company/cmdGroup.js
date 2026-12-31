@@ -265,10 +265,6 @@ export function setGroupAutorenew(ctx, id, value, opts = {}) {
   }
   return { ok: true, cost: 0, value: value ?? null };
 }
-function groupHasFlag(g,flag){
-  if(flag==='replaceProtect'||flag==='replaceProtection') return !!(g&&g.replaceProtect);
-  return false;
-}
 export function setGroupColour(ctx, id, colour, opts = {}) {
   const { state } = ctx;
   if (((opts && opts.owner) ?? null) !== null) return { ok: false, error: 'Owned by a rival company' };

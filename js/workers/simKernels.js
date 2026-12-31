@@ -272,47 +272,6 @@ export function packEnvInput(state) {
   return packed;
 }
 
-/** 32-bit FNV-1a style hash of a packed input (standalone form; packEnvInput computes its own while packing). */
-export function envInputSignature(p) {
-  let h = 0x811c9dc5 ^ p.width ^ (p.height << 16);
-  const mixArr = (a) => { for (let i = 0; i < a.length; i++) { h ^= a[i]; h = Math.imul(h, 16777619); } };
-  mixArr(p.terrain); mixArr(p.flags); mixArr(p.bIdx);
-  if (p.lanes instanceof Uint8Array) { mixArr(p.lanes); } else if (p.lanes) { const lb = new Uint32Array(p.lanes.buffer, p.lanes.byteOffset, p.lanes.length); mixArr(lb); }
-  const str = p.bJson + '|' + JSON.stringify(p.industries) + '|' + JSON.stringify(p.research);
-  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
-  return h >>> 0;
-}
-
-/**
- * Rebuild a kernel snapshot (`{map:{width,height,tiles},industries,research}`) from a packed input.
- * @param {ReturnType<typeof packEnvInput>} p
- */
-export function unpackEnvInput(p) {
-  const W = p.width, H = p.height, N = W * H, tiles = new Array(N);
-  for (let i = 0; i < N; i++) {
-    const f = p.flags[i];
-    if (f & F_MISSING) { tiles[i] = null; continue; }
-    const t = {};
-    const tc = p.terrain[i];
-    if (tc === T_FOREST) t.terrain = 'forest'; else if (tc === T_WATER) t.terrain = 'water';
-    if (f & F_TREES) t.trees = 1;
-    if (f & F_PARK) t.park = true;
-    if (f & F_ISLAND) t.roundaboutIsland = 1;
-    if (f & F_OBJPARK) t.object = 'park';
-    if (f & F_AIRPORT) t.airport = true;
-    if (f & F_ROAD) t.road = 1;
-    if (f & F_ROADHWY) t.roadHighway = true;
-    if (f & F_HWY) t.highway = 1;
-    if (f & F_RAIL) t.rail = 1;
-    const ln = p.lanes[i];
-    if (ln === ln && ln > 0) t.roadLanes = ln; // 0 = unset sentinel in Uint8Array
-    tiles[i] = t;
-  }
-  const recs = JSON.parse(p.bJson);
-  for (let k = 0; k < p.bIdx.length; k++) { const t = tiles[p.bIdx[k]]; if (t) t.building = recs[k]; }
-  return { map: { width: W, height: H, tiles }, industries: p.industries || [], towns: [], research: p.research || null };
-}
-
 /**
  * Compute deterministic noise and pollution slices for rows `[y0..y1]` (inclusive),
  * handling the vertical radiation halo so band boundaries have zero seam differences
@@ -969,12 +928,6 @@ export function solveRouteBatch(payload) {
 // Pure, deterministic, side-effect-free functions executing identically in Workers or Main/Node.
 // ---------------------------------------------------------------------------------------------
 
-export const ECON_CYCLE_TICKS = 24;
-export const ECON_PHASE_TICKS = Object.freeze([0, 6, 12, 18]);
-
-export const SPATIAL_CADENCE_MIN = 16;
-export const SPATIAL_CADENCE_MAX = 20;
-export const SPATIAL_DEFAULT_CADENCE = 16;
 
 function round4(v) {
   return Math.round((Number(v) || 0) * 10000) / 10000;
@@ -987,25 +940,6 @@ function clamp01(v) {
 
 function manhattan(ax, ay, bx, by) {
   return Math.abs((ax || 0) - (bx || 0)) + Math.abs((ay || 0) - (by || 0));
-}
-
-/**
- * Return the staggered econ phase index (`0 | 1 | 2 | 3`) for `tick` on the 24-tick cycle,
- * or `-1` if no econ phase fires on `tick`.
- * - Phase 0: `tick % 24 === 0` (power & water)
- * - Phase 1: `tick % 24 === 6` (supply chain & waste)
- * - Phase 2: `tick % 24 === 12` (distribution matching / route priority plan)
- * - Phase 3: `tick % 24 === 18` (workforce, citizen needs & population pressure delta)
- * @param {number} tick
- * @returns {number}
- */
-export function econPhaseForTick(tick) {
-  const t = ((Math.trunc(Number(tick) || 0) % ECON_CYCLE_TICKS) + ECON_CYCLE_TICKS) % ECON_CYCLE_TICKS;
-  if (t === 0) return 0;
-  if (t === 6) return 1;
-  if (t === 12) return 2;
-  if (t === 18) return 3;
-  return -1;
 }
 
 function normalizeEconPhase(phase) {

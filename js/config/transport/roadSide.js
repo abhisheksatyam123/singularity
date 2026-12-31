@@ -7,15 +7,11 @@
  */
 import { visualLanes, carriageHalfWidth } from './roadTypes.js';
 
-/** Legacy nominal lane offset (kept for backward compatibility). */
-export const LANE_OFFSET = 0.2;
 /**
  * Road driving side (settings roadSide): +1 = right-hand traffic (default), -1 = left-hand. Render-only:
  * the sim lane keys and occupancy are side-agnostic. Set once per frame by the renderer from the setting.
  */
 export const roadSideSign = { value: 1 };
-/** Legacy highway lane offset (kept for backward compatibility). */
-export const HWY_LANE_OFFSET = 0.23;
 
 /**
  * Exact lateral carriageway & lane geometry for a road tile (all units in tiles),

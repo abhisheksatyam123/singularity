@@ -84,32 +84,6 @@ export function fnv1a32String(str, seed = FNV1A_OFFSET) {
   return h;
 }
 
-/**
- * Deterministic 32-bit FNV-1a hash over a sequence of TypedArrays / ArrayBuffers.
- * Mixes array count and each buffer's byteLength so boundary shifts cannot collide.
- * @param {Array<ArrayBufferView|ArrayBuffer|null|undefined>} arrays
- * @param {number} [seed=FNV1A_OFFSET]
- * @returns {number} unsigned 32-bit hash
- */
-export function fnv1a32TypedArrays(arrays, seed = FNV1A_OFFSET) {
-  let h = seed >>> 0;
-  if (!Array.isArray(arrays)) return h;
-  h = fnv1a32Update(h, arrays.length);
-  for (let i = 0; i < arrays.length; i++) {
-    const item = arrays[i];
-    if (!item) {
-      h = fnv1a32Update(h, 0);
-      continue;
-    }
-    const len = ArrayBuffer.isView(item)
-      ? item.byteLength
-      : (item instanceof ArrayBuffer ? item.byteLength : 0);
-    h = fnv1a32Update(h, len);
-    h = fnv1a32Bytes(item, h);
-  }
-  return h;
-}
-
 const _f64Buf = new ArrayBuffer(8);
 const _f64View = new Float64Array(_f64Buf);
 const _u32View = new Uint32Array(_f64Buf);
@@ -277,105 +251,6 @@ export function cloneForTransfer(value) {
   const cloned = dup(value);
   const { transferList, byteLength } = extractTransferables(cloned);
   return { cloned, transferList, byteLength };
-}
-
-/**
- * Pack compact map/grid typed-array layers for transferable worker transport.
- * Computes an FNV-1a dirty signature across dimensions and all present grid layers.
- * @param {object} input
- * @returns {{payload:object, transferList:ArrayBuffer[], byteLength:number, signature:number}}
- */
-export function packGridPayload(input = {}) {
-  const width = Math.max(0, Math.trunc(input.width || 0));
-  const height = Math.max(0, Math.trunc(input.height || 0));
-  const payload = { width, height };
-  const hashInputs = [];
-
-  const copyLayer = (name, Ctor, src) => {
-    if (!src) return;
-    const arr = src instanceof Ctor ? cloneTypedArray(src) : Ctor.from(src);
-    payload[name] = arr;
-    hashInputs.push(arr);
-  };
-
-  copyLayer('terrainHeight', Uint8Array, input.terrainHeight);
-  copyLayer('terrain', Uint8Array, input.terrain);
-  copyLayer('flags', Uint16Array, input.flags);
-  copyLayer('lanes', Uint8Array, input.lanes);
-  copyLayer('road', Uint8Array, input.road);
-  copyLayer('rail', Uint8Array, input.rail);
-  copyLayer('tram', Uint8Array, input.tram);
-  copyLayer('water', Uint8Array, input.water);
-  copyLayer('buildingOccupancy', Uint16Array, input.buildingOccupancy);
-  copyLayer('noise', Float32Array, input.noise);
-  copyLayer('pollution', Float32Array, input.pollution);
-  copyLayer('landValue', Float32Array, input.landValue);
-
-  if (input.extra !== undefined) payload.extra = input.extra;
-
-  let sig = fnv1a32Update(FNV1A_OFFSET, width);
-  sig = fnv1a32Update(sig, height);
-  sig = fnv1a32TypedArrays(hashInputs, sig);
-  if (input.extra !== undefined) sig = fnv1a32Snapshot(input.extra, sig);
-  payload.signature = sig >>> 0;
-
-  const { transferList, byteLength } = extractTransferables(payload);
-  return { payload, transferList, byteLength, signature: payload.signature };
-}
-
-/**
- * Unpack and validate a packed grid payload received across a worker boundary.
- * @param {object} payload
- * @returns {object}
- */
-export function unpackGridPayload(payload) {
-  if (!payload || typeof payload !== 'object') {
-    return { width: 0, height: 0, signature: 0 };
-  }
-  return {
-    ...payload,
-    width: Math.max(0, Math.trunc(payload.width || 0)),
-    height: Math.max(0, Math.trunc(payload.height || 0)),
-    signature: (payload.signature || 0) >>> 0,
-  };
-}
-
-/**
- * Pack a pathfinding request batch (+ optional navigation graph) into transferable typed arrays.
- * @param {{graph?:object|null, requests:Array<object>, signature?:number}} input
- * @returns {{payload:object, transferList:ArrayBuffer[], byteLength:number, signature:number}}
- */
-export function packPathBatchPayload(input = {}) {
-  const requests = Array.isArray(input.requests) ? input.requests : [];
-  const graph = input.graph || null;
-  let graphClone = null;
-  if (graph) {
-    graphClone = {
-      width: graph.width | 0,
-      height: graph.height | 0,
-      sig: (graph.sig || 0) >>> 0,
-    };
-    if (graph.road) graphClone.road = cloneTypedArray(graph.road);
-    if (graph.rail) graphClone.rail = cloneTypedArray(graph.rail);
-    if (graph.tram) graphClone.tram = cloneTypedArray(graph.tram);
-    if (graph.flags) graphClone.flags = cloneTypedArray(graph.flags);
-    if (graph.trk) graphClone.trk = cloneTypedArray(graph.trk);
-    if (graph.sigDir) graphClone.sigDir = cloneTypedArray(graph.sigDir);
-    if (graph.water) graphClone.water = cloneTypedArray(graph.water);
-  }
-
-  const signature = input.signature !== undefined
-    ? (input.signature >>> 0)
-    : (graphClone ? graphClone.sig : 0);
-
-  const payload = {
-    graph: graphClone,
-    requests,
-    signature,
-  };
-
-  const { transferList, byteLength } = extractTransferables(payload);
-  return { payload, transferList, byteLength, signature };
 }
 
 /**

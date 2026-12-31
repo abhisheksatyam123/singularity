@@ -4,57 +4,12 @@
  * direction), table/station_land.h (dock SPR_DOCK_FLAT_X / FLAT_Y, buoy SPR_IMG_BUOY) and
  * table/water_land.h (_shipdepot_display_*). Ported from OpenTTD (GPL-2.0).
  */
-import { blitPack, DEFAULT_CC } from './draw.js';
+import { blitPack } from './draw.js';
 import { packState } from './state.js';
 import { HALF_W, HALF_H } from '../core/iso.js';
-import { dirFromAng, dirFromBit, vehicleColour } from './vehicles.js';
-import { playerVehicleColour } from '../core/palette.js';
-
-/** First sprite of each ship model (8 consecutive directions, OpenTTD 0 = N). */
-export const SHIP_BASE = { ship_cargo: 3677, ship_oiltanker: 3669, ship_ferry: 3685 };
 
 /** Buoy world sprite (SPR_IMG_BUOY), extracted from the OpenGFX GUI sheet. */
 const BUOY = 693;
-
-/**
- * Ship sprite id for a model and OpenTTD direction.
- * @param {string} model
- * @param {number} dir 0..7
- * @returns {number|undefined}
- */
-export function shipSpriteId(model, dir) {
-  const base = SHIP_BASE[model];
-  if (base === undefined) return undefined;
-  return base + (((dir | 0) % 8) + 8) % 8;
-}
-
-/**
- * Draw one OpenGFX ship at its tile centre (sprite anchored at the tile top corner like vehicles).
- * @param {CanvasRenderingContext2D} ctx
- * @param {string} model
- * @param {number} dir 0..7 OpenTTD direction
- * @param {number} sx tile centre x
- * @param {number} sy tile centre y
- * @param {string} [colour]
- * @returns {boolean} false when the pack lacks the sprite
- */
-function drawPackShip(ctx, model, dir, sx, sy, colour) {
-  const id = shipSpriteId(model, dir);
-  if (id === undefined || !packState.pack || !packState.pack.sprites[id]) return false;
-  return blitPack(ctx, id, sx, sy - HALF_H, colour || DEFAULT_CC);
-}
-
-/**
- * Draw a ship segment from its vehicle info (objects.js drawSegment). Company colour from the livery.
- * @returns {boolean}
- */
-export function drawPackShipSegment(ctx, seg, sx, sy) {
-  const info = seg._info || {};
-  const dir = seg.ang !== undefined ? dirFromAng(seg.ang) : dirFromBit(seg.dir);
-  // same precedence as pack/vehicles.js: own livery > group/type colour (seg._gc) > player colour > palette
-  const colour = vehicleColour((info.ownerId == null && info.colour) || info.livery || seg._gc || (info.ownerId == null ? playerVehicleColour() : null) || undefined, info.id | 0);
-  return drawPackShip(ctx, info.modelId || '', dir, sx, sy, colour);
-}
 
 /** Blit a list of sprite ids stacked at the tile top corner. */
 function stack(ctx, ids, sx, sy) {

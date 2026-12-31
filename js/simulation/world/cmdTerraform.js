@@ -32,8 +32,6 @@ const TERRAFORM_OPS = ['raise', 'lower', 'level', 'plant', 'hill', 'dig'];
 /** Mountain brush radius range (OpenLoco LowerRaiseLandMountain). */
 export const MOUNTAIN_RADIUS_MAX = 5;
 
-/** Tree-planting modes (OpenTTD tree_gui.cpp PM_NORMAL / PM_FOREST_SM / PM_FOREST_LG). */
-export const PLANT_MODES = ['normal', 'forestSmall', 'forestLarge'];
 /** OpenTTD DoPlantForest: radius and tree count per forest group. */
 export const FOREST_GROUP = { forestSmall: { radius: 5, count: 5 }, forestLarge: { radius: 12, count: 12 } };
 

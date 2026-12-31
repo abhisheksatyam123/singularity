@@ -383,9 +383,6 @@ function hostileCached(state, factionA, factionB) {
   per.a = factionA; per.b = factionB; per.v = v;
   return v;
 }
-function isHostileFaction(state, factionA, factionB) {
-  return hostileCached(state, factionA, factionB);
-}
 function isHostileFactionRaw(state, factionA, factionB) {
   if (factionA === factionB) return false;
   const dip = state?.civDiplomacy;

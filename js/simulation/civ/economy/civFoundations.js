@@ -377,9 +377,6 @@ export function setBuildingGateMode(state, buildingId, mode, opts = {}) {
   return { ok: true, buildingId, mode: res.mode };
 }
 
-/** Alias kept for compatibility with callers looking for `isGatePassableForUnit`. */
-export const isGatePassableForUnit = shouldAllowGatePassage;
-
 /* -------------------------------------------------------------------------- */
 /* 0 A.D. Treasure / Loot Pickup Helpers                                      */
 /* -------------------------------------------------------------------------- */

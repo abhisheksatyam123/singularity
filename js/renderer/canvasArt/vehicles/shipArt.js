@@ -276,9 +276,6 @@ export function vectorShipSprite(modelId, dir, colour, angleRad) {
   return sp;
 }
 
-/** Clear the ship sprite cache (tests / palette change). */
-export function clearShipSprites() { sprites.clear(); }
-
 // ---------------------------------------------------------------------------------------------
 // Water infrastructure: dock (quay), ship depot (boathouse) and buoy — vector twins of
 // sprites/ships.js shipDockSprite / shipDepotSprite / buoySprite (same sprite boxes / anchors).

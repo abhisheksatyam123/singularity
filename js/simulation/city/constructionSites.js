@@ -84,9 +84,6 @@ export const BUILDING_MULTI_MATERIAL_BILLS = Object.freeze({
   education:   Object.freeze({ gravel: 2, asphalt: 0, boards: 1, bricks: 2, cement: 2, steel: 2, concrete: 2 }),
 });
 
-/** Ordered physical construction phases exposed on each site for UI and inspection. */
-export const SITE_PHASES = Object.freeze(['groundworks', 'structure', 'finishing', 'complete']);
-
 /** Units of each required resource per (bonus unit x footprint tile). 2x2 office = 24+24 = 48 units. */
 export const SITE_MATERIAL_FACTOR = 2;
 

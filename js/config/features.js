@@ -36,11 +36,6 @@ export function featureOn(id) {
   return FEATURES[id] === true;
 }
 
-/** @returns {Record<string, boolean>} a copy of the current flags */
-export function currentFeatures() {
-  return { ...FEATURES };
-}
-
 /** Override flags (tests, tools). Unknown ids are ignored. @param {Record<string, boolean>} patch */
 export function setFeatures(patch) {
   for (const k of Object.keys(patch || {})) if (k in DEFAULT_FEATURES) FEATURES[k] = patch[k] === true;

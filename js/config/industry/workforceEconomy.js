@@ -8,19 +8,6 @@
  * - Transport mode balance targets and KPI bands used by the headless balance harness
  */
 
-/** Focused 15-resource set for Workforce Economy mode. */
-export const WORKFORCE_CARGO_IDS = Object.freeze([
-  'PASS', // Workers / commuters (aggregate pool, no individual sprites)
-  // Tier 1: raw extracted
-  'COAL', 'IORE', 'STON', 'WOOD', 'GRAI', 'LVST', 'OIL',
-  // Tier 2: processed
-  'STEL', 'BORD', 'BMAT', 'FOOD', 'FUEL',
-  // Tier 3: finished
-  'GOOD', 'MACH',
-]);
-
-export const WORKFORCE_CARGO_SET = new Set(WORKFORCE_CARGO_IDS);
-
 /** Allowed vehicle kinds in Workforce Economy mode (trucks, buses, trains only). */
 export const WORKFORCE_ALLOWED_VEHICLE_KINDS = Object.freeze(['truck', 'bus', 'engine', 'wagon']);
 export const WORKFORCE_ALLOWED_VEHICLE_KIND_SET = new Set(WORKFORCE_ALLOWED_VEHICLE_KINDS);

@@ -10,9 +10,7 @@
 import { blitPack, DEFAULT_CC } from './draw.js';
 import { packState } from './state.js';
 import { HALF_H } from '../core/iso.js';
-import { playerVehicleColour } from '../core/palette.js';
 import { TOYLAND_VEH_ART, toylandVehicleSpriteId } from './toyland_vehicles.js';
-import { MODEL_BY_ID } from '../../config/transport/vehicles.js';
 
 /** Engine sprite base per rail image index (table/train_sprites.h _engine_sprite_base). */
 const RAIL_BASE = [
@@ -177,9 +175,6 @@ export const AIR_IMG = {
   ac_ssj100: 5,
 };
 
-/** Company colour palette used for traffic cars (vehicles without a livery). */
-const VEHICLE_CC = ['#1f4fa0', '#b91c1c', '#15803d', '#f2c230', '#e5e7eb', '#7c3aed'];
-
 /**
  * OpenTTD direction (0..7) from a tile-space vector. Screen coords: sx = dx - dy, sy = (dx + dy) / 2
  * (2:1 iso projection); the angle is quantised to 45 degrees and offset so that N gives NE (1).
@@ -191,18 +186,6 @@ export function dirFromVec(dx, dy) {
   const sx = dx - dy, sy = (dx + dy) / 2;
   const k = Math.round(Math.atan2(sy, sx) / (Math.PI / 4));
   return (((k + 2) % 8) + 8) % 8;
-}
-
-/**
- * OpenTTD direction from our travel-direction bit (1=N, 2=E, 4=S, 8=W).
- * @param {number} bit
- * @returns {number} 0..7
- */
-export function dirFromBit(bit) {
-  if (bit === 1) return 1; // N -> NE
-  if (bit === 8) return 7; // W -> NW
-  if (bit === 4) return 5; // S -> SW
-  return 3; // E -> SE
 }
 
 /**
@@ -260,18 +243,6 @@ export function vehicleSpriteId(kind, model, dir, opt = {}) {
   }
   if (kind === 'air') return AIRCRAFT_SPRITES[AIR_IMG[model] ?? AIR_IMG.ac_a320] + d;
   return undefined;
-}
-
-/**
- * Colour for a vehicle: a '#rrggbb' livery if given, else a palette entry by index.
- * @param {string|undefined} livery
- * @param {number} [index]
- * @returns {string}
- */
-export function vehicleColour(livery, index) {
-  if (typeof livery === 'string' && livery[0] === '#' && livery.length === 7) return livery;
-  if (index !== undefined) return VEHICLE_CC[((index | 0) % VEHICLE_CC.length + VEHICLE_CC.length) % VEHICLE_CC.length];
-  return DEFAULT_CC;
 }
 
 /**
@@ -341,30 +312,6 @@ function drawScaled(ctx, pack, id, colour, tx, ty) {
   ctx.drawImage(e.c, Math.round(tx + e.cx - e.sw / 2), Math.round(ty + e.cy - e.sh / 2));
   ctx.imageSmoothingEnabled = prev;
   return true;
-}
-
-/** Our segment part -> vehicle kind for the pack lookup. */
-const PART_KIND = { loco: 'loco', wagon: 'wagon', bus: 'bus', truck: 'truck' };
-
-/**
- * Draw one train/bus/truck segment (objects.js drawSegment). seg.dir is our travel bit (1,2,4,8).
- * @param {CanvasRenderingContext2D} ctx
- * @param {{part:string,dir:number,cargoId?:string,loaded?:boolean,_info?:any}} seg
- * @param {number} sx tile centre screen x
- * @param {number} sy tile centre screen y
- * @param {number} fill 0..1 load
- * @returns {boolean} true when drawn from the pack
- */
-export function drawPackSegment(ctx, seg, sx, sy, fill) {
-  const kind = PART_KIND[seg.part] || 'truck';
-  const info = seg._info || {};
-  if (info.roadType === 'tram') return false; // no OpenGFX tram sprites: procedural trams (sprites/trams.js)
-  if (info.modelId && MODEL_BY_ID[info.modelId] && MODEL_BY_ID[info.modelId].animal) return false; // animal carts: no OpenGFX sprite (ROAD_IMG would fall back to a bus), procedural SVG instead
-  const colour = vehicleColour((info.ownerId == null && info.colour) || info.livery || seg._gc || (info.ownerId == null ? playerVehicleColour() : null) || undefined, info.id | 0);
-  const dir = seg.ang !== undefined ? dirFromAng(seg.ang) : dirFromBit(seg.dir);
-  return drawPackVehicle(ctx, kind, info.modelId || '', dir, sx, sy, {
-    cargo: seg.cargoId, loaded: fill > 0.5, id: info.id | 0, colour,
-  });
 }
 
 /**

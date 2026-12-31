@@ -38,9 +38,6 @@ const LPX = 32;
 const LPY = 54;
 export const UNIT_SPRITE_CACHE_MAX = 600;
 
-/** Screen directions authored as source art (screenDir8 values): S, SE, E, NE, N. */
-export const SPRITE_SOURCE_DIRS = Object.freeze([4, 3, 2, 1, 0]);
-
 /** Canonical vector unit kinds supported by this rig. */
 export const UNIT_SPRITE_KINDS = Object.freeze([
   'villager',
@@ -51,9 +48,6 @@ export const UNIT_SPRITE_KINDS = Object.freeze([
   'monk',
   'scholar',
 ]);
-
-/** Supported era buckets for outfit styling: 0 = Stone, 1 = Bronze, 3 = Medieval. */
-export const SPRITE_ERAS = Object.freeze([0, 1, 3]);
 
 /** Pixel-art units whose strike is timed to the simulation's attack cooldown. */
 const RELEASE_AT_THREE = new Set([
@@ -66,21 +60,6 @@ const SYNCED_ATTACKERS = new Set([
   'villager', 'pikeman', 'general', 'iron_smith', 'scholar', 'champion', 'monk', 'spy',
 ]);
 
-/** Canonical poses per vector kind. */
-export const SPRITE_POSES_BY_KIND = Object.freeze({
-  villager: Object.freeze(['idle', 'walk', 'haul', 'chop', 'mine', 'forage', 'build', 'attack', 'farm', 'death']),
-  warrior: Object.freeze(['idle', 'walk', 'attack', 'death']),
-  spearman: Object.freeze(['idle', 'walk', 'attack', 'gather', 'death']),
-  champion: Object.freeze(['idle', 'walk', 'attack', 'death']),
-  crossbowman: Object.freeze(['idle', 'walk', 'attack', 'death']),
-  monk: Object.freeze(['idle', 'walk', 'attack', 'death']),
-  scholar: Object.freeze(['idle', 'walk', 'attack', 'death']),
-});
-
-const TWO_PI = Math.PI * 2;
-const INK = 'rgba(52, 30, 14, 0.72)'; // warm dark-umber painted ink contour
-const OUTLINE_BOOST = 0.62;
-const GROUND_Y = LPY;
 
 const KIND_BY_TYPE = Object.freeze({
   villager: 'villager',
@@ -105,8 +84,6 @@ const WORK_FRAMES = 4;
 /** Interpolated sub-frames between each pair of villager work keys (4 keys x 3 = 12 poses per cycle). */
 export const WORK_SUB = 3;
 const INTERP_WORK_POSES = new Set(['chop', 'mine', 'build', 'forage']);
-/** Villager work bob per key (was frame===1 ? -1.2 : frame===2 ? 0.4 : -0.3; frames 0/3 -0.3). */
-const WORK_BOB_KEYS = Object.freeze([-0.3, -1.2, 0.4, -0.3]);
 const IDLE_FRAMES = 4;
 const WALK_FRAMES = 8;
 export const DEATH_FRAMES = 6;
@@ -147,15 +124,7 @@ let lastFallbackPerfFrame = null;
 /* Colour helpers                                                             */
 /* -------------------------------------------------------------------------- */
 
-const NAMED_RGB = Object.freeze({
-  blue: [59, 130, 246], red: [239, 68, 68], green: [16, 185, 129],
-  yellow: [234, 179, 8], amber: [245, 158, 11], white: [248, 250, 252],
-  black: [17, 24, 39], orange: [249, 115, 22], purple: [168, 85, 247],
-  cyan: [6, 182, 212], teal: [20, 184, 166], pink: [236, 72, 153],
-});
-
 function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
-function lerp(a, b, t) { return a + (b - a) * t; }
 
 /**
  * Per-source-direction anatomy. `stride` = screen move direction, `right` =
@@ -209,20 +178,6 @@ export function normalizeUnitSpriteEra(era) {
   if (!Number.isFinite(n) || n <= 0) return 0;
   if (n >= 3) return 3;
   return 1;
-}
-
-/** Read-only era lookup from explicit eraIndex or unit.eraIndex (defaults to 0). */
-function resolveUnitEra(unit, explicitEraIndex) {
-  if (explicitEraIndex !== null && explicitEraIndex !== undefined && Number.isFinite(Number(explicitEraIndex))) {
-    return normalizeUnitSpriteEra(Number(explicitEraIndex));
-  }
-  if (typeof explicitEraIndex === 'string' && explicitEraIndex.length > 0) {
-    return normalizeUnitSpriteEra(explicitEraIndex);
-  }
-  if (unit && Number.isFinite(Number(unit.eraIndex))) {
-    return normalizeUnitSpriteEra(Number(unit.eraIndex));
-  }
-  return 0;
 }
 
 /**
@@ -598,85 +553,6 @@ export function unitPoseFor(unit, tick = 0, now = nowMs(), eraIndex = null, kind
 /* in the same basis: {stride, side, up} mixed by (stride, right, up).       */
 /* -------------------------------------------------------------------------- */
 
-const SWING_CHOP = [
-  { tool: { fwd: -3, up: 8, out: 3 }, off: { fwd: -3, up: 5, out: 5 }, lean: -3, dir: { s: -0.2, side: 0.12, up: 1 } },
-  { tool: { fwd: -4, up: 10.5, out: 3 }, off: { fwd: -3, up: 6, out: 5 }, lean: -4, dir: { s: -0.5, side: 0.1, up: 1 } },
-  { tool: { fwd: 10, up: -6, out: 4 }, off: { fwd: -5, up: -3, out: 6 }, lean: 4.5, dir: { s: 1, side: 0.1, up: -0.35 } },
-  { tool: { fwd: 6, up: 0, out: 3.5 }, off: { fwd: -3, up: 1, out: 5 }, lean: 1.5, dir: { s: 0.5, side: 0.15, up: 0.5 } },
-];
-const SWING_MINE = [
-  { tool: { fwd: -2, up: 5.5, out: 3 }, off: { fwd: -3, up: 3, out: 5 }, lean: -2.5, dir: { s: -0.3, side: 0.15, up: 1 } },
-  { tool: { fwd: -3, up: 6.5, out: 3 }, off: { fwd: -3, up: 3.5, out: 5 }, lean: -3, dir: { s: -0.45, side: 0.12, up: 1 } },
-  { tool: { fwd: 9, up: -7, out: 4 }, off: { fwd: -5, up: -2, out: 6 }, lean: 4, dir: { s: 0.85, side: 0.1, up: -0.75 } },
-  { tool: { fwd: 5, up: -2, out: 3.5 }, off: { fwd: -3, up: 0, out: 5 }, lean: 1.5, dir: { s: 0.55, side: 0.15, up: 0.25 } },
-];
-const SWING_BUILD = [
-  { tool: { fwd: -1, up: 6, out: 3 }, off: { fwd: -1, up: 1, out: 5 }, lean: -1.5, dir: { s: -0.2, side: 0.18, up: 1 } },
-  { tool: { fwd: -2, up: 6.5, out: 3 }, off: { fwd: -1, up: 1.5, out: 5 }, lean: -2, dir: { s: -0.3, side: 0.15, up: 1 } },
-  { tool: { fwd: 6.5, up: -4.5, out: 4 }, off: { fwd: -3, up: -1, out: 6 }, lean: 3, dir: { s: 0.9, side: 0.12, up: -0.45 } },
-  { tool: { fwd: 4, up: -0.5, out: 3.5 }, off: { fwd: -2, up: 0, out: 5 }, lean: 1, dir: { s: 0.55, side: 0.15, up: 0.35 } },
-];
-const SWING_CLUB = [
-  { tool: { fwd: -2, up: 5.5, out: 3 }, off: { fwd: 3, up: -1.5, out: 3 }, lean: -2, dir: { s: -0.3, side: 0.15, up: 1 } },
-  { tool: { fwd: -3, up: 6.5, out: 3 }, off: { fwd: 3, up: -1.5, out: 3 }, lean: -2.5, dir: { s: -0.45, side: 0.12, up: 1 } },
-  { tool: { fwd: 8.5, up: -6, out: 4 }, off: { fwd: 3.5, up: -1, out: 3 }, lean: 4, dir: { s: 0.95, side: 0.1, up: -0.45 } },
-  { tool: { fwd: 5, up: -1, out: 3.5 }, off: { fwd: 3, up: -1.5, out: 3 }, lean: 1.5, dir: { s: 0.6, side: 0.15, up: 0.3 } },
-];
-const SWING_SWORD = [
-  { tool: { fwd: -2.5, up: 6, out: 3.5 }, off: { fwd: 3.2, up: -1, out: 3 }, lean: -2.2, dir: { s: -0.35, side: 0.2, up: 1 } },
-  { tool: { fwd: -3.5, up: 7, out: 3 }, off: { fwd: 3.2, up: -1, out: 3 }, lean: -2.8, dir: { s: -0.5, side: 0.15, up: 1 } },
-  { tool: { fwd: 9, up: -5.5, out: 4 }, off: { fwd: 3.8, up: -0.5, out: 3 }, lean: 4, dir: { s: 0.98, side: 0.15, up: -0.4 } },
-  { tool: { fwd: 5.5, up: -1.5, out: 3.5 }, off: { fwd: 3, up: -1, out: 3 }, lean: 1.5, dir: { s: 0.65, side: 0.15, up: 0.25 } },
-];
-const THRUST_SPEAR = [
-  { tool: { fwd: 1, up: 1, out: 3 }, off: { fwd: 3, up: -1.5, out: 3 }, lean: 0 },
-  { tool: { fwd: -2, up: 1, out: 3 }, off: { fwd: 3, up: -1.5, out: 3 }, lean: -0.5 },
-  { tool: { fwd: 8, up: 0, out: 3.5 }, off: { fwd: 3.5, up: -1, out: 3 }, lean: 3 },
-  { tool: { fwd: 4, up: 0.5, out: 3.5 }, off: { fwd: 3, up: -1.5, out: 3 }, lean: 1.5 },
-];
-const CROSSBOW_ATTACK = [
-  // Frame 0: raise & aim
-  { tool: { fwd: 4.5, up: 2.2, out: 2.2 }, off: { fwd: 5.8, up: 2, out: 1 }, lean: 1, crouch: 0, headDown: 0, dir: { s: 1, side: 0.04, up: 0.08 } },
-  // Frame 1: shoot / loose bolt
-  { tool: { fwd: 3, up: 2.8, out: 2.2 }, off: { fwd: 4.8, up: 2.6, out: 1 }, lean: -0.8, crouch: 0, headDown: 0, dir: { s: 1, side: 0.04, up: 0.14 } },
-  // Frame 2: reload — lower crossbow & pull string
-  { tool: { fwd: 4.5, up: -4.5, out: 2.5 }, off: { fwd: 3, up: -2, out: 1.8 }, lean: 3, crouch: 2.8, headDown: 1.8, dir: { s: 0.55, side: 0.06, up: -0.85 } },
-  // Frame 3: reload — seat bolt & raise
-  { tool: { fwd: 4, up: -1, out: 2.4 }, off: { fwd: 4.5, up: 0.5, out: 1.5 }, lean: 1.2, crouch: 1.2, headDown: 0.6, dir: { s: 0.85, side: 0.05, up: -0.25 } },
-];
-const MONK_CAST = [
-  // Raise both arms (heal / convert gesture)
-  { tool: { fwd: 2, up: 6.5, out: 3.8 }, off: { fwd: 2, up: 6.5, out: 3.8 }, lean: -0.6, dir: { s: 0.1, side: 0.05, up: 1 } },
-  { tool: { fwd: 2.5, up: 9, out: 4.5 }, off: { fwd: 2.5, up: 9, out: 4.5 }, lean: -1.4, dir: { s: 0.05, side: 0.05, up: 1 } },
-  { tool: { fwd: 3, up: 10, out: 5 }, off: { fwd: 3, up: 10, out: 5 }, lean: -1.8, dir: { s: 0.08, side: 0.05, up: 1 } },
-  { tool: { fwd: 2.5, up: 8.5, out: 4.2 }, off: { fwd: 2.5, up: 8.5, out: 4.2 }, lean: -1.0, dir: { s: 0.05, side: 0.05, up: 1 } },
-];
-const SCHOLAR_GESTURE = [
-  // Frame 0: raise scroll chest-high
-  { tool: { fwd: 2.8, up: 2.4, out: 2.6 }, off: { fwd: 2.2, up: 0.8, out: 2.2 }, lean: 0.4, headDown: 0.4, dir: { s: 0.5, side: 0.1, up: 0.85 } },
-  // Frame 1: lift scroll high to unfurl
-  { tool: { fwd: 3.8, up: 6.2, out: 3.2 }, off: { fwd: 2.8, up: 2.8, out: 2.8 }, lean: -0.6, headDown: -0.4, dir: { s: 0.35, side: 0.12, up: 0.95 } },
-  // Frame 2: emphatic forward gesture with unfurled scroll
-  { tool: { fwd: 5.6, up: 7.0, out: 3.6 }, off: { fwd: 3.4, up: 4.2, out: 3.4 }, lean: 1.6, headDown: -0.2, dir: { s: 0.72, side: 0.1, up: 0.7 } },
-  // Frame 3: lower scroll smoothly
-  { tool: { fwd: 3.6, up: 3.4, out: 2.8 }, off: { fwd: 2.4, up: 1.8, out: 2.4 }, lean: 0.6, headDown: 0.2, dir: { s: 0.55, side: 0.1, up: 0.85 } },
-];
-const FORAGE_FRAMES = [
-  { tool: { fwd: 7, up: -9, out: 4 }, off: { fwd: -2, up: 5, out: 5 }, lean: 3.5, crouch: 4.5 },
-  { tool: { fwd: 9, up: -11, out: 4 }, off: { fwd: -2, up: 5, out: 5 }, lean: 4, crouch: 6 },
-  { tool: { fwd: 7, up: -8, out: 4 }, off: { fwd: -1, up: 6, out: 5 }, lean: 3, crouch: 4 },
-  { tool: { fwd: 5, up: -5, out: 4 }, off: { fwd: 0, up: 6, out: 5 }, lean: 2, crouch: 3.5 },
-];
-
-/** 6-frame death progression: stagger -> stumble -> fall -> impact -> settle -> lie flat. */
-const DEATH_STAGES = [
-  { rot: -0.22, cx: 31.2, cy: 36, sy: 0.98, crouch: 2.5, headDown: -1.0, dust: 0, shadowRx: 13.5 },
-  { rot: -0.58, cx: 29.8, cy: 40, sy: 0.94, crouch: 3.8, headDown: -0.4, dust: 0, shadowRx: 15 },
-  { rot: -1.04, cx: 29.5, cy: 45, sy: 0.86, crouch: 2.6, headDown: 0.4, dust: 0, shadowRx: 17 },
-  { rot: -1.40, cx: 30.8, cy: 49.5, sy: 0.76, crouch: 1.0, headDown: 0.8, dust: 1, shadowRx: 19.5 },
-  { rot: -1.53, cx: 31.6, cy: 51, sy: 0.70, crouch: 0.2, headDown: 1.0, dust: 0.55, shadowRx: 20.5 },
-  { rot: -1.5708, cx: 32, cy: 52, sy: 0.66, crouch: 0, headDown: 1.0, dust: 0, shadowRx: 21 },
-];
 
 /**
  * Bake (or fetch) one vector sprite. `srcDir8` is a SOURCE direction
@@ -1212,12 +1088,6 @@ export function realUnitEra(unit, explicitEraIndex = null) {
   return Number.isFinite(u) ? Math.max(0, Math.trunc(u)) : null;
 }
 
-/** True for a non-vector unit whose typeId has a sprite index entry (mounted, siege, naval, air, mech, drones, ...). */
-export function spriteUnitTypeMapped(unit) {
-  if (!unit || typeof unit.typeId !== 'string' || !unit.typeId || unitSpriteKindForTypeId(unit.typeId)) return false;
-  return spriteResolve({ kind: null, typeId: unit.typeId, variant: unit.id, eraIndex: realUnitEra(unit) }) !== null;
-}
-
 const spriteTypeDrawCounts = Object.create(null);
 /** Count one sprite draw of a non-vector unit in the debug table (called by the GPU slot path too). */
 export function noteSpriteTypeDraw(key) { spriteTypeDrawCounts[key] = (spriteTypeDrawCounts[key] || 0) + 1; }
@@ -1545,115 +1415,9 @@ export function isUnitRosterSpriteReady(state) {
   return true;
 }
 
-export async function getUnitPortraitSpriteAsync(typeId, eraIndex = 0, teamColor = '#2563eb') {
-  await preloadUnitSpritesForTypes([typeId], eraIndex);
-  return getUnitPortraitSprite(typeId, eraIndex, teamColor);
-}
-
 /* -------------------------------------------------------------------------- */
 /* Per-unit draw & debug era telemetry                                        */
 /* -------------------------------------------------------------------------- */
 
-const unitEraDrawCounts = { 0: 0, 1: 0, 3: 0 };
 const unitKindEraDrawCounts = Object.create(null);
 
-/** Read-only debug getter: counts of normalized eraIndex values drawn by `drawUnitSprite`. */
-export function getUnitEraDrawCounts() {
-  return {
-    byEra: { ...unitEraDrawCounts },
-    byKindEra: { ...unitKindEraDrawCounts },
-  };
-}
-
-/** Reset the render-only era draw telemetry counters. */
-export function resetUnitEraDrawCounts() {
-  unitEraDrawCounts[0] = 0;
-  unitEraDrawCounts[1] = 0;
-  unitEraDrawCounts[3] = 0;
-  for (const k of Object.keys(unitKindEraDrawCounts)) {
-    delete unitKindEraDrawCounts[k];
-  }
-}
-
-/**
- * Draw a procedural vector unit at screen `(sx, sy)` (its feet anchor).
- * Returns true when the unit has a vector kind and was drawn (caller skips
- * the old model); false to fall through (non-vector kinds, riding/sleep,
- * finished death fade, or no DOM).
- */
-export function drawUnitSprite(ctx, sx, sy, zoom, unit, factionColor, tick = 0, alpha = 1, eraIndex = null, lodStep = 1) {
-  try {
-    if (!ctx || !unit || !(zoom > 0)) return false;
-    const state = resolveGameState();
-    syncCorpseState(state);
-
-    const kind = unitSpriteKindForTypeId(unit.typeId);
-    const now = nowMs();
-    const sel = unitPoseFor(unit, tick, now, eraIndex, undefined, { lodStep });
-    const era = resolveUnitEra(unit, eraIndex);
-    const realEra = realUnitEra(unit, eraIndex);
-    const pixel = personKindFor(unit.typeId, unit.id, realEra);
-
-    if (sel.pose === 'death') {
-      if (sel.deathDone) {
-        if (unit.id != null) unitCorpses.delete(unit.id);
-        return false;
-      }
-      if (kind || pixel) recordUnitCorpse(unit, factionColor, realEra ?? era, sel.firstDeadTime ?? now, state);
-    }
-
-    const baseAlpha = Number.isFinite(alpha) ? clamp(alpha, 0, 1) : 1;
-    const finalAlpha = sel.pose === 'death' ? baseAlpha * sel.deathAlpha : baseAlpha;
-    if (finalAlpha <= 0.01) return sel.pose === 'death' ? false : true;
-
-    const isDeath = sel.pose === 'death';
-    const drawn = pixel ? heldPose(unit, sel, realEra, factionColor) : sel;
-    const key = pixel && personFrameKey(pixel, drawn, unit, realEra);
-    if (key && drawPersonCanvas(ctx, key, factionColor, sx, sy, zoom, drawn.dir8, finalAlpha)) return true;
-    const sheet = isDeath && kind && spriteUnitSheetFrame(unit, sel, realEra, DEATH_FRAMES);
-    const sprite = sheet ? null : getUnitDrawSprite(unit, sel, factionColor, realEra, zoom);
-    if (!sheet && !sprite?.canvas) return false;
-
-    if (kind) {
-      unitEraDrawCounts[era] = (unitEraDrawCounts[era] || 0) + 1;
-      const keKey = kind + ':' + era;
-      unitKindEraDrawCounts[keKey] = (unitKindEraDrawCounts[keKey] || 0) + 1;
-    } else {
-      noteSpriteTypeDraw(unit.typeId + ':' + (sprite.direct ? 'atlas' : (sprite.static ? 'static' : 'anim')));
-    }
-    // static 8-dir sprites are drawn as-is (no mirroring); anim sprites use the pose mirror
-    const mirror = Boolean(sel.mirror) && !sprite?.static && !sprite?.direct;
-
-    const s = zoom * UNIT_SPRITE_SCALE;
-    const deathSt = isDeath ? { shadowRx: 19 } : null;
-    ctx.save();
-    ctx.translate(sx, sy);
-    ctx.globalAlpha *= finalAlpha;
-    if (sprite && sprite.direct) {
-      // procedural sheets already carry their ground shadow; vector-rig sheets use the shared foot-locked shadow.
-      if (sprite.kind === 'vector') {
-        ctx.save();
-        ctx.scale(s * SPRITE_ART_SCALE, s * SPRITE_ART_SCALE);
-        if (isDeath) drawUnitGroundShadow(ctx, isDeath, deathSt);
-        else drawFootLockedShadow(ctx, [{x:0,y:0,lift:0}], Boolean(sel.mirror));
-        ctx.restore();
-      }
-      const ok = drawDirectSprite(ctx, sprite, zoom);
-      ctx.restore();
-      return ok;
-    }
-    ctx.scale(s * SPRITE_ART_SCALE, s * SPRITE_ART_SCALE);
-    // Single shadow source: foot-locked AO + cast for living units; collapse blob for death.
-    if (isDeath) drawUnitGroundShadow(ctx, isDeath, deathSt);
-    else drawFootLockedShadow(ctx, sprite.feet, mirror);
-    if (sheet) drawDeathSheet(ctx, sheet);
-    else {
-      if (mirror) ctx.scale(-1, 1);
-      drawSpriteCanvas(ctx, sprite);
-    }
-    ctx.restore();
-    return true;
-  } catch {
-    return false;
-  }
-}

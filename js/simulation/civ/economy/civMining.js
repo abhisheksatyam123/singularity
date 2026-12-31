@@ -245,18 +245,6 @@ export function ensureQuarryResources(state) {
   }
 }
 
-/** Find a completed `quarry_camp`'s endless node for `type` belonging to `factionId`. */
-export function findQuarryResource(state, factionId, type) {
-  const list = Array.isArray(state?.civResources) ? state.civResources : [];
-  for (let i = 0; i < list.length; i++) {
-    const r = list[i];
-    if (r && r.kind === 'quarry' && r.factionId === factionId && r.type === type && r.amount > 0) {
-      return r;
-    }
-  }
-  return null;
-}
-
 /**
  * Slow forest regrowth for harvested groves (NOT `stage === -1` cleared overrides)
  * away from buildings, roads, and farmland. Uses `syncHarvestedTree` so `civTrees`

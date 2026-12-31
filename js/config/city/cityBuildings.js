@@ -9,9 +9,6 @@ import { RAIL_CONSTRUCTION_BUILDINGS } from './railConstructionBuildings.js';
  * Every building footprint is defined in multiples of the smallest 1x1 tile (`TILE_UNIT_METERS` = 16m).
  */
 
-/** Physical side length (in meters) of a single 1x1 tile lot (16m x 16m). */
-export const TILE_UNIT_METERS = 16;
-
 /**
  * Catalog of placeable city buildings scaled proportionally to the 1x1 smallest tile.
  * Categories: 'residential' | 'commercial' | 'office' | 'industrial' | 'civic' | 'agriculture'
@@ -970,11 +967,6 @@ export const CITY_BUILDING_CATEGORIES = [
 
 /** Lookup map from building id to spec object. */
 export const CITY_BUILDING_BY_ID = Object.fromEntries(CITY_BUILDINGS.map((b) => [b.id, b]));
-
-/** Resolve a city building spec by id (returns null if unknown). */
-export function getCityBuilding(id) {
-  return (id && CITY_BUILDING_BY_ID[id]) || null;
-}
 
 /** Map from category id to array of matching building specs. */
 export const CITY_BUILDINGS_BY_CATEGORY = CITY_BUILDINGS.reduce((acc, b) => {

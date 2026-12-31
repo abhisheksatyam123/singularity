@@ -123,11 +123,6 @@ function campaignTechOk(state, entry) {
   return Array.isArray(list) && list.includes(entry.tech);
 }
 
-/** Campaign era object ({index, id, name, startYear, endYear}) for index `era`. */
-export function campaignEraInfo(era) {
-  return HISTORY_10K_ERAS[era] || null;
-}
-
 /** Human year for a campaign era start: -3000 -> "3000 BCE", 1760 -> "1760 CE". */
 export function formatCampaignEraYear(year) {
   const y = Math.round(Number(year) || 0);

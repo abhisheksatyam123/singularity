@@ -6,8 +6,6 @@
  */
 import { SETTING_META } from './settingsGroups.js';
 import { DEFAULT_SETTINGS } from '../../simulation/core/settings.js';
-import { MAPGEN_DEFAULTS } from '../../simulation/core/game.js';
-import { HEIGHTMAP_ROTATIONS } from '../../simulation/world/heightmap.js';
 
 const NEW_GAME_KEY = 'tt.newGameSettings';
 
@@ -75,94 +73,6 @@ export function clearNewGameSettings() {
   return {};
 }
 
-/** localStorage key for the New Game map-generator select choices (not in the save). */
-export const NEW_GAME_MAPGEN_KEY = 'tt.newGameMapgen';
-
-/**
- * Allowed values for each persisted map-generator option, mirroring the New Game dialog's selects.
- * Used to reject missing or corrupt stored values (they fall back to the default).
- */
-export const MAPGEN_PREF_VALUES = Object.freeze({
-  terrain: ['normal', 'flat', 'hilly', 'mountainous'],
-  seaLevel: ['medium', 'none', 'low', 'high'],
-  rivers: ['none', 'few', 'many', 'flowing'],
-  cliffs: ['off', 'on'],
-  lakes: ['off', 'few', 'many'],
-  mountainStyle: ['off', 'on'],
-  smoothness: ['normal', 'smooth', 'rough'],
-  variety: [0, 1, 2, 3, 4, 5],
-  townDensity: ['normal', 'low', 'high'],
-  townLayout: ['mixed', 'original', 'better', '2x2', '3x3', 'random'],
-  industryDensity: ['normal', 'low', 'high'],
-  climate: ['temperate', 'arctic', 'tropic', 'toyland'],
-  snowLine: [3, 5, 7],
-  heightmapRotation: [...HEIGHTMAP_ROTATIONS],
-  // 'random' from the game seed (map.js waterBorderMask); per-side values are allowed by the generator, the
-  // dialog offers the four single sides.
-  waterBorders: ['none', 'all', 'random', 'north', 'east', 'south', 'west'],
-  // U1-U3 coverage presets (climate-scoped in the generator), U4 tree placer; 'classic' = historic rules.
-  snowCoverage: ['classic', 'low', 'medium', 'high', 'max'],
-  desertCoverage: ['classic', 'low', 'medium', 'high', 'max'],
-  treePlacer: ['classic', 'none', 'original', 'improved'],
-});
-
-/**
- * Parse the stored mapgen JSON, keeping only known options with a listed value. Invalid JSON, arrays,
- * unknown keys and out-of-range values are dropped.
- * @param {string|null|undefined} raw
- * @returns {Record<string, string|number>}
- */
-export function parseNewGameMapgen(raw) {
-  if (!raw) return {};
-  let o;
-  try { o = JSON.parse(raw); } catch { return {}; }
-  if (!o || typeof o !== 'object' || Array.isArray(o)) return {};
-  const out = {};
-  for (const k of Object.keys(MAPGEN_PREF_VALUES)) if (MAPGEN_PREF_VALUES[k].includes(o[k])) out[k] = o[k];
-  return out;
-}
-
-/** @returns {Record<string, string|number>} remembered mapgen choices merged over the defaults */
-export function loadNewGameMapgen() {
-  try {
-    return { ...MAPGEN_DEFAULTS, ...parseNewGameMapgen(typeof localStorage === 'undefined' ? null : localStorage.getItem(NEW_GAME_MAPGEN_KEY)) };
-  } catch {
-    return { ...MAPGEN_DEFAULTS };
-  }
-}
-
-/**
- * Remember the New Game mapgen choices. Only non-default values are stored, so a missing key means the
- * defaults; selecting a default again clears the stored choice.
- * @param {Record<string, string|number>} values
- */
-export function saveNewGameMapgen(values) {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    const out = {};
-    for (const k of Object.keys(MAPGEN_PREF_VALUES)) {
-      const v = values ? values[k] : undefined;
-      if (MAPGEN_PREF_VALUES[k].includes(v) && v !== MAPGEN_DEFAULTS[k]) out[k] = v;
-    }
-    if (Object.keys(out).length || localStorage.getItem(NEW_GAME_MAPGEN_KEY) !== null) {
-      localStorage.setItem(NEW_GAME_MAPGEN_KEY, JSON.stringify(out));
-    }
-  } catch {
-    // storage unavailable or full: the choices still apply to this game
-  }
-}
-
-/**
- * Initial values for the New Game dialog's mapgen selects: the remembered mapgen choices, with the
- * remembered town-layout setting (Settings window -> tt.newGameSettings) winning for new games.
- * @param {Record<string, boolean|number|string>} [rememberedSettings]
- * @param {Record<string, string|number>} [storedMapgen]
- * @returns {Record<string, string|number>}
- */
-export function newGameMapgenSelection(rememberedSettings = {}, storedMapgen = loadNewGameMapgen()) {
-  return { ...storedMapgen, townLayout: rememberedSettings.townLayout ?? storedMapgen.townLayout ?? DEFAULT_SETTINGS.townLayout };
-}
-
 /**
  * Merge remembered new-game settings into New Game options. Explicit dialog choices (opts.settings) win.
  * Returns opts unchanged (same object) when nothing is remembered, or for editor games.
@@ -202,16 +112,6 @@ export function loadPlayStyle() {
     return PLAY_STYLES.includes(/** @type {any} */ (v)) ? /** @type {any} */ (v) : DEFAULT_PLAY_STYLE;
   } catch {
     return DEFAULT_PLAY_STYLE;
-  }
-}
-
-/** Remember the play style for the next New Game and first boot. Unknown values are ignored. */
-export function savePlayStyle(style) {
-  if (!PLAY_STYLES.includes(style)) return;
-  try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(PLAY_STYLE_KEY, style);
-  } catch {
-    // storage unavailable: the choice still applies to this game
   }
 }
 

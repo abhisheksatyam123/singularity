@@ -24,9 +24,6 @@ export const BRIDGE_DECK = {
   road: { x: 2449, y: 2445 },
 };
 
-/** Sprite ids in the pack (for tests). */
-export function bridgeSprites(kind, axis) { return [WATER_SPRITE, BRIDGE_DECK[kind][axis]]; }
-
 /** True when the water top and the deck exist in the loaded pack. */
 function have(ids) {
   const s = packState.pack && packState.pack.sprites;

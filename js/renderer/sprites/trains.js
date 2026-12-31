@@ -52,11 +52,6 @@ function chassis(ctx, axis, L, W, col) {
   void col;
 }
 
-/** Sides of a long box with window band: used by coaches and metro. */
-function windowBand(ctx, axis, L, W, z0, z1, color) {
-  obox(ctx, axis, -L * 0.9, L * 0.9, -W - 0.004, W + 0.004, z0, z1, color || GLASS);
-}
-
 /**
  * Locomotive.
  * @param {string} family key from ENGINE_FAMILY

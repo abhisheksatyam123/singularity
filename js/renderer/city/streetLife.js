@@ -261,33 +261,6 @@ export function sidewalkWalkers(tile, x, y, sx, sy, t = 0) {
 }
 
 /**
- * Draw strolling pedestrians along paved `tile.road` sidewalks adjacent to city, house, or station tiles.
- * @param {CanvasRenderingContext2D} ctx
- * @param {any} tile
- * @param {number} x
- * @param {number} y
- * @param {number} sx
- * @param {number} sy
- * @param {number} animFrame
- * @param {number} [zoom=1]
- * @param {any} [map=null]
- */
-export function drawSidewalkPedestrians(ctx, tile, x, y, sx, sy, animFrame = 0, zoom = 1, map = null, opts = null) {
-  const isCivRts = Boolean(opts?.state?.settings?.civRtsMode || opts?.civRtsMode);
-  const hidePeople =
-    isCivRts || (opts && typeof opts.hidePeople === 'boolean' ? opts.hidePeople : _hidePeopleSprites);
-  if (hidePeople) return;
-  if (!ctx || !tile || !tile.road || (Number.isFinite(zoom) && zoom < 0.65)) return;
-  if (!hasAdjacentUrban(tile, x, y, map)) return;
-
-  ctx.save();
-  for (const q of sidewalkWalkers(tile, x, y, sx, sy, isReduceMotion() ? 0 : (Number(animFrame) || 0))) {
-    drawTinyPerson(ctx, q.px, q.py, q.coat, q.bob, q.stride);
-  }
-  ctx.restore();
-}
-
-/**
  * Draw deterministic parked neighborhood cars along residential/commercial road shoulders.
  * @param {CanvasRenderingContext2D} ctx
  * @param {any} tile

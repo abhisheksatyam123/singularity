@@ -25,18 +25,3 @@ export function ttFormatTime(days, subDay) {
   return `${d}d ${String(h).padStart(2, '0')}h`;
 }
 
-/**
- * Parse "Nd HHh" (or a bare whole-day "Nd") back to days (hours / 24).
- * Returns null for anything else: non-strings, extra text, hours >= 24, negatives, fractions.
- */
-export function ttParseTime(text) {
-  if (typeof text !== 'string') return null;
-  const m = /^(\d+)d (\d{2})h$/.exec(text.trim());
-  if (!m) {
-    const dOnly = /^(\d+)d$/.exec(text.trim());
-    return dOnly ? Number(dOnly[1]) : null;
-  }
-  const h = Number(m[2]);
-  if (h >= HOURS_PER_DAY) return null;
-  return (Number(m[1]) * HOURS_PER_DAY + h) / HOURS_PER_DAY;
-}

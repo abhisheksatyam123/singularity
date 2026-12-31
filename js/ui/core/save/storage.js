@@ -176,21 +176,6 @@ function quotaResult(err) {
 }
 
 /**
- * Read a slot's serialized game string.
- * @param {string} slot
- * @returns {string|null}
- */
-export function loadSlotData(slot) {
-  try {
-    const raw = localStorage.getItem(PREFIX + slot);
-    if (!raw) return null;
-    return decodeRaw(raw).data || null;
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Load a slot for the UI, distinguishing an empty slot from a corrupted one.
  * `meta` can exist while the payload is missing/unreadable (e.g. interrupted writes), which is what the
  * load windows surface as "Save slot N is corrupt" instead of silently doing nothing.

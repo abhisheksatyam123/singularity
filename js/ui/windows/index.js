@@ -184,25 +184,3 @@ export function openWindow(app, name, arg) {
   return entry.promise;
 }
 
-/**
- * Preload a window module into the cache without opening it.
- * @param {string} name
- * @returns {Promise<boolean>}
- */
-export function preloadWindow(name) {
-  if (!Object.prototype.hasOwnProperty.call(LOADERS, name)) return Promise.resolve(false);
-  return loadWindow(name).then((fn) => typeof fn === 'function');
-}
-
-/**
- * Whether a window's module has already been loaded into the cache.
- * @param {string} name
- */
-export function isWindowLoaded(name) {
-  return LOADED.has(name);
-}
-
-/** Return all registered window names. */
-export function listWindows() {
-  return Object.keys(LOADERS);
-}

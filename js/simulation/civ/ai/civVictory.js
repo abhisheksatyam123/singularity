@@ -25,14 +25,6 @@ import { hasAgeCap } from '../../progression/ageCap.js';
 import { getTerritoryStats } from '../world/civTerritory.js';
 import { lastFactionStanding } from './lanVictory.js';
 
-export const VICTORY_TYPES = Object.freeze([
-  'singularity',
-  'conquest',
-  'territory',
-  'economic',
-  'wonder',
-]);
-
 const TERRITORY_WIN_SHARE = 0.65;
 const TERRITORY_MIN_TILES = 10;
 const ECON_GOLD_TARGET = 5000;

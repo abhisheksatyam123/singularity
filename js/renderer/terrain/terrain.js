@@ -651,16 +651,6 @@ export function shoreTone(map) {
   return 'natural';
 }
 
-/** T28 low-frequency meadow relief: warm/cool tonal wash plus slope shading from corner heights. Pure. */
-export function meadowRelief(x, y, c) {
-  const n = (Math.sin(x * 0.7 + y * 0.35) + Math.cos(y * 0.62 - x * 0.28) + Math.sin((x + y) * 0.41)) / 3 * 0.25;
-  const slope = c ? ((c[1] + c[2]) - (c[0] + c[3])) * 0.5 : 0; // SE-high = shaded, NW-high = lit
-  const warm = n > 0;
-  const a = Math.min(0.06, Math.abs(n) * 0.3);
-  const shade = Math.max(-0.14, Math.min(0.14, slope * 0.05));
-  return { warm, alpha: Number.isFinite(a) ? a : 0, shade: Number.isFinite(shade) ? shade : 0 };
-}
-
 /**
  * Campaign (history10k) painterly ground pass, baked into cached GroundCache chunks after the base
  * vector ground. Keeps zero tile-grid seams on meadows (no flat per-tile diamond washes), layers

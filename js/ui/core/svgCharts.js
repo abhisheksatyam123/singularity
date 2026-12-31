@@ -220,41 +220,6 @@ export function radialGaugeSvg({
 }
 
 /**
- * Reusable inline sparkline SVG.
- */
-export function sparklineSvg(values = [], {
-  width = 110,
-  height = 28,
-  color = CHART_PALETTE.accent,
-  fill = true,
-  ariaLabel = '',
-} = {}) {
-  const nums = (values || []).map(Number).filter(Number.isFinite);
-  const labelAttr = ariaLabel ? ` role="img" aria-label="${escSvg(ariaLabel)}"` : ' aria-hidden="true"';
-  if (nums.length < 2) {
-    return `<svg class="ui-svg-sparkline" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"${labelAttr} xmlns="http://www.w3.org/2000/svg"><line x1="2" y1="${height / 2}" x2="${width - 2}" y2="${height / 2}" stroke="${CHART_PALETTE.border}" stroke-dasharray="2 2"/></svg>`;
-  }
-  const min = Math.min(...nums);
-  const max = Math.max(...nums);
-  const span = max - min || 1;
-  const pad = 2.5;
-  const pts = nums.map((v, i) => {
-    const x = pad + (i / (nums.length - 1)) * (width - pad * 2);
-    const y = height - pad - ((v - min) / span) * (height - pad * 2);
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  });
-  const area = fill
-    ? `<polygon points="${pad.toFixed(1)},${(height - pad).toFixed(1)} ${pts.join(' ')} ${(width - pad).toFixed(1)},${(height - pad).toFixed(1)}" fill="${escSvg(color)}" opacity="0.16"/>`
-    : '';
-  const last = pts[pts.length - 1].split(',');
-  return `<svg class="ui-svg-sparkline" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"${labelAttr} xmlns="http://www.w3.org/2000/svg">`
-    + area
-    + `<polyline points="${pts.join(' ')}" fill="none" stroke="${escSvg(color)}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>`
-    + `<circle cx="${last[0]}" cy="${last[1]}" r="2.2" fill="${escSvg(color)}"/>`
-    + `</svg>`;
-}
-
-/**
  * Proportional 3-column flow/Sankey diagram: Left Producers -> Center Storage -> Right Consumers.
  * @param {{
  *   leftNodes?: { label: string, rate: number, status?: 'good'|'warn'|'bad'|'info' }[],

@@ -13,42 +13,6 @@ import { BUILDING_SELECT_GROUP, animalSoundGroup } from './soundGroups.js';
 /** Global voice cap per AudioContext for civSfx. */
 export const MAX_CIV_VOICES = 24;
 
-/** All supported procedural Civilization / RTS sound effect kinds. */
-export const CIV_SFX_KINDS = Object.freeze([
-  'chop',
-  'mine',
-  'build',
-  'dropoff',
-  'select',
-  'order',
-  'melee',
-  'arrow',
-  'chariot',
-  'cannon',
-  'tank_fire',
-  'laser',
-  'era_up',
-  'research_start',
-  'research_complete',
-  'transit_board',
-  'musket_fire',
-  'sniper_crack',
-  'mg_burst',
-  'rail_shot',
-  'flamethrower_whoosh',
-  'trebuchet_launch',
-  'elephant_trumpet',
-  'monk_heal',
-  'wonder_complete',
-  'city_capture',
-  'missile_launch',
-  'aa_intercept',
-  'carrier_sortie',
-  'sonar_ping',
-  'victory_fanfare',
-  'diplomacy_chime',
-]);
-
 /** Per-kind default minimum interval (ms) to prevent voice stacking on rapid triggers. */
 const DEFAULT_MIN_INTERVAL_MS = Object.freeze({
   chop: 75,
@@ -1028,66 +992,6 @@ export function playCivSfx(kind, opts = null) {
   }
 }
 
-/** Play woody tree-chop thwack. */
-export function playChopSfx(opts = null) { return playCivSfx('chop', opts); }
-/** Play metallic pickaxe clink. */
-export function playMineSfx(opts = null) { return playCivSfx('mine', opts); }
-/** Play rhythmic hammer construction tap. */
-export function playBuildSfx(opts = null) { return playCivSfx('build', opts); }
-/** Play warm wooden/coin resource dropoff chime. */
-export function playDropoffSfx(opts = null) { return playCivSfx('dropoff', opts); }
-/** Play crisp RTS unit selection click. */
-export function playSelectSfx(opts = null) { return playCivSfx('select', opts); }
-/** Play subtle two-tone unit order confirmation. */
-export function playOrderSfx(opts = null) { return playCivSfx('order', opts); }
-/** Play sword/spear/club melee clash. */
-export function playMeleeSfx(opts = null) { return playCivSfx('melee', opts); }
-/** Play bowstring twang + arrow whoosh. */
-export function playArrowSfx(opts = null) { return playCivSfx('arrow', opts); }
-/** Play rhythmic chariot hoofbeat & wheel rumble. */
-export function playChariotSfx(opts = null) { return playCivSfx('chariot', opts); }
-/** Play punchy low-end cannon boom + noise tail. */
-export function playCannonSfx(opts = null) { return playCivSfx('cannon', opts); }
-/** Play armored tank cannon fire + breech snap. */
-export function playTankFireSfx(opts = null) { return playCivSfx('tank_fire', opts); }
-/** Play sci-fi frequency-swept plasma/drone beam. */
-export function playLaserSfx(opts = null) { return playCivSfx('laser', opts); }
-/** Play triumphant ascending brass/chord era-up fanfare. */
-export function playEraUpSfx(opts = null) { return playCivSfx('era_up', opts); }
-/** Play gentle transit boarding bell/chime. */
-export function playTransitBoardSfx(opts = null) { return playCivSfx('transit_board', opts); }
-/** Play sharp flintlock musket crack + black-powder boom. */
-export function playMusketFireSfx(opts = null) { return playCivSfx('musket_fire', opts); }
-/** Play high-velocity supersonic sniper snap + echo. */
-export function playSniperCrackSfx(opts = null) { return playCivSfx('sniper_crack', opts); }
-/** Play rapid 3-round staccato machine-gun burst. */
-export function playMgBurstSfx(opts = null) { return playCivSfx('mg_burst', opts); }
-/** Play sci-fi electromagnetic railgun charge chirp + plasma discharge. */
-export function playRailShotSfx(opts = null) { return playCivSfx('rail_shot', opts); }
-/** Play bandpass-filtered roaring flamethrower whoosh. */
-export function playFlamethrowerWhooshSfx(opts = null) { return playCivSfx('flamethrower_whoosh', opts); }
-/** Play creaking timber trebuchet swing + heavy whoosh. */
-export function playTrebuchetLaunchSfx(opts = null) { return playCivSfx('trebuchet_launch', opts); }
-/** Play resonant brassy elephant trumpet swell. */
-export function playElephantTrumpetSfx(opts = null) { return playCivSfx('elephant_trumpet', opts); }
-/** Play warm shimmering monk healing harmonic chime. */
-export function playMonkHealSfx(opts = null) { return playCivSfx('monk_heal', opts); }
-/** Play majestic major-chord World Wonder completion fanfare. */
-export function playWonderCompleteSfx(opts = null) { return playCivSfx('wonder_complete', opts); }
-/** Play triumphant military snare roll + horn chord for city capture. */
-export function playCityCaptureSfx(opts = null) { return playCivSfx('city_capture', opts); }
-/** Play deep rocket ignition rumble + rising thrust whoosh. */
-export function playMissileLaunchSfx(opts = null) { return playCivSfx('missile_launch', opts); }
-/** Play sharp radar lock beep + high-velocity flak burst. */
-export function playAaInterceptSfx(opts = null) { return playCivSfx('aa_intercept', opts); }
-/** Play jet/rotor spool-up + deck catapult launch. */
-export function playCarrierSortieSfx(opts = null) { return playCivSfx('carrier_sortie', opts); }
-/** Play resonant underwater sonar ping (1320 Hz) with soft echo. */
-export function playSonarPingSfx(opts = null) { return playCivSfx('sonar_ping', opts); }
-/** Play warm rising brass/major-triad victory fanfare (C4-E4-G4-C5). */
-export function playVictoryFanfareSfx(opts = null) { return playCivSfx('victory_fanfare', opts); }
-/** Play crisp two-note diplomatic treaty chime (A4-E5). */
-export function playDiplomacyChimeSfx(opts = null) { return playCivSfx('diplomacy_chime', opts); }
 
 /** Play a 0 A.D. building-specific selection cue, falling back cleanly to crisp UI select. */
 export function playBuildingSelectSfx(buildingId, opts = null) {

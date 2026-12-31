@@ -35,9 +35,6 @@ export const VEGETATION_COLORS = {
 /** Vehicle dot colours by kind. */
 export const VEHICLE_COLORS = { train: '#f8fafc', road: '#facc15', aircraft: '#a78bfa', ship: '#38bdf8' };
 
-/** Legacy cache-age constant (kept for tests/API compatibility): base images are now invalidated by map signature, not by age. */
-export const BASE_TTL_MS = 3000;
-
 /**
  * Scale and offset that fit a map of mw x mh tiles into a cw x ch canvas, centred. Pure.
  * @returns {{s:number, ox:number, oy:number}}
@@ -45,17 +42,6 @@ export const BASE_TTL_MS = 3000;
 export function mapLayout(cw, ch, mw, mh) {
   const s = Math.max(0.01, Math.min(cw / Math.max(1, mw), ch / Math.max(1, mh)));
   return { s, ox: (cw - mw * s) / 2, oy: (ch - mh * s) / 2 };
-}
-
-/**
- * Canvas pixel -> tile index (floor), or null outside the map. Pure.
- * @returns {{x:number,y:number}|null}
- */
-export function pixelToTile(px, py, layout, mw, mh) {
-  const x = Math.floor((px - layout.ox) / layout.s);
-  const y = Math.floor((py - layout.oy) / layout.s);
-  if (x < 0 || y < 0 || x >= mw || y >= mh) return null;
-  return { x, y };
 }
 
 /** #rrggbb -> [r,g,b]. */

@@ -122,15 +122,6 @@ export function settlementAcceptance(state, x, y) {
   return null;
 }
 
-/** Warning text when an industry at (x, y) is beyond CAMPAIGN_WALK_RADIUS of any settlement (it would have no staff), else ''. */
-export function campaignIndustryStaffingWarning(state, x, y) {
-  if (!campaignActive(state)) return '';
-  const near = (px, py) => Math.abs(px - x) + Math.abs(py - y) <= CAMPAIGN_WALK_RADIUS;
-  if ((state.towns || []).some((t) => near(t.x, t.y))) return '';
-  if ((Array.isArray(state.civBuildings) ? state.civBuildings : []).some((b) => b && SETTLEMENT_HUBS.includes(b.typeId) && near(b.x, b.y))) return '';
-  return 'No settlement within ' + CAMPAIGN_WALK_RADIUS + ' tiles: nobody will staff this industry';
-}
-
 /** Record cargo delivered to a settlement (not to an industry). Consumed monthly by consumeSettlementDeliveries. */
 export function recordSettlementDelivery(state, cargoId, amount) {
   if (!campaignActive(state) || !(amount > 0) || !SETTLEMENT_ACCEPTS.includes(cargoId)) return;

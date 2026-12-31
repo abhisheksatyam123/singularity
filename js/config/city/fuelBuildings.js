@@ -34,9 +34,6 @@ export const GAS_STATION_ID = 'gas_station';
  */
 export const FUEL_REFINERY_ID = 'fuel_refinery';
 
-/** Output units of the fuel refinery recipe (see js/config/industry/supplyChain.js BUILDING_RECIPES). */
-export const FUEL_REFINERY_OUTPUT = 4;
-
 /** R11 + Wave 18 buildings (same CITY_BUILDINGS schema as the supply/logistics/power/water catalogues). */
 export const FUEL_BUILDINGS = [
   {

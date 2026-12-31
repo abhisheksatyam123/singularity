@@ -5,7 +5,6 @@
 import { makeSprite, texRng, SpriteCache } from './canvas.js';
 import { HALF_W, HALF_H, TILE_W, TILE_H, HEIGHT_STEP } from '../core/iso.js';
 import { TERRAIN, FACES, shade } from '../core/palette.js';
-import { tree } from './shapes.js';
 
 export const TERRAIN_VARIANTS = 4;
 export const WATER_FRAMES = 8;
@@ -235,27 +234,6 @@ export function cliffFace(kind, side, levels, coastal = false) {
       }
     });
   });
-}
-
-/**
- * Cluster of trees for a forest tile (object layer; depth-sorted).
- * @param {number} variant
- * @param {boolean} [snowy] snow-dusted conifers
- * @returns {import('./canvas.js').Sprite}
- */
-export function treeCluster(variant, snowy = false) {
-  return cache.get(`tr:${variant}:${snowy ? 1 : 0}`, () => makeSprite(TILE_W, TILE_H + 40, HALF_W, HALF_H + 40, (ctx) => {
-    const r = texRng(variant * 97 + 3);
-    const n = 5 + Math.floor(r() * 4);
-    const pts = [];
-    for (let i = 0; i < n; i++) pts.push([(r() - 0.5) * 0.75, (r() - 0.5) * 0.75, r()]);
-    pts.sort((a, b) => a[0] + a[1] - (b[0] + b[1]));
-    for (const [u, v, k] of pts) {
-      const conifer = snowy || k < 0.5;
-      const col = snowy ? '#2f5a3a' : conifer ? '#2f6b2a' : ['#4e8f2f', '#5a9a34', '#3f7f2a'][Math.floor(k * 3) % 3];
-      tree(ctx, u, v, 0.75 + k * 0.45, col, conifer);
-    }
-  }));
 }
 
 /** Drop all cached terrain sprites. */

@@ -172,16 +172,6 @@ export const CARGO_TO_SUPPLY_MAP_EXACT = Object.freeze({
  */
 export const AIR_FREIGHT_RESOURCES = Object.freeze(['electronics', 'robotics']);
 
-/** The resource -> cargo map in force for this state (exact only with `physicalResources` on). */
-export function supplyCargoMap(state) {
-  return physicalResourcesEnabled(state) ? SUPPLY_TO_CARGO_MAP_EXACT : SUPPLY_TO_CARGO_MAP;
-}
-
-/** The cargo -> resource map in force for this state (exact only with `physicalResources` on). */
-export function cargoSupplyMap(state) {
-  return physicalResourcesEnabled(state) ? CARGO_TO_SUPPLY_MAP_EXACT : CARGO_TO_SUPPLY_MAP;
-}
-
 /** Lazily initialize `state.supplyFreight` stats container. */
 function ensureSupplyFreight(state) {
   if (!state.supplyFreight || typeof state.supplyFreight !== 'object') {
@@ -252,14 +242,6 @@ function bridgeStationMode(st, physical) {
   if (isDockStation(st)) return 'dock';
   if (isAirportStation(st)) return 'air';
   return null;
-}
-
-/** True when a station is part of the supply-freight bridge under `physical`.
- * @param {object} st station record
- * @param {boolean} physical the `physicalResources` setting state
- */
-export function isBridgeStation(st, physical = false) {
-  return bridgeStationMode(st, physical) !== null;
 }
 
 /** Tile kinds whose distance to the building counts for a bridge mode. */

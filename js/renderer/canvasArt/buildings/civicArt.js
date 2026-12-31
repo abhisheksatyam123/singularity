@@ -167,16 +167,6 @@ function uEllipseD(u, v, z, ru, rz, n = 18) {
   return polyD(pts);
 }
 
-/** Vertical ellipse on a right-facing wall (u = const, v-z plane). */
-function vEllipseD(u, v, z, rv, rz, n = 18) {
-  const pts = [];
-  for (let i = 0; i < n; i++) {
-    const t = (i / n) * Math.PI * 2;
-    pts.push(P(u, v + rv * Math.cos(t), z + rz * Math.sin(t)));
-  }
-  return polyD(pts);
-}
-
 /** Screen-space circle as two arc commands (Path2D friendly). */
 function circleD(cx, cy, r) {
   return `M${f1(cx - r)} ${f1(cy)}A${f1(r)} ${f1(r)} 0 1 0 ${f1(cx + r)} ${f1(cy)}`

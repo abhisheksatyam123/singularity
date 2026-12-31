@@ -246,14 +246,6 @@ function isRoadConnected(map, building, reachableRoadSet) {
 }
 
 /**
- * Public helper: check whether two buildings are connected by a continuous road path within `maxSteps`.
- */
-export function buildingsRoadConnected(map, office, target, maxSteps = DIST_RADIUS * 3) {
-  const reachable = computeReachableRoadTiles(map, office, maxSteps);
-  return isRoadConnected(map, target, reachable);
-}
-
-/**
  * Compute operational fleet capacity (units/cycle) for a Distribution Office in Republic Mode.
  * Checks explicit per-office fleet records first (`office.fleet`, `office.fleetCapacity`, `office.trucks`),
  * and otherwise sums operational freight road trucks in `state.vehicles` (assigned to the office if any
@@ -941,19 +933,3 @@ export function tickDistribution(state, opts = null) {
   };
 }
 
-/**
- * Read-only snapshot of the distribution stats for the UI (zeros when the system never ran).
- * @param {object} state game state
- * @returns {{enabled:boolean, moved:Record<string,number>, lastCycleMoved:number, byOffice:Record<string,number>}}
- */
-export function getDistributionSnapshot(state) {
-  const d = state && state.distribution && typeof state.distribution === 'object' ? state.distribution : null;
-  const moved = d && d.moved && typeof d.moved === 'object' ? { ...d.moved } : {};
-  const byOffice = d && d.byOffice && typeof d.byOffice === 'object' ? { ...d.byOffice } : {};
-  return {
-    enabled: distributionEnabled(state),
-    moved,
-    lastCycleMoved: d && typeof d.lastCycleMoved === 'number' ? d.lastCycleMoved : 0,
-    byOffice,
-  };
-}

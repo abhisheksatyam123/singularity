@@ -18,8 +18,6 @@ const SPECIES = ['oak', 'pine', 'birch', 'mixed'];
 // Per-map lazy Uint8Array species cache (0=uncomputed, 1..4 = SPECIES[v-1]). Auto-GC'd when map changes.
 const speciesCache = new WeakMap();
 
-export function treeKey(tx, ty) { return tx + ',' + ty; }
-
 export function parseTreeKey(key) {
   const i = String(key).indexOf(',');
   return { tx: Number(String(key).slice(0, i)), ty: Number(String(key).slice(i + 1)) };

@@ -32,9 +32,6 @@ import { companyById } from '../core/owner.js';
 /** Share of an export's value paid in local currency; the rest is paid in hard currency. */
 export const EXPORT_LOCAL_SHARE = 0.6;
 
-/** Share of an export's value paid in hard currency (`1 - EXPORT_LOCAL_SHARE`). */
-export const EXPORT_HARD_SHARE = 0.4;
-
 /** Lower bound of the monthly per-resource price drift around the base multiplier. */
 export const PRICE_DRIFT_MIN = 0.8;
 

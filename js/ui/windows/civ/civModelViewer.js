@@ -380,32 +380,6 @@ function getCompatibleGearSafe(unitId, slot) {
   return [];
 }
 
-function buildFallbackPose(action, timeSec) {
-  const phase = (timeSec * 2.2) % 1;
-  const s = Math.sin(phase * Math.PI * 2);
-  return {
-    action,
-    phase,
-    bobY: action === 'sleep' ? 2 : Math.abs(s) * (action === 'walk' ? -2.2 : -0.6),
-    leftLeg: action === 'walk' ? s * 0.65 : 0,
-    rightLeg: action === 'walk' ? -s * 0.65 : 0,
-    leftArm: action === 'walk' ? -s * 0.45 : 0,
-    rightArm: action === 'chop' || action === 'mine' || action === 'build' || action === 'attack' ? s * 0.9 : 0,
-    toolAngle: action === 'chop' || action === 'mine' || action === 'build' ? s * 1.1 : 0,
-    torsoLean: action === 'haul' ? 0.25 : 0,
-    wheelAngle: timeSec * 4,
-    treadPhase: phase,
-    hoverY: Math.sin(timeSec * 3.5) * 2.5,
-    thrusterGlow: 0.5 + 0.5 * Math.sin(timeSec * 6),
-    oarAngle: s * 0.6,
-    wakePhase: phase,
-    rollAngle: s * 0.08,
-    sailBillow: 0.6 + 0.2 * s,
-    bankAngle: s * 0.12,
-    afterburnerGlow: 0.6 + 0.4 * Math.sin(timeSec * 8),
-  };
-}
-
 /** Paint a subtle day/night backdrop and isometric plinth on a preview canvas. */
 function paintPreviewBackdrop(ctx, w, h, nightAlpha, isVehicle = false) {
   ctx.clearRect(0, 0, w, h);

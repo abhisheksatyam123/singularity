@@ -3,13 +3,10 @@
  * Production is distributed in four chunks per month (days 1, 8, 15, 22).
  */
 import { MAX_WAITING } from '../../core/constants.js';
-import { HOUSE_POP } from '../../city/towns.js';
 import { addWaiting, acceptsFromSource } from './stations.js';
 import { ensureIndustryState } from '../../industry/industryRecord.js';
 import { manhattan } from '../../core/state.js';
 import { cdApplies, splitByDest, noteSupply, noteSupplyAcc, demandParityOn, splitVia } from './cargodist.js';
-import { getSetting } from '../../core/settings.js';
-import { getCityEventMultipliers } from '../../city/cityEvents.js';
 
 /** Days of the month on which a production chunk is distributed. */
 
@@ -116,39 +113,3 @@ export function industriesMonthStart(state, _rng) {
   for (const ind of state.industries) ensureIndustryState(ind, state);
 }
 
-/**
- * Distribute one chunk of passengers and mail from every town house.
- */
-export function distributeTownCargo(state, rng, coverage) {
-  const { map } = state;
-  // OpenTTD economy.town_cargo_scale (percent, def 100): applied after the original rng draws so the
-  // default path (100) is unchanged in both rng consumption and rounding.
-  const scale = Number(getSetting(state, 'townCargoScale'));
-  const eventPassMul = getCityEventMultipliers(state).passengerDemandMul;
-  for (const town of state.towns) {
-    for (const h of town.houses) {
-      const i = h.y * map.width + h.x;
-      const t = map.tiles[i];
-      if (!t.building || t.building.type !== 'house') continue;
-      const pop = HOUSE_POP[t.building.level];
-      let pass = Math.round((pop / 12) * rng.range(0.5, 1.5));
-      let mail = rng.chance(0.5) ? Math.round((pop / 30) * rng.range(0.5, 1.5)) : 0;
-      if (Number.isFinite(scale) && scale !== 100) {
-        pass = Math.max(0, Math.round((pass * scale) / 100));
-        mail = Math.max(0, Math.round((mail * scale) / 100));
-      }
-      if (eventPassMul !== 1) {
-        pass = Math.max(0, Math.round(pass * eventPassMul));
-      }
-      town.passengersThisMonth += pass;
-      town.mailThisMonth += mail;
-      if (!coverage.has(i)) continue;
-      const sp = servingStations(state, coverage, [i], 'PASS', h.x, h.y);
-      town.transportedThisMonth += deliverToStations(state, sp, 'PASS', pass, h.x, h.y);
-      if (mail > 0) {
-        const sm = servingStations(state, coverage, [i], 'MAIL', h.x, h.y);
-        deliverToStations(state, sm, 'MAIL', mail, h.x, h.y);
-      }
-    }
-  }
-}

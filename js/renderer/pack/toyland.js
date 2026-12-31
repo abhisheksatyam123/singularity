@@ -12,7 +12,7 @@ import { drawSloped } from '../terrain/slope.js';
 import { makeSprite } from '../sprites/canvas.js';
 import { subtileOffset } from './subtile.js';
 import { tileHash } from '../sprites/canvas.js';
-import { TOYLAND_HOUSES, TOYLAND_TREE_ROWS, TOYLAND_INDUSTRY_LAYOUTS, TOYLAND_INDUSTRY_GFX, TOYLAND_INDUSTRY_CHILDREN } from './tables/toyland_table.js';
+import { TOYLAND_HOUSES, TOYLAND_INDUSTRY_LAYOUTS, TOYLAND_INDUSTRY_GFX, TOYLAND_INDUSTRY_CHILDREN } from './tables/toyland_table.js';
 import { TOYLAND_OVERRIDE_BLOCKS } from './tables/toyland_overrides.js';
 import { TOYLAND_VEH_KEY, toylandVehicleSprites } from './toyland_vehicles.js';
 import { packState } from './state.js';
@@ -152,18 +152,6 @@ export function toylandGroundBase(kind, hash) {
 }
 
 /**
- * Sprite id of the toyland ground of a tile with a slope of at most one level (OpenGFX slope sprite), or -1.
- * @param {string} kind
- * @param {number} hash
- * @param {number[]} c corner heights [hN,hE,hS,hW]
- */
-export function toylandGroundId(kind, hash, c) {
-  const base = toylandGroundBase(kind, hash);
-  if (base < 0) return -1;
-  return base + SLOPE_OFFSET[slopeBits(c)];
-}
-
-/**
  * Draw the toyland ground of a tile. Spread <= 1 uses the OpenGFX slope sprite; steeper tiles are drawn as planes with
  * the flat sprite (the same rule as the desert and snow ground).
  * @returns {boolean} false when the toyland pack lacks the sprite
@@ -241,18 +229,6 @@ export function drawToylandHouse(ctx, b, x, y, topX, topY, year, defaultCc) {
   blitPackFrom(pack, ctx, String(p.ground), topX, topY);
   blitPackFrom(pack, ctx, String(p.building), topX + ox, topY + oy, b.colour || defaultCc);
   return true;
-}
-
-/**
- * Toyland tree layout row for a tree tile: the TREE_TOYLAND type from the hash (9 types), the layout index from the
- * count bits (the caller adds the grown stage).
- * @param {number} tmp CountBits of the tile hash
- * @param {number} h tile hash
- * @returns {number[]} four base-atlas sprite ids
- */
-export function toylandTreeRow(tmp, h) {
-  const types = TOYLAND_TREE_ROWS.length >> 2;
-  return TOYLAND_TREE_ROWS[(tmp & 3) + ((h % types) << 2)];
 }
 
 /** Toyland industry tile memo: "typeId|w x h|id" -> Map "dx,dy" -> gfx (null = procedural). */

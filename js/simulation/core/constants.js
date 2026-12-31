@@ -26,9 +26,6 @@ export const TICKS_PER_DAY = 96;
 /** Catchment radius per station kind. */
 export const CATCHMENT = { rail: 4, bus: 3, truck: 3, tram: 3, airport: 6 }; // airports: per type via simulation/transport/air/airportTypes.js (city 6, small/heliport 4); this is the fallback
 
-/** Airport footprint (tiles). Local layout: see simulation/transport/air/cmdAirport.js. */
-export const AIRPORT_W = 6;
-export const AIRPORT_H = 4;
 
 /** Acceptance (in eighths) needed for a station to accept a cargo. */
 export const ACCEPT_THRESHOLD = 8;
@@ -39,8 +36,6 @@ export const START_MONEY = 100000;
 export const START_LOAN = 100000;
 export const MAX_LOAN = 300000;
 export const LOAN_STEP = 10000;
-/** Yearly interest rate on the loan (charged monthly). */
-export const INTEREST_RATE = 0.05;
 
 /** km/h -> tiles per tick: OpenLoco motion units (R13a, simulation/transport/vehicles/vehicleMotion.js). */
 export { KMH_TO_TILES_PER_TICK, AIR_KMH_TO_TILES_PER_TICK } from '../transport/vehicles/vehicleMotion.js';
@@ -52,7 +47,6 @@ export const SEGMENT_SPACING = 0.5;
 export const MAX_WAITING = 4000;
 
 export const MAX_NEWS = 60;
-export const MAX_ORDERS = 16;
 export const MAX_WAGONS = 12;
 export const SAVE_VERSION = 1;
 

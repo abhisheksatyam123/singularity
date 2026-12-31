@@ -131,18 +131,6 @@ export function ensureAttackAlerts(state) {
 }
 
 /**
- * Classify alert priority for a hit target (matches 0 A.D. AttackDetection priority upgrade).
- * @param {string} kind 'livestock' | 'unit' | 'building' | 'city'
- * @returns {number}
- */
-export function alertPriorityForKind(kind) {
-  if (kind === 'city' || kind === 'civic_center') return ALERT_PRIORITY_CITY;
-  if (kind === 'building') return ALERT_PRIORITY_BUILDING;
-  if (kind === 'livestock' || kind === 'animal') return ALERT_PRIORITY_LIVESTOCK;
-  return ALERT_PRIORITY_UNIT;
-}
-
-/**
  * Record an attack on `defenderFactionId` at `(x, y)` with spatial/temporal suppression.
  * Returns `true` if a new or priority-upgraded alert should be surfaced to UI/audio,
  * `false` if suppressed inside an active alert zone.

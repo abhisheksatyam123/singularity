@@ -38,8 +38,6 @@ export const TOLERANCE_THRESHOLDS = {
   2: 400,
   3: -Infinity,
 };
-/** Backwards-compatible constant for permissive level. */
-export const TOLERANCE_PERMISSIVE = 3;
 
 /** The rating a town must reach for the local authority to allow building / demolition. */
 export function refuseBelow(state) {
@@ -73,8 +71,6 @@ const BRIBE_FAIL_CHANCE = 1 / 14;
 export const BRIBE_UNWANTED_MONTHS = 6;
 /** OpenTTD: road reconstruction lasts 6 months (t->road_build_months = 6). */
 export const ROAD_WORKS_MONTHS = 6;
-/** Car speed multiplier on town road tiles under reconstruction (our disruption model; OpenTTD has no speed effect). */
-export const ROAD_WORKS_SPEED = 0.5;
 /** OpenTTD exclusive transport rights last 12 months (t->exclusive_counter = 12). */
 export const EXCLUSIVE_MONTHS = 12;
 /** Exclusive-rights base cost (scaled by town population at purchase time). */
@@ -106,13 +102,6 @@ function ratingRank(r) {
   if (r >= 0) return 'Average';
   if (r >= -500) return 'Poor';
   return 'Appalling';
-}
-
-function rankCss(r) {
-  if (r >= 200) return 'rgba(180,255,220,.9)';
-  if (r > -200) return 'rgba(230,210,160,.9)';
-  if (r > -400) return 'rgba(255,200,120,.9)';
-  return 'rgba(255,140,140,.95)';
 }
 
 /** A short refusal reason if the local authority at (x,y) forbids building, else null. `owner` null = player. */

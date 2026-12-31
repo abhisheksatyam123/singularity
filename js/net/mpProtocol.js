@@ -7,11 +7,6 @@ export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const ROOM_CODE_LENGTH = 6;
 export const MAX_PLAYERS = 8;
 
-export const PLAY_MODES = Object.freeze({
-  COOP: 'coop',
-  COMPETITIVE: 'competitive',
-});
-
 export const GAME_MODES = Object.freeze({
   CLASSIC: 'classic',
   CITY: 'city',

@@ -251,6 +251,3 @@ export class AutosaveController {
   }
 }
 
-export function createAutosaveController(app, opts) {
-  return new AutosaveController(app, opts);
-}

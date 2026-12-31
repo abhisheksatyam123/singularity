@@ -45,9 +45,6 @@ export const REPUBLIC_CUSTOMS_REFUEL_RADIUS = 6;
 /** Physical gas station / fuel depot refueling proximity (adjacent road tile) in Republic Mode. */
 export const REPUBLIC_STATION_REFUEL_RADIUS = 1;
 
-/** Backwards-compatible alias for Republic border refueling radius. */
-export const REPUBLIC_FUEL_RADIUS = REPUBLIC_CUSTOMS_REFUEL_RADIUS;
-
 /** Fuel ratio threshold at or below which road vehicles detour to the nearest refuel station in Republic Mode. */
 export const LOW_FUEL_DETOUR_RATIO = 0.25;
 

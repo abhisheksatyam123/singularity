@@ -34,15 +34,6 @@ export function railIds(mask, grassGround = true) {
 }
 
 /**
- * Ground-bits name for the diagonal pieces, exposed for tests.
- * @param {number} mask
- * @returns {string|null} 'UPPER'|'LOWER'|'RIGHT'|'LEFT'|null
- */
-export function cornerPiece(mask) {
-  return { 9: 'UPPER', 6: 'LOWER', 3: 'RIGHT', 12: 'LEFT' }[mask] || null;
-}
-
-/**
  * OpenTTD slope name of a tile from our corner heights [hN,hE,hS,hW] (screen corners, OpenTTD
  * N/E/S/W corner bits N=8 E=4 S=2 W=1). Only the four two-corner diagonal slopes are returned
  * (NE = N+E raised, SE = E+S, SW = S+W, NW = W+N); flat, single-corner, 3-corner or steep

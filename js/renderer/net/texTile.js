@@ -391,11 +391,6 @@ function disposeTexSprite(sp) {
   if (sp.low) { sp.low.width = 0; sp.low.height = 0; }
 }
 
-export function clearTexTileSprites() {
-  for (const sp of svgSprites.values()) disposeTexSprite(sp);
-  svgSprites.clear();
-}
-
 function svgSpriteFor(scene) {
   if (svgSprites.has(scene.key)) {
     const hit = svgSprites.get(scene.key);

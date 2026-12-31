@@ -36,34 +36,6 @@ export function crewClip(pose, f, { idle = 'idle', attack = 'attack', death = 'h
 }
 
 const deadCache = new Map();
-/**
- * Blit a fallen (dead) real figure lying on the ground using that character's
- * real anchor (personAnchor). Draws cleanly using the figure's full non-empty
- * bounding box so riflemen, snipers, machine gunners and commandos all stay
- * intact and properly centered.
- */
-export function laySoldier(p, kind, view, lx, ly, frame = 0) {
-  const dir = DIRS[view] ?? 'S', key = kind + ':dead' + frame + ':' + dir;
-  if (!deadCache.has(key)) {
-    if (deadCache.size > 128) deadCache.clear();
-    const rows = personRows(key);
-    const anchor = personAnchor(kind) ?? { x: 74, y: 85 };
-    deadCache.set(key, rows ? { rows, anchor } : null);
-  }
-  const entry = deadCache.get(key);
-  if (!entry) return;
-  const { rows, anchor } = entry;
-  const ox = Math.round(p.w / 2 + lx - anchor.x);
-  const oy = Math.round(p.h - 2 + ly - anchor.y);
-  for (let y = 0; y < rows.length; y++) {
-    const row = rows[y];
-    if (!/[^.]/.test(row)) continue;
-    for (let x = 0; x < row.length; x++) {
-      const ch = row[x];
-      if (ch !== '.') p.put(ox + x, oy + y, ch);
-    }
-  }
-}
 
 /** Draw a real standing figure's fallen pose directly in canvas coords (bottom-anchored). */
 export function laySoldierCanvas(p, kind, view, cx, bottomY, frame = 0) {

@@ -20,7 +20,7 @@ import {
 import { campaignMatch } from './campaignMatch.js';
 import { HISTORY_10K_ERAS } from '../../config/progression/history10k.js';
 import { ensureHistoryTechState, getHistoryTechBonuses } from './history10kProgression.js';
-import { addFunds, getFunds } from '../company/companyFunds.js';
+import { addFunds } from '../company/companyFunds.js';
 
 function round2(n) {
   return Math.round(n * 100) / 100;
@@ -76,23 +76,6 @@ export function aiResearchMultiplier(campaign) {
   for (let i = 0; i <= campaign.aiStageIndex; i++) mult += AI_STAGES[i].researchMult;
   if (campaign.aiCapability > 0) mult *= 1 + campaign.aiCapability / 100;
   return mult;
-}
-
-/** Build a data centre (needs the Semiconductors tech and funds). */
-export function buildDataCenter(state) {
-  const c = ensureCampaignState(state);
-  if (!c) return { ok: false, error: 'Singularity campaign is not active' };
-  const h10 = state.history10k;
-  if (!hasTech(h10, DATA_CENTER.requiresTech)) {
-    return { ok: false, error: 'Research Semiconductors & Computing first' };
-  }
-  if (getFunds(state.company) < DATA_CENTER.cost) {
-    return { ok: false, error: 'Insufficient wealth: need $' + DATA_CENTER.cost };
-  }
-  addFunds(state.company, -DATA_CENTER.cost);
-  c.dataCenters += 1;
-  c.computePerMonth = c.dataCenters * DATA_CENTER.computePerMonth;
-  return { ok: true, dataCenters: c.dataCenters };
 }
 
 /** The next AI stage, or null when all are complete. */

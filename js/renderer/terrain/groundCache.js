@@ -31,19 +31,6 @@ import {
   normalizeSeason,
 } from '../canvasArt/infrastructure/groundArt.js';
 
-/**
- * Draw a chunk canvas inside a rectangular clip. Measured in the renderer (draw-bench.log): the same
- * drawImage with a clip is about 2.4x faster than without, so every cached chunk draw goes through here.
- */
-export function drawChunk(ctx, canvas, x, y, w, h) {
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(x, y, w, h);
-  ctx.clip();
-  ctx.drawImage(canvas, x, y, w, h);
-  ctx.restore();
-}
-
 export { CHUNK };
 /** Max chunk canvases alive at once (a scale-2 chunk is ~2048x1312 px, ~10 MB). */
 export const MAX_CHUNKS = 24;

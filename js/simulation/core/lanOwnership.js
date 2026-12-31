@@ -235,8 +235,6 @@ export const LAN_COMMAND_RULES = Object.freeze({
   },
 });
 
-export const LAN_ALLOWED_COMMANDS = Object.freeze(new Set(Object.keys(LAN_COMMAND_RULES)));
-
 /**
  * Validate and normalize a command in a LAN match (`state.civLan`).
  * Returns `{ ok: true, args }` when permitted, or `{ ok: false, error }` without mutating state.

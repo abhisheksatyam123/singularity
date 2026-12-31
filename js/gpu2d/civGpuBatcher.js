@@ -260,19 +260,6 @@ function collectCivGpuInstances(state, camera = null, viewport = null) {
 }
 
 /**
- * Cull off-screen Civ-RTS units and pack visible units into flat instance
- * descriptors ready for `Gpu2DRenderer` instanced quad submission.
- *
- * @param {object} state
- * @param {object|null} [camera]
- * @param {object|null} [viewport]
- * @returns {Array<{ x: number, y: number, size: number, classIndex: number, colorHex: string, selected: boolean, hpPct: number }>}
- */
-export function buildCivGpuInstances(state, camera = null, viewport = null) {
-  return collectCivGpuInstances(state, camera, viewport).instances;
-}
-
-/**
  * Create or retrieve a lightweight white-silhouette LOD canvas for a unit class
  * so GPU vertex color tinting (`r, g, b, a`) can tint all factions from one slot.
  */
@@ -427,49 +414,3 @@ export function submitPreparedCivGpuBatch(gpuRenderer) {
   return batch.count;
 }
 
-/**
- * Submit a Civ-RTS unit batch to `gpuRenderer` (supports `Gpu2DRenderer` or
- * custom/mock quad renderers). Safe no-op when headless or unavailable.
- *
- * @param {any} gpuRenderer
- * @param {object} state
- * @param {object|null} [camera]
- * @param {object|null} [viewport]
- * @returns {{ drawn: number, culled: number }}
- */
-export function renderCivGpuBatch(gpuRenderer, state, camera = null, viewport = null) {
-  if (!gpuRenderer || !state?.settings?.civRtsMode) {
-    return { drawn: 0, culled: 0 };
-  }
-
-  const { instances, culled } = collectCivGpuInstances(state, camera, viewport);
-  if (instances.length === 0) {
-    return { drawn: 0, culled };
-  }
-
-  if (typeof gpuRenderer.submitCivBatch === 'function') {
-    gpuRenderer.submitCivBatch(instances);
-    return { drawn: instances.length, culled };
-  }
-  if (typeof gpuRenderer.drawQuads === 'function') {
-    gpuRenderer.drawQuads(instances);
-    return { drawn: instances.length, culled };
-  }
-  if (typeof gpuRenderer.drawQuad === 'function') {
-    for (let i = 0; i < instances.length; i++) {
-      gpuRenderer.drawQuad(instances[i]);
-    }
-    return { drawn: instances.length, culled };
-  }
-
-  const backend = gpuRenderer._gpuBackend;
-  if (backend && typeof backend.drawBatch === 'function' && gpuRenderer._atlas?.texture) {
-    const { count } = prepareCivGpuBatch(gpuRenderer, state, camera, viewport);
-    if (count > 0) {
-      backend.drawBatch(gpuRenderer._atlas.texture, gpuRenderer._civBatch.activeView(), count);
-      return { drawn: count, culled };
-    }
-  }
-
-  return { drawn: 0, culled };
-}

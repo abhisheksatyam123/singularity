@@ -50,18 +50,6 @@ export function getRoadLaneCount(tile) {
 }
 
 /**
- * Effective lane capacity for a road tile, including a +1 bonus on roundabouts.
- * @param {object|null|undefined} tile
- * @returns {number}
- */
-export function getTileLaneCapacity(tile) {
-  const lanes = getRoadLaneCount(tile);
-  if (lanes <= 0) return 0;
-  const roundaboutBonus = (tile.trafficControl === 'roundabout' || tile.roundabout === 1) ? 1 : 0;
-  return lanes + roundaboutBonus;
-}
-
-/**
  * Lane count a lane edit starts from: the count the player sees (config/transport/roadTypes.js visualLanes, which also
  * reads `tile.avenue` classes), so widening a 6-lane avenue goes to MAX, not from 2 to 3.
  * @param {object} tile road tile

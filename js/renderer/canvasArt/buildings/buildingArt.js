@@ -1029,12 +1029,6 @@ function plotTree(items, u, v, z, climate, leafy) {
 /** Footprint dimensions of a largeHouse (`size` strings: '2x2' = 2x2, '1x2' = 2 wide x 1 deep). */
 function largeDims(size) { return size === '2x2' ? [2, 2] : [2, 1]; }
 
-/** Front-most part of a largeHouse footprint (max x+y; drawn last by the diagonal depth sort). */
-export function largeFrontTile(size, ax, ay) {
-  const [w, h] = largeDims(size);
-  return [ax + w - 1, ay + h - 1];
-}
-
 /**
  * Build the Path2D scene of a multi-tile house (2x1 or 2x2 footprint). The scene is authored from the
  * front tile's centre; ax/ay shift it so the footprint lands on the right tiles.
@@ -1213,16 +1207,6 @@ export function buildingArtReady() {
 /** @returns {'vector'|'classic'} */
 export function buildingStyle() { return style; }
 
-/**
- * Switch the town-house art style. The sprite cache is cleared so the next frame repaints.
- * @param {'vector'|'classic'} s
- */
-export function setBuildingStyle(s) {
-  style = s === 'classic' ? 'classic' : 'vector';
-  try { localStorage.setItem(KEY, style); } catch { /* private mode */ }
-  clearHouseSprites();
-}
-
 /** Persisted style: 'vector' by default, 'classic' only when the user opted out. */
 let style = 'vector';
 try { if (typeof localStorage !== 'undefined' && localStorage.getItem(KEY) === 'classic') style = 'classic'; } catch { /* private mode */ }
@@ -1276,5 +1260,3 @@ export function vectorHouseSprite(level, variant, climate = null, snowy = false)
   return sp;
 }
 
-/** Clear the sprite caches (tests / after a palette change). */
-export function clearHouseSprites() { sprites.clear(); largeSprites.clear(); }

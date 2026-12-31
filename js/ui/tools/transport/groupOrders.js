@@ -7,8 +7,6 @@
 
 import { CIV_UNIT_TYPES } from '../../../config/civ/civUnits.js';
 
-export const GROUP_ORDER_IDS = Object.freeze(['move', 'attack_move', 'gather', 'stop']);
-
 const CIVILIAN_TYPES = new Set(['villager', 'worker', 'citizen']);
 
 /** True for workers (villagers) who can gather resources. */
@@ -65,30 +63,3 @@ export function applicableUnitIds(state, ids, orderType, factionId = 1) {
   return units.map((u) => u.id);
 }
 
-/**
- * Per-order applicability summary for the HUD: how many selected units each order reaches.
- * @param {any} state
- * @param {number[]} ids
- * @returns {Record<string, number>}
- */
-export function groupOrderCounts(state, ids) {
-  const out = {};
-  for (const t of GROUP_ORDER_IDS) out[t] = applicableUnitIds(state, ids, t).length;
-  out.attack = applicableUnitIds(state, ids, 'attack').length;
-  return out;
-}
-
-/**
- * Short, player-facing reason an order cannot be issued (null when it can).
- * @param {string} orderType
- * @param {number} applicable
- * @param {number} selected
- * @returns {string | null}
- */
-export function groupOrderBlockReason(orderType, applicable, selected) {
-  if (selected === 0) return 'Select units first.';
-  if (applicable > 0) return null;
-  if (orderType === 'gather') return 'No villagers selected: only villagers gather.';
-  if (orderType === 'attack') return 'No combat units selected: civilians cannot attack-move.';
-  return 'No units can take this order.';
-}

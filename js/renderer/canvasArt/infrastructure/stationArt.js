@@ -605,16 +605,6 @@ export function stationArtReady() {
 /** @returns {'vector'|'classic'} */
 export function stationStyle() { return style; }
 
-/**
- * Switch the station art style. The sprite caches are cleared so the next frame repaints.
- * @param {'vector'|'classic'} s
- */
-export function setStationStyle(s) {
-  style = s === 'classic' ? 'classic' : 'vector';
-  try { localStorage.setItem(KEY, style); } catch { /* private mode */ }
-  clearStationSprites();
-}
-
 /** Persisted style: 'vector' by default, 'classic' only when the user opted out. */
 let style = 'vector';
 try { if (typeof localStorage !== 'undefined' && localStorage.getItem(KEY) === 'classic') style = 'classic'; } catch { /* private mode */ }
@@ -850,10 +840,3 @@ export function vectorDepotSprite(kind = 'rail', dir = 4) {
   return sp;
 }
 
-/** Clear the sprite caches (tests / after a palette change). */
-export function clearStationSprites() {
-  platformSprites.clear();
-  railSprites.clear();
-  stopSprites.clear();
-  depotSprites.clear();
-}

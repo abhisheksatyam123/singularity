@@ -9,7 +9,6 @@ import { isReduceMotion } from '../transport/vehicleFx.js';
 export const CONVEYOR_TRUSS_COLOR = '#475569';
 /** Conveyor belt dark surface & rail highlight colors. */
 const CONVEYOR_BELT_COLOR = '#1e293b';
-const CONVEYOR_HIGHLIGHT_COLOR = '#94a3b8';
 const CONVEYOR_BENT_COLOR = '#334155';
 
 /** Flanged fluid pipeline colors keyed by resource id. */

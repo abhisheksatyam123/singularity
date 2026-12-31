@@ -12,7 +12,6 @@ import { hypot } from '../../core/detMath.js';
 export const TRANSPORT_MAX_PASSENGERS = 6;
 export const BOARDING_RANGE = 4.5;
 export const SUBMARINE_DETECT_RADIUS = 9;
-export const SUBMARINE_REVEAL_TICKS = 45;
 /** 0 A.D. GarrisonHolder `EjectHealth` ratio: transports below this HP% refuse new boarding. */
 export const TRANSPORT_EJECT_HEALTH_PCT = 0.25;
 

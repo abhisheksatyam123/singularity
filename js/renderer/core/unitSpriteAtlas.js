@@ -18,7 +18,6 @@ function defaultManifestUrl(){ try{return new URL('assets/sprites/units/manifest
 function assetUrl(file){ const base=manifestUrl||defaultManifestUrl(); return new URL(file, base).href; }
 function eraBucket(era){ if(typeof era==='string'){const s=era.toLowerCase(); if(s.includes('med')||s.includes('feud'))return'@medieval'; if(s.includes('bron')||s.includes('iron')||s.includes('class'))return'@bronze'; const n=Number(s); return eraBucket(n);} const n=Number(era??0); return n>=3?'@medieval':n>=1?'@bronze':''; }
 function isStoneEra(era){ return era===undefined||era===null||era===0||era==='stone_age'; }
-export function unitSpriteKeys(){ return manifest?Object.keys(manifest.types):[]; }
 export function hasUnitSprite(typeId, eraIndex){ if(!manifest||!typeId)return false; if(STONE_COVERED.has(typeId)&&isStoneEra(eraIndex))return false; if(manifest.types[typeId])return true; const b=eraBucket(eraIndex); if(b&&manifest.types[typeId+b])return true; return Object.keys(manifest.types).some(k=>k.startsWith(typeId+'@')); }
 function keyFor(typeId,era){ if(!manifest||!typeId)return null; if(STONE_COVERED.has(typeId)&&isStoneEra(era))return null; if(manifest.types[typeId])return typeId; const b=eraBucket(era); if(b&&manifest.types[typeId+b])return typeId+b; return Object.keys(manifest.types).find(k=>k.startsWith(typeId+'@'))||null; }
 const hexRgb=(c)=>{const m=/^#?([0-9a-f]{6})$/i.exec(String(c||'')); if(!m)return[59,130,246]; const n=parseInt(m[1],16); return[n>>16&255,n>>8&255,n&255];};
@@ -69,12 +68,6 @@ export async function loadUnitSpriteAtlas(opts={}){
   if(!wantKeys) loadPromise=run;
   return run;
 }
-export const isUnitSpriteAtlasReady=()=>ready;
-export function unitSpriteAtlasStats(){let bytes=0; for(const v of tinted.values())bytes+=v.width*v.height*4; let srcBytes=0; for(const s of sheets.values())srcBytes+=(s.img.width||0)*(s.img.height||0)*4; return {ready,error:loadError,types:sheets.size,tintedFrames:tinted.size,tintedBytes:tintBytes,sourceBytes:srcBytes,maxTintedFrames:MAX_TINTED_FRAMES,maxTintBytes:MAX_TINT_BYTES,teamColors:[...teamColorsSeen]};}
-export function setUnitSpriteManifestUrl(url){manifestUrl=url;manifest=null;ready=false;loadPromise=null;sheets.clear();tinted.clear();}
-// Back-compat names used by earlier tooling
-export const loadUnitSpriteManifest=async(url)=>{await loadUnitSpriteAtlas({manifestUrl:url});return manifest;};
-export async function preloadUnitSprites(typeIds,eraIndex){ if(typeIds&&typeIds.length){ const keys=[]; for(const id of typeIds){ const k=keyFor(id,eraIndex); if(k)keys.push(k); } await loadUnitSpriteAtlas({keys}); } else if(!ready) await loadUnitSpriteAtlas(); return manifest; }
 const ACTION_ALIAS={dead:'death',heal:'attack',convert:'attack',haul:'walk',move:'walk',flee:'walk',patrol:'walk',charge:'walk',attack_move:'attack',riding:'idle',sleep:'idle',hit:'idle'};
 function resolveAction(entry,action){
   const act=ACTION_ALIAS[action]||action||'idle';
@@ -116,6 +109,3 @@ function spriteFor(typeId,era,opts,imgOverride){
 }
 /** Sync lookup (requires loadUnitSpriteAtlas first). Returns null if not ready/entry missing. */
 export function getAtlasUnitSprite(typeId,eraIndex,opts={}){ return spriteFor(typeId,eraIndex,opts); } // null if sheet not loaded
-export async function getAtlasUnitSpriteAsync(typeId,eraIndex,opts={}){ const s=spriteFor(typeId,eraIndex,opts); if(s)return s; await loadUnitSpriteAtlas({keys:[typeId]}); return spriteFor(typeId,eraIndex,opts); }
-export function drawUnitSprite(ctx,sprite,x,y,{scale=1,alpha=1,flip}={}){ if(!ctx||!sprite)return false; ctx.save();ctx.globalAlpha*=alpha; const w=sprite.worldW*scale,h=sprite.worldH*scale; const img=sprite.canvas||sprite.image; if(flip??sprite.flip){ctx.translate(x,y);ctx.scale(-1,1);ctx.drawImage(img,sprite.sx,sprite.sy,sprite.sw,sprite.sh,-sprite.pivotX*scale,-sprite.pivotY*scale,w,h);}else ctx.drawImage(img,sprite.sx,sprite.sy,sprite.sw,sprite.sh,x-sprite.pivotX*scale,y-sprite.pivotY*scale,w,h); ctx.restore(); return true;}
-export const _test={keyFor,pick,resolveAction,STONE_COVERED,eraBucket};

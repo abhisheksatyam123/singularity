@@ -42,7 +42,6 @@ const DROPPER_CORE = '#cbd5e1';
 
 // Tram overhead wire palette
 const TRAM_POLE_COL = '#5b5f68';
-const TRAM_WIRE_COL = '#15151c';
 
 /** Rail direction bits N=1, E=2, S=4, W=8 -> tile delta (dx, dy). */
 const RAIL_DIRS = [

@@ -91,22 +91,6 @@ const freeze = (list) => Object.freeze(list.map((item) => {
   });
 }));
 
-export const WEAPON_TRACKS = Object.freeze({
-  bow: 'Bows & Arrows',
-  melee_shock: 'Clubs, Blades & Swords',
-  polearm: 'Spears & Polearms',
-  cavalry_arms: 'Chariot & Cavalry Arms',
-  firearms: 'Small Arms & Firearms',
-  siege_ordnance: 'Siege & Heavy Ordnance',
-  naval_ordnance: 'Naval Armaments',
-  air_ordnance: 'Aviation & Orbital Munitions',
-  armor_infantry: 'Infantry Armor',
-  armor_cavalry: 'Mount & Barding Armor',
-  armor_vehicle: 'Hull & Composite Armor',
-  clothes: 'Clothes & Uniforms',
-  worker_tools: 'Harvest & Craft Tools',
-});
-
 export const CIV_WEAPONS = freeze([
   // ── Starter Stone-Age Melee Weapon (craftable immediately from raw wood & stone) ──
   {
@@ -914,10 +898,6 @@ export const CIV_WEAPONS = freeze([
 export const CIV_WEAPON_BY_ID = Object.freeze(
   Object.fromEntries(CIV_WEAPONS.map((w) => [w.id, w])),
 );
-
-export function getWeaponsForUnit(unitId) {
-  return CIV_WEAPONS.filter((w) => w.appliesTo.includes(unitId));
-}
 
 /** Baseline bare-hands stats when a trained campaign soldier has not yet picked up a manufactured weapon. */
 export const UNARMED_ATTACK = 3;

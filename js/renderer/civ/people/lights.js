@@ -9,7 +9,6 @@ import { TOOLS } from './tools.js';
 
 export const LAMP = '!';
 export const LAMP_COLOUR = '#f7e6a0';
-export const LIGHT_STYLES = ['torch', 'lantern', 'lamp'];
 
 const torch = (burning) => (across, along) => {
   const a = Math.abs(across);

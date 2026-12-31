@@ -477,12 +477,6 @@ export const PREF_META = [
   { id: 'gfx', group: 'interface', label: 'OpenGFX sprites', get help() { return `Use the OpenGFX sprite pack. Off = procedural drawing. Same as ${hotkeyHint('graphics')}.`; } },
 ];
 
-/** @param {string} key @returns {string|undefined} group id */
-export function groupOfSetting(key) {
-  const m = SETTING_META.find((s) => s.key === key);
-  return m ? m.group : undefined;
-}
-
 /** True when the stored value differs from the default (drives the "changed" dot). */
 export function isChanged(key, value, defaults) {
   return value !== defaults[key];

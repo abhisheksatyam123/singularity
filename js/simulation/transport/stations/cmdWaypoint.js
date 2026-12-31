@@ -69,16 +69,6 @@ export function buildRailWaypoint(ctx, x, y, opts = {}) {
   return { ok: true, cost, stationId: st.id, ...(bill.goods ? { goodsPaid: bill.goods } : {}) };
 }
 
-/** True when a station is a rail waypoint (every tile of kind 'waypoint', none of them road). */
-export function isWaypointStation(st) {
-  return !!st && st.tiles.length > 0 && st.tiles.every((p) => p.kind === 'waypoint' && !p.road);
-}
-
-/** Road waypoint (OpenTTD CmdBuildRoadWaypoint, one tile): every tile is kind 'waypoint' with road: true. */
-export function isRoadWaypointStation(st) {
-  return !!st && st.tiles.length > 0 && st.tiles.every((p) => p.kind === 'waypoint' && p.road === true);
-}
-
 const ROAD_WAYPOINT_ERR = {
   notStraight: 'A road waypoint needs a straight road tile (no junction or curve)',
   noRoad: 'A road waypoint must be built on road',
@@ -134,13 +124,3 @@ export function buildRoadWaypoint(ctx, x, y, opts = {}) {
   return { ok: true, cost, stationId: st.id, ...(bill.goods ? { goodsPaid: bill.goods } : {}) };
 }
 
-/** Road waypoint tile (waypoint station building with road: true). */
-export function isRoadWaypointTile(tile) {
-  return isWaypointTile(tile) && tile.building.road === true;
-}
-
-/** Rail waypoint tile (kind 'waypoint' station building) at (x,y). */
-export function isWaypointTile(tile) {
-  const b = tile && tile.building;
-  return !!b && b.type === 'station' && b.kind === 'waypoint';
-}

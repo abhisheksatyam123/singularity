@@ -73,14 +73,6 @@ export function pickFreightPairs(state, usedIds = new Set(), limit = Infinity) {
   return limit === Infinity ? out : out.slice(0, limit);
 }
 
-/**
- * Best freight candidate, or null. Kept for callers/tests that only need the top pair.
- * @returns {{src:object,dst:object,cargo:string}|null}
- */
-export function pickFreightPair(state, usedIds = new Set()) {
-  return pickFreightPairs(state, usedIds, 1)[0] || null;
-}
-
 /** Free tile on land next to the source industry, as a truck stop spot (straight road or empty land). */
 function stopSpot(state, ind, toward) {
   const map = state.map;

@@ -12,20 +12,6 @@ const freeze = (list) => Object.freeze(list.map((item) => Object.freeze({
   effects: Object.freeze(item.effects || {}),
 })));
 
-export const SKILL_TRACKS = Object.freeze({
-  archery_drill: 'Archery & Ranged Drills',
-  infantry_formation: 'Infantry Formations',
-  cavalry_shock: 'Mounted & Shock Tactics',
-  firearms_drill: 'Firearms & Combined Arms',
-  siege_craft: 'Siege & Bombardment',
-  command_aura: 'Command & Morale Auras',
-  field_medicine: 'Field Medicine & Regen',
-  recon_stealth: 'Reconnaissance & Intelligence',
-  logistics_supply: 'Supply & Mobility',
-  naval_air_ops: 'Naval & Air Operations',
-  autonomous_warfare: 'AI & Autonomous Warfare',
-});
-
 export const CIV_SKILLS = freeze([
   // ── Archery Drills (Rank 1 Bronze -> Rank 2 Iron -> Rank 3 Medieval) ──────
   {
@@ -464,6 +450,3 @@ export const CIV_SKILL_BY_ID = Object.freeze(
   Object.fromEntries(CIV_SKILLS.map((s) => [s.id, s])),
 );
 
-export function getSkillsForUnit(unitId) {
-  return CIV_SKILLS.filter((s) => s.appliesTo.includes(unitId));
-}

@@ -20,14 +20,6 @@ export function siteOrderPayload(site) {
   return { type: 'build', [key]: site.rawId };
 }
 
-/** True when the site is unfinished, not paused-by-player, and has no workers present. */
-export function siteNeedsWorkers(site) {
-  if (!site || site.completed) return false;
-  const assigned = Array.isArray(site.assignedWorkerIds) ? site.assignedWorkerIds.length : 0;
-  if (assigned > 0) return false;
-  return Boolean(site.stalled) || /worker/i.test(String(site.reason || site.stallReason || ''));
-}
-
 /** Site whose exact tiles (site.tiles, when present) or bounding box contain (tx,ty); unfinished sites only. Last match wins. */
 export function siteAtTile(sites, tx, ty) {
   if (!Array.isArray(sites)) return null;

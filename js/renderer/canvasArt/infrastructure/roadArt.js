@@ -32,9 +32,6 @@ export const ROAD_SEAM = 1.8;
 export const ROAD_PAD_X = 4;
 export const ROAD_PAD_Y = 2;
 
-/** Sidewalk outer half width: a thin grass verge hides the neighbouring ground sprites' pixel edges. */
-const WALK = 0.47;
-
 /** Palette shared by every road tile type. */
 export const COLORS = {
   asphalt: '#3c4149',
@@ -541,8 +538,6 @@ export function roadCanvasReady() {
 
 /** Scratch layer: a scene is composited onto the target in one drawImage (its own clip pass stays local). */
 let scratch = null, sctx = null;
-/** Drop the cached junction sprites and the scratch layer (tests). */
-export function clearRoadSprites() { junctionSprites.clear(); scratch = null; sctx = null; }
 
 /**
  * Render a tile scene into a sprite context (origin = tile centre, logical world px), via Path2D.

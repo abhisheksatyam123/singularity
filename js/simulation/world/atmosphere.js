@@ -6,9 +6,6 @@
 /** Number of simulation ticks per full 24-hour day/night cycle. */
 export const DAY_NIGHT_CYCLE_TICKS = 480;
 
-/** Supported weather kinds. */
-export const WEATHER_TYPES = ['clear', 'cloudy', 'rain', 'snow', 'fog'];
-
 /** Ticks per weather period (960 = 10 game days) before weather rolls deterministically to the next period. */
 export const WEATHER_PERIOD_TICKS = 960;
 

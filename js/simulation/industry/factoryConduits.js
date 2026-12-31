@@ -30,9 +30,6 @@ export const PIPELINE_COST_PER_TILE = 750;
 /** Default per-building storage cap fallback (mirrors storage.js STORAGE_CAP). */
 const DEFAULT_STORAGE_CAP = 100;
 
-/** Valid explicit conduit kinds. */
-export const CONDUIT_KINDS = Object.freeze(['conveyor', 'pipeline']);
-
 /**
  * Mapping from physical storage class to allowed conduit kind:
  *   - 'aggregate', 'open', 'silo' -> 'conveyor' (bulk/dry solids)

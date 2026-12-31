@@ -1516,16 +1516,6 @@ export function industryArtReady() {
 /** @returns {'vector'|'classic'} */
 export function industryStyle() { return style; }
 
-/**
- * Switch the industry art style. The sprite cache is cleared so the next frame repaints.
- * @param {'vector'|'classic'} s
- */
-export function setIndustryStyle(s) {
-  style = s === 'classic' ? 'classic' : 'vector';
-  try { localStorage.setItem(KEY, style); } catch { /* private mode */ }
-  sprites.clear();
-}
-
 /** Persisted style: 'vector' by default, 'classic' only when the user opted out. */
 let style = 'vector';
 try { if (typeof localStorage !== 'undefined' && localStorage.getItem(KEY) === 'classic') style = 'classic'; } catch { /* private mode */ }
@@ -1591,5 +1581,3 @@ export function vectorIndustryTile(typeId, dx, dy, w, variant) {
   return sprite ? { sprite, piece } : null;
 }
 
-/** Clear the sprite cache (tests / after a palette change). */
-export function clearIndustrySprites() { sprites.clear(); }

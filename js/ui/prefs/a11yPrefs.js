@@ -112,9 +112,6 @@ export function setA11y(patch) {
   return next;
 }
 
-/** @returns {number} current UI scale as a factor (1 = 100%) */
-export function uiScaleFactor() { return loadA11y().uiScale / 100; }
-
 /**
  * Apply the prefs to the document (idempotent; call after any change).
  * @param {{style?:any, classList?:any}} [root] default document.documentElement

@@ -149,55 +149,6 @@ function drawFromStorages(state, resId, amount) {
   return amount - left;
 }
 
-/**
- * Find a completed recipe building that consumes `resId`. With numeric `(x, y)` the nearest
- * within `radius` (Manhattan) wins, tie-broken by ascending building id; with no coordinates
- * the first consumer in ascending id order is returned.
- *
- * @param {object} state game state
- * @param {number|null} x reference x (usually the vehicle's destination)
- * @param {number|null} y reference y
- * @param {string} resId supply-chain resource id
- * @param {number} [radius=Infinity] maximum Manhattan distance
- * @returns {object|null} the matching building record
- */
-export function findConsumerNear(state, x, y, resId, radius) {
-  const buildings = state && Array.isArray(state.cityBuildings) ? state.cityBuildings : [];
-  const hasPoint = typeof x === 'number' && typeof y === 'number';
-  const limit = typeof radius === 'number' ? radius : Infinity;
-  let best = null;
-  let bestDist = Infinity;
-  let bestId = Infinity;
-  let bestOrder = Infinity;
-  for (let i = 0; i < buildings.length; i++) {
-    const b = buildings[i];
-    if (!b || b.stage !== 3) continue;
-    const recipe = BUILDING_RECIPES[b.buildingId];
-    if (!recipe || !recipe.inputs || !(recipe.inputs[resId] > 0)) continue;
-    const id = typeof b.id === 'number' ? b.id : Infinity;
-    if (!hasPoint) {
-      if (id < bestId || (id === bestId && i < bestOrder)) {
-        best = b;
-        bestId = id;
-        bestOrder = i;
-      }
-      continue;
-    }
-    const bx = typeof b.originX === 'number' ? b.originX : (typeof b.x === 'number' ? b.x : null);
-    const by = typeof b.originY === 'number' ? b.originY : (typeof b.y === 'number' ? b.y : null);
-    if (bx === null || by === null) continue;
-    const d = Math.abs(bx - x) + Math.abs(by - y);
-    if (d > limit) continue;
-    if (d < bestDist || (d === bestDist && (id < bestId || (id === bestId && i < bestOrder)))) {
-      best = b;
-      bestDist = d;
-      bestId = id;
-      bestOrder = i;
-    }
-  }
-  return best;
-}
-
 /** Resolve the production multiplier for a recipe sector from optional `bonuses`. */
 function resolveMultiplier(recipe, bonuses) {
   if (!bonuses || typeof bonuses !== 'object') return 1;

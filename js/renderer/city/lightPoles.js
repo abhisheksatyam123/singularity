@@ -25,9 +25,6 @@ const IRON_CHARCOAL = '#23201c';
 const IRON_RIM = '#4a443c';
 const BRASS_CAP = '#e0a12b';
 
-const LANTERN_HALO_RGB = [245, 212, 162]; // #f5d4a2
-const GROUND_SPILL_RGB = [224, 161, 43];  // #e0a12b
-const ASPHALT_CORE_RGB = [255, 232, 180]; // warm-white inner asphalt pool
 
 function clamp01(v) {
   const n = Number(v);
@@ -410,82 +407,3 @@ export function drawParallelLightPole(ctx, tile, map, x, y, sx, sy, heights, emi
   };
 }
 
-/**
- * Emit additive warm lantern halos and ground spill pools for visible parallel
- * road & rail light poles during dusk/night.
- *
- * @param {CanvasRenderingContext2D} ctx
- * @param {{width:number,height:number,tiles:any[]}} map
- * @param {any} heights
- * @param {{x0?:number,x1?:number,y0?:number,y1?:number,minX?:number,maxX?:number,minY?:number,maxY?:number}|null} range
- * @param {number} emissiveStrength
- * @param {(ctx:CanvasRenderingContext2D,cx:number,cy:number,radius:number,rgb:number[],alpha:number)=>boolean} drawRadialLightPoolFn
- * @returns {number} number of radial light pools emitted
- */
-export function drawParallelLightPolePools(ctx, map, heights, range, emissiveStrength, drawRadialLightPoolFn, opts = null) {
-  const strength = clamp01(emissiveStrength);
-  if (!ctx || !map || !Array.isArray(map.tiles) || strength <= 0.05 || typeof drawRadialLightPoolFn !== 'function') {
-    return 0;
-  }
-
-  const W = map.width | 0;
-  const H = map.height | 0;
-  if (W <= 0 || H <= 0) return 0;
-
-  const rx0 = range ? (range.x0 !== undefined ? range.x0 : range.minX) : 0;
-  const rx1 = range ? (range.x1 !== undefined ? range.x1 : range.maxX) : W - 1;
-  const ry0 = range ? (range.y0 !== undefined ? range.y0 : range.minY) : 0;
-  const ry1 = range ? (range.y1 !== undefined ? range.y1 : range.maxY) : H - 1;
-
-  const pad = range && Number.isFinite(range.pad) ? (range.pad | 0) : 0;
-  const x0 = Math.max(0, Math.floor(Number.isFinite(rx0) ? rx0 : 0) - pad);
-  const x1 = Math.min(W - 1, Math.ceil(Number.isFinite(rx1) ? rx1 : W - 1) + pad);
-  const y0 = Math.max(0, Math.floor(Number.isFinite(ry0) ? ry0 : 0) - pad);
-  const y1 = Math.min(H - 1, Math.ceil(Number.isFinite(ry1) ? ry1 : H - 1) + pad);
-
-  const haloAlpha = clamp01(strength * 0.36);
-  const spillAlpha = clamp01(strength * 0.28);
-  const coreAlpha = clamp01(strength * 0.16);
-  let poolsDrawn = 0;
-
-  for (let y = y0; y <= y1; y++) {
-    for (let x = x0; x <= x1; x++) {
-      const tile = map.tiles[y * W + x];
-      if (!tile || (!tile.road && !tile.rail && !tile.overBridge)) continue;
-
-      const placement = resolveParallelPolePlacement(map, x, y);
-      if (!placement) continue;
-
-      const surfaceH = resolveSurfaceH(heights, tile, placement.px, placement.py, placement.kind);
-      const foot = tileToScreen(placement.px, placement.py, surfaceH);
-      const { arms } = computeLampGeometry(placement, foot);
-
-      for (const arm of arms) {
-        const spillX = foot.x + (arm.lampX - foot.x) * 0.65;
-        const spillY = foot.y + 1.5;
-        if (drawRadialLightPoolFn(ctx, arm.lampX, arm.lampY, 11.5, LANTERN_HALO_RGB, haloAlpha)) {
-          poolsDrawn++;
-        }
-        if (drawRadialLightPoolFn(ctx, spillX, spillY, 22, GROUND_SPILL_RGB, spillAlpha)) {
-          poolsDrawn++;
-        }
-        if (strength > 0.2 && drawRadialLightPoolFn(ctx, spillX, spillY, 9, ASPHALT_CORE_RGB, coreAlpha)) {
-          poolsDrawn++;
-        }
-      }
-      if (opts && opts.rain && strength > 0.25 && typeof ctx.moveTo === 'function' && typeof ctx.lineTo === 'function') {
-        const streakAlpha = clamp01(strength * 0.22);
-        ctx.save();
-        ctx.strokeStyle = `rgba(${GROUND_SPILL_RGB[0]}, ${GROUND_SPILL_RGB[1]}, ${GROUND_SPILL_RGB[2]}, ${streakAlpha.toFixed(3)})`;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(foot.x, foot.y + 1);
-        ctx.lineTo(foot.x, foot.y + 10);
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
-  }
-
-  return poolsDrawn;
-}

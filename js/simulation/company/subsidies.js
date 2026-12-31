@@ -16,11 +16,6 @@ import { CARGO_BY_ID } from '../../config/industry/cargos.js';
 
 export const MAX_OFFERS = 4;
 const OFFER_MONTHS = 12;
-export const AWARD_MONTHS = 12;
-/** Offered durations in months (Settings window). */
-export const SUBSIDY_MONTH_OPTIONS = [12, 24, 36, 60];
-/** Offered multipliers (Settings window). */
-export const SUBSIDY_MULTIPLIER_OPTIONS = [1.5, 2, 3, 4];
 const OFFER_CHANCE = 0.5;
 /** Cargos accepted by towns (besides industries accepting them). */
 const TOWN_CARGOS = ['PASS', 'MAIL', 'GOOD', 'FOOD'];

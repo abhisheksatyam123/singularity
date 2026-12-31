@@ -60,9 +60,6 @@ export function setPlayerColour(hex) {
   COMPANY.dark = h ? darkerHex(h) : DEFAULT_DARK;
 }
 
-/** The player's colour used for company-coloured sprites and labels (one getter). */
-export function playerColour() { return COMPANY.primary; }
-
 /** Livery of the player's own vehicles: the chosen colour, or null (keep the per-vehicle palette). */
 export function playerVehicleColour() { return playerHex; }
 

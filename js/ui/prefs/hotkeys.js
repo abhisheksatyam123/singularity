@@ -39,9 +39,6 @@ export const BROWSER_RESERVED_COMBOS = Object.freeze([
   'ctrl+tab', 'ctrl+shift+tab', 'ctrl+pageup', 'ctrl+pagedown', 'alt+f4',
 ]);
 
-/** Canonical modifier order in a stored combination ('ctrl+shift+1'). */
-export const COMBO_MODIFIERS = ['ctrl', 'alt', 'shift'];
-
 /** True for a stored value like 'ctrl+shift+1' (as opposed to a single key). */
 export function isKeyCombo(k) {
   return typeof k === 'string' && k.includes('+');

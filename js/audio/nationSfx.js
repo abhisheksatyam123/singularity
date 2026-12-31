@@ -10,8 +10,6 @@
 
 import { isMuted, getSfxVolume, getAudioContext, getMasterGain, unlockAudio } from './sfx.js';
 
-/** Global voice cap per AudioContext for nationSfx. */
-export const MAX_NATION_VOICES = 24;
 /** Track per-trigger spatial buses so GainNode/StereoPannerNode disconnect once all sources end. */
 const spatialBusCleanups = new WeakMap();
 /** Per-context rate-limiting and active voice tracking. */
@@ -28,14 +26,6 @@ function getCtxState(ctx) {
 
 function getNowMs() {
   return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
-}
-
-function pruneNationVoices(ctx, now) {
-  const st = getCtxState(ctx);
-  for (const v of st.voices) {
-    if (v.endAt <= now) st.voices.delete(v);
-  }
-  return st;
 }
 
 function trackNationVoice(ctx, src, dur, delay = 0) {

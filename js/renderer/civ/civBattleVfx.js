@@ -13,14 +13,6 @@
 import { tileToScreen, TILE_W } from '../core/iso.js';
 import { getDayHour } from '../../simulation/world/dayCycle.js';
 
-export const BATTLE_VFX_KINDS = Object.freeze([
-  'explosion',
-  'hit_spark',
-  'heal_pulse',
-  'shaman_heal',
-  'city_capture',
-]);
-
 const TWO_PI = Math.PI * 2;
 
 // ---------------------------------------------------------------------------

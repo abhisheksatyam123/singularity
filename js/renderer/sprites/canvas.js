@@ -136,14 +136,6 @@ function disposeSpriteCanvas(s) {
 /** Every SpriteCache created so far (see clearAllSpriteCaches). */
 const liveSpriteCaches = new Set();
 
-/**
- * Empty every SpriteCache. Caches are module singletons keyed by sprite parameters, so a sprite built under one
- * test's canvas stub would otherwise be served to a later test (tests/setup/isolate.js calls this per file).
- */
-export function clearAllSpriteCaches() {
-  for (const c of liveSpriteCaches) c.map.clear();
-}
-
 export class SpriteCache {
   constructor(maxEntries = SPRITE_CACHE_MAX) {
     /** @type {Map<string, Sprite>} */

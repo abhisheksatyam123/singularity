@@ -42,7 +42,6 @@ const STYLE = Object.freeze({
   suspension: { depth: 0.35, front: '#5f6b7a', end: '#748294', top: '#8b96a5', pier: '#6b7689', cable: '#e2e8f0', hanger: '#cbd5e1', tower: '#7b8798', dark: '#334155' },
   tubular: { depth: 0.6, front: '#c3c9d1', end: '#d9dee5', top: '#b9c0c9', pier: '#e2e8f0', tube: '#e8edf3', outline: '#475569', dark: '#64748b' },
 });
-const ASPHALT = '#3c4048';
 const BALLAST = '#8f8a7e';
 
 // ---------------------------------------------------------------- pure helpers (exported for tests)

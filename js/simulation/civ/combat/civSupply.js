@@ -103,38 +103,6 @@ function hasGridMatchInRadius(grid, x, y, radius, cellSize, predicate) {
 }
 
 /**
- * Return true if `unit` is within `SUPPLY_WAGON_RADIUS` (6.5 tiles) of any friendly
- * living `supply_wagon` unit (linear fallback for standalone `isUnitSupplied` calls).
- * @param {object} state
- * @param {object} unit
- * @returns {boolean}
- */
-function isNearFriendlySupplyWagon(state, unit) {
-  const units = state?.civUnits;
-  if (!Array.isArray(units)) return false;
-
-  const r2 = SUPPLY_WAGON_RADIUS * SUPPLY_WAGON_RADIUS;
-  for (let i = 0; i < units.length; i++) {
-    const other = units[i];
-    if (
-      !other ||
-      other.factionId !== unit.factionId ||
-      other.typeId !== 'supply_wagon' ||
-      other.action === 'dead' ||
-      other.insideBuildingId != null
-    ) {
-      continue;
-    }
-    const dx = unit.x - other.x;
-    const dy = unit.y - other.y;
-    if (dx * dx + dy * dy <= r2) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/**
  * Determine whether `unit` currently has an active supply line.
  *
  * Returns `true` if the unit is:
@@ -192,92 +160,6 @@ function isSplineNodeFriendlyForSupply(state, node, factionId) {
   if (!tileOwner) return true;
   if (isFriendlyOrAllied(state, factionId, tileOwner)) return true;
   return !areFactionsHostile(state, factionId, tileOwner);
-}
-
-export function isUnitSupplied(state, unit) {
-  if (!state || !unit) return false;
-  if (!Number.isFinite(unit.x) || !Number.isFinite(unit.y)) return true;
-
-  // 1. Inside friendly or allied national territory.
-  const tileOwner = getTileOwner(state, Math.floor(unit.x), Math.floor(unit.y));
-  if (
-    isTileOwnedBy(state, Math.floor(unit.x), Math.floor(unit.y), unit.factionId) ||
-    (Boolean(tileOwner) && isFriendlyOrAllied(state, unit.factionId, tileOwner))
-  ) {
-    return true;
-  }
-
-  // 2. Within 6.5 tiles of a friendly living Supply Wagon (mobile supply hub).
-  if (isNearFriendlySupplyWagon(state, unit)) {
-    return true;
-  }
-
-  // 3. Within 12 tiles of a friendly or allied completed Civic Center, Barracks, or Watchtower.
-  const bRadius2 = FRIENDLY_BUILDING_SUPPLY_RADIUS * FRIENDLY_BUILDING_SUPPLY_RADIUS;
-  const buildings = state.civBuildings;
-  if (Array.isArray(buildings)) {
-    for (let i = 0; i < buildings.length; i++) {
-      const b = buildings[i];
-      if (!b || !isFriendlyOrAllied(state, unit.factionId, b.factionId) || !b.completed || (Number(b.hp) || 0) <= 0) {
-        continue;
-      }
-      if (!FRIENDLY_SUPPLY_BUILDINGS.has(b.typeId)) continue;
-      const bx = (Number(b.x) || 0) + (Number(b.w) || 1) * 0.5;
-      const by = (Number(b.y) || 0) + (Number(b.h) || 1) * 0.5;
-      const dx = unit.x - bx;
-      const dy = unit.y - by;
-      if (dx * dx + dy * dy <= bRadius2) {
-        return true;
-      }
-    }
-  }
-
-  // 4. Within 10 tiles of friendly/allied Singularity stations, depots, or spline road/rail nodes.
-  const tRadius2 = TRANSIT_NODE_SUPPLY_RADIUS * TRANSIT_NODE_SUPPLY_RADIUS;
-
-  const stations = state.stations;
-  if (Array.isArray(stations)) {
-    for (let i = 0; i < stations.length; i++) {
-      const st = stations[i];
-      if (!st || !Number.isFinite(st.x) || !Number.isFinite(st.y)) continue;
-      if (!isFriendlyOrAllied(state, unit.factionId, resolveTransitOwnerFactionId(st))) continue;
-      const dx = unit.x - st.x;
-      const dy = unit.y - st.y;
-      if (dx * dx + dy * dy <= tRadius2) {
-        return true;
-      }
-    }
-  }
-
-  const depots = state.depots;
-  if (Array.isArray(depots)) {
-    for (let i = 0; i < depots.length; i++) {
-      const d = depots[i];
-      if (!d || !Number.isFinite(d.x) || !Number.isFinite(d.y)) continue;
-      if (!isFriendlyOrAllied(state, unit.factionId, resolveTransitOwnerFactionId(d))) continue;
-      const dx = unit.x - d.x;
-      const dy = unit.y - d.y;
-      if (dx * dx + dy * dy <= tRadius2) {
-        return true;
-      }
-    }
-  }
-
-  const splineNodes = state.splineNet?.nodes;
-  if (Array.isArray(splineNodes)) {
-    for (let i = 0; i < splineNodes.length; i++) {
-      const n = splineNodes[i];
-      if (!n || !Number.isFinite(n.x) || !Number.isFinite(n.y)) continue;
-      if (!isSplineNodeFriendlyForSupply(state, n, unit.factionId)) continue;
-      const dx = unit.x - n.x;
-      const dy = unit.y - n.y;
-      if (dx * dx + dy * dy <= tRadius2) {
-        return true;
-      }
-    }
-  }
-
-  return false;
 }
 
 /**

@@ -10,32 +10,6 @@
 /** Pixels of vertical extrusion per floor at visualScale = 1 (matches cityBuildings.js). */
 const FLOOR_HEIGHT_PX = 9;
 
-/** All 13 custom architectural styles supported by this renderer. */
-export const SUPPORTED_BUILDING_STYLES = Object.freeze([
-  'farm',
-  'greenhouse',
-  'factory_auto',
-  'factory_food',
-  'warehouse',
-  'tech_fab',
-  'workshop',
-  'bakery',
-  'villa',
-  'duplex',
-  'courtyard',
-  'terraced',
-  'sky_res',
-  'mine_iron',
-  'mine_bauxite',
-  'mine_coal',
-  'steel_mill',
-  'smelter',
-  'concrete_plant',
-  'university',
-  'research_lab',
-  'tech_campus',
-]);
-
 /**
  * Adjust a hex color's brightness by delta (-1..+1). Falls back to input if non-hex.
  * @param {string} hex

@@ -16,9 +16,6 @@ import { blitPackFrom } from './draw.js';
 import { LARGE_HOUSES } from './tables/large_house_table.js';
 import { toylandState, drawToylandHouse } from './toyland.js';
 
-/** Concrete ground used when a house has no ground sprite. */
-const SPR_CONCRETE = 1420;
-
 /** Current game year used for min-year filtering (set from the renderer each frame). */
 let gameYear = 2000;
 

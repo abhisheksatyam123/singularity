@@ -19,7 +19,6 @@ import { campaignRefusal, campaignGoodsBill } from '../../progression/campaignCh
 import { payGoods } from '../../company/campaignEconomy.js';
 
 export const TRAFFIC_CONTROL_MODES = ['none', 'lights', 'priority_ns', 'priority_ew'];
-export const TRAFFIC_LIGHT_CYCLE_TICKS = 32;
 
 const HIGHWAY_UPGRADE_COST = 90;
 const ROUNDABOUT_COST = 1200;
@@ -31,23 +30,6 @@ export function roadDegree(roadBits) {
   let b = roadBits | 0, c = 0;
   while (b) { c += b & 1; b >>= 1; }
   return c;
-}
-
-/**
- * Deterministic green-axis check for a traffic-light junction tile.
- * Returns true if movement in direction bit `dirBit` (1=N,2=E,4=S,8=W) has a green light on `tick`.
- */
-export function trafficLightAllows(tile, dirBit, tick) {
-  const mode = tile && tile.trafficControl;
-  if (!mode || mode === 'none') return true;
-  const isNS = (dirBit === 1 || dirBit === 4);
-  if (mode === 'priority_ns') return isNS || ((tick % 16) >= 10);
-  if (mode === 'priority_ew') return !isNS || ((tick % 16) >= 10);
-  if (mode === 'lights') {
-    const phase = Math.floor((tick || 0) / TRAFFIC_LIGHT_CYCLE_TICKS) % 2;
-    return phase === 0 ? isNS : !isNS;
-  }
-  return true;
 }
 
 /**

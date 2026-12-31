@@ -44,11 +44,6 @@ const MAX_ACCEL_MPH = 0.5;
 const BRAKE_FLOOR_MPH = 5;
 const AIR_ACCEL_MPH = 2;
 
-/** Model-speed (km/h) of a vehicle as tiles per tick (target speed). */
-export function targetSpeedTiles(model) {
-  return model.speed * (model.kind === 'aircraft' ? AIR_KMH_TO_TILES_PER_TICK : KMH_TO_TILES_PER_TICK);
-}
-
 function tilesPerMph(v) { return v.kind === 'aircraft' ? AIR_MPH_TO_TILES_PER_TICK : MPH_TO_TILES_PER_TICK; }
 
 /** Total train weight (tons): engine + wagons + 1 t per cargo unit carried. */
@@ -139,14 +134,10 @@ export function airSpeedStep(v, targetTiles) {
   return Math.min(target, mph + AIR_ACCEL_MPH) * k;
 }
 
-/** Default gradient steepness in percent (OpenTTD slope_steepness: trains 3 %, road vehicles 7 %). The live values are the trainSlopeSteepness / roadSlopeSteepness settings (DEFAULT_SETTINGS). */
-export const STEEPNESS_PCT = { train: 3, road: 7 };
 /** gradeMph returns 10x the physical slope ratio (its historical fraction scale). */
 export const GRADE_FORCE_PER_FRACTION = 10;
 /** OL ebp per ton-slope grade: slope ratio is grade/GRADE_FORCE_PER_FRACTION and sin multiplies by 256. */
 export const PITCH_EBP_PER_GRADE = 256 / GRADE_FORCE_PER_FRACTION;
-/** Retained for compatibility; gradeMotion no longer attenuates downhill pitch. */
-export const DOWNHILL_FACTOR = 0.5;
 
 /**
  * Signed vehicle grade on a 10x scale: +10 means a 3%/7% uphill segment, -10 the same downhill segment.

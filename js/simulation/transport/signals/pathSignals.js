@@ -414,9 +414,6 @@ export function releaseReservations(state, v) {
   }
 }
 
-/** Signal kinds in tool cycle order (block = two-way, the default). */
-export const SIGNAL_TYPES = ['block', 'oneway', 'path'];
-
 /**
  * Cycle the kind of an existing typed signal (oneway <-> path) keeping its direction; a two-way block signal
  * becomes one-way in its default direction. Free of charge (only the signal's rules change).

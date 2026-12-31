@@ -20,7 +20,6 @@ const KIND_VEHICLES = {
   air: ['aircraft', 'drone', 'air'],
   defense: [],
 };
-export const SUPPORTED_ROUTE_KINDS = Object.freeze(Object.keys(KIND_VEHICLES));
 
 function vehicleKinds(v) {
   return [v?.kind, v?.type, v?.vehicleType, v?.mode, v?.modelId]

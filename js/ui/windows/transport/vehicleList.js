@@ -20,12 +20,6 @@ import { vehicleIllustrationSvg } from '../../core/illustrations.js';
 import { localCompany, localCompanyId, isLocalOwner } from '../../core/localCompany.js';
 import { fuelActive, vehicleUsesLiquidFuel, vehicleFuelRatio } from '../../../simulation/transport/vehicles/fuel.js';
 
-/** Human label + css class for a vehicle state. */
-export const STATE_LABEL = {
-  depot: 'In depot', running: 'Running', loading: 'Loading', stopped: 'Stopped', broken: 'Broken down', lost: 'Lost',
-  condWait: 'Waiting for condition',
-};
-
 /** Sort keys: [key, label]. */
 export const VEHICLE_SORTS = [
   ['name', 'Name'], ['profitThisYear', 'Profit this year'], ['profitLastYear', 'Profit last year'],

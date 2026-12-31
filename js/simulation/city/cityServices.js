@@ -41,17 +41,6 @@ export function setCachedEnvMap(state, envMap, tick = state?.tick ?? 0) {
 }
 
 /**
- * Invalidate all cached worker environment maps, town environment reports, and happiness entries for `state`.
- * @param {object} state game state
- */
-export function invalidateEnvCache(state) {
-  if (!state || typeof state !== 'object') return;
-  _workerEnvCache.delete(state);
-  _workerTownEnvCache.delete(state);
-  _happinessCache.delete(state);
-}
-
-/**
  * Store parallel worker-evaluated town environment reports for `state` without mutating `state`.
  *
  * @param {object} state

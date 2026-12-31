@@ -45,14 +45,6 @@ const EXPLOSIVE_UNITS = new Set([
 /** All 30 skills have live combat effects; empty set means zero skipped skills. */
 export const UNIMPLEMENTED_SKILL_IDS = new Set([]);
 
-/** Secondary sub-effects on a few skills that require hooks in files outside T3 ownership. */
-export const SKILL_EXTERNAL_HOOKS = Object.freeze([
-  Object.freeze({ skillId: 'skl_tribal_skirmish', fields: 'offensive bonusVsWildlife (0.3) in huntAnimal', file: 'js/simulation/civ/economy/civGathering.js' }),
-  Object.freeze({ skillId: 'skl_arid_endurance', fields: 'attritionMult (0.5) — no desert attrition system exists yet', file: 'none' }),
-  Object.freeze({ skillId: 'skl_field_sanitation', fields: 'attritionMult (0.5) — no disease attrition system exists yet', file: 'none' }),
-  Object.freeze({ skillId: 'skl_clandestine_sabotage', fields: 'revealFogRadius (8) — fog layer consumer outside T3', file: 'js/ui/hud/...' }),
-]);
-
 const EMPTY_LIST = Object.freeze([]);
 const EMPTY_PASSIVE = Object.freeze({
   rangeBonus: 0,

@@ -34,21 +34,6 @@ export function screenToTileFloat(sx, sy) {
 }
 
 /**
- * Is world-screen point inside the (raised) diamond of the tile?
- * @param {number} sx
- * @param {number} sy
- * @param {number} tx
- * @param {number} ty
- * @param {number} h
- * @returns {boolean}
- */
-function pointInTile(sx, sy, tx, ty, h) {
-  const cx = (tx - ty) * HALF_W;
-  const cy = (tx + ty) * HALF_H - h * HEIGHT_STEP;
-  return Math.abs(sx - cx) / HALF_W + Math.abs(sy - cy) / HALF_H <= 1;
-}
-
-/**
  * Pick the tile under a world-screen point, accounting for terrain height
  * (front-most raised tile wins).
  * @param {number} sx

@@ -525,13 +525,3 @@ export function getEraRadarLenses(idOrIndex) {
   return getEraSpec(idOrIndex).radarLenses;
 }
 
-/**
- * Return the available items (4x3 grid) for the given era ID or index.
- * @param {string|number|{id?:string,index?:number}|null|undefined} idOrIndex
- */
-export function getEraBuildGrid(idOrIndex) {
-  return getEraSpec(idOrIndex).buildGrid;
-}
-
-/** Alias: resolve the canonical era spec from live game/state (accepts legacy aliases). */
-export const resolveEraSpec = getEraSpecForState;

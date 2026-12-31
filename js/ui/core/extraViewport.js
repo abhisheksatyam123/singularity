@@ -36,8 +36,6 @@ let frameNo = 0;
 export function registerExtra(slot, r) { live.set(slot, r); }
 /** @param {number} slot */
 export function unregisterExtra(slot) { live.delete(slot); }
-/** Number of open extra viewports. */
-export function extraCount() { return live.size; }
 
 /**
  * Called once per main-loop frame AFTER the main render: draws the extra views due this frame.

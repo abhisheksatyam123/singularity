@@ -113,4 +113,3 @@ export function hudIcon(key, eraIndex) {
   svg.innerHTML = (eraIndex === 7 && ERA8_ICON[key]) || ART[key] || FALLBACK;
   return svg;
 }
-export const hudIconKeys = Object.keys(ART);

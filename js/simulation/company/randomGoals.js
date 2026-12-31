@@ -57,9 +57,6 @@ export const RANDOM_GOALS = [
     progress: (s) => ({ v: Math.max(0, calculateCompanyValue(s.company, s.vehicles.filter((v) => v.ownerId == null)).companyValue), t: 1000000 }) },
 ];
 
-/** Number of tutorial stages at the start of RANDOM_GOALS (the rest are longer city goals). */
-export const TUTORIAL_GOAL_COUNT = 7;
-
 /**
  * Progressive Five-Year Plan Directives & Tech-Age milestones for Republic Mode / Tech-Driven Ages.
  */

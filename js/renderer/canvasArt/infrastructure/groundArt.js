@@ -39,16 +39,6 @@ const listeners = new Set();
  */
 export function onGroundStyleChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
-/**
- * Switch the ground art style; persisted and broadcast so chunk caches repaint.
- * @param {'vector'|'classic'} s
- */
-export function setGroundStyle(s) {
-  style = s === 'classic' ? 'classic' : 'vector';
-  try { localStorage.setItem(KEY, style); } catch { /* private mode */ }
-  for (const fn of listeners) fn(style);
-}
-
 let style = 'vector';
 try { if (typeof localStorage !== 'undefined' && localStorage.getItem(KEY) === 'classic') style = 'classic'; } catch { /* private mode */ }
 
@@ -141,11 +131,6 @@ export const LIGHT_K = 0.055;
 /** Brightness clamp: slopes stay gentle, never hard light/dark bands. */
 const LIGHT_MIN = 0.90, LIGHT_MAX = 1.095;
 
-/** Temperate winter snow tint target (#dbe7f0) and discrete season blend tiers (0 | 0.45 | 0.85). */
-export const WINTER_SNOW_HEX = '#dbe7f0';
-export const WINTER_FROST_HEX = '#d8e4dc';
-export const TUNDRA_OUTER_HEX = '#7b845c';
-export const TUNDRA_INNER_HEX = '#a8b8b6';
 const WINTER_SNOW_RGB = [0xdb, 0xe7, 0xf0];
 const WINTER_FROST_RGB = [0xd8, 0xe4, 0xdc];
 const TUNDRA_OUTER_RGB = [0x7b, 0x84, 0x5c];
@@ -343,17 +328,6 @@ export function slopeLight(gx, gy) {
 }
 
 /**
- * Heightfield slope at a vertex (central differences), in levels per tile.
- * @param {(x:number,y:number)=>number} hAt vertex height (levels), clamped
- * @param {number} vx
- * @param {number} vy
- * @returns {[number, number]} [gx, gy]
- */
-export function cornerSlope(hAt, vx, vy) {
-  return [(hAt(vx + 1, vy) - hAt(vx - 1, vy)) / 2, (hAt(vx, vy + 1) - hAt(vx, vy - 1)) / 2];
-}
-
-/**
  * Slope of a SMOOTHED heightfield (3x3 box average, central difference 2 tiles apart) in levels per
  * tile. The wider stencil turns single-level terraces into one broad lighting wash, so contour lines
  * do not read as stripes; shared vertices still compute identical values (no tile seams).
@@ -445,21 +419,6 @@ function mixRgb(a, b, t) {
 export function kindColors(kind) {
   if (campaignGround) return CAMPAIGN_GROUND_COLORS[kind] || CAMPAIGN_GROUND_COLORS.grass;
   return GROUND_COLORS[kind] || GROUND_COLORS.grass;
-}
-
-/**
- * Vertex colour of a land tile: base palette x low-amplitude continuous noise x slope light.
- * @param {string} kind
- * @param {number} vx vertex x (tile/corner grid)
- * @param {number} vy vertex y
- * @param {number} gx slope in levels per tile (x)
- * @param {number} gy slope (y)
- * @returns {number[]} [r,g,b]
- */
-export function vertexColor(kind, vx, vy, gx, gy, blend = winterBlend, season = currentSeason) {
-  const pal = kindColors(kind);
-  const n = meadowNoise(vx, vy);
-  return blendWinterRgb(paletteColor(pal, n, slopeLight(gx, gy)), kind, blend, n, season);
 }
 
 /**
@@ -649,21 +608,6 @@ export function cornerBiomeColor(map, vx, vy, ownKind, tl, effWinter = winterBle
     return arcticFrostlineEcotone(map, vx, vy, base, tl ? tl.light : 1);
   }
   return base;
-}
-
-/**
- * css rgb() string of a cached vertex colour (cached too: neighbouring tiles reuse it as gradient
- * stops, so a tile build does no per-colour string formatting in the common case).
- * @param {string} kind
- * @param {{cols:number[][], css:string[]}} tl
- * @param {number} [blend=winterBlend]
- * @returns {string}
- */
-function cachedVertexCss(kind, tl, blend = winterBlend) {
-  const idx = KIND_IDX[kind] ?? 0;
-  let str = tl.css[idx];
-  if (!str) { str = css(cachedVertexColor(kind, tl, blend)); tl.css[idx] = str; }
-  return str;
 }
 
 /* --------------------------------------------------------------- tile drawing */

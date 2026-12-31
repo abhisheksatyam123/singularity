@@ -7,7 +7,7 @@
  * military, firearms, mounted-warfare, and scientific technologies spanning all 8 eras.
  */
 
-import { CANONICAL_ERAS, normalizeEraId, eraIndexForId } from '../progression/eraTable.js';
+import { CANONICAL_ERAS, eraIndexForId } from '../progression/eraTable.js';
 
 /**
  * Core resource definitions used across gathering, construction, unit training,
@@ -1715,17 +1715,6 @@ export function getCivEra(idOrIndex) {
 export function getCivEraByIndex(idx) {
   if (!Number.isInteger(idx) || idx < 0 || idx >= CIV_ERAS.length) return null;
   return CIV_ERAS[idx];
-}
-
-/**
- * Returns all technology definitions belonging to the given era id.
- * @param {string} eraId - Era identifier (e.g. 'stone_age').
- * @returns {Array<(typeof CIV_TECHS)[number]>}
- */
-export function getCivTechsForEra(eraId) {
-  const canon = normalizeEraId(eraId);
-  if (!canon) return [];
-  return CIV_TECHS.filter((tech) => tech.eraId === canon);
 }
 
 /**

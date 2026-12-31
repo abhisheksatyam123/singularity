@@ -11,7 +11,7 @@
  * Projection: `P(u, v, z) = [(u - v) * HALF_W, (u + v) * HALF_H - z]`
  * with `TILE_W = 64, TILE_H = 32` (`HALF_W = 32, HALF_H = 16`).
  */
-import { HALF_W, HALF_H, TILE_W, TILE_H } from '../../core/iso.js';
+import { HALF_W, HALF_H } from '../../core/iso.js';
 import { makeSprite, texRng } from '../../sprites/canvas.js';
 import { shade } from '../../core/palette.js';
 
@@ -1404,5 +1404,3 @@ export function getCultureHospitalitySprite(id, variant = 0) {
   return sp;
 }
 
-// Keep TILE_W / TILE_H referenced to confirm isometric grid alignment (64x32).
-export const ISO_TILE_SIZE = Object.freeze({ w: TILE_W, h: TILE_H });

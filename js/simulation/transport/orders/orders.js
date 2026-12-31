@@ -41,9 +41,6 @@ import { recordIndustryCommuters } from '../../industry/resourceFlow.js';
 import { creditCampaignCivStockpile } from '../../civ/economy/campaignCiv.js';
 import { boardCitizensOntoVehicle, disembarkCitizensFromVehicle } from '../spline/civTransitBridge.js';
 
-/** OpenTTD feeder_payment_share (economy setting default 75%): share of a transfer leg's net income credited to the feeder. */
-export const FEEDER_PAYMENT_SHARE = 75;
-
 /** Ticks spent at a station before (re)trying to load and depart. */
 export const LOAD_TICKS = 40;
 /** Ticks between load attempts while waiting for a full load. */
@@ -68,7 +65,6 @@ export const STOP_MODES = ['non', 'all', 'via'];
  * Lazy: absent = 'far' (the default, OTTD FarEnd); only train station orders keep it (simulation/transport/routing/routing.js trainStopPath).
  */
 export const STOP_LOCATIONS = ['near', 'middle', 'far'];
-export const STOP_AT = STOP_LOCATIONS;
 
 /** Stop mode of an order ('non' when absent). */
 export function stopMode(order) {

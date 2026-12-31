@@ -10,17 +10,10 @@
  *   5. Unlock Stages I -> V (`advanceSingularityStage`) to Achieve Singularity!
  */
 import {
-  PRODUCT_MARKET_PRICES,
   SINGULARITY_STAGES,
   WEALTH_PER_BASE_RP,
 } from '../../config/progression/singularity.js';
-import { getSetting } from '../core/settings.js';
 import { addFunds, getFunds, hasFunds } from '../company/companyFunds.js';
-
-/** True when Singularity progression mode is enabled. */
-export function singularityEnabled(state) {
-  return getSetting(state, 'singularityMode') === true;
-}
 
 /** Lazily initialize and return `state.singularity`. */
 export function ensureSingularityState(state) {
@@ -75,32 +68,6 @@ export function currentSingularityStage(state) {
 }
 
 /**
- * Sell manufactured products on the market to generate wealth ($).
- * Credits `state.company.cash` and records cumulative sales.
- * @returns {{ok:boolean, revenue:number, unitPrice:number, error?:string}}
- */
-export function sellProductForWealth(state, cargoId, units) {
-  if (!state) return { ok: false, revenue: 0, unitPrice: 0, error: 'Invalid state' };
-  const qty = Math.floor(Number(units) || 0);
-  if (qty <= 0) return { ok: false, revenue: 0, unitPrice: 0, error: 'Quantity must be positive' };
-  const basePrice = PRODUCT_MARKET_PRICES[cargoId];
-  if (!basePrice) return { ok: false, revenue: 0, unitPrice: 0, error: `Unknown marketable product: ${cargoId}` };
-
-  const sg = ensureSingularityState(state);
-  const bonuses = getSingularityBonuses(state);
-  // Subtle quality/tech margin premium as stages unlock (+5% per stage)
-  const techPremium = 1 + sg.unlockedStages.length * 0.05;
-  const unitPrice = Math.round(basePrice * techPremium);
-  const revenue = qty * unitPrice;
-
-  addFunds(state.company, revenue);
-  sg.totalSalesRevenue += revenue;
-  sg.productsSold[cargoId] = (sg.productsSold[cargoId] || 0) + qty;
-
-  return { ok: true, revenue, unitPrice, factoryMult: bonuses.factoryMult };
-}
-
-/**
  * Invest company wealth ($) into Research Points (RP) to climb the Singularity ladder.
  * @returns {{ok:boolean, spent:number, rpGained:number, error?:string}}
  */
@@ -120,21 +87,6 @@ export function investWealthInResearch(state, amount) {
   sg.researchPoints += rpGained;
 
   return { ok: true, spent: spend, rpGained };
-}
-
-/**
- * Contribute manufactured goods directly toward the active Singularity stage's material bill.
- * @returns {{ok:boolean, contributed:number, totalForCargo:number, error?:string}}
- */
-export function contributeSingularityGoods(state, cargoId, units) {
-  if (!state) return { ok: false, contributed: 0, totalForCargo: 0, error: 'Invalid state' };
-  const qty = Math.floor(Number(units) || 0);
-  if (qty <= 0) return { ok: false, contributed: 0, totalForCargo: 0, error: 'Quantity must be positive' };
-  const sg = ensureSingularityState(state);
-  if (sg.achieved) return { ok: false, contributed: 0, totalForCargo: 0, error: 'Singularity already achieved' };
-
-  sg.contributedGoods[cargoId] = (sg.contributedGoods[cargoId] || 0) + qty;
-  return { ok: true, contributed: qty, totalForCargo: sg.contributedGoods[cargoId] };
 }
 
 /**

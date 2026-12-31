@@ -161,4 +161,3 @@ export const CONSTRUCTION_JOB_PROFILES = {
   tunnel:  { kind: 'tunnel',  label: 'Tunnel',     ticksPerTile: 56, crew: ['excavator', 'crane', 'tamper'],    phases: ['excavating', 'boring', 'lining'] },
 };
 
-export const CONSTRUCTION_JOB_KINDS = Object.keys(CONSTRUCTION_JOB_PROFILES);

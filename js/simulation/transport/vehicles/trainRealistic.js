@@ -18,7 +18,7 @@
  * when model, wagons or cargo change); the curve limit is cached per pathIndex in v.curvePath/curveIdx/curveLimit.
  */
 import { KMH_TO_TILES_PER_TICK, MPH_TO_TILES_PER_TICK, totalWeight, totalPower, landSpeedStep } from './vehicleMotion.js';
-import { engineList, engineWeightById, DEFAULT_ENGINE_WEIGHT } from './consistEngines.js';
+import { engineList, engineWeightById } from './consistEngines.js';
 import { MODEL_BY_ID } from '../../../config/transport/vehicles.js';
 import { atan2 } from '../../core/detMath.js';
 
@@ -34,7 +34,6 @@ const TRAIN_AIR_DRAG_AREA = 14;     // train.h:272
 const AXLE_PER_TONNE = 10;          // ground_vehicle.cpp:94
 const MAGLEV_AXLE_PER_TONNE = 2;    // magnetic levitation: minimal parasitic drag
 const WATTS_PER_HP = 746;
-export const ENGINE_TONNES = DEFAULT_ENGINE_WEIGHT; // TT engine weight when the model has none (consistEngines.js)
 /** Symbol-keyed cache stamp for the engine list: JSON.stringify ignores symbol keys, so saves are unchanged. */
 const ENGINE_LIST_STAMP = Symbol('engineList');
 
@@ -87,24 +86,6 @@ export function roadCurveFraction(v) {
     min = Math.min(min, nearest >= 2 ? ROAD_CURVE_FRACTION_VERY_SMALL : ROAD_CURVE_FRACTION_SMALL);
   }
   return min;
-}
-
-/**
- * Road curve target in tiles per tick (OpenLoco Vehicle1::updateRoad):
- *   max(fraction * roadMaxSpeed, 12 mph) + 1 mph
- * Current movement.js applies this through Math.min(maxTiles, roadCurveTargetTiles(...)), so earlier
- * order/bridge/breakdown caps are preserved.
- */
-/**
- * Tram corner speed limit (km/h) behind the `tramCurveCap` setting, from OpenTTD
- * GetCurveSpeedLimit. In OpenTTD a tram (RoadVeh::TramSpeed) never reaches its model top speed in
- * a corner: a 90 degree corner caps it at 61 km/h (CURVE_LIMIT_90) and consecutive 45 degree
- * corners at the spacing formula (curveSpeedLimitKmh), while the default road fraction would
- * allow effectively uncapped speed on a tram (buses/trucks keep the OpenLoco road fraction).
- * Returns NO_LIMIT (Infinity) on a straight path or an S-bend. Pure apart from the curve cache.
- */
-export function tramCurveLimitKmh(v) {
-  return curveSpeedLimitKmh(v);
 }
 
 /** Tram corner target in tiles per tick: min(road curve target, tram curve limit). */

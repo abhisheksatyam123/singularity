@@ -321,19 +321,6 @@ export function buildPathBatchRequests(state) {
   return reqs;
 }
 
-/**
- * Ensure the non-Classic worker commit cache and metrics structures exist on `state`.
- * Only called when `horizon > 0`.
- */
-/**
- * Read the non-enumerable worker metrics object attached to `state`, or `null` if uninitialized.
- * @param {object|null|undefined} state
- * @returns {object|null}
- */
-export function getWorkerMetrics(state) {
-  return state && state.workerMetrics ? state.workerMetrics : null;
-}
-
 function ensureWorkerCommitContainers(state, horizon) {
   if (!state._workerCommits) {
     Object.defineProperty(state, '_workerCommits', {

@@ -93,17 +93,10 @@ export function spriteTrimEnabled() {
   } catch { return true; }
 }
 
-/** Canvas side in device px (cell 128 x 2). */
-export const SPRITE_PX = 256;
-/** 1x tier canvas (128 px cell) used when the sprite is not magnified on screen (see spriteScaleFor). */
-export const SPRITE_PX_1X = 128;
 /** On-screen zoom*dpr above which the 1x atlas would be upscaled (1x canvas px = 0.27 * zoom * dpr device px). */
 export const SPRITE_1X_MAX_ZOOM_DPR = 3.7;
 /** Screen dir8 (0 N, 1 NE, 2 E, 3 SE, 4 S, 5 SW, 6 W, 7 NW) -> static entry dir name. */
 const DIR8_NAME = Object.freeze(['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']);
-/** Feet pivot in canvas px (vector cell pivot 64,108 x 2). */
-export const SPRITE_FEET_X = 128;
-export const SPRITE_FEET_Y = 216;
 /** Alpha height of the vector villager (idle, S, era 0) in a 256 canvas: artifacts/g1-measure.out.txt (bbox h = 197). */
 export const SPRITE_FIG_H_CANVAS = 197;
 /** Height variety per unit (stable): multipliers for the variant's height class. */
@@ -263,22 +256,6 @@ export function spriteEraId(eraIndex) {
   if (!Number.isFinite(n)) return null;
   const e = CIV_ERAS[Math.trunc(n)];
   return e ? e.id : null;
-}
-
-/**
- * Index unit for a typeId: tries units[typeId_<eraId>], units[typeId@<eraId>], units[typeId], then units[typeId@*]; the first with a
- * non-empty `bodies` array wins. Returns { key, unit } or null (no index, or not mapped).
- */
-export function spriteIndexUnit(typeId, eraIndex = null) {
-  const units = reg.index && reg.index.units;
-  if (!units || typeof typeId !== 'string' || !typeId) return null;
-  const eraId = spriteEraId(eraIndex);
-  const cands = spriteIndexEraCandidates(typeId, eraIndex);
-  for (const k of cands) {
-    const u = hasOwn(units, k) ? units[k] : null;
-    if (u && Array.isArray(u.bodies) && u.bodies.length) return { key: k, unit: u };
-  }
-  return null;
 }
 
 /** Era an entry is scoped to: index `era`, else stone_age for the Stone Age character bakes, else null (any era). */
@@ -878,12 +855,6 @@ export function trimSpriteCanvas(canvas) {
 /** Feet pair in 64-grid logical units (same shape as vector sprite.feet); fixed, see known gaps. */
 const FEET = Object.freeze([Object.freeze({ x: 3.5, y: 0, lift: 0 }), Object.freeze({ x: -3.5, y: 0, lift: 0 })]);
 
-/** Static entry dir name for a screen dir8 (0 N .. 7 NW), as written in static atlas.json `dirs`. */
-export function staticDirName(dir8) {
-  const d = dir8 !== null && dir8 !== undefined && Number.isFinite(Number(dir8)) ? ((Math.round(Number(dir8)) % 8) + 8) % 8 : 4;
-  return DIR8_NAME[d];
-}
-
 /**
  * Sprite scale tier for a zoom: 1 (128 px canvas, half the 2x memory) while the atlas is not magnified on screen,
  * else 2 (256 px). On screen a canvas px is 0.27 * zoom * dpr device px, so 1x upscales only above zoom*dpr 3.7.
@@ -893,44 +864,6 @@ export function spriteScaleFor(zoom = null) {
   const dpr = typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1;
   const z = Number.isFinite(Number(zoom)) && Number(zoom) > 0 ? Number(zoom) : 1;
   return dpr > 2 || z * dpr > SPRITE_1X_MAX_ZOOM_DPR ? 2 : 1;
-}
-
-/** Index entry for a direct key (e.g. 'animals/deer'), resolved without the units table; null when missing/failed. */
-export function spriteResolveEntry(entryKey) {
-  if (!reg.index || typeof entryKey !== 'string' || RETIRED_ENTRY_KEYS.has(entryKey)) return null;
-  const ents = reg.index.entries;
-  const e = ents && hasOwn(ents, entryKey) ? ents[entryKey] : null;
-  if (!e || (e.kind !== 'anim' && e.kind !== 'static') || typeof e.dir !== 'string') return null;
-  const bodyKey = 'idx:' + entryKey;
-  if (reg.failed.has(bodyKey)) return null;
-  return { bodyKey, src: 'index', entryKey, weaponKeys: [], weapons: false, mul: 1, static: e.kind === 'static' };
-}
-
-/**
- * Draw a loaded index body directly on ctx (no sprite cache), feet at the origin, figure `heightUnits` tall in the
- * current ctx units. clip = requested clip (falls back run -> walk -> idle); phase in [0,1) picks the baked frame.
- * Returns false when the entry is not loaded yet (caller keeps its own art) or the frame is missing.
- */
-export function drawSpriteEntryDirect(ctx, entryKey, { clip = 'idle', dir = 'S', flip = false, phase = 0, heightUnits = 16 } = {}) {
-  if (!ctx) return false;
-  const r = spriteResolveEntry(entryKey);
-  if (!r) return false;
-  const body = bodyFor(r);
-  if (!body) return false;
-  const want = [clip, 'run', 'walk', 'idle', 'static'].filter((c, i, a) => a.indexOf(c) === i);
-  const c = want.find((k) => body.counts[k]);
-  if (!c) return false;
-  const n = body.counts[c];
-  const fi = Math.min(n - 1, Math.max(0, Math.floor((((Number(phase) || 0) % 1) + 1) % 1 * n)));
-  const f = body.frames.get(c + '|' + dir + '|' + fi) || body.frames.get(c + '|' + dir);
-  if (!f || !(body.alphaH > 0)) return false;
-  const K = (Number(heightUnits) || 16) / body.alphaH;
-  ctx.save();
-  ctx.scale((flip ? -1 : 1) * K, K);
-  ctx.drawImage(body.atlas, f.x, f.y, f.w, f.h, f.offsetX - f.pivot.x, f.offsetY - f.pivot.y, f.w, f.h);
-  ctx.restore();
-  spriteStats.directDraws++;
-  return true;
 }
 
 // Match the scratch-cell height used by Canvas, including tall poses above the normal feet row.
@@ -1068,37 +1001,6 @@ export function buildUnitSprite({ kind, srcDir, pose, carry = null, frame, gameF
     return null;
   }
 }
-
-/**
- * Test hooks (bun tests in task artifacts folders only; nothing on the page calls these).
- * setIndex installs a parsed sprite-atlases/1 index without fetching; insertBody adds a fake body of `bytes` decoded bytes
- * through the same budget path as a real load.
- */
-export const __spriteTest = {
-  setIndex(idx, url = 'http://test.invalid/assets/sprites/index.json') {
-    stateEpoch++;
-    reg.index = idx; _clearResolveCaches(); reg.indexUrl = url; spriteStats.mode = 'index'; spriteStats.indexUrl = url; spriteStats.ready = true;
-  },
-  reset() {
-    stateEpoch++; _clearResolveCaches();
-    reg.index = null; reg.indexUrl = null; reg.bodies.clear(); reg.pending.clear(); reg.failed.clear(); reg.pinned.clear();
-    spriteStats.ready = false; spriteStats.loading = false; spriteStats.error = null; spriteStats.mode = 'none'; spriteStats.indexUrl = null;
-    spriteStats.evictions = 0; spriteStats.fallbacks = 0; spriteStats.notReady = 0; spriteStats.sprites = 0; spriteStats.lastError = null;
-  },
-  insertBody(key, bytes) {
-    const body = {
-      key, atlas: { width: 0, height: 0 }, partCanvases: [], tints: new Map(), maskR: null, frames: new Map(), counts: {},
-      weaponFrames: new Map(), order: [], baseBytes: bytes,
-    };
-    reg.bodies.set(key, body);
-    enforceBudget(key);
-    return [...reg.bodies.keys()];
-  },
-  touch(key) { return getBody(key) !== null; },
-  bodyKeys() { return [...reg.bodies.keys()]; },
-  failed(key, msg = 'test') { reg.failed.set(key, msg); },
-  notifyLoaded() { notifySpriteAssetLoaded(); },
-};
 
 /* ----------------------------------------------------------------------------------------------------------------- */
 /* A4a helpers for static entries (js/renderer/core/staticSprites.js). Additive only.                                          */

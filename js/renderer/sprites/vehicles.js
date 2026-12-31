@@ -5,7 +5,6 @@
  * without it the generic cargo-based look is used.
  */
 import { playerVehicleColour, shade } from '../core/palette.js';
-import { HALF_W, HALF_H } from '../core/iso.js';
 import { makeSprite, SpriteCache } from './canvas.js';
 import { orient, obox, shadow } from './iso3d.js';
 import { setCargoColorMap, cargoColor } from './cargoColors.js';
@@ -193,85 +192,6 @@ export function drawPrimitiveVehicle(ctx, axis, s, modelId, cargo, fill, liv, hv
   obox(ctx, axis, sh0, sh1, -0.008, 0.008, 2.8, 3.4, '#4a3520');
   drawDraftAnimal(ctx, axis, s, s * 0.12, -0.032, oxCol, { horns: true });
   drawDraftAnimal(ctx, axis, s, s * 0.12, 0.032, oxCol, { horns: true });
-}
-
-/**
- * Pure standalone isometric SVG sprite for the 4 primitive animal-drawn vehicles
- * (`bullock_cart`, `heavy_ox_wagon`, `horse_cart`, `horse_stagecoach`).
- * Returns `null` for non-primitive model IDs.
- * @param {string} modelId
- * @param {number} [dir] direction bit (N=1, E=2, S=4, W=8)
- * @param {string} [cargo] cargo id
- * @param {number} [fill] 0..1
- * @param {string} [livery] optional '#rrggbb' livery colour
- * @returns {string|null}
- */
-export function primitiveVehicleSvg(modelId, dir = 2, cargo = 'WOOD', fill = 0.5, livery = undefined) {
-  if (!isPrimitiveVehicle(modelId)) return null;
-  const d = dir === 1 || dir === 2 || dir === 4 || dir === 8 ? dir : 2;
-  const { axis, s } = orient(d);
-  const q = Math.max(0, Math.min(1, Number(fill) || 0));
-  const polys = [];
-  const f1 = (n) => Math.round(n * 10) / 10;
-  const proj = (u, v, z) => `${f1((u - v) * HALF_W)},${f1((u + v) * HALF_H - z)}`;
-  const pushBox = (a0, a1, b0, b1, z0, z1, color, top) => {
-    const [u0, u1, v0, v1] = axis === 'u' ? [a0, a1, b0, b1] : [b0, b1, a0, a1];
-    const p1 = `${proj(u0, v1, z0)} ${proj(u1, v1, z0)} ${proj(u1, v1, z1)} ${proj(u0, v1, z1)}`;
-    const p2 = `${proj(u1, v0, z0)} ${proj(u1, v1, z0)} ${proj(u1, v1, z1)} ${proj(u1, v0, z1)}`;
-    const p3 = `${proj(u0, v0, z1)} ${proj(u1, v0, z1)} ${proj(u1, v1, z1)} ${proj(u0, v1, z1)}`;
-    polys.push(`<polygon points="${p1}" fill="${shade(color, 0.85)}" stroke="#12171f" stroke-width="0.45"/>`);
-    polys.push(`<polygon points="${p2}" fill="${shade(color, 0.66)}" stroke="#12171f" stroke-width="0.45"/>`);
-    polys.push(`<polygon points="${p3}" fill="${top || shade(color, 1.1)}" stroke="#12171f" stroke-width="0.45"/>`);
-  };
-  const bodyRange = (back, front) => (s > 0 ? [back, front] : [-front, -back]);
-  const pushAnimal = (ac, bc, col, opts = {}) => {
-    pushBox(ac - 0.055, ac + 0.055, bc - 0.02, bc + 0.02, 2.4, 5.2, col);
-    const hd0 = s > 0 ? ac + 0.045 : ac - 0.088;
-    const hd1 = s > 0 ? ac + 0.088 : ac - 0.045;
-    pushBox(hd0, hd1, bc - 0.012, bc + 0.012, 4.6, 7.0, shade(col, 0.94));
-    if (opts.horns) {
-      const ha = s > 0 ? ac + 0.068 : ac - 0.068;
-      pushBox(ha - 0.006, ha + 0.006, bc - 0.026, bc + 0.026, 6.8, 8.0, '#f3ead2', '#fffdf5');
-    }
-    if (opts.mane) {
-      const ma = s > 0 ? ac + 0.036 : ac - 0.036;
-      pushBox(ma - 0.014, ma + 0.014, bc - 0.006, bc + 0.006, 5.0, 6.9, '#3b2412', '#3b2412');
-    }
-  };
-
-  if (modelId === 'heavy_ox_wagon') {
-    const W = 0.072;
-    const [b0, b1] = bodyRange(-0.21, 0.03);
-    pushBox(b0, b1, -W, W, 2.2, 5.0, '#6d4c2d', '#86603b');
-    pushBox(b0 + 0.008, b1 - 0.008, -W * 0.94, W * 0.94, 5.0, 9.6, '#ece4cc', '#f6f0de');
-    pushBox(b0 + 0.016, b1 - 0.016, -W * 0.72, W * 0.72, 9.6, 11.2, '#f2ead4', '#faf6ea');
-    pushAnimal(s * 0.14, -0.036, '#8a5a2b', { horns: true });
-    pushAnimal(s * 0.14, 0.036, '#e8dfd0', { horns: true });
-  } else if (modelId === 'horse_stagecoach') {
-    const W = 0.07;
-    const coachCol = livery && livery[0] === '#' ? livery : '#8b2635';
-    const [b0, b1] = bodyRange(-0.19, 0.02);
-    pushBox(b0, b1, -W, W, 4.2, 9.6, coachCol, shade(coachCol, 1.1));
-    pushBox(b0 + 0.025, b1 - 0.03, -W - 0.004, W + 0.004, 6.4, 8.6, STAGECOACH_GLASS, STAGECOACH_GLASS);
-    pushBox(b0 + 0.03, b1 - 0.04, -W * 0.65, W * 0.65, 9.6, 12.0, '#7c4a2a', '#965d38');
-    pushAnimal(s * 0.145, -0.034, '#7c4a2a', { mane: true });
-    pushAnimal(s * 0.145, 0.034, '#52301a', { mane: true });
-  } else if (modelId === 'horse_cart') {
-    const W = 0.058;
-    const [b0, b1] = bodyRange(-0.16, 0.01);
-    pushBox(b0, b1, -W, W, 2.4, 5.2, '#9a6b3b', '#b37f4a');
-    if (q > 0) pushBox(b0 + 0.015, b1 - 0.035, -W * 0.78, W * 0.78, 5.0, 5.0 + q * 3.6, cargoColor(cargo));
-    pushAnimal(s * 0.115, 0, '#7c4a2a', { mane: true });
-  } else {
-    const W = 0.062;
-    const [b0, b1] = bodyRange(-0.17, 0.01);
-    pushBox(b0, b1, -W, W, 2.4, 4.8, '#8b6a3e', '#a47e4d');
-    if (q > 0) pushBox(b0 + 0.015, b1 - 0.015, -W * 0.8, W * 0.8, 4.6, 4.6 + q * 4.2, cargoColor(cargo));
-    pushAnimal(s * 0.12, -0.032, '#8a5a2b', { horns: true });
-    pushAnimal(s * 0.12, 0.032, '#e8dfd0', { horns: true });
-  }
-
-  return `<svg class="veh-primitive" data-model="${modelId}" data-dir="${d}" viewBox="-28 -36 56 56" width="56" height="56" aria-hidden="true">${polys.join('')}</svg>`;
 }
 
 /**

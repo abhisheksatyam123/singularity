@@ -704,27 +704,6 @@ export function assignMachineryToOffice(state, officeId, vehicleType, opts = nul
   return { ok: true, vehicle, office, cost };
 }
 
-/** Remove an assigned construction vehicle from an office. */
-export function removeMachineryFromOffice(state, officeId, vehicleId, opts = null) {
-  const office = state?.construction?.offices?.find((o) => o && o.id === officeId);
-  if (!office) return { ok: false, error: 'Construction Office not found' };
-  if (ownerMismatch(office, { owner: officeCallerOwner(state, opts) })) return { ok: false, error: RIVAL_OWNED };
-  const idx = office.vehicles.findIndex((v) => v && v.id === vehicleId);
-  if (idx < 0) return { ok: false, error: 'Construction vehicle not found' };
-  const [removed] = office.vehicles.splice(idx, 1);
-  return { ok: true, vehicle: removed, office };
-}
-
-/** Update available construction crew workers for an office. */
-export function setOfficeWorkers(state, officeId, workers, opts = null) {
-  const office = state?.construction?.offices?.find((o) => o && o.id === officeId);
-  if (!office) return { ok: false, error: 'Construction Office not found' };
-  if (ownerMismatch(office, { owner: officeCallerOwner(state, opts) })) return { ok: false, error: RIVAL_OWNED };
-  const n = Math.max(0, Math.min(office.workerCapacity || CONSTRUCTION_OFFICE_DEFAULT_WORKERS, Math.trunc(Number(workers) || 0)));
-  office.workersAvailable = n;
-  return { ok: true, office };
-}
-
 /** Stage construction materials (`steel`, `concrete`) at a Construction Office for site dispatch. */
 export function stockOfficeMaterials(state, officeId, resId, qty, opts = null) {
   const office = state?.construction?.offices?.find((o) => o && o.id === officeId);

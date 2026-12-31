@@ -675,7 +675,3 @@ function addBuses(ctx, r) {
   }
 }
 
-/** The rival company record for a stamped entity (null for the player). */
-function ownerOf(state, entity) {
-  return entity && entity.ownerId != null ? companyById(state, entity.ownerId) : null;
-}

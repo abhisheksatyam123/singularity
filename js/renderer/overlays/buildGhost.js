@@ -18,7 +18,6 @@ import { junctionSprite, roadCanvasReady } from '../canvasArt/infrastructure/roa
 import { OVERLAY } from '../core/palette.js';
 import { tileDiamond } from './overlays.js';
 import { roadType, roadTypeOf } from '../../config/transport/roadTypes.js';
-import { bridgeType } from '../../config/transport/bridges.js';
 import { drawRoadGhost, ghostSurface } from '../transport/roadGhost.js';
 import { isStraightPath, isLoopPath, ghostRibbonPoints, drawGhostRibbon, ghostFreeEnds, splitGhostPath } from '../transport/ghostRibbon.js';
 
@@ -193,17 +192,6 @@ export function planSummary(plan) {
  */
 export function ghostLabel(summary, costText) {
   return [summary, costText].filter(Boolean).join(' · ');
-}
-
-/**
- * Bridge type name for the cursor label when the preview carries `bridgeType` (a bridges.js id, from buildLine's
- * result). '' when there is none or the id is unknown.
- * @param {any} pv overlay preview
- * @returns {string}
- */
-export function bridgeTypeName(pv) {
-  const bt = pv && pv.bridgeType ? bridgeType(pv.bridgeType) : null;
-  return bt ? bt.name : '';
 }
 
 /** Road type for a plan tile: its own roadType, else the preview's, else street. */

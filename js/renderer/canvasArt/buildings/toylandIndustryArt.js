@@ -1323,7 +1323,3 @@ export function vectorToylandIndustryTile(typeId, dx, dy, w, variant = 0) {
   return sp ? { sprite: sp, piece } : null;
 }
 
-/** Clear the Toyland industry sprite cache. */
-export function clearToylandIndSprites() {
-  sprites.clear();
-}

@@ -18,8 +18,6 @@ const HEADING_W = 0.05;
 let poseMap = null;
 /** @param {any} map the game map (or null to disable) */
 export function setPoseMap(map) { poseMap = map || null; }
-/** @returns {any} the current pose map */
-export function getPoseMap() { return poseMap; }
 
 /** Heading (rad) of a travel bit (1=N, 2=E, 4=S, 8=W) in tile space. */
 export function angleFromBit(bit) {

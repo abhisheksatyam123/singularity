@@ -76,7 +76,6 @@ export const RES_ICON_BY_ID = Object.fromEntries(CIV_RESOURCES.map((r) => [r.id,
 
 /** Naval, air and singularity buildings and units, marked in the lists. */
 export const EXTRA_BUILDING_IDS = new Set(['shipyard', 'military_airfield', 'singularity_core_site']);
-export const EXTRA_UNIT_IDS = new Set(['galley', 'frigate', 'battleship', 'fighter_jet', 'stealth_bomber']);
 
 export const FIREARMS_UNIT_IDS = new Set([
   'hand_cannoneer',

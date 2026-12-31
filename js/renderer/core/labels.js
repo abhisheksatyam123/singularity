@@ -58,12 +58,6 @@ export function setLabelPref(key, on) {
   return p;
 }
 
-/** Town sign text: "Name" or "Name (pop)" at zoom >= TOWN_POP_MIN_ZOOM. */
-export function townSignText(name, population, zoom) {
-  if (zoom < TOWN_POP_MIN_ZOOM) return name;
-  return `${name} (${Math.round(population || 0)})`;
-}
-
 /**
  * Sign box above an anchor point, centred horizontally, bottom edge SIGN_GAP above the anchor.
  * @returns {{x:number,y:number,w:number,h:number}}
@@ -84,11 +78,6 @@ export function rectInView(r, viewW, viewH, margin = 0) {
 export function rectsOverlap(a, b, margin = 0) {
   return a.x < b.x + b.w + margin && b.x < a.x + a.w + margin
     && a.y < b.y + b.h + margin && b.y < a.y + a.h + margin;
-}
-
-/** Point-in-box test for click hit testing. */
-export function pointInRect(px, py, r) {
-  return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
 }
 
 /** Whether station signs are drawn at this zoom. */

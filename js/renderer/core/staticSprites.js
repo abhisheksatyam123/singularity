@@ -105,11 +105,6 @@ export function getStaticSprite(category, id, variant = 0, era = null) {
   return s;
 }
 
-/** True when the loaded index has a static entry for category/id (no load started). */
-export function staticSpriteHasEntry(category, id, era = null) {
-  return resolveEntry(category, id, era) !== null;
-}
-
 /** Draw a sprite with the ctx already translated to the anchor; k = screen px per atlas px. Pivot lands on the origin. */
 export function drawStaticSprite(ctx, s, k) {
   if (!ctx || !s || !(k > 0)) return false;

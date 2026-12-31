@@ -69,12 +69,6 @@ function warmTreeAtlases() {
 export function treeWindTime() {
   return typeof performance !== 'undefined' && performance.now ? performance.now() / 1000 : Date.now() / 1000;
 }
-/** Tree wind sway disabled for now: always returns 0 (kept exported for API compatibility). */
-export function treeWindShear() {
-  return 0;
-}
-/** Below this zoom one tree's sway is under ~1/3 px, so callers may skip per-tree work (GPU path). */
-export const TREE_SWAY_MIN_ZOOM = 0.6;
 
 function instSeed(seed, idx) {
   let h = (Math.imul((seed >>> 0) ^ 0x5bd1e995, 0x27d4eb2d) + Math.imul(idx + 1, 0x9e3779b1)) >>> 0;
@@ -1012,9 +1006,6 @@ export function groveLook(grove, opts = {}) {
 export function groveGroundSprite(look, zoom) {
   return getSprite(look.species, look.variant, look.stage, look.season, bandOf(zoom), look.shore, look.pull, true);
 }
-
-/** Painted sprite canvas layout: anchor (grove base) inside the SPR_W x SPR_H local-px canvas. */
-export const TREE_SPRITE_LAYOUT = Object.freeze({ w: SPR_W, h: SPR_H, anchorX: ANCHOR_X, anchorY: ANCHOR_Y });
 
 /**
  * Draw one grove with its base at screen (sx, sy).

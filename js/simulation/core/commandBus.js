@@ -259,15 +259,6 @@ export const ISSUE_INVALIDATING_COMMANDS = Object.freeze(
 );
 
 /**
- * True when command `name` is registered with `invalidatesIssues: true`.
- * @param {string} name
- * @returns {boolean}
- */
-export function commandInvalidatesIssues(name) {
-  return typeof name === 'string' && Object.prototype.hasOwnProperty.call(COMMAND_META, name) && COMMAND_META[name].invalidatesIssues;
-}
-
-/**
  * Frozen Set of command names verified to honor `opts.dryRun === true` without mutating game state.
  * Derived from `COMMAND_META` as the single source of truth.
  */

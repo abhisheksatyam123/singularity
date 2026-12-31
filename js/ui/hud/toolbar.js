@@ -167,10 +167,6 @@ export function toolShownForSettings(state, id) {
   }
   return true;
 }
-/** Back-compat alias for callers importing terminalToolShown. */
-export function terminalToolShown(state, id) {
-  return toolShownForSettings(state, id);
-}
 /** Windows shown as top-level buttons; the rest live in flyout groups. */
 export const TOP_WINDOWS = ['lightingStudio', 'buildingCatalog', 'vehicles', 'finances', 'trade', 'budget', 'issues', 'settings', 'save', 'load', 'help', 'newGame'];
 

@@ -125,12 +125,5 @@ export function calculateDeliveredCargoPayment(state, cargoId, numUnits, distanc
   return pct === 100 ? pay : Math.trunc((pay * pct) / 100); // Singularity payment-rate setting
 }
 
-/** Economy::getDeliveryCargoPaymentsTable: payment for 100 units over 10 tiles after 2,4,..120 days (60 entries). */
-function getDeliveryCargoPaymentsTable(state, cargoId) {
-  const t = [];
-  for (let d = 2; d < 122; d += 2) t.push(calculateDeliveredCargoPayment(state, cargoId, 100, 10, d));
-  return t;
-}
-
 /** All cargo ids with payment params (for UI / tests). */
 export const PAYMENT_CARGO_IDS = CARGOS.map((c) => c.id);

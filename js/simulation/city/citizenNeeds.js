@@ -141,17 +141,6 @@ function calendarMonthOf(date) {
   return raw;
 }
 
-function isHeatingBuilding(building) {
-  if (!building || typeof building !== 'object') return false;
-  if (typeof building.stage === 'number' ? building.stage !== 3 : building.completed !== true) return false;
-  const id = building.buildingId;
-  if (id === 'coal_power_plant' || id === 'heating_plant' || id === 'district_heating_plant') return true;
-  const spec = id ? CITY_BUILDING_BY_ID[id] : null;
-  if (typeof building.heatingCapacity === 'number' && building.heatingCapacity > 0) return true;
-  if (spec && typeof spec.heatingCapacity === 'number' && spec.heatingCapacity > 0) return true;
-  return false;
-}
-
 /** Per-building power ratio (0..1) from state.powerGrid.byBuilding (1 when untracked/grid off). */
 function residentialPowerRatioFor(state, buildingId) {
   const byBld = state && state.powerGrid && state.powerGrid.byBuilding;

@@ -1253,8 +1253,6 @@ export const EXTRA_AIRCRAFT_SPECS = Object.freeze({
   },
 });
 
-export const AIRCRAFT_ART_IDS = Object.freeze(Object.keys(AIRCRAFT_SPECS));
-
 /**
  * Build a deterministic isometric Path2D scene for an aircraft or helicopter.
  * Unknown model IDs fall back gracefully to `ac_a320`.
@@ -1374,7 +1372,3 @@ export function vectorAircraftSprite(modelId, dirIdx = 2, livery = DEFAULT_LIVER
   return sp;
 }
 
-/** Clear the cached vector aircraft sprites (tests / style or palette reset). */
-export function clearAircraftSprites() {
-  sprites.clear();
-}

@@ -28,7 +28,6 @@ const GAME_AZ = Math.PI / 4; // game iso camera azimuth in SPRITE space (bake: S
 export const SPRITE_VEHICLE_LENGTH_PX = Object.freeze({ vehicles: 20, ships: 40, aircraft: 36 });
 
 const stats = { hits: 0, misses: 0, notReady: 0 };
-export function spriteVehicleStats() { return { ...stats }; }
 // Debug: window.__spriteAtlasesStats.vehicles mirrors these counters (live object).
 if (typeof window !== 'undefined' && window.__spriteAtlasesStats) window.__spriteAtlasesStats.vehicles = stats;
 
@@ -130,17 +129,3 @@ export function drawVehicleSprite(ctx, g, x, y, zoom = 1) {
   return true;
 }
 
-/** Test hook (bun tests only; nothing on the page calls it): primes a decoded atlas for key 'category/id' via the shared LRU. */
-export const __vehicleSpritesTest = {
-  prime(key, atlas, frames, pxPerUnit = 100) {
-    const bodyKey = 'static:' + key;
-    const fm = new Map();
-    for (const f of frames) if (!fm.has(f.dir)) fm.set(f.dir, f);
-    meta.set(key, { frames: fm, pxPerUnit });
-    return spriteBodyLoad(bodyKey, async () => ({
-      key: bodyKey, atlas, maskR: null, frames: null, counts: {}, weaponFrames: new Map(), order: [], partCanvases: [],
-      tints: new Map(), baseBytes: atlas.width * atlas.height * 4,
-    }));
-  },
-  reset() { meta.clear(); stats.hits = 0; stats.misses = 0; stats.notReady = 0; },
-};

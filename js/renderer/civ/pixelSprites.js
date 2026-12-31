@@ -129,9 +129,6 @@ export function basePaletteFor(key) {
 
 export function paletteColour(ch, key = '') { return paletteFor(key)[ch] || (ch === LAMP ? LAMP_COLOUR : null); }
 
-/** Characters a sprite key may use, for the pixel editor. */
-export function paletteChars(key = '') { return Object.keys(paletteFor(key)); }
-
 function makeCanvas(w, h) {
   if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
   if (typeof document === 'undefined') return null;
@@ -193,7 +190,6 @@ const RAMPS = [
 ];
 const SHARED = [...new Set([...Object.values(PALETTE), ...RAMPS.flatMap((r) => r.split(' '))])]
   .map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
-export const SHARED_PALETTE_SIZE = SHARED.length;
 /** The shared colours as '#rrggbb', for Pixel Studio's picture import. */
 export function sharedColours() { return SHARED.map((c) => '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('')); }
 const nearest = new Int16Array(32768).fill(-1);

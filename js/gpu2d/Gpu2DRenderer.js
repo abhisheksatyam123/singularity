@@ -105,35 +105,6 @@ import { viewerFactionId } from '../renderer/civ/viewerFaction.js';
 
 const DEMAND_EVENTS = ['pointermove', 'pointerdown', 'pointerup', 'keydown', 'keyup', 'wheel', 'touchstart', 'touchmove', 'resize', 'contextmenu'];
 
-function lerpHexRgb(a, b, t) {
-  const k = t < 0 ? 0 : t > 1 ? 1 : t;
-  const r = Math.round(a[0] + (b[0] - a[0]) * k);
-  const g = Math.round(a[1] + (b[1] - a[1]) * k);
-  const bl = Math.round(a[2] + (b[2] - a[2]) * k);
-  return `#${((1 << 24) | (r << 16) | (g << 8) | bl).toString(16).slice(1)}`;
-}
-
-/**
- * Deterministic time-of-day sky/void backdrop gradient stops blended by `emissiveStrength`.
- * @param {number} emissiveStrength
- * @returns {{topColor:string,bottomColor:string}}
- */
-export function skyBackdropColors(emissiveStrength) {
-  const e = Number.isFinite(Number(emissiveStrength)) ? Math.max(0, Math.min(1, Number(emissiveStrength))) : 0;
-  const DAY_TOP = [0x1c, 0x2a, 0x3a];
-  const DAY_BOT = [0x10, 0x19, 0x26];
-  const DUSK_TOP = [0x23, 0x1f, 0x2e];
-  const DUSK_BOT = [0x11, 0x14, 0x20];
-  const NIGHT_TOP = [0x09, 0x10, 0x1e];
-  const NIGHT_BOT = [0x04, 0x07, 0x0e];
-  if (e <= 0.45) {
-    const t = e / 0.45;
-    return { topColor: lerpHexRgb(DAY_TOP, DUSK_TOP, t), bottomColor: lerpHexRgb(DAY_BOT, DUSK_BOT, t) };
-  }
-  const t = (e - 0.45) / 0.55;
-  return { topColor: lerpHexRgb(DUSK_TOP, NIGHT_TOP, t), bottomColor: lerpHexRgb(DUSK_BOT, NIGHT_BOT, t) };
-}
-
 function skyClearColor(emissive) {
   const e = Math.max(0, Math.min(1, Number(emissive) || 0));
   const day = [0x1c / 255, 0x2a / 255, 0x3a / 255];
@@ -274,8 +245,6 @@ class NativeTerrainGroundCache extends GroundCache {
 
 // Test seam (no production effect): lets tools/combat drive the real native cache.
 export { NativeTerrainGroundCache, nativeChunkProvablyEmpty };
-
-function camMovedBudget(lastKey, cam) { return lastKey !== cam.x.toFixed(2) + ':' + cam.y.toFixed(2) + ':' + cam.zoom.toFixed(4) + ':' + cam.viewW + 'x' + cam.viewH; }
 
 export class Gpu2DRenderer extends BaseOverlayRenderer {
   /**

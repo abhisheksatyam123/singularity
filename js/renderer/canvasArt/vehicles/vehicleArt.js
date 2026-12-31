@@ -36,7 +36,7 @@
 import { HALF_W, HALF_H } from '../../core/iso.js';
 import { makeSprite, spritePixelScale } from '../../sprites/canvas.js';
 import { shade, playerVehicleColour } from '../../core/palette.js';
-import { CAR_TYPES, CAR_PALETTE } from '../../sprites/cars.js';
+import { CAR_PALETTE } from '../../sprites/cars.js';
 import { orient } from '../../sprites/iso3d.js';
 import { cargoColor } from '../../sprites/cargoColors.js';
 import { MODEL_BY_ID } from '../../../config/transport/vehicles.js';
@@ -45,8 +45,6 @@ import { HEADING_STEPS, resolveHeadingAngle, angleToBin, binToAngle, isoRotPt, r
 /** Style switch storage key (default 'vector'). */
 const KEY = 'tt.vehicleStyle';
 
-/** Sprite boxes/anchors — identical to the classic sprites. */
-const CAR_SIZE = 40, CAR_AX = 20, CAR_AY = 28;
 const VEH_SIZE = 56, VEH_AX = 28, VEH_AY = 36.96;
 
 /** Crisp outline ink and dark glass. */
@@ -122,36 +120,11 @@ export function vbox(items, axis, a0, a1, b0, b1, z0, z1, color, top, edge) {
   face(items, [u0, v0, z1, u1, v0, z1, u1, v1, z1, u0, v1, z1], top || shade(color, 1.12), e);
 }
 
-/** Dark glass box (top face defaults to the same dark glass so window bands never read as a bright slab). */
-function glassBox(items, axis, a0, a1, b0, b1, z0, z1, top) {
-  vbox(items, axis, a0, a1, b0, b1, z0, z1, GLASS, top || GLASS, '#0e1722');
-}
-
 /** Soft two-pass elliptical ground shadow (replaces the classic hard diamond). */
 function softShadow(items, len, w) {
   const rx = (len + w) * HALF_W, ry = (len + w) * HALF_H;
   items.push({ d: ellipseD(0, 1.1, rx * 0.96, ry * 0.84), fill: 'rgba(12,18,28,0.14)' });
   items.push({ d: ellipseD(0, 0.5, rx * 0.74, ry * 0.62), fill: 'rgba(12,18,28,0.17)' });
-}
-
-/** Four wheels on both sides (same fractions as sprites/iso3d.js wheels()). */
-function wheels(items, axis, len, w, r, wheelLen) {
-  for (const a of [-len * 0.62, len * 0.62]) {
-    for (const b of [-w, w]) {
-      vbox(items, axis, a - wheelLen / 2, a + wheelLen / 2, b - 0.012, b + 0.012, 0, r, '#141a20', '#202934', '#0a0e13');
-    }
-  }
-}
-
-/** Small lamp patch on the front/rear end face. */
-function lamp(items, axis, sgn, end, b0, b1, z0, z1, color) {
-  const a = sgn * end;
-  vbox(items, axis, a - 0.006, a + 0.006, b0, b1, z0, z1, color, color, shade(color, 0.62));
-}
-
-/** Strip along the sides (a0..a1) that oversails the body by a hair. */
-function sideStrip(items, axis, a0, a1, w, z0, z1, color) {
-  vbox(items, axis, a0, a1, -w - 0.003, w + 0.003, z0, z1, color, shade(color, 1.1));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -356,12 +329,6 @@ function roadOrder(R, parts) {
   for (const p of parts) p[1]();
 }
 
-/** Point on a quad side face given its 4 corners (rear-bottom, front-bottom, front-top, rear-top). */
-function roadLerpQuad(Q, u, v) {
-  const lerp = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
-  return lerp(lerp(Q[0], Q[1], u), lerp(Q[3], Q[2], u), v);
-}
-
 // ---------------------------------------------------------------------------------------------
 // Town cars (20 body types). Vector proportions (ROAD_CARS) are lower, wider and a little longer
 // than the classic SPEC boxes (whose cabin tops of 8-11 px on a 2.6 px wide body read as chairs).
@@ -393,34 +360,6 @@ const ROAD_CARS = {
   tanker_truck: { L: 0.130, W: 0.042, h: 1.6, ch: 3.9, wr: 0.86 },
   city_shuttle: { L: 0.114, W: 0.040, h: 1.6, ch: 3.9, wr: 0.78 },
 };
-
-/** Saloon-type car: lower body, glass greenhouse, roof, pillars, wheels, lamps. */
-function roadSaloon(R, sp, col, name) {
-  const { L, W, h, ch, rf, rr, wr } = sp;
-  const trim = shade(col, 0.5);
-  const wf = [-L * 0.64, L * 0.62];
-  softShadow(R.items, L + 0.016, W + 0.03);
-  roadWheels(R, wf, W, wr, 'far');
-  // lower body: vertical flanks, bonnet/boot edges rounded in
-  const nose = sp.boxy ? 0.006 : 0.012, tail = sp.boxy ? 0.004 : 0.008;
-  roadPrism(R, -L, L, W, 0.8, -L + tail, L - nose, W, h, col);
-  // side rubbing strip
-  roadSide(R, -L + 0.01, L - 0.012, W + 0.0008, h - 0.35, h - 0.05, shade(col, 0.62), null);
-  // greenhouse: glass sides/ends, painted roof
-  const c0 = sp.cab[0] * L, c1 = sp.cab[1] * L;
-  const gw0 = W * 0.9, gw1 = W * 0.7;
-  roadPrism(R, c0, c1, gw0, h, c0 + rr, c1 - rf, gw1, ch, GLASS, { top: col, edge: shade(col, 0.55), w: 0.45 });
-  // near-side pillars and a glass reflection streak
-  const Q = [[c0, gw0, h], [c1, gw0, h], [c1 - rf, gw1, ch], [c0 + rr, gw1, ch]];
-  const pill = (u0, u1) => roadFace(R, [roadLerpQuad(Q, u0, 0), roadLerpQuad(Q, u1, 0), roadLerpQuad(Q, u1, 1), roadLerpQuad(Q, u0, 1)], shade(col, 0.8), null);
-  if (name === 'limo') { pill(0.3, 0.35); pill(0.62, 0.67); } else if (name !== 'coupe' && name !== 'microcar') pill(0.5, 0.56);
-  roadFace(R, [roadLerpQuad(Q, 0.16, 0.1), roadLerpQuad(Q, 0.25, 0.1), roadLerpQuad(Q, 0.31, 0.88), roadLerpQuad(Q, 0.22, 0.88)], GLASS_TOP, null);
-  roadWheels(R, wf, W, wr, 'near', trim);
-  roadLamps(R, L, W, h - 0.35, h + 0.15);
-  // grille on the visible front
-  if (R.vis > 0) roadEnd(R, L + 0.0008, -W * 0.36, W * 0.36, 1.0, h - 0.05, '#2b3440', null);
-  else roadEnd(R, -L - 0.0008, -W * 0.4, W * 0.4, 0.95, h - 0.2, '#2b3440', null);
-}
 
 /** One-box van/minibus/ambulance/shuttle: short bonnet, tall body with raked windscreen. */
 function roadVan(R, sp, col, name) {
@@ -497,96 +436,6 @@ function roadTruck(R, L, W, f0, ch, cabCol, wr, body, wheelsAt, o = {}) {
   roadLamps(R, L, W, 1.9, 2.6, { marker: 0.008, f0: rear, rear: o.rearLamps !== false });
 }
 
-/**
- * Draw one town car body into an item list.
- * @param {object[]} items @param {string} name body type @param {string} col body colour @param {number} dir
- */
-function roadCarItems(items, name, col, dir) {
-  const R = roadCtx(items, dir);
-  const sp = ROAD_CARS[name] || ROAD_CARS.sedan;
-  const { L, W } = sp;
-  if (sp.cab) {
-    if (name === 'pickup') {
-      roadSaloon(R, sp, col, name);
-      // open bed: dark liner sunk into the deck, tailgate rim
-      const b0 = -L + 0.008, b1 = sp.cab[0] * L - 0.006;
-      roadTop(R, b0, b1, -W + 0.006, W - 0.006, sp.h + 0.01, '#1f2933', shade(col, 0.5));
-      roadTop(R, b0 + 0.006, b1 - 0.004, -W + 0.012, W - 0.012, sp.h + 0.02, '#2f3a46', null);
-      return;
-    }
-    roadSaloon(R, sp, col, name);
-    if (name === 'taxi') {
-      roadSide(R, -L * 0.5, L * 0.3, W + 0.0012, 2.0, 2.5, '#111827', null);
-      roadSide(R, -L * 0.5, L * 0.3, W + 0.0012, 2.0, 2.25, '#f8fafc', null);
-      roadBox(R, -0.016, 0.016, W * 0.4, sp.ch, sp.ch + 1.2, '#facc15', { edge: '#8a6d05' });
-    } else if (name === 'police') {
-      roadSide(R, -L * 0.62, L * 0.4, W + 0.0012, 1.4, 2.6, '#1d4ed8', null);
-      roadBox(R, -0.02, 0.0, W * 0.62, sp.ch, sp.ch + 0.9, '#2563eb', { edge: '#1e3a8a' });
-      roadBox(R, 0.0, 0.02, W * 0.62, sp.ch, sp.ch + 0.9, '#ef4444', { edge: '#7f1d1d' });
-    } else if (name === 'electric_ev') {
-      roadSide(R, -L + 0.008, L - 0.01, W + 0.0012, 1.0, 1.4, '#06b6d4', null);
-      if (R.vis > 0) roadEnd(R, L + 0.0012, -W * 0.8, W * 0.8, 2.3, 2.6, '#67e8f9', null);
-    } else if (name === 'microcar') {
-      roadSide(R, -L + 0.006, L - 0.006, W + 0.0012, 1.4, 1.8, '#e2e8f0', null);
-    } else if (name === 'limo') {
-      roadSide(R, -L + 0.008, L - 0.008, W + 0.0012, sp.h - 0.4, sp.h - 0.2, '#cbd5e1', null);
-    } else if (name === 'suv_luxury' || name === 'suv') {
-      const c0 = sp.cab[0] * L + sp.rr + 0.006, c1 = sp.cab[1] * L - sp.rf - 0.004;
-      roadBox(R, c0, c1, W * 0.66, sp.ch, sp.ch + 0.5, name === 'suv' ? '#3b4450' : '#cbd5e1', { top: name === 'suv' ? '#4b5563' : '#e2e8f0' });
-    } else if (name === 'coupe') {
-      // rear spoiler
-      roadBox(R, -L + 0.002, -L + 0.012, W * 0.9, sp.h + 0.5, sp.h + 0.9, '#111827');
-    }
-    return;
-  }
-  if (name === 'van' || name === 'minibus' || name === 'ambulance' || name === 'city_shuttle') {
-    roadVan(R, sp, col, name);
-    return;
-  }
-  // trucks
-  const f0 = L - 0.052;
-  const bodyF0 = -L + 0.004, bodyF1 = f0 - 0.006;
-  let body;
-  if (name === 'truck' || name === 'box_truck') {
-    const boxCol = name === 'truck' ? '#e7e5e4' : '#f1f5f9';
-    body = () => {
-      roadRoundBox(R, bodyF0, bodyF1, W * 1.02, 2.0, 6.4, boxCol, { round: 0.35, inset: 0.004 });
-      roadSide(R, bodyF0 + 0.008, bodyF1 - 0.008, W * 1.02 + 0.001, 3.5, 5.0, name === 'truck' ? '#64748b' : '#3b82f6', null);
-      if (R.vis < 0) roadEnd(R, -L - 0.001 + 0.004, -0.0015, 0.0015, 2.2, 6.0, '#9ca3af', null);
-    };
-  } else if (name === 'tanker_truck') {
-    body = () => {
-      roadBox(R, bodyF0, bodyF1, W * 0.8, 1.6, 2.4, '#334155');
-      roadTube(R, bodyF0 + 0.004, bodyF1 - 0.004, W * 0.98, 4.4, 2.1, col === CAR_PALETTE[0] || col === CAR_PALETTE[2] ? '#d8dee6' : col, { n: 10 });
-      roadBox(R, (bodyF0 + bodyF1) / 2 - 0.012, (bodyF0 + bodyF1) / 2 + 0.012, W * 0.35, 6.3, 6.9, '#64748b');
-    };
-  } else {
-    // fire truck: red equipment body, white band, ladder on top
-    body = () => {
-      roadRoundBox(R, bodyF0, bodyF1, W, 1.9, 5.6, col, { round: 0.35, inset: 0.004 });
-      roadSide(R, bodyF0, bodyF1, W + 0.001, 2.7, 3.3, '#f8fafc', null);
-      for (let i = 0; i < 3; i++) {
-        const a = bodyF0 + 0.01 + i * (bodyF1 - bodyF0 - 0.014) / 3;
-        roadSide(R, a, a + (bodyF1 - bodyF0 - 0.03) / 3, W + 0.001, 3.6, 5.1, shade(col, 0.72), null);
-      }
-    };
-  }
-  const cabCol = name === 'fire_truck' ? col : name === 'tanker_truck' ? '#e5e7eb' : col;
-  roadTruck(R, L, W, f0, sp.ch, cabCol, sp.wr, body);
-  if (name === 'fire_truck') {
-    // ladder rails + rungs and the cab beacon bar
-    const l0 = -L * 0.98, l1 = L * 0.62, zl = 6.0;
-    roadBox(R, l0, l1, W * 0.55, 5.6, zl, '#9ca3af');
-    roadTop(R, l0, l1, -W * 0.5, -W * 0.3, zl + 0.01, '#f8fafc', '#94a3b8');
-    roadTop(R, l0, l1, W * 0.3, W * 0.5, zl + 0.01, '#f8fafc', '#94a3b8');
-    for (let i = 1; i < 8; i++) {
-      const a = l0 + (l1 - l0) * i / 8;
-      roadTop(R, a - 0.002, a + 0.002, -W * 0.3, W * 0.3, zl + 0.01, '#e2e8f0', null);
-    }
-    roadBox(R, L * 0.72, L * 0.86, W * 0.7, sp.ch, sp.ch + 0.65, '#ef4444', { top: '#f87171' });
-  }
-}
-
 /** Normalise a dir bit to the four supported ones (same fallback as cars.js). */
 function normDir(dir) {
   return dir === 1 || dir === 2 || dir === 4 || dir === 8 ? dir : 2;
@@ -599,24 +448,6 @@ function binToCardinalDir(bin) {
   if (b === 4) return 4;
   if (b === 8) return 8;
   return 1;
-}
-
-/** @param {number} type @param {number} color @param {number} dir @param {number} [angleRad] */
-export function carScene(type, color, dir, angleRad) {
-  const t = ((type | 0) % CAR_TYPES.length + CAR_TYPES.length) % CAR_TYPES.length;
-  const c = ((color | 0) % CAR_PALETTE.length + CAR_PALETTE.length) % CAR_PALETTE.length;
-  const hasAng = typeof angleRad === 'number' && Number.isFinite(angleRad);
-  const bin = angleToBin(resolveHeadingAngle(normDir(dir), hasAng ? angleRad : undefined));
-  if (!hasAng || bin % 4 === 0) {
-    const dd = hasAng ? binToCardinalDir(bin) : normDir(dir);
-    const items = [];
-    roadCarItems(items, CAR_TYPES[t], CAR_PALETTE[c], dd);
-    return { kind: 'car', type: t, color: c, dir: dd, w: CAR_SIZE, h: CAR_SIZE, ax: CAR_AX, ay: CAR_AY, items };
-  }
-  const ang = binToAngle(bin);
-  const items = [];
-  rotCarItems(items, CAR_TYPES[t], CAR_PALETTE[c], ang);
-  return { kind: 'car', type: t, color: c, dir: normDir(dir), bin, ang, w: CAR_SIZE, h: CAR_SIZE, ax: CAR_AX, ay: CAR_AY, items };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -799,8 +630,6 @@ const BUS_MODELS = {
   bus_ploddy3: { kind: 'dd' },
   bus_robo_pod: { kind: 'pod', roof: 'lidar', accent: '#06b6d4', L: 0.145 },
 };
-/** Legacy variant index (busScene) -> spec. */
-const BUS_VARIANT_SPEC = [BUS_MODELS.bus_city, BUS_MODELS.bus_express, BUS_MODELS.bus_artic];
 
 /** Body options for roadCoachBody per bus kind. */
 function busBodyOpts(kind, big, L) {
@@ -899,11 +728,6 @@ function roadBusSection(R, spec, body, stripe, k, n, half) {
   roadOrder(R, parts);
   roadWheels(R, wf, W, wr, 'near', '#1f2630');
   roadLamps(R, 0, W, 1.9, 2.7, { in: 0.5, out: 0.86, marker: 0.008, f0: sp.f0, f1: sp.f1, front: sp.front, rear: sp.rear });
-}
-
-/** @param {number} dir @param {number} variant 0 city / 1 coach / 2 articulated @param {number} livery @param {string} [override] */
-export function busScene(dir, variant, livery, override) {
-  return busModelScene(dir, BUS_VARIANT_SPEC[variant] || BUS_VARIANT_SPEC[0], livery, override);
 }
 
 /**
@@ -1619,23 +1443,6 @@ function sidePanel(items, axis, a0, a1, w, z0, z1, color) {
   face(items, pts, shade(color, axis === 'u' ? 0.82 : 0.66), shade(color, 0.5), 0.35);
 }
 
-/** Glass window band on the long side with a lighter reflection line along its top. */
-function sideGlass(items, axis, a0, a1, w, z0, z1) {
-  sidePanel(items, axis, a0, a1, w, z0, z1, GLASS);
-  sidePanel(items, axis, a0, a1, w, z1 - 0.45, z1, GLASS_TOP);
-}
-
-/**
- * Flat panel on an end face (sgn*end along the axis), drawn only when that end faces the viewer
- * (the +axis end); the far end is hidden behind the body.
- */
-function endPanel(items, axis, sgn, end, b0, b1, z0, z1, color) {
-  if (sgn < 0) return;
-  const a = end + 0.002;
-  const pts = axis === 'u' ? [a, b0, z0, a, b1, z0, a, b1, z1, a, b0, z1] : [b0, a, z0, b1, a, z0, b1, a, z1, b0, a, z1];
-  face(items, pts, shade(color, axis === 'u' ? 0.66 : 0.82), shade(color, 0.5), 0.35);
-}
-
 /** Chassis, bogies with wheel sets and couplers common to every rail vehicle. */
 function railChassis(items, axis, L, W) {
   softShadow(items, L + 0.015, W + 0.022);
@@ -1647,14 +1454,6 @@ function railChassis(items, axis, L, W) {
   vbox(items, axis, -L, L, -W, W, 0.8, 2.8, BOGIE, '#333333', '#0d0d0d');
   vbox(items, axis, -L - 0.015, -L + 0.004, -0.02, 0.02, 1.2, 2.2, '#374151');
   vbox(items, axis, L - 0.004, L + 0.015, -0.02, 0.02, 1.2, 2.2, '#374151');
-}
-
-/** Head/tail lamps on both ends. */
-function railLamps(items, axis, s, L, b0, b1, z0, z1) {
-  for (const [sg, col, top] of [[s, '#fef9c3', z1], [-s, '#ef4444', z1 - 0.4]]) {
-    endPanel(items, axis, sg, L, -b1, -b0, z0, top, col);
-    endPanel(items, axis, sg, L, b0, b1, z0, top, col);
-  }
 }
 
 /** Ordered along-axis span for a vehicle-local range [f0,f1] (−1 rear .. +1 front). */
@@ -2378,9 +2177,7 @@ const VAN_WAGON_CARGOS = new Set([
   'GOOD', 'FOOD', 'PAPR', 'FRUIT', 'TOYS', 'SWEETS', 'BATTERIES',
   'FIZZY_DRINKS', 'CANDYFLOSS', 'TOFFEE', 'BUBBLES', 'DIAMONDS', 'RUBBER',
 ]);
-const FLAT_WAGON_CARGOS = new Set(['WOOD', 'STEL']);
 const CONTAINER_WAGON_MODELS = new Set(['wag_container', 'wag_intermodal', 'wag_flat_cont']);
-const CONTAINER_WAGON_CARGOS = new Set(['GOOD', 'FOOD', 'MACH', 'ELEC', 'CONTAINER']);
 const CONSTRUCTION_FLAT_CARGOS = new Set(['BRICKS', 'PREFAB', 'CONCRETE', 'BOARDS', 'LUMBER']);
 
 function wagonTankColor(cargo, modelId) {
@@ -4018,20 +3815,8 @@ export function vehicleArtReady() {
 /** @returns {'vector'|'classic'} */
 export function vehicleStyle() { return style; }
 
-/**
- * Switch the road-vehicle art style. Sprite caches are cleared so the next frame repaints.
- * @param {'vector'|'classic'} s
- */
-export function setVehicleStyle(s) {
-  style = s === 'classic' ? 'classic' : 'vector';
-  try { localStorage.setItem(KEY, style); } catch { /* private mode */ }
-  clearVehicleSprites();
-}
-
 export const VEH_SPRITE_CACHE_MAX = 512;
 
-/** Bounded LRU sprite caches, keyed strictly by visual state and source scale. */
-const carSprites = new Map();
 const vehSprites = new Map();
 
 function disposeSprite(sp) {
@@ -4076,32 +3861,6 @@ export function drawVehicleScene(ctx, scene) {
 function spriteScale() { return spritePixelScale() > 2.2 ? 4 : 2; }
 
 /**
- * Cached vector sprite for a town car, or null when the caller must use the classic sprite
- * (classic style, no Path2D/document, or unknown type/colour).
- * @param {number} type index into CAR_TYPES
- * @param {number} color index into CAR_PALETTE
- * @param {number} dir direction bit
- * @returns {import('../../sprites/canvas.js').Sprite|null}
- */
-export function vectorCarSprite(type, color, dir, angleRad) {
-  if (style !== 'vector' || !vehicleArtReady()) return null;
-  const t = ((type | 0) % CAR_TYPES.length + CAR_TYPES.length) % CAR_TYPES.length;
-  const c = ((color | 0) % CAR_PALETTE.length + CAR_PALETTE.length) % CAR_PALETTE.length;
-  const dd = normDir(dir);
-  const hasAng = typeof angleRad === 'number' && Number.isFinite(angleRad);
-  const bin = angleToBin(resolveHeadingAngle(dd, hasAng ? angleRad : undefined));
-  const scale = spriteScale();
-  const key = `c:${t}:${c}:${bin}:${scale}`;
-  let sp = lruGet(carSprites, key);
-  if (!sp) {
-    const scene = carScene(t, c, dd, hasAng ? angleRad : undefined);
-    sp = makeSprite(scene.w, scene.h, scene.ax, scene.ay, (ctx) => drawVehicleScene(ctx, scene), scale);
-    lruSet(carSprites, key, sp, VEH_SPRITE_CACHE_MAX);
-  }
-  return sp;
-}
-
-/**
  * Cached vector sprite for a player road-vehicle segment (bus / trolley / tram / truck), or null
  * when the caller must use the classic sprite (classic style, no Path2D/document, or ship parts
  * that stay classic).
@@ -4134,15 +3893,3 @@ export function vectorVehicleSprite(part, dir, cargo, fill, info, gc, sec, angle
   return sp;
 }
 
-/** Clear both sprite caches and dispose backing canvases (tests / palette change). */
-export function clearVehicleSprites() {
-  for (const sp of carSprites.values()) disposeSprite(sp);
-  for (const sp of vehSprites.values()) disposeSprite(sp);
-  carSprites.clear();
-  vehSprites.clear();
-}
-
-/** Cache size inspection helper (tests / telemetry). */
-export function vehicleSpriteCacheStats() {
-  return { cars: carSprites.size, vehicles: vehSprites.size, max: VEH_SPRITE_CACHE_MAX };
-}

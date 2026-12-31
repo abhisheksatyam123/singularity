@@ -70,16 +70,6 @@ export function resolveSignalSprite(dir, red) {
 }
 
 /**
- * OpenGFX electric light signal sprite id for a (dir, red) pair. PURE (unit-tested).
- * Backward-compatible wrapper over resolveSignalSprite / SIGNAL_SPRITES.
- * dir: 0 (two-way block, no direction) or 1=N, 2=E, 4=S, 8=W (TT DIRS bits).
- * red=true reserved (red lamp), false green (free).
- */
-export function signalSpriteId(dir, red) {
-  return resolveSignalSprite(dir, red);
-}
-
-/**
  * Build the extra-pack sprite key for a pre-signal (entry/exit/combo). PURE (unit-tested).
  * Pre-signals live in EXTRA pack as `presignal_{type}.{frame}` (frames 0..15).
  * @param {'entry'|'exit'|'combo'} type

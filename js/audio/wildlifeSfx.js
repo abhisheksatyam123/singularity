@@ -23,8 +23,6 @@ export const WILDLIFE_GLOBAL_COOLDOWN_MS = 800;
 export const WILDLIFE_COOLDOWNS_MS = Object.freeze({
   attack: 5000, flee: 4000, dance: 9000, call: 7000,
 });
-/** Activities understood by {@link playWildlifeSound}. */
-export const WILDLIFE_ACTIVITIES = Object.freeze(Object.keys(WILDLIFE_COOLDOWNS_MS));
 
 const ALIASES = { chirp: 'call', roar: 'attack', chase: 'attack', dance: 'dance' };
 let lastGlobalAt = -Infinity;

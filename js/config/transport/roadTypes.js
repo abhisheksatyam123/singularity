@@ -7,8 +7,6 @@
  * Tiles without `roadLanes` fall back to a visual default (highway 4, avenue classes 6/6/4, else 2).
  */
 
-/** Nominal half-lane width in tile units (one tile = 1.0; full drivable lane ~0.130 tiles). */
-export const LANE_W = 0.065;
 export const MIN_ROAD_LANES = 1;
 export const MAX_ROAD_LANES = 6;
 

@@ -7,10 +7,10 @@ import { dressed } from './equipment.js';
 import { LOAD_NAMES } from './views.js';
 import { GROUND } from './geometry.js';
 import { CHARACTERS } from './character.js';
-import { sidePose, sideRows } from './sideview.js';
-import { rigPose, rigRows } from './rig.js';
+import { sideRows } from './sideview.js';
+import { rigRows } from './rig.js';
 import { lightBearer } from './lights.js';
-import { fallenPose, fallenRows } from './fallen.js';
+import { fallenRows } from './fallen.js';
 
 // One line per character, in the order in which lists and sheets show them.
 // The empty braces are for install.sh, which rewrites every "from" line.
@@ -46,11 +46,6 @@ export const PEOPLE_LOADS = LOAD_NAMES;
 export const PEOPLE_CLIPS = byKind((character) => character.counts);
 export const PEOPLE_PALETTES = byKind((character) => ({ ...ERA_INK, ...character.palette }));
 
-// Canvas of a kind, and its ground contact point: the middle of the row under the boots.
-export function personSize(kind) {
-  const character = CHARACTERS.get(kind);
-  return character ? { width: character.size.width, height: character.size.height } : null;
-}
 export function personAnchor(kind) {
   const character = CHARACTERS.get(kind);
   return character ? { x: character.size.originX, y: character.size.originY + GROUND + 1 } : null;
@@ -103,12 +98,3 @@ export function bareRows(key) {
   return rigRows(kind, clip, frame, dir, undefined, true);
 }
 
-// Joint positions behind a frame, for tests.
-export function personPose(key) {
-  const parts = parseKey(key);
-  if (!parts) return null;
-  const { kind, clip, frame, dir, source } = parts;
-  if (source === 'side') return sidePose(key);
-  if (source === 'fallen') return fallenPose(kind, clip === 'dead' ? 5 : frame, dir);
-  return rigPose(kind, clip, frame, dir);
-}

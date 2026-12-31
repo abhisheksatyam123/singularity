@@ -2186,8 +2186,3 @@ export function vectorSupplyIndSprite(buildingId, variant = 0, opts = null) {
   return sp;
 }
 
-/** Alias for {@link vectorSupplyIndSprite} matching category sprite-getter naming. */
-export const getSupplyIndSprite = vectorSupplyIndSprite;
-
-/** Clear the cached vector sprites. */
-export function clearSupplyIndSprites() { sprites.clear(); }

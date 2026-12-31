@@ -12,17 +12,6 @@ import { CIV_CIVICS, CIV_CIVIC_BY_ID, CIV_UPGRADES, CIV_UPGRADE_BY_ID } from '..
 import { CIV_SKILL_BY_ID } from '../../../config/civ/civSkills.js';
 import { campaignMatch } from '../../progression/campaignMatch.js';
 
-/** Civics actively applied inside civCombat.js today. */
-export const ENFORCED_CIVIC_IDS = Object.freeze([
-  'civ_civic_democracy',
-]);
-
-/** Upgrades actively applied inside civCombat.js today. */
-export const ENFORCED_UPGRADE_IDS = Object.freeze([
-  'upg_scientific_empiricism',
-  'upg_radio_radar_net',
-]);
-
 /**
  * Small, historically fitting combat/survival effects applied in civCombat.js
  * ONLY when a faction has unlocked the named tech in `faction.unlockedTechs`.
@@ -79,45 +68,6 @@ export const TECH_GATE_EFFECTS = Object.freeze({
   self_improving_agi: Object.freeze({ airAttackMult: 1.15, label: 'Superintelligent air/drone tactics' }),
   transformer_neural_nets: Object.freeze({ droneAttackMult: 1.1, label: 'Neural autonomous targeting' }),
 });
-
-/** Exact hooks still needed in files outside T3 ownership for full non-combat enforcement. */
-export const TECH_GATE_HOOKS = Object.freeze([
-  Object.freeze({
-    area: 'transport_and_city_unlocks',
-    file: 'js/simulation/progression/unlocks.js',
-    note: 'campaignMissing() checks entry.era and entry.tech, never entry.techReq (316 entries have techReq, 0 have tech). Check factionHasTech(playerFaction, entry.techReq) and return tech_locked with entry.techReq.',
-  }),
-  Object.freeze({
-    area: 'factory_recipes',
-    file: 'js/simulation/industry/industries.js (or new civFactory.js)',
-    note: 'FACTORY_RECIPES has 0 consumers in js/simulation/. Gate recipe execution using checkTechGate(faction, recipe.techReq).',
-  }),
-  Object.freeze({
-    area: 'civics_and_upgrades_economy',
-    file: 'js/simulation/civ/units/civUnits.js',
-    note: 'Multiply research gain, build cost/speed, popCap, movement speed (moveAndShoot / speedMult / armyMarchSpeedMult), and trade payout by getFactionTechGateMods(faction).',
-  }),
-  Object.freeze({
-    area: 'gather_and_wildlife_skills',
-    file: 'js/simulation/civ/economy/civGathering.js / civPredators.js',
-    note: 'Apply skl_tribal_skirmish bonusVsWildlife (0.3) and upg_three_field_yield foodYieldMult (1.25) when gathering/hunting.',
-  }),
-  Object.freeze({
-    area: 'campaign_train_gating_rivals',
-    file: 'js/simulation/civ/units/civUnits.js:925',
-    note: 'unified currently only gates faction.id === 1; extend to rival factions in campaign matches so rivals respect techReq too.',
-  }),
-  Object.freeze({
-    area: 'spy_fog_reveal_and_terrain_ignore',
-    file: 'js/simulation/civ/units/civUnits.js',
-    note: 'Consume unit.skillStealthUntilTick, unit.skillSuppressedUntilTick, skl_antigrav_surge ignoresTerrain/speedMult, and skl_parthian_kite / skl_dragoon_skirmish moveAndShoot.',
-  }),
-  Object.freeze({
-    area: 'domestication_and_plow_stats',
-    file: 'js/config/civ/civRtsEras.js or campaignResearch.js',
-    note: 'domestication_and_plow exists only in campaignResearch.js, not CIV_TECH_BY_ID; add it to CIV_TECH_BY_ID if base tech mults should include it.',
-  }),
-]);
 
 const EMPTY_TECH_SET = new Set();
 

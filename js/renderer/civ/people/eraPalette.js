@@ -35,24 +35,6 @@ export const ERA_INK = {
 
 export const ERA_DIRS = ['S', 'SW', 'W', 'NW', 'N'];
 
-export function eraLayer(on, rows, top, left, extra = {}) {
-  const mapRows = typeof rows === 'object' && !Array.isArray(rows)
-    ? rows
-    : Object.fromEntries(ERA_DIRS.map((d) => [d, rows]));
-  const mapLeft = typeof left === 'object'
-    ? left
-    : Object.fromEntries(ERA_DIRS.map((d) => [d, left]));
-  return {
-    on,
-    after: extra.after ?? (on === 'chest' ? 'torso' : on === 'waist' ? 'kilt' : on),
-    top,
-    name: extra.name ?? (on === 'head' ? 'head' : 'torso'),
-    rows: mapRows,
-    left: mapLeft,
-    ...extra,
-  };
-}
-
 // ---------------------------------------------------------------- Weapon Shapes
 
 // Iron Gladius: broad double-edged Roman shortsword with brass guard & pommel.
