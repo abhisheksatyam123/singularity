@@ -4,37 +4,37 @@
  * Imports ZERO browser or renderer code.
  *
  * Usage:
- *   bun tools/headless-match.mjs --seed 1 --ticks 65000 --rivals 1
- *   bun tools/headless-match.mjs --seed 1 --seeds 2 --ticks 20000 --start-age 3 --rivals 1
- *   bun tools/headless-match.mjs --seed 1 --ticks 120000 --strategies herder,farmer --swap-sides --rivals-first
- *   bun tools/headless-match.mjs --seed 1 --seeds 5 --ticks 65000 --rivals 1 --json --out artifacts/matches.json
+ *   bun tools/sim/headless-match.mjs --seed 1 --ticks 65000 --rivals 1
+ *   bun tools/sim/headless-match.mjs --seed 1 --seeds 2 --ticks 20000 --start-age 3 --rivals 1
+ *   bun tools/sim/headless-match.mjs --seed 1 --ticks 120000 --strategies herder,farmer --swap-sides --rivals-first
+ *   bun tools/sim/headless-match.mjs --seed 1 --seeds 5 --ticks 65000 --rivals 1 --json --out artifacts/matches.json
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { Game } from '../js/simulation/core/game.js';
-import { CIV_ERAS, CIV_ERA_BY_ID } from '../js/config/civ/civRtsEras.js';
-import { CIV_BUILDINGS, CIV_UNIT_BY_ID, CIV_UNIT_TYPES } from '../js/config/civ/civUnits.js';
+import { Game } from '../../js/simulation/core/game.js';
+import { CIV_ERAS, CIV_ERA_BY_ID } from '../../js/config/civ/civRtsEras.js';
+import { CIV_BUILDINGS, CIV_UNIT_BY_ID, CIV_UNIT_TYPES } from '../../js/config/civ/civUnits.js';
 import {
   campaignTechs,
   campaignTechById,
   campaignResearchStatus,
   campaignAgeGate,
-} from '../js/config/civ/campaignResearch.js';
+} from '../../js/config/civ/campaignResearch.js';
 import {
   spawnCampaignRival,
   runCivAiFaction,
   pickNextCampaignTech,
   isMountedCavalryType,
   CAMPAIGN_AI_STRATEGIES,
-} from '../js/simulation/civ/ai/campaignRival.js';
-import { getStorageRoom } from '../js/simulation/civ/economy/civStorage.js';
-import { countFactionFarms } from '../js/simulation/civ/economy/civFarming.js';
+} from '../../js/simulation/civ/ai/campaignRival.js';
+import { getStorageRoom } from '../../js/simulation/civ/economy/civStorage.js';
+import { countFactionFarms } from '../../js/simulation/civ/economy/civFarming.js';
 import {
   computeFactionPopStats,
   placeCivBuilding,
-} from '../js/simulation/civ/units/civUnits.js';
-import { clearTreesInFootprint } from '../js/simulation/civ/economy/civTrees.js';
+} from '../../js/simulation/civ/units/civUnits.js';
+import { clearTreesInFootprint } from '../../js/simulation/civ/economy/civTrees.js';
 
 const STOCK_KEYS = ['wood', 'food', 'stone', 'gold', 'iron', 'oil', 'science', 'compute'];
 
@@ -77,7 +77,7 @@ function parseArgs(argv) {
     else if (a === '--rivals-first') opts.rivalsFirst = true;
     else if (a === '--equal-treasury') opts.equalTreasury = true;
     else if (a === '--help' || a === '-h') {
-      console.log('Usage: bun tools/headless-match.mjs [--seed N] [--seeds N] [--ticks N] [--rivals N] [--difficulty easy|normal|hard] [--start-age 0..7] [--ai-player|--no-ai-player] [--keep-commanders] [--passive-player] [--save-at TICK:FILE] [--strategies P,R] [--swap-sides] [--rivals-first] [--equal-treasury] [--json] [--out FILE]');
+      console.log('Usage: bun tools/sim/headless-match.mjs [--seed N] [--seeds N] [--ticks N] [--rivals N] [--difficulty easy|normal|hard] [--start-age 0..7] [--ai-player|--no-ai-player] [--keep-commanders] [--passive-player] [--save-at TICK:FILE] [--strategies P,R] [--swap-sides] [--rivals-first] [--equal-treasury] [--json] [--out FILE]');
       process.exit(0);
     }
   }

@@ -1,5 +1,5 @@
 // Plays the campaign like a player on an iPad, through touch taps on the visible controls, and reports what is broken.
-// Usage: bun tools/play-campaign.mjs [--only name,name] [--out dir]   (needs the game server on localhost:8466)
+// Usage: bun tools/sim/play-campaign.mjs [--only name,name] [--out dir]   (needs the game server on localhost:8466)
 // Where the script has to set the game up (an animal brought near, a technology or age granted) it says "fixture:".
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -8,7 +8,7 @@ import { chromium } from 'playwright';
 const argv = process.argv.slice(2);
 const opt = (name) => { const i = argv.indexOf('--' + name); return i < 0 ? null : argv[i + 1]; };
 const only = opt('only')?.split(',') ?? null;
-const out = resolve(opt('out') || 'tasks/2026-12-29-tech-driven-ages/artifacts/play');
+const out = resolve(opt('out') || 'scratchpad/play-campaign');
 const GAME = 'http://localhost:8466/?singularity=1&scenario=human_history_10k&rivals=2&difficulty=normal';
 const URL_ = GAME + '&fresh=1'; // no question about an earlier save: every stage starts the same
 mkdirSync(out, { recursive: true });
@@ -554,7 +554,7 @@ async function machines(p) {
   for (const [i, ms] of [[1, 120], [2, 250], [3, 900]]) { await p.wait(ms); await p.shot('32-machines-fall-' + i); }
 }
 
-// Later ages with rivals: fixture as in tools/headless-match.mjs --start-age, then real play at 4x.
+// Later ages with rivals: fixture as in tools/sim/headless-match.mjs --start-age, then real play at 4x.
 await run('ages', async () => {
   for (let age = 0; age <= 7; age++) {
     const p = await open();

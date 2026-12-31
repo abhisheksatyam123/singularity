@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 // Do not run a player AI turn before comparing initial balances: it can already spend gold.
 function opening(...args) {
   const output = execFileSync(process.execPath, [
-    'tools/headless-match.mjs', '--seed', '1', '--ticks', '1', '--rivals', '2', '--no-ai-player', '--json', ...args,
+    'tools/sim/headless-match.mjs', '--seed', '1', '--ticks', '1', '--rivals', '2', '--no-ai-player', '--json', ...args,
   ], { cwd: resolve(import.meta.dir, '..'), encoding: 'utf8' });
   return JSON.parse(output);
 }

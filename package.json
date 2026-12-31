@@ -24,7 +24,7 @@
     "typecheck": "tsc --noEmit",
     "test": "bun tests/run.mjs",
     "bench:sim": "bun tests/sim-bench.mjs",
-    "bench:render": "bun tools/bench-render.js"
+    "bench:render": "bun tools/bench/bench-render.js"
   },
   "devDependencies": {
     "@webgpu/types": "^0.1.74",

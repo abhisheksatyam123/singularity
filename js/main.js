@@ -31,7 +31,7 @@ import { toggleBottlenecks } from './renderer/overlays/bottlenecks.js';
 /**
  * Entry point: creates/loads the Game, wires renderer, minimap, UI and the game loop.
  * Globals: `window.__game` (debug handle to the current Game instance), `window.__app` / `window.__renderer`
- *   (debug handles used by tools/screenshot.js) and
+ *   (debug handles used by tools/qa/screenshot.js) and
  * `window.__ttLog` (file logger handle; see docs/logger.md).
  */
 import { HOTKEY_ACTIONS, shortcutTable, effectiveKeys, currentOverrides, onHotkeysChanged, performUndoBuild } from './ui/prefs/hotkeys.js';
@@ -226,7 +226,7 @@ async function main() {
   renderer.resize();
   const minimap = new Minimap(/** @type {HTMLCanvasElement} */ ($('minimap')), renderer);
   const app = new App({ game, renderer, minimap, windowsEl: $('windows'), toastsEl: $('toasts'), GameClass: Game });
-  // debug handles for tools/screenshot.js (read-only use; nothing in the game reads them)
+  // debug handles for tools/qa/screenshot.js (read-only use; nothing in the game reads them)
   window.__app = app;
   window.__renderer = renderer;
   app.simPool = createSimWorkerPool({ workerCount: 2, lazy: true });

@@ -438,9 +438,9 @@ whole preflight passes. A failure after the first commit is undone by a snapshot
 Render fixed scenes to PNG with Playwright Chromium, so visual changes can be checked without a browser UI.
 
 - Install once: `bun add -d playwright` then `bunx playwright install chromium` (about 1 GB under `~/.cache/ms-playwright`).
-- Run: `bun tools/screenshot.js [scene ...] [--out dir]`. Default out dir: `tasks/2026-12-10-progression-registry/artifacts/shots/`. With no scene names, all scenes run. Starts `server.js` on a free port (or reuses `PORT` if it is already answering) and stops it on exit.
+- Run: `bun tools/qa/screenshot.js [scene ...] [--out dir]`. Default out dir: `scratchpad/screenshot/`. With no scene names, all scenes run. Starts `server.js` on a free port (or reuses `PORT` if it is already answering) and stops it on exit.
 - Scenes: `stone-age` (Nation frontier start, dirt road, depot, bullock cart + pack mule), `road-surfaces` (three parallel roads at dirt, cobble and asphalt), `bridges` (wooden, concrete, girder_steel, suspension_steel, tubular_steel, 6-lane boulevard road bridges and a rail bridge), `town` (largest town, default zoom).
-- Compare: `bun tools/screenshot.js --compare <dirA> <dirB> [--diff dir]` prints the % of changed pixels per same-named PNG and writes diff PNGs (pixelmatch, threshold 0.1).
+- Compare: `bun tools/qa/screenshot.js --compare <dirA> <dirB> [--diff dir]` prints the % of changed pixels per same-named PNG and writes diff PNGs (pixelmatch, threshold 0.1).
 - Determinism: fixed seeds per scene, simulation paused (`app.setSpeed(0)`), time of day pinned to noon (`renderer.overlay.timeOfDayOverride = 12`), fixed zoom, 1600x1000 viewport at DPR 1. Each scene runs in a fresh browser context, so no autosave is loaded.
 - Hooks used: `window.__app`, `window.__renderer` and `window.__game` (set in `js/main.js`, debug only). Scene builders call the real `Game` API inside the page.
 - Dev deps: `playwright`, `pngjs`, `pixelmatch`.
@@ -453,11 +453,11 @@ The seam used by UI/input/tools is typed in `js/renderer/core/api.d.ts` (`Render
 `bun server.js` (port 5173: static + multiplayer `/ws`, `/api/rooms/*`, `/telemetry`) stays the production-like server. For Vite dev run `bunx vite --port 5174` (`bun run dev:vite`); `vite.config.ts` proxies `/ws`, `/api`, `/telemetry` to the Bun server (`TT_BUN_URL`, default http://localhost:5173). `bun run build:web` (`tools/build-web.js`, or `bun run build:vite`) writes `dist/` (hashed chunks in `vite-assets/`, runtime `assets/` copied). Preview: `bunx vite preview`.
 
 ## Benchmark
-`bun tools/bench-render.js [--url http://localhost:5174/] [--json out.json] [--frames 300] [--big] [--scene id,..] [--soft]`. Scenes: `classic-z0.5`, `classic-z1`, `classic-z2` (paused), `campaign-z1`; `--big` adds `pan-classic` and `tour-classic`. Real frame time = rAF timestamp deltas of the game's own loop (p50/p90/p99, fps) plus `render()` CPU time. Headless rAF is vsync-capped at 60 fps, so use tails and CPU time to compare. Chromium launches with WebGPU/Vulkan flags (real iGPU); `--soft` omits them.
+`bun tools/bench/bench-render.js [--url http://localhost:5174/] [--json out.json] [--frames 300] [--big] [--scene id,..] [--soft]`. Scenes: `classic-z0.5`, `classic-z1`, `classic-z2` (paused), `campaign-z1`; `--big` adds `pan-classic` and `tour-classic`. Real frame time = rAF timestamp deltas of the game's own loop (p50/p90/p99, fps) plus `render()` CPU time. Headless rAF is vsync-capped at 60 fps, so use tails and CPU time to compare. Chromium launches with WebGPU/Vulkan flags (real iGPU); `--soft` omits them.
 
 ### Four-corner live battle (Linux, Chromium WebGPU)
 
-`PROFILE=1 bun tools/bench-battle.mjs battle.json 30 1250 512 0.5` starts an isolated local server.
+`PROFILE=1 bun tools/bench/bench-battle.mjs battle.json 30 1250 512 0.5` starts an isolated local server.
 Arguments after the output file are wall seconds per corner, living units per faction, map edge in tiles, and zoom.
 The default run spends 30 seconds at each of four simultaneous fights. One browser runs all eight factions
 at speed 1 (target 40 ticks/s). It is not a network test. It steps in the game's simulation worker with its

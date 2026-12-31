@@ -3,7 +3,7 @@
  *
  * Key: the building picture, as in assets/sprites/buildings/manifest.json without that folder. x, y: pixels of that
  * PNG, from its top left corner. A picture without an entry gets smoke above the roof and a worker in front.
- * The list below is written by tools/building-activity-points.mjs from the point files; do not edit it by hand.
+ * The list below is written by tools/sprites/building-activity-points.mjs from the point files; do not edit it by hand.
  *   { fx: 'smoke',   x, y }              puffs rising from a chimney or vent
  *   { fx: 'fire',    x, y }              flickering flame on a hearth, kiln or forge
  *   { fx: 'window',  x, y, w, h }        flickering light in an opening (w, h in PNG pixels)

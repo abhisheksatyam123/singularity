@@ -104,6 +104,6 @@ Tests (synthetic, no `~/Downloads` dependency): `bun tests/extract-animations.te
   (`assets/sprites/buildings/manifest.json`), legacy unit sheets `assets/sprites/units/`.
 - Authoring sources: `assets/source/sprites/` (formerly `art/sprites/`; not shipped). Public standalone
   viewers remain at `assets/characters/` and `assets/trees/` — do not point importers there.
-- `embed-atlas-meta.mjs` defaults to `--dir assets/sprites/characters`. `tools/cut-sprite-sheet.py`
+- `embed-atlas-meta.mjs` defaults to `--dir assets/sprites/characters`. `tools/sprites/cut-sprite-sheet.py`
   defaults now read `assets/source/sprites/era1_stone_age/units/...` and write
   `assets/source/samples/...` (scratch, not shipped — unit art never under buildings/).

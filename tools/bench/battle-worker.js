@@ -1,4 +1,4 @@
-/** Benchmark only: the game's own simulation worker, plus reinforcements and timings of each tick (tools/bench-battle.mjs). */
+/** Benchmark only: the game's own simulation worker, plus reinforcements and timings of each tick (tools/bench/bench-battle.mjs). */
 import { Game } from '/js/simulation/core/game.js';
 import { spawnCivUnit, issueUnitOrder } from '/js/simulation/civ/units/civUnits.js';
 import { createSimHost } from '/js/simworker/host.js';

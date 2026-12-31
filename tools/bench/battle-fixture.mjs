@@ -162,7 +162,7 @@ export async function battleFixture({ count, size }) {
     await new Promise((ready, fail) => {
       sim = createSimWorkerClient({ game, init:{save:game.serialize(),lan:{checkEvery:40},helpers}, onReady:ready, onError:fail, onCrash:fail, onFallback:m=>fail(Error(m)),
         createWorker:() => {
-          const w = new Worker('/tools/battle-worker.js',{type:'module'});
+          const w = new Worker('/tools/bench/battle-worker.js',{type:'module'});
           w.postMessage({type:'specs',specs:reinforcements});
           w.addEventListener('message',({data:m}) => {
             if (m.type !== 'bench') return;

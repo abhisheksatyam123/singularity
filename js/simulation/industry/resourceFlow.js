@@ -378,7 +378,7 @@ export function truckGradientCapacityFactor(gradientPct) {
 
 /**
  * Analytical route throughput & economics calculator for a single vehicle on a `distanceTiles` route.
- * Used by the balance harness (`tools/balanceSim.js`) and tests to verify transport mode niches.
+ * Used by the balance harness (`tools/sim/balanceSim.js`) and tests to verify transport mode niches.
  */
 export function computeRouteThroughput(mode, distanceTiles, opts = {}) {
   const arch = TRANSPORT_ARCHETYPES[mode];

@@ -1,12 +1,12 @@
 // Live check: does every unit, building and animation show its sprite in the running game?
-// Usage: bun tools/sprite-gallery.mjs [--era N] [--only id,id] [--units] [--buildings] [--out dir] [--url url]
+// Usage: bun tools/sprites/sprite-gallery.mjs [--era N] [--only id,id] [--units] [--buildings] [--out dir] [--url url]
 // Needs the game server (default http://localhost:8466/). Reads the real draw path: atlas keys given to the GPU
 // instancer and, while a sprite is baked, the images drawn into it. Exit 1 on any code / painted / missing case.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
-import { CIV_BUILDINGS, CIV_UNIT_TYPES } from '../js/config/civ/civUnits.js';
-import { CIV_ERAS } from '../js/config/civ/civRtsEras.js';
+import { CIV_BUILDINGS, CIV_UNIT_TYPES } from '../../js/config/civ/civUnits.js';
+import { CIV_ERAS } from '../../js/config/civ/civRtsEras.js';
 
 const argv = process.argv.slice(2);
 const opt = (name) => { const i = argv.indexOf('--' + name); return i < 0 ? null : argv[i + 1]; };
@@ -16,7 +16,7 @@ const era = opt('era');
 const ages = era === null ? [0, 1, 2, 3, 4, 5, 6, 7] : [Number(era)];
 const doUnits = flag('units') || !flag('buildings');
 const doBuildings = flag('buildings') || !flag('units');
-const out = resolve(opt('out') || 'tasks/2026-12-29-tech-driven-ages/artifacts/gallery');
+const out = resolve(opt('out') || 'scratchpad/sprite-gallery');
 const url = opt('url') || 'http://localhost:8466/?singularity=1&notitle=1&scenario=human_history_10k&seed=1&fresh=1';
 mkdirSync(out, { recursive: true });
 
