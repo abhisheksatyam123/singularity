@@ -111,6 +111,8 @@ function readBuildStamp(dir) {
 /** Bind address: TT_HOST env, default 0.0.0.0 (localhost + LAN/Tailscale). */
 const HOST = process.env.TT_HOST || '0.0.0.0';
 
+/** Lets the simulation share memory with its helper threads (js/simworker/crowdPool.js). The game loads nothing from other sites. */
+const ISOLATION = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' };
 /** @type {Record<string,string>} */
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -248,6 +250,7 @@ if (IS_MAIN) {
           'Cache-Control': cacheControlFor(url.pathname, DIST_MODE),
           ETag: etag,
           Vary: 'Accept-Encoding',
+          ...ISOLATION,
         };
         if (req.headers.get('if-none-match') === etag) return new Response(null, { status: 304, headers });
         if (COMPRESSIBLE.has(ext) && file.size > 1024 && /\bgzip\b/.test(req.headers.get('accept-encoding') || '')) {
@@ -397,6 +400,7 @@ if (IS_MAIN) {
         'Cache-Control': cacheControlFor(url.pathname, DIST_MODE),
         ETag: etag,
         Vary: 'Accept-Encoding',
+        ...ISOLATION,
       };
       if (req.headers['if-none-match'] === etag) {
         res.writeHead(304, headers);

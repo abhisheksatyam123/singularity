@@ -34,7 +34,8 @@ function merge(dst, src) {
 
 /**
  * @param {{
- *   game:any, init:{scenario:string, seed:number, rivals?:number, battle:string, swap:boolean, humanOnly?:boolean, minSnapMs?:number, manual?:boolean}|{save:string, manual?:boolean},
+ *   game:any, init:{scenario:string, seed:number, rivals?:number, battle:string, swap:boolean, humanOnly?:boolean, minSnapMs?:number, manual?:boolean}|{save:string, manual?:boolean, lan?:{checkEvery:number}},
+ *   onTurn?:(msg:{tick:number, checksum:number|null})=>void, onOrders?:(results:any[])=>void,
  *   onCrash?:(err:Error)=>void, onError:(err:Error)=>void, onNotice?:(text:string)=>void, onFallback?:(reason:string)=>void, onSnapshot?:(msg:any)=>void, onReady?:(msg:any)=>void,
  *   createWorker?:()=>Worker, startTimeoutMs?:number, now?:()=>number,
  * }} o
@@ -43,6 +44,8 @@ export function createSimWorkerClient(o) {
   const game = o.game;
   const now = o.now || (() => performance.now());
   const campaign = typeof o.init.save === 'string';
+  /** LAN match: orders come from the network through `turn`, so the game's own methods stay as mpSession.js wrapped them. */
+  const lan = Boolean(o.init.lan);
   const notice = o.onNotice || (() => {});
   const restore = [];
   /** 'starting' | 'ready' | 'dead' (crashed mid-battle) | 'off' (fell back or disposed) */
@@ -140,6 +143,8 @@ export function createSimWorkerClient(o) {
         break;
       }
       case 'stats': Object.assign(stats, m.stats); break;
+      case 'turn': o.onTurn?.(m); break;
+      case 'orders': o.onOrders?.(m.results); break;
       case 'extras':
         for (let i = 0; i < m.values.length; i += 2) {
           const key = m.values[i], value = JSON.parse(m.values[i + 1]);
@@ -335,6 +340,11 @@ export function createSimWorkerClient(o) {
     restore.push(['savesElsewhere', false]);
     Object.defineProperty(game, 'savesElsewhere', { configurable: true, get: () => status === 'ready' });
 
+    if (lan) {
+      for (const name of ['step', 'stepDays']) replace(name, () => () => ({ ok: false, reason: 'unsupported_in_sim_worker' }));
+      return;
+    }
+
     for (const name of ROUTED_COMMANDS) {
       replace(name, (original) => (...args) => {
         if (name === 'civBuild' && args[3]?.dryRun) return original(...args);
@@ -418,6 +428,9 @@ export function createSimWorkerClient(o) {
     /** True while the main loop must not step the game itself. */
     get active() { return status !== 'off'; },
     get worker() { return worker; },
+    get lan() { return lan; },
+    /** LAN match: more ordered commands, and the first tick that must not run yet. */
+    turn(orders, limit) { send({ type: 'turn', orders, limit }); },
     sync,
     setSpeed,
     dispose,

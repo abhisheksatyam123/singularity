@@ -8,6 +8,8 @@
  *   resync {type}                           send everything again (a command went differently on the two sides)
  *   speed {type, speed}                     effective speed; 0 = paused / hidden tab / sprite hold / save hold
  *   cmd   {type, id, name, args, resync?, epoch?}   run game[name](...args); resync = it replaced the world
+ *   turn  {type, orders, limit}             LAN match (init with save + lan:{checkEvery}): orders to run before their execTick, and the
+ *                                           first tick that must not run yet
  *   ack   {type, seq, epoch, buffers}       snapshot `seq` was committed; returns its typed buffers
  *   save  {type, id}                        serialize the authoritative game at the tick it is at
  *   step  {type, n} / dump {type}           tests only (init with manual:true stops the clock)
@@ -16,6 +18,8 @@
  *   ready  {type, tick, units, nextCivId}
  *   snap   {type, epoch, msg, stats}        msg = snapshot.js message (buffers transferred)
  *   stats  {type, stats}                    once per second while running (also the heartbeat)
+ *   turn   {type, tick, checksum|null}       LAN match, before each tick; the checksum every checkEvery ticks
+ *   orders {type, results:[{seq, cmd, peerId, ok, error, threw}]}   LAN match: what the orders of a tick did
  *   extras {type, values:[key, json, ...]}  non-civ state that changed (EXTRA_KEYS; campaign: campaignExtraKeys)
  *   tiles  {type, values:[index, tile, ...]} map tiles that changed (campaign)
  *   event  {type, name, payload}            a game event ('day', 'month', 'news', ...)

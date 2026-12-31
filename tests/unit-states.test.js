@@ -43,3 +43,19 @@ test('death interrupts everything, a hit covers the action only briefly', () => 
   expect(unitPoseFor(unit, 140, 0, 2).pose).toBe('walk');
   expect(unitPoseFor({ ...unit, action: 'dead' }, 104, 0, 2).pose).toBe('death');
 });
+
+test('units out of view are left alone and stand where they are when they come in', () => {
+  const near = { id: 'v1', typeId: 'clubman', action: 'walk', x: 10, y: 10, dir: 0 }, far = { ...near, id: 'v2', x: 60 };
+  const state = { tick: 1, civUnits: [near, far] }, view = { minTx: 0, maxTx: 20, minTy: 0, maxTy: 20 };
+  let now = 50000;
+  const ticks = (n) => { for (let i = 0; i < n; i++) { state.tick++; now += 25; near.x += 0.036; far.x -= 0.2; civMotionFrame(state, now, view); } };
+  ticks(10);
+  expect(civDisplayUnit(near).unit.simUnit).toBe(near);
+  expect(civDisplayUnit(far).unit).toBe(far); // no display state yet
+  ticks(180); // it walked in, long past the edge
+  const shown = civDisplayUnit(far);
+  expect(shown.unit.simUnit).toBe(far);
+  expect(Math.abs(shown.x - far.x)).toBeLessThan(0.8);
+  far.x = 90; ticks(5); far.x = 15; ticks(1);
+  expect(civDisplayUnit(far).x).toBeCloseTo(far.x, 6); // no glide from where it was last drawn
+});

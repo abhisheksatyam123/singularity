@@ -61,11 +61,15 @@ function sameValue(live, snap) {
   return false;
 }
 
+/** Tiles compared per call. Larger maps take several calls (512 x 512: four, 0.4 s) instead of a long pause each time. */
+const TILES_PER_CALL = 65536;
+
 /** @param {{tiles:object[]}} map */
 export function createTileDiff(map) {
   let keys = [];
   let values = [];
   let prevLen = 0;
+  let next = 0;
 
   function remember(i, tile) {
     let kArr = keys[i];
@@ -114,7 +118,9 @@ export function createTileDiff(map) {
         values.length = len;
       }
       prevLen = len;
-      for (let i = 0; i < len; i++) {
+      const all = !keys.length || len <= TILES_PER_CALL, from = all || next >= len ? 0 : next;
+      next = all ? 0 : from + TILES_PER_CALL;
+      for (let i = from, end = all ? len : Math.min(len, next); i < end; i++) {
         const t = tiles[i];
         if (same(i, t)) continue;
         remember(i, t);

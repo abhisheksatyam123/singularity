@@ -4,7 +4,7 @@
  * Draws pixel-art sprites from pixelSprites.js (grass tufts, ferns, berry shrubs, wildflowers,
  * mossy stones, fallen twigs, shoreline reeds, and forest-floor moss) drawn
  * on the terrain surface underneath depth-sorted trees, buildings, and units. Works identically
- * on WebGPU (WorldInstancer `gi.push`) and Canvas2D (`ctx.drawImage`).
+ * through the WebGPU WorldInstancer (`gi.push`).
  */
 
 import { drawPixelSprite } from './pixelSprites.js';
@@ -184,7 +184,7 @@ function buildFloraChunk(m, seed, cx, cy) {
 /**
  * Draw deterministic ambient meadow & forest-edge ground flora over visible unbuilt tiles.
  * Placements are cached lazily per 16x16 chunk (`WeakMap` on `map.tiles`); plants lean in wind gusts and away from movers (plantSway.js).
- * Safe on both WebGPU (`gi != null`) and Canvas2D (`gi == null`).
+ * WebGPU only (`gi` is required).
  */
 export function drawGroundFloraPass(gi, ctx, state, bounds, projectFn, zoom, _windT = 0, occupied = null, viewW = Infinity, viewH = Infinity, drawList = null) {
   if (!(zoom > 0) || !state?.map?.tiles || !bounds) return;
@@ -271,8 +271,8 @@ export function drawGroundFloraPass(gi, ctx, state, bounds, projectFn, zoom, _wi
           frame = swayFrame(level, it.tx + (a + b) / 2, it.ty + (b - a) / 2, time, moving, opts.flip);
         }
         // a leaning frame that cannot be drawn falls back to the upright plant
-        if (!(frame && drawPixelSprite(gi, ctx, it.kind + '~' + frame, px, py, zoom, opts))
-          && !drawPixelSprite(gi, ctx, it.kind, px, py, zoom, opts)) continue;
+        if (!(frame && drawPixelSprite(gi, it.kind + '~' + frame, px, py, zoom, opts))
+          && !drawPixelSprite(gi, it.kind, px, py, zoom, opts)) continue;
       }
     }
   }

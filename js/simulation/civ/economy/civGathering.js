@@ -24,6 +24,7 @@ import { getDayHour, isNightHour } from '../../world/dayCycle.js';
 import { getFactionWonderBonuses } from './civWonders.js';
 import { findNearestTreeGrove, materializeTreeResource, workTree } from './civTrees.js';
 import { invalidateCivPathCache, findCivUnitPath, blockedTileAhead } from '../units/civPathfinder.js';
+import { rebuildBuildingIndex } from '../units/civBuildingIndex.js';
 import { hasLineOfSight, isLandFootDry } from '../units/civSteering.js';
 import { findConstructionJob, isGatedJobOpen, isPlayerVillager, nearestJobReach, canAdvanceCivBuilding, resumeEarlierJob } from './campaignBuilders.js';
 import { commitFoundation, multiBuilderRate } from './civFoundations.js';
@@ -94,7 +95,7 @@ function buildingCenter(b) {
  * @param {number} speed
  * @param {string} action
  */
-function stepUnitToward(state, u, tx, ty, speed, action) {
+function stepUnitToward(state, u, tx, ty, speed, action, buildings = null) {
   const sea = u.role === 'naval' || u.isNaval || u.role === 'air_ai' || u.isAir;
   if (sea) {
     rawStepToward(u, tx, ty, speed, action);
@@ -118,11 +119,11 @@ function stepUnitToward(state, u, tx, ty, speed, action) {
     const k = Math.min(1, speed / d);
     return landOk(u.x + (x - u.x) * k, u.y + (y - u.y) * k);
   };
-  if (!hasLineOfSight(state, u.x, u.y, tx, ty, 'land') || !stepOk(tx, ty)) {
+  if (!hasLineOfSight(state, u.x, u.y, tx, ty, 'land', buildings) || !stepOk(tx, ty)) {
     const key = Math.floor(tx) + ',' + Math.floor(ty);
     let gp = u.gatherPath;
     const ahead = gp && gp.key === key && gp.wps?.length
-      ? blockedTileAhead(state, u, gp.wps[0].x, gp.wps[0].y, tx, ty)
+      ? blockedTileAhead(state, u, gp.wps[0].x, gp.wps[0].y, tx, ty, 'land', buildings)
       : -1;
     const replan = ahead >= 0 && ahead !== gp.replanTile;
     if (replan || !gp || gp.key !== key || !Array.isArray(gp.wps) || gp.wps.length === 0) {
@@ -803,6 +804,14 @@ function tickCivGatheringInner(state) {
   activeBuildersBySite.clear();
   let hasUnfinishedSites = false;
   const bldsForSites = state.civBuildings;
+  // Hundreds of haulers walk against the same footprints. Completion and HP are checked live.
+  let footprints = null;
+  const gatherIndex = () => {
+    const list = state.civBuildings;
+    if (list.length <= 8) return null;
+    if (!footprints || footprints.buildings.length !== list.length) footprints = rebuildBuildingIndex(state);
+    return footprints;
+  };
   if (Array.isArray(bldsForSites)) {
     for (let bi = 0; bi < bldsForSites.length; bi++) {
       const bb = bldsForSites[bi];
@@ -914,7 +923,7 @@ function tickCivGatheringInner(state) {
         u.targetY = null;
       } else {
         u.action = 'walk';
-        stepUnitToward(state, u, near.x, near.y, speed, 'walk');
+        stepUnitToward(state, u, near.x, near.y, speed, 'walk', gatherIndex());
       }
       continue;
     }
@@ -974,7 +983,7 @@ function tickCivGatheringInner(state) {
             }
           }
         } else {
-          stepUnitToward(state, u, cx, cy, speed, 'walk');
+          stepUnitToward(state, u, cx, cy, speed, 'walk', gatherIndex());
         }
         continue;
       }
@@ -1107,7 +1116,7 @@ function tickCivGatheringInner(state) {
             }
           }
         } else {
-          stepUnitToward(state, u, cx, cy, speed, 'haul');
+          stepUnitToward(state, u, cx, cy, speed, 'haul', gatherIndex());
         }
       } else {
         u.vx = 0;
@@ -1159,7 +1168,7 @@ function tickCivGatheringInner(state) {
           const sy = res.y + sin(slotAngle) * ringR;
           const tx = hasLineOfSight(state, sx, sy, sx, sy, 'land') ? sx : res.x;
           const ty = hasLineOfSight(state, sx, sy, sx, sy, 'land') ? sy : res.y;
-          stepUnitToward(state, u, tx, ty, speed, 'walk');
+          stepUnitToward(state, u, tx, ty, speed, 'walk', gatherIndex());
         }
         continue;
       }

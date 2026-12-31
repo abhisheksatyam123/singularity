@@ -9,6 +9,7 @@ import { createSnapshotPacker } from './snapshot.js';
 import { COMMAND_META } from '../simulation/core/commandBus.js';
 import { campaignExtraKeys, EXTRA_KEYS, OTHER_MUTATORS, SNAPSHOT_WINDOW, WORKER_COMMANDS } from './mirrorProtocol.js';
 import { createTileDiff } from './tileDiff.js';
+import { startCrowdPool } from './crowdPool.js';
 
 /** As main.js passes to startLoop. */
 const MAX_SIM_MS = 30;
@@ -32,6 +33,8 @@ export function createSimHost(io) {
   const clearTimer = io.clearTimer || ((t) => clearTimeout(t));
 
   let game = null;
+  /** Helper threads for large battles, from the first game on. */
+  let crowdPool = null;
   let packer = null;
   let epoch = 0;
   let manual = false;
@@ -50,11 +53,13 @@ export function createSimHost(io) {
   const extras = new Map();
   let extrasAt = 0;
   let tiles = null; // tile change detector; campaign only
+  /** LAN match: orders by tick and the first tick that must not run yet (net/turnGate.js, fed by the page). */
+  let lan = null;
 
   let statT = 0, ticks = 0, simMsTotal = 0, capped = 0, dropped = 0;
   const stats = {
     tps: 0, targetTps: 0, behind: false, behindPct: 100, simMsAvg: 0, lastSimMs: 0,
-    ticksPerFrame: 0, simBudgetCapped: false, droppedTicks: 0, packMs: 0, snapshots: 0,
+    ticksPerFrame: 0, simBudgetCapped: false, droppedTicks: 0, packMs: 0, snapshots: 0, helpers: 0,
   };
 
   const fail = (err, fatal) => post({ type: 'error', message: String(err?.message || err), stack: String(err?.stack || ''), fatal });
@@ -86,6 +91,13 @@ export function createSimHost(io) {
     events = [];
   }
 
+  /** A running simulation that is behind spends its time on ticks first. */
+  function snapshotDue() {
+    if (!(speed > 0) || manual) return true;
+    const pace = stats.behind ? Math.max(BUSY_SNAPSHOT_MS, minSnapMs) : minSnapMs;
+    return !pace || now() - packedAt >= pace;
+  }
+
   /** Pack and post if something changed and the main thread has room. */
   function flush(extra = 0) {
     if (!dirty || !packer || lastSent - lastAck >= SNAPSHOT_WINDOW + extra) return;
@@ -99,12 +111,36 @@ export function createSimHost(io) {
     post({ type: 'snap', epoch, msg: message, stats }, transfer);
   }
 
+  /** LAN match, right before a tick: report it, then run its orders. Every browser does this at the same tick. */
+  function lanTurn() {
+    const { tick } = game.state;
+    post({ type: 'turn', tick, checksum: tick % lan.checkEvery === 0 ? game.stateChecksum() : null });
+    let n = 0;
+    while (n < lan.orders.length && lan.orders[n].execTick <= tick) n++;
+    if (!n) return;
+    const results = lan.orders.splice(0, n).map((o) => {
+      let res;
+      try {
+        res = game.executeCommand(o.cmd, o.args, { companyId: o.companyId ?? null, peerId: o.peerId ?? null, factionId: o.factionId });
+      } catch (err) { // fails the same way on every browser; the orders after it must still run
+        res = { ok: false, error: String(err?.message || err), threw: true };
+      }
+      const failed = Boolean(res && res.ok === false);
+      return { seq: o.seq, cmd: o.cmd, peerId: o.peerId ?? null, ok: !failed, error: failed ? String(res.error || res.reason || '') : '', threw: Boolean(res?.threw) };
+    });
+    post({ type: 'orders', results });
+  }
+
   function runSteps(steps, maxMs) {
     const start = now();
     let executed = 0;
     let budgetCapped = false;
     try {
       while (executed < steps) {
+        if (lan) {
+          if (game.state.tick >= lan.limit) { acc = 0; lan.waiting = true; break; }
+          lanTurn();
+        }
         game.step();
         executed++;
         if (executed < steps && now() - start >= maxMs) { budgetCapped = true; break; }
@@ -126,6 +162,7 @@ export function createSimHost(io) {
     stats.droppedTicks = dropped;
     const el = t - statT;
     if (el < 1000) return;
+    stats.helpers = crowdPool?.helpers() || 0;
     stats.tps = Math.round((ticks * 1000) / el);
     stats.targetTps = speed > 0 ? Math.round(BASE_TPS * speed) : 0;
     stats.simMsAvg = ticks > 0 ? +(simMsTotal / ticks).toFixed(1) : 0;
@@ -162,8 +199,7 @@ export function createSimHost(io) {
       }
       flushSide(t);
       const ended = game?.state?.civRts?.battleLab?.endTick != null;
-      const pace = stats.behind ? Math.max(BUSY_SNAPSHOT_MS, minSnapMs) : minSnapMs;
-      if (ended || !pace || now() - packedAt >= pace) flush();
+      if (ended || snapshotDue()) flush();
     }
     statsWindow(now());
     // Sleep until the next tick is due (0 when behind: queued commands still run first).
@@ -198,6 +234,7 @@ export function createSimHost(io) {
     if (msg.save) {
       game = Game.deserialize(msg.save);
       tiles = createTileDiff(game.state.map);
+      if (msg.lan) lan = { orders: [], limit: game.state.tick, checkEvery: msg.lan.checkEvery, waiting: false };
     } else {
       const opts = { scenario: msg.scenario, seed: msg.seed };
       if (msg.rivals !== undefined) opts.rivals = msg.rivals;
@@ -207,6 +244,7 @@ export function createSimHost(io) {
     }
     const emit = game.events.emit.bind(game.events);
     game.events.emit = (name, payload) => { if (!mirrored) events.push([name, payload]); return emit(name, payload); };
+    crowdPool ||= startCrowdPool({ helpers: msg.helpers });
     epoch = msg.epoch || 0;
     manual = !!msg.manual;
     minSnapMs = Number.isFinite(msg.minSnapMs) && msg.minSnapMs > 0 ? msg.minSnapMs : 0;
@@ -266,10 +304,20 @@ export function createSimHost(io) {
         case 'cmd': command(msg); break;
         case 'save': save(msg); break;
         case 'resync': resendAll(); break;
+        case 'turn':
+          if (!lan) break;
+          lan.orders.push(...msg.orders);
+          lan.limit = msg.limit;
+          if (lan.waiting && timer !== null && game.state.tick < lan.limit) { // do not sleep through the seal it waited for
+            lan.waiting = false;
+            clearTimer(timer);
+            timer = setTimer(loop, 0);
+          }
+          break;
         case 'ack':
           if (msg.epoch === epoch) lastAck = msg.seq;
           packer?.recycle(msg.buffers);
-          flush();
+          if (snapshotDue()) flush();
           break;
         case 'step':
           runSteps(msg.n, Infinity);

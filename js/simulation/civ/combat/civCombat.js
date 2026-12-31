@@ -35,6 +35,7 @@ import {
 import { findNearestHostileBuilding, rebuildBuildingIndex } from '../units/civBuildingIndex.js';
 import { getCivRegistry } from '../units/civRegistry.js';
 import { FACTION_GRID_CELL_SIZE, createFactionGrid, rebuildFactionGrid } from '../units/factionGrid.js';
+import { crowdMemory, findNearestAll, NEAREST_CAP } from '../units/crowdKernel.js';
 import {
   createFriendlyQueries,
   rebuildFriendlyQueries,
@@ -235,32 +236,10 @@ function isTargetDoomedByIncoming(incomingDmg, targetUnit) {
 }
 
 function findRangedTargetAvoidingOverkill(ctx, x, y, range, attackerFactionId, primaryTarget) {
-  const { state, activeHash, incomingDmg } = ctx;
-  const candidates = queryUnitsInRadius(activeHash, x, y, range, (other) => {
-    if (!other || other === primaryTarget || other.action === 'dead' || other.insideBuildingId != null) return false;
-    if ((Number(other.hp) || 0) <= 0) return false;
-    if (!hostileCached(state, attackerFactionId, other.factionId)) return false;
-    if (isUnitStealthedTo(other, attackerFactionId, state)) return false;
-    if (ctx.enforceLosTargeting && !canTargetUnitByLos(state, attackerFactionId, other)) return false;
-    return (Number(other.hp) || 0) - (incomingDmg.get(other.id) || 0) > 0;
-  }, combatQueryBuf);
-  if (candidates.length === 0) return primaryTarget;
-  let best = null;
-  let bestD2 = Infinity;
-  let bestId = Infinity;
-  for (let i = 0; i < candidates.length; i++) {
-    const c = candidates[i];
-    const dx = c.x - x;
-    const dy = c.y - y;
-    const d2 = dx * dx + dy * dy;
-    const cid = Number(c.id);
-    if (d2 < bestD2 || (d2 === bestD2 && cid < bestId)) {
-      best = c;
-      bestD2 = d2;
-      bestId = cid;
-    }
-  }
-  return best || primaryTarget;
+  // The faction grid has the same membership as the spatial hash. Skip entire friendly cells and
+  // prune by the best distance instead of collecting every candidate in the original attack radius.
+  return findNearestEnemyUnit(ctx.state, ctx.enemyGrid, x, y, range, attackerFactionId,
+    ctx.activeHash.cellSize, ctx.enforceLosTargeting, ctx.incomingDmg, primaryTarget) || primaryTarget;
 }
 
 const EXPLOSIVE_UNITS = new Set([
@@ -568,6 +547,7 @@ function resolveFriendlyQueries(state) {
  * Equal distances are resolved by the larger (spatial-hash cell x, cell y, unit array index).
  */
 const nearest = {
+  incoming: null, excluded: null,
   unit: null, d2: 0, cellX: 0, cellY: 0, order: 0,
   x: 0, y: 0, factionId: 0, tieCellSize: CELL_SIZE, minCx: 0, maxCx: 0, minCy: 0, maxCy: 0, enforceLos: false,
 };
@@ -583,7 +563,12 @@ function considerEnemy(state, other, order) {
   const cellY = Math.floor(other.y / nearest.tieCellSize);
   // Only hash cells overlapped by the radius' bounding box count (matters at rounding edges).
   if (cellX < nearest.minCx || cellX > nearest.maxCx || cellY < nearest.minCy || cellY > nearest.maxCy) return;
-  if (
+  if (nearest.incoming) {
+    // Overkill retargeting uses the lowest unit ID on ties, unlike ordinary auto-targeting.
+    if (other === nearest.excluded || other.insideBuildingId != null || !(other.hp > 0)) return;
+    if (d2 === nearest.d2 && nearest.unit && !(Number(other.id) < Number(nearest.unit.id))) return;
+    if (other.hp - (nearest.incoming.get(other.id) || 0) <= 0) return;
+  } else if (
     d2 === nearest.d2 && nearest.unit !== null &&
     (cellX < nearest.cellX ||
       (cellX === nearest.cellX && (cellY < nearest.cellY || (cellY === nearest.cellY && order <= nearest.order))))
@@ -626,9 +611,12 @@ function scanEnemyCell(state, f, cx, cy) {
  * @param {number} radius
  * @param {number|string} attackerFactionId
  * @param {number} [tieCellSize=CELL_SIZE] Cell size of the tick's spatial hash; orders equidistant enemies.
+ * @param {boolean} [enforceLos]
+ * @param {Map} [incoming] Only when retargeting away from a doomed enemy.
+ * @param {object} [excluded] Original target of a retargeting search.
  * @returns {object|null}
  */
-export function findNearestEnemyUnit(state, grid, x, y, radius, attackerFactionId, tieCellSize = CELL_SIZE, enforceLos = false) {
+export function findNearestEnemyUnit(state, grid, x, y, radius, attackerFactionId, tieCellSize = CELL_SIZE, enforceLos = false, incoming = null, excluded = null) {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
   const cs = FACTION_GRID_CELL_SIZE;
   nearest.unit = null;
@@ -638,6 +626,8 @@ export function findNearestEnemyUnit(state, grid, x, y, radius, attackerFactionI
   nearest.factionId = attackerFactionId;
   nearest.tieCellSize = tieCellSize;
   nearest.enforceLos = enforceLos === true;
+  nearest.incoming = incoming;
+  nearest.excluded = excluded;
   nearest.minCx = Math.floor((x - radius) / tieCellSize);
   nearest.maxCx = Math.floor((x + radius) / tieCellSize);
   nearest.minCy = Math.floor((y - radius) / tieCellSize);
@@ -675,7 +665,68 @@ export function findNearestEnemyUnit(state, grid, x, y, radius, attackerFactionI
   }
   const best = nearest.unit;
   nearest.unit = null;
+  nearest.incoming = null;
+  nearest.excluded = null;
   return best;
+}
+
+/** Below this many units the searches one by one are as fast. The result is the same either way. */
+const NEAREST_ALL_MIN = 400;
+/** The units in the crowd kernel's arrays, by index, and the index of each entry of state.civUnits (-1: not in them). */
+const indexed = { units: [], factions: [], slotOf: new Int32Array(0), mem: null, count: 0 };
+
+/** Search the nearest enemy of every unit at once, on all threads there are, before anybody moves or dies. */
+function searchNearestAll(ctx) {
+  const { state, enemyGrid: grid } = ctx, total = state.civUnits.length;
+  if (total < NEAREST_ALL_MIN || grid.factionCount > 31 || grid.factionCount < 2) return false;
+  const width = Number(state.map?.width) || 0, height = Number(state.map?.height) || 0;
+  const mem = crowdMemory(total, width, height);
+  if (!mem) return false;
+  if (indexed.slotOf.length < total) indexed.slotOf = new Int32Array(total * 2);
+  indexed.slotOf.fill(-1, 0, total);
+  indexed.mem = mem;
+  let n = 0;
+  for (let s = 0; s < grid.factionCount; s++) {
+    const f = grid.factions[s];
+    if (f.far.length) return false;
+    indexed.factions[s] = f.id;
+    let foes = 0;
+    for (let t = 0; t < grid.factionCount; t++) if (t !== s && hostileCached(state, f.id, grid.factions[t].id)) foes |= 1 << t;
+    mem.hostile[s] = foes;
+    for (let p = 0; p < f.count; p++, n++) {
+      mem.x[n] = f.xs[p];
+      mem.y[n] = f.ys[p];
+      mem.order[n] = f.order[p];
+      mem.flags[n] = s;
+      indexed.units[n] = f.units[p];
+      indexed.slotOf[f.order[p]] = n;
+    }
+  }
+  for (let i = n; i < indexed.count; i++) indexed.units[i] = null; // keep nobody alive who is gone
+  indexed.count = n;
+  mem.tieCell[0] = ctx.activeHash.cellSize;
+  findNearestAll(n, width, height);
+  return true;
+}
+
+/** Exactly what findNearestEnemyUnit returns: searchNearestAll's answer when it still holds, else a search of its own. */
+function nearestEnemyOf(ctx, u, radius) {
+  const { state } = ctx, tie = ctx.activeHash.cellSize;
+  if (ctx.nearestAll && !ctx.unitsMoved && radius <= NEAREST_CAP) {
+    const { mem, units } = indexed, k = indexed.slotOf[ctx.unitIndex];
+    if (k >= 0 && units[k] === u && mem.x[k] === u.x && mem.y[k] === u.y && indexed.factions[mem.flags[k]] === u.factionId) {
+      const j = mem.best[k];
+      if (j < 0) return null;
+      const dx = mem.x[j] - u.x, dy = mem.y[j] - u.y;
+      if (dx * dx + dy * dy > radius * radius) return null; // the nearest of all is out of reach
+      const other = units[j], cx = Math.floor(other.x / tie), cy = Math.floor(other.y / tie);
+      const boxed = cx >= Math.floor((u.x - radius) / tie) && cx <= Math.floor((u.x + radius) / tie) &&
+        cy >= Math.floor((u.y - radius) / tie) && cy <= Math.floor((u.y + radius) / tie);
+      if (boxed && other.action !== 'dead' && !isUnitStealthedTo(other, u.factionId, state) &&
+        (!ctx.enforceLosTargeting || canTargetUnitByLos(state, u.factionId, other))) return other;
+    }
+  }
+  return findNearestEnemyUnit(state, ctx.enemyGrid, u.x, u.y, radius, u.factionId, tie, ctx.enforceLosTargeting);
 }
 
 /**
@@ -1310,8 +1361,10 @@ export function tickCivCombat(state, spatialHash, opts) {
   applyHealingAuras(ctx);
   tickSkillPassives(ctx);
 
+  ctx.nearestAll = searchNearestAll(ctx);
   // Finish each attacker before considering the next: deaths and retaliation are immediate.
   for (let i = 0; i < state.civUnits.length; i++) {
+    ctx.unitIndex = i;
     tickCombatant(ctx, state.civUnits[i]);
   }
 
@@ -1442,6 +1495,9 @@ function createCombatContext(state, spatialHash, opts) {
   ctx.postY = 0;
   ctx.targetUnit = null;
   ctx.targetBuilding = null;
+  ctx.unitIndex = -1;
+  ctx.unitsMoved = false;
+  ctx.nearestAll = false;
   return ctx;
 }
 
@@ -1699,7 +1755,7 @@ function resolveAttackOrder(ctx, u, isCivilian) {
 }
 
 function acquireCombatTarget(ctx, u, isCivilian, aggroRadius) {
-  const { state, activeHash, enemyGrid, stance, range, unitById } = ctx;
+  const { state, stance, range, unitById } = ctx;
   let { targetUnit, targetBuilding } = ctx;
   // Shaman support: manual orders win. 'move' orders set forceMove+playerOrdered and 'attackMove' sets
   // attackMove+playerOrdered (civUnits.issueUnitOrder); battle-lab AI reissues attackMove every reorder tick.
@@ -1737,7 +1793,7 @@ function acquireCombatTarget(ctx, u, isCivilian, aggroRadius) {
   if (guarding) {
     targetUnit = findGuardTarget(ctx, u, guardChief);
   } else if (!isCivilian && !targetUnit && !targetBuilding && (ctx.stanceRules ? ctx.stanceRules.targetVisibleEnemies : true)) {
-    targetUnit = findNearestEnemyUnit(state, enemyGrid, u.x, u.y, aggroRadius, u.factionId, activeHash.cellSize, ctx.enforceLosTargeting);
+    targetUnit = nearestEnemyOf(ctx, u, aggroRadius);
     if (
       ctx.avoidOverkill &&
       ctx.def?.projectileType &&

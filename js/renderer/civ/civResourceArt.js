@@ -474,7 +474,7 @@ export function drawCivResourceArt(ctx, sx, sy, zoom, res, tick = 0, nightAlpha 
   ctx.restore();
 }
 
-/** Same deposit as a hand-drawn pixel sprite on the GPU world layer. false = caller draws the Canvas2D version. */
+/** Same deposit as a hand-drawn pixel sprite on the GPU world layer. false = no picture for this node. */
 export function pushCivResourcePixelArt(gi, ctx, sx, sy, zoom, res, opts = null) {
   if (!gi || !res || res.isTreeGrove || !(zoom > 0)) return false;
   const max = Number(res.maxAmount) > 0 ? Number(res.maxAmount) : 100;
@@ -490,9 +490,9 @@ export function pushCivResourcePixelArt(gi, ctx, sx, sy, zoom, res, opts = null)
     targetRing(ctx, !!res.selected);
     ctx.restore();
   }
-  if (res.kind === 'bundle') return drawPixelSprite(gi, null, 'deposit:bundle:0', sx, sy, zoom, { shadow: true });
+  if (res.kind === 'bundle') return drawPixelSprite(gi, 'deposit:bundle:0', sx, sy, zoom, { shadow: true });
   const flat = type === 'oil';
-  return drawPixelSprite(gi, null, 'deposit:' + type + ':' + level, sx + n.x * zoom, sy + (n.y + 6) * zoom, zoom, { flip: Math.floor(seedOf(res)) % 2 !== 0, shadow: !flat });
+  return drawPixelSprite(gi, 'deposit:' + type + ':' + level, sx + n.x * zoom, sy + (n.y + 6) * zoom, zoom, { flip: Math.floor(seedOf(res)) % 2 !== 0, shadow: !flat });
 }
 
 // Cosmetic variation only. Crop appearance depends on the real stock, not a second growth timer.
@@ -519,8 +519,8 @@ export function drawGatherable(gi, ctx, item, zoom, faction) {
   if (res.hovered || res.selected) {
     ctx.save(); ctx.translate(sx, sy); ctx.scale(zoom, zoom); targetRing(ctx, !!res.selected); ctx.restore();
   }
-  if (farm) return drawEarlyFrame(gi, ctx, cropFrame(res, faction), sx, sy, zoom, 50, 13);
+  if (farm) return drawEarlyFrame(gi, cropFrame(res, faction), sx, sy, zoom, 50, 13);
   const fraction = clamp(res.amount / (res.maxAmount || 100), 0, 1);
   const width = Math.round((18 + Math.ceil(fraction * 3) * 6) * (item.waterMask ? 0.78 : 1));
-  return drawEarlyFrame(gi, ctx, res.type, sx, sy, zoom, width, Math.round(width / 5));
+  return drawEarlyFrame(gi, res.type, sx, sy, zoom, width, Math.round(width / 5));
 }

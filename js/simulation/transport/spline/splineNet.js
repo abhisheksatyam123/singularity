@@ -652,10 +652,10 @@ function isGatehouseFriendly(state, factionA, factionB) {
  * @param {number} x
  * @param {number} y
  * @param {number|string|null} factionId
+ * @param {object[]} [buildings] Optional gatehouses in original list order for repeated queries
  * @returns {{ speedMult: number, relation: 'allied'|'hostile'|'none', gatehouseId: number|null }}
  */
-export function getGatehouseTransitEffect(state, x, y, factionId) {
-  const buildings = state?.civBuildings;
+export function getGatehouseTransitEffect(state, x, y, factionId, buildings = state?.civBuildings) {
   if (!Array.isArray(buildings) || buildings.length === 0) {
     return { speedMult: 1.0, relation: 'none', gatehouseId: null };
   }

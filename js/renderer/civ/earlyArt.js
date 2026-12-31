@@ -5,19 +5,14 @@ import { PIXEL_UNITS } from './pixelSprites.js';
 const sheet = typeof Image === 'function' ? new Image() : null;
 if (sheet) sheet.src = 'assets/sprites/buildings/early/fields.png';
 
-/** Draw at the requested width in logical pixels, with the projected ground tip below the centre. */
-export function drawEarlyFrame(gi, ctx, name, sx, sy, zoom, width, drop) {
+/** Draw at the requested width in logical pixels, with the projected ground tip below the centre, on the GPU. */
+export function drawEarlyFrame(gi, name, sx, sy, zoom, width, drop) {
   const frame = frames[name];
-  if (!frame || !sheet?.complete || !sheet.naturalWidth) return false;
-  const { x, y, w, h } = frame;
+  if (!gi || !frame || !sheet?.complete || !sheet.naturalWidth) return false;
+  const { w, h } = frame;
   const k = PIXEL_UNITS * zoom, height = Math.round(h * width / w), ay = 1 - drop / height;
-  const slot = gi?.getSheetFrame?.('early:fields', sheet, frame);
-  if (slot && gi.push(slot, sx, sy, width * k, height * k, 0.5, ay)) return true;
-  const smooth = ctx.imageSmoothingEnabled;
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(sheet, x, y, w, h, Math.round(sx - width * k / 2), Math.round(sy - (height - drop) * k), width * k, height * k);
-  ctx.imageSmoothingEnabled = smooth;
-  return true;
+  const slot = gi.getSheetFrame?.('early:fields', sheet, frame);
+  return !!slot && gi.push(slot, sx, sy, width * k, height * k, 0.5, ay);
 }
 
 const AGES = ['stone', 'bronze', 'iron'];
@@ -30,8 +25,8 @@ export function siteFrame(typeId, era, pct) {
   return AGES[era] + '_frame';
 }
 
-export function drawEarlySite(gi, ctx, item, zoom) {
+export function drawEarlySite(gi, item, zoom) {
   const name = siteFrame(item.entity.typeId, item.eraIndex, item.constructionPct);
   const width = (item.bw + item.bh) * 21;
-  return !!name && drawEarlyFrame(gi, ctx, name, item.sx, item.sy, zoom, width, Math.round(width / 4));
+  return !!name && drawEarlyFrame(gi, name, item.sx, item.sy, zoom, width, Math.round(width / 4));
 }

@@ -1,6 +1,6 @@
 /**
  * Spatial index over `state.civBuildings` for the per-unit lookups of the tick, replacing scans of every
- * building for every unit with the same results.
+ * building for every unit with the same results. A rebuild with nothing changed returns the index as it is.
  *
  * Valid while no building is added to the list and none moves or changes size: the caller builds it at
  * the start of one pass (separation, combat) and hands it to the lookups of that pass. `hp`, `completed`
@@ -41,7 +41,20 @@ export function createBuildingIndex() {
     far: [],
     /** Scratch: cell rectangle (x0, x1, y0, y1) of each building; x0 > x1 when not gridded. */
     spans: new Int32Array(0),
+    /** x, y, w, h of each building when it was indexed. */
+    boxes: new Float64Array(0),
   };
+}
+
+/** The index still describes this list: the same buildings in the same order, none moved or resized. */
+function isCurrent(index, list) {
+  const n = list.length, { buildings, boxes } = index;
+  if (!n || buildings.length !== n || boxes.length < n * 4) return false;
+  for (let i = 0, k = 0; i < n; i++, k += 4) {
+    const b = list[i];
+    if (!b || buildings[i] !== b || boxes[k] !== b.x || boxes[k + 1] !== b.y || boxes[k + 2] !== b.w || boxes[k + 3] !== b.h) return false;
+  }
+  return true;
 }
 
 /**
@@ -70,6 +83,9 @@ export function rebuildBuildingIndex(state) {
 export function buildBuildingIndex(index, buildings) {
   const list = Array.isArray(buildings) ? buildings : [];
   const n = list.length;
+  if (isCurrent(index, list)) return index;
+  if (index.boxes.length < n * 4) index.boxes = new Float64Array(n * 8);
+  const { boxes } = index;
   const snapshot = index.buildings;
   snapshot.length = n; // also drops references to buildings that are gone
   index.far.length = 0;
@@ -82,6 +98,11 @@ export function buildBuildingIndex(index, buildings) {
   let bottom = -Infinity;
   for (let i = 0; i < n; i++) {
     const b = snapshot[i] = list[i];
+    // Anything but plain numbers is stored as NaN, which never compares equal: such a list is indexed every time.
+    boxes[i * 4] = typeof b?.x === 'number' ? b.x : NaN;
+    boxes[i * 4 + 1] = typeof b?.y === 'number' ? b.y : NaN;
+    boxes[i * 4 + 2] = typeof b?.w === 'number' ? b.w : NaN;
+    boxes[i * 4 + 3] = typeof b?.h === 'number' ? b.h : NaN;
     spans[i * 4] = 1;
     spans[i * 4 + 1] = 0;
     if (!b) continue;

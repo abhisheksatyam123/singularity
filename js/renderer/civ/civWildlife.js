@@ -140,9 +140,9 @@ export function wildlifePixelKey(a) {
 }
 
 /** Draw one ground animal from the depth-sorted drawList, on the pixel-scaled GPU layer when `gi` is given. */
-export function drawCivWildlife(ctx, sx, sy, zoom, a, gi = null) {
-  if (!a || !(zoom > 0)) return;
-  drawPixelSprite(gi, ctx, wildlifePixelKey(a), sx, sy + (3 - (a.alt || 0)) * zoom, zoom, { flip: a.face < 0, shadow: !(a.alt > 0) });
+export function drawCivWildlife(gi, sx, sy, zoom, a) {
+  if (!gi || !a || !(zoom > 0)) return;
+  drawPixelSprite(gi, wildlifePixelKey(a), sx, sy + (3 - (a.alt || 0)) * zoom, zoom, { flip: a.face < 0, shadow: !(a.alt > 0) });
 }
 
 /* ---- simulated animals ---- */
@@ -359,7 +359,7 @@ export function appendCivWildlife(state, drawList, opts) {
 }
 
 /** Draw the animals in the air above the depth-sorted world layer. */
-export function drawCivWildlifeBirds(ctx, birds, zoom, gi = null) {
-  if (!Array.isArray(birds) || !(zoom > 0)) return;
-  for (const b of birds) drawPixelSprite(gi, ctx, b.key, b.sx, b.sy, zoom, { shadow: false, alpha: b.alpha ?? 1, pivotY: b.pivotY, flip: b.flip });
+export function drawCivWildlifeBirds(gi, birds, zoom) {
+  if (!gi || !Array.isArray(birds) || !(zoom > 0)) return;
+  for (const b of birds) drawPixelSprite(gi, b.key, b.sx, b.sy, zoom, { shadow: false, alpha: b.alpha ?? 1, pivotY: b.pivotY, flip: b.flip });
 }

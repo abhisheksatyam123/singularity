@@ -97,14 +97,20 @@ function dir8FromTileDir(dir) {
   return dir8FromScreenVec(sx, sy, 0);
 }
 
+/** Out of view, with room for a drawn position that trails the simulated one. */
+export const isFarFromView = (u, view) =>
+  u.x < view.minTx - SNAP_TILES || u.x > view.maxTx + SNAP_TILES || u.y < view.minTy - SNAP_TILES || u.y > view.maxTy + SNAP_TILES;
+
 /**
  * Call once per rendered frame before drawing units. On a new sim tick it records each unit's new position and
  * speed; every frame it advances the drawn position toward it at that speed (constant on-screen pace whatever
  * the frame/tick timing), catching up if it falls more than ~2 ticks behind.
  * @param {object} state
  * @param {number} [now] performance.now() ms
+ * @param {{minTx:number, maxTx:number, minTy:number, maxTy:number}|null} [view] tiles in view: units more than SNAP_TILES
+ *   outside are left alone, and appear where they are when they come in
  */
-export function civMotionFrame(state, now = performance.now()) {
+export function civMotionFrame(state, now = performance.now(), view = null) {
   if (!state) return;
   if (state !== boundState) { boundState = state; disp.clear(); lastTick = -1; lastFrameTime = now; }
   let dt = clamp(now - lastFrameTime, 0, 250);
@@ -132,7 +138,9 @@ export function civMotionFrame(state, now = performance.now()) {
   for (let i = 0; i < units.length; i++) {
     const u = units[i];
     if (!u || !Number.isFinite(u.x) || !Number.isFinite(u.y)) continue;
+    if (view && isFarFromView(u, view)) continue;
     let d = disp.get(u.id);
+    if (d && frameSerial - d.seen > 1) d = null; // it was out of view: start afresh here
     if (!d) {
       const initDir8 = dir8FromTileDir(u.dir);
       d = {
@@ -242,7 +250,8 @@ export function civMotionFrame(state, now = performance.now()) {
   if (newTick) {
     for (let i = 0; i < units.length; i++) { // stationary units face what they work on
       const u = units[i];
-      const d = u && disp.get(u.id);
+      if (!u || (view && isFarFromView(u, view))) continue;
+      const d = disp.get(u.id);
       if (d && !isWalkAction(u.action) && d.step < 0.01) {
         if (++d.idle >= IDLE_FACE_TICKS) {
           d.face = facingFromDir(u.dir); d.fx = 0;

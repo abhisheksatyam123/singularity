@@ -72,25 +72,6 @@ function foundationLook(item, teamColor, visualScale) {
   return { key, bake, artPx: Math.round(units / PIXEL_UNITS) };
 }
 
-const canvasSites = new Map();
-/** The same foundation picture for the Canvas2D renderer; false = not a foundation. */
-export function drawFoundationCanvas(ctx, item, teamColor, visualScale) {
-  const look = foundationLook(item, teamColor, visualScale);
-  if (!look) return false;
-  let cut = canvasSites.get(look.key);
-  if (!cut) {
-    if (canvasSites.size > 64) canvasSites.clear();
-    canvasSites.set(look.key, cut = look.bake());
-  }
-  if (!cut) return false;
-  const k = PIXEL_UNITS * item.zoom;
-  const smooth = ctx.imageSmoothingEnabled;
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(cut.source, item.sx - (look.artPx * BASE_X / SIZE - cut.x0) * k, item.sy - (look.artPx * BASE_Y / SIZE - cut.y0) * k, cut.w * k, cut.h * k);
-  ctx.imageSmoothingEnabled = smooth;
-  return true;
-}
-
 function pushSite(gi, item, key, artPx, bake) {
   let cut = null;
   const slot = gi.getSlot(key, () => (cut = bake()));

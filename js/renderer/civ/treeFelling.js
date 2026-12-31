@@ -20,14 +20,9 @@ export function trunkPose(cut, index, tick) {
   return { angle: cut.dir * lean, falling: true, landed: p === 1 };
 }
 
-function remains(gi, ctx, t, x, y, zoom, logs, dir) {
+function remains(gi, t, x, y, zoom, logs, dir) {
+  if (!gi) return;
   const variant = t.swaySeed % 8;
-  if (!gi) {
-    ctx.save(); ctx.translate(x, y); ctx.scale(zoom, zoom);
-    drawCutWood(ctx, 0, 0, t.kind, variant, logs, dir);
-    ctx.restore();
-    return;
-  }
   // Only finite art variants enter the atlas; position, time and world seed never do.
   const slot = gi.getSlot(['cut', t.kind, variant, logs, dir].join(':'), () => {
     const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(168, 64) : document.createElement('canvas');
@@ -42,26 +37,22 @@ function remains(gi, ctx, t, x, y, zoom, logs, dir) {
 }
 
 // Short-lived debris uses three shared swatches rather than per-frame atlas entries.
-function fleck(gi, ctx, color, x, y, size, alpha) {
-  if (gi) {
-    const slot = gi.getSlot('wood-fx:' + color, () => {
-      const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(2, 2) : document.createElement('canvas');
-      cv.width = cv.height = 2;
-      const c = cv.getContext('2d');
-      c.fillStyle = color; c.fillRect(0, 0, 2, 2);
-      return { source: cv, w: 2, h: 2 };
-    });
-    if (slot) gi.push(slot, x, y, size, size * 0.65, 0.5, 0.5, { shadow: false, alpha });
-  } else {
-    ctx.save(); ctx.globalAlpha *= alpha; ctx.fillStyle = color;
-    ctx.fillRect(x - size / 2, y - size * 0.325, size, size * 0.65); ctx.restore();
-  }
+function fleck(gi, color, x, y, size, alpha) {
+  if (!gi) return;
+  const slot = gi.getSlot('wood-fx:' + color, () => {
+    const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(2, 2) : document.createElement('canvas');
+    cv.width = cv.height = 2;
+    const c = cv.getContext('2d');
+    c.fillStyle = color; c.fillRect(0, 0, 2, 2);
+    return { source: cv, w: 2, h: 2 };
+  });
+  if (slot) gi.push(slot, x, y, size, size * 0.65, 0.5, 0.5, { shadow: false, alpha });
 }
 
-function debris(gi, ctx, cut, tick, x, y, z) {
+function debris(gi, cut, tick, x, y, z) {
   if (cut.fallTick == null) {
     if (!cut.hits) return;
-    fleck(gi, ctx, '#edc783', x - cut.dir * 2 * z, y - 5 * z, (1 + 3 * cut.hits) * z, 1);
+    fleck(gi, '#edc783', x - cut.dir * 2 * z, y - 5 * z, (1 + 3 * cut.hits) * z, 1);
     return;
   }
   const age = tick - cut.fallTick - FALL_TICKS * 0.75;
@@ -70,11 +61,12 @@ function debris(gi, ctx, cut, tick, x, y, z) {
   for (let i = 0; i < 7; i++) {
     const dx = 8 + i * 5 + (i % 2 ? -6 : 6) * p;
     const dy = (i % 3) * 2 - p * (5 + i);
-    fleck(gi, ctx, i % 2 ? '#a5b242' : '#d8ba86', x + dx * cut.dir * z, y + dy * z, (3 + 4 * p) * z, 0.8 * (1 - p));
+    fleck(gi, i % 2 ? '#a5b242' : '#d8ba86', x + dx * cut.dir * z, y + dy * z, (3 + 4 * p) * z, 0.8 * (1 - p));
   }
 }
 
-export function drawFelling(gi, ctx, grove, item, zoom, tick) {
+export function drawFelling(gi, grove, item, zoom, tick) {
+  if (!gi) return false;
   const look = groveLook(grove, item);
   const trees = treeInstances(look.species, look.variant, 3, look.shore, look.seed, look.tx, look.ty, look.season);
   const o = look.shore ? shoreOffset(look.mask) : { x: 0, y: 0 };
@@ -83,14 +75,14 @@ export function drawFelling(gi, ctx, grove, item, zoom, tick) {
     const t = trees[i], pose = trunkPose(cut, i, tick);
     const x = item.sx + (o.x + t.x) * zoom, y = item.sy + (o.y + t.y) * zoom;
     if (pose.stump) {
-      remains(gi, ctx, t, x, y, zoom, pose.logs, pose.logs ? cut.dir : 1);
-      if (pose.logs) debris(gi, ctx, cut, tick, x, y, zoom);
+      remains(gi, t, x, y, zoom, pose.logs, pose.logs ? cut.dir : 1);
+      if (pose.logs) debris(gi, cut, tick, x, y, zoom);
       continue;
     }
     const key = t.young ? (t.kind === 'pine' ? 'sapling_pine' : 'sapling_leaf') : 'tree:' + t.model + ':' + (t.frame % pixelTreeFrames(t.model));
-    if (!drawPixelSprite(gi, ctx, key, x, y, zoom * t.scale, { flip: !!(t.swaySeed & 4), fine: !t.young,
+    if (!drawPixelSprite(gi, key, x, y, zoom * t.scale, { flip: !!(t.swaySeed & 4), fine: !t.young,
       angle: pose.angle, shadow: !pose.falling })) return false;
-    if (i === cut.remaining - 1) debris(gi, ctx, cut, tick, x, y, zoom);
+    if (i === cut.remaining - 1) debris(gi, cut, tick, x, y, zoom);
   }
   return true;
 }

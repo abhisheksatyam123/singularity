@@ -3,7 +3,7 @@
  * are asked for at once, so they are spread over several screen frames: until its new picture is ready a unit keeps
  * the pose it last showed. Render-only. Without requestAnimationFrame (headless, tests) nothing is ever held back.
  */
-import { acceptFrame, hasFrame, onFramesDropped, personFrame, personFrameKey, personKindFor } from './pixelPeople.js';
+import { acceptFrame, hasFrame, onFramesDropped, personFrameKey, personKindFor, preparePerson } from './pixelPeople.js';
 import { createPictureWorkers } from './pictureWorkers.js';
 
 /** New drawing per screen frame; at least one picture is always drawn. */
@@ -83,7 +83,7 @@ function draw(key) {
   urgent.delete(key);
   if (isReady(key)) return;
   const start = env.now();
-  try { personFrame(key); ready.add(key); } catch { broken.add(key); /* the draw call meets the same error and reports it */ }
+  try { preparePerson(key); ready.add(key); } catch { broken.add(key); /* the draw call meets the same error and reports it */ }
   spent += env.now() - start + paint;
 }
 

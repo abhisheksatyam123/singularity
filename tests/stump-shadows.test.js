@@ -29,7 +29,7 @@ test('both GPU paths suppress silhouettes for depleted groves', () => {
   const gpu = { getSlot: () => ({}), push(...args) { shadows.push(args.at(-1)?.shadow); return true; } };
   const grove = {species:'oak', seed:5, stage:0, amount:0, maxAmount:100, cut:{remaining:0}};
   const item = {sx:10, sy:10};
-  drawFelling(gpu, null, grove, item, 1, 120, 0);
+  drawFelling(gpu, grove, item, 1, 120);
   gpuAddTree(gpu, grove, item, 1, 0);
   expect(shadows).toEqual([false, false]);
 });

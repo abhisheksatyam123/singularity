@@ -233,7 +233,7 @@ export class ShelfAtlas {
         if (this.pages.length >= this.maxPages) {
           pIdx = this._evictLru();
           if (pIdx < 0) this.starved = true;
-          if (pIdx < 0) return null; // every page is in use this frame: caller draws via Canvas 2D fallback
+          if (pIdx < 0) return null; // every page is in use this frame
         } else {
           this.pages.push({ shelves: [], nextY: pad, used: this.frame });
           pIdx = this.pages.length - 1;
@@ -545,6 +545,8 @@ export class WorldInstancer {
   push(slot, ax, ay, sw, sh, px, py, opts = null) {
     if (!slot || !this.active) return false;
     if (slot.gen !== this.atlas.generation) { this._invalid = true; return false; }
+    const pg = this.atlas.pages[slot.page];
+    if (pg) { slot.used = pg.used = this.atlas.frame; }
     const flip = opts && opts.flip ? 1 : 0;
     const flags = (opts && opts.team ? opts.team * 128 : 0) + slot.page * 4 + (opts && opts.fine ? 2 : 0) + flip;
     const sr = opts && opts.shear ? Number(opts.shear) : 0;
@@ -582,6 +584,8 @@ export class WorldInstancer {
   pushXray(slot, ax, ay, sw, sh, px, py, opts = null) {
     if (!slot || !this.active) return false;
     if (slot.gen !== this.atlas.generation) { this._invalid = true; return false; }
+    const pg = this.atlas.pages[slot.page];
+    if (pg) { slot.used = pg.used = this.atlas.frame; }
     this._grow('xr', this.xrCount + 1);
     const i = this.xrCount * FLOATS_PER_INSTANCE, a = this.xr;
     const t = opts && opts.tint ? opts.tint : XRAY_TINT;

@@ -190,6 +190,7 @@ async function handle(req, server) {
   const headers = {
     'Content-Type': MIME[extname(full).toLowerCase()] || 'application/octet-stream',
     'Cache-Control': cacheControl(p), ETag: etag, Vary: 'Accept-Encoding',
+    'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp', // shared memory, see js/simworker/crowdPool.js
   };
   const inm = req.headers.get('if-none-match');
   if (inm && inm.split(',').some((t) => t.trim() === etag)) return new Response(null, { status: 304, headers });

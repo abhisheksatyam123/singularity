@@ -21,7 +21,7 @@ const server = Bun.serve({
     const url = new URL(req.url), file = path.join(root, url.pathname === '/' ? 'index.html' : decodeURIComponent(url.pathname));
     if (req.method !== 'GET' || req.headers.get('upgrade')) { other.push(req.method + ' ' + url.pathname + (req.headers.get('upgrade') ? ' (upgrade)' : '')); return new Response('files only', { status: 405 }); }
     if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return new Response('not found', { status: 404 });
-    return new Response(Bun.file(file), { headers: { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' } });
+    return new Response(Bun.file(file), { headers: { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' } });
   },
 });
 const base = 'http://localhost:' + server.port + '/';
@@ -85,6 +85,10 @@ try {
   for (const p of pages) await p.waitForFunction(() => window.__app.game.state.civLan && window.__app.game.state.tick > 20, null, { timeout: 45000 });
   check(true, 'the match runs everywhere');
   const askedBefore = other.length;
+  check((await Promise.all(pages.map((p) => p.evaluate(() => Boolean(window.__simWorker?.lan && window.__simWorker.status === 'ready'))))).every(Boolean), 'every browser simulates in its worker');
+  for (const p of pages) await p.waitForFunction(() => window.__simWorker?.stats.helpers > 0, null, { timeout: 5000 }).catch(() => {}); // reported once a second
+  const threads = await Promise.all(pages.map((p) => p.evaluate(() => [crossOriginIsolated, navigator.hardwareConcurrency, window.__simWorker?.stats.helpers])));
+  check(threads.every(([isolated, cores, helpers]) => isolated && helpers === Math.max(0, Math.min(3, cores - 4))), 'helper threads run: ' + JSON.stringify(threads));
   const factions = await Promise.all(pages.map((p) => p.evaluate(() => window.__app.localFactionId)));
   check(new Set(factions).size === count, 'everybody has an own faction: ' + factions.join(' '));
   await pages[0].waitForTimeout(1500);
@@ -172,7 +176,16 @@ try {
   check(Math.max(...ticks) - Math.min(...ticks) <= 8, 'paused at ticks ' + ticks.join(' '));
   // step the browsers that are behind up to the same sealed tick, then compare exact bits
   const states = await Promise.all(pages.map((p) => p.evaluate(async ([top, rounded]) => {
-    const { game, mp } = window.__app;
+    const { game, mp } = window.__app, sim = window.__simWorker;
+    if (sim?.lan && sim.active) { // the default: the exact state is in the worker, which handles these in order
+      const n = top - game.state.tick;
+      if (top > mp.getMaxTick()) return 'not sealed';
+      if (n > 0) sim.worker.postMessage({ type: 'step', n });
+      const s = JSON.parse(await game.serializeAsync());
+      if (s.tick !== top) return 'at tick ' + s.tick;
+      delete s.civSfxQueue; // drained with every snapshot
+      return JSON.stringify(s);
+    }
     while (game.state.tick < top) { if (game.state.tick >= mp.getMaxTick()) return 'not sealed'; mp.onBeforeStep(game.state.tick); game.step(); }
     if (rounded) return 'checksum ' + game.stateChecksum() + ' '.repeat(50);
     const { computeStateDigest } = await import('/tests/lan-replay-core.js');

@@ -901,6 +901,7 @@ export function applyPostAttackSkillEffects(ctx, attacker, targetUnit, targetBui
       const ny = targetUnit.y + (dy / len) * trig.knockback;
       const w = state.map?.width;
       const h = state.map?.height;
+      ctx.unitsMoved = true; // positions indexed at the start of the tick no longer hold
       targetUnit.x = Number.isInteger(w) ? Math.max(0.5, Math.min(w - 0.5, nx)) : nx;
       targetUnit.y = Number.isInteger(h) ? Math.max(0.5, Math.min(h - 0.5, ny)) : ny;
     }

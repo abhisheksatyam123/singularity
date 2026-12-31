@@ -455,6 +455,25 @@ The seam used by UI/input/tools is typed in `js/renderer/core/api.d.ts` (`Render
 ## Benchmark
 `bun tools/bench-render.js [--url http://localhost:5174/] [--json out.json] [--frames 300] [--big] [--scene id,..] [--soft]`. Scenes: `classic-z0.5`, `classic-z1`, `classic-z2` (paused), `campaign-z1`; `--big` adds `pan-classic` and `tour-classic`. Real frame time = rAF timestamp deltas of the game's own loop (p50/p90/p99, fps) plus `render()` CPU time. Headless rAF is vsync-capped at 60 fps, so use tails and CPU time to compare. Chromium launches with WebGPU/Vulkan flags (real iGPU); `--soft` omits them.
 
+### Four-corner live battle (Linux, Chromium WebGPU)
+
+`PROFILE=1 bun tools/bench-battle.mjs battle.json 30 1250 512 0.5` starts an isolated local server.
+Arguments after the output file are wall seconds per corner, living units per faction, map edge in tiles, and zoom.
+The default run spends 30 seconds at each of four simultaneous fights. One browser runs all eight factions
+at speed 1 (target 40 ticks/s). It is not a network test. It steps in the game's simulation worker with its
+helper threads, as a LAN match does; `SIM=main` steps on the page's thread and `HELPERS=n` sets the number of helpers. For normal lobby sizes use 500 or 800 instead of 1250.
+
+- The fixture replaces the LAN start, overrides only this match's unit cap and enables campaign wildlife art
+  during rendering. It orders workers and armies, replaces casualties after each tick, and measures reinforcement
+  time separately from `game.step()`. FPS includes both. Faction AI and network latency are not simulated.
+- The JSON records observed draw-list types across the four views, not every frame, gear variant or building
+  function. It also records actions, damage, construction, forestry, gathering and projectile counts.
+- Compare `fps` **and** `tps`: the loop may run fewer ticks per frame when overloaded. Render and world timings
+  are CPU times, not GPU execution times. `PROFILE=1` adds a separate CPU profile after the timed run.
+- Browser PSS is sampled once a second from Chromium process mappings, sharing the cost of shared pages.
+  GPU-process DRM resident allocations, when available, may overlap those pages. Do not add the two numbers.
+  The main JS heap after forced collection is only a subset of process memory.
+
 ## Last playable age
 
 New matches end with the age `LAST_PLAYABLE_ERA` (`js/config/progression/eraTable.js`, now Iron & Classical).

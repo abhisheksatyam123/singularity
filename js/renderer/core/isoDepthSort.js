@@ -81,6 +81,11 @@ function baseOrder(items, n) {
   return arr;
 }
 
+// Numeric scratch only: no sprite or game references survive a frame. Most points are nowhere near a box.
+let left = new Float64Array(0), right = new Float64Array(0), box = new Uint8Array(0);
+let head = new Int32Array(0), indeg = new Int32Array(0);
+let edgeTo = new Int32Array(1024), nextEdge = new Int32Array(1024);
+
 /**
  * @param {Array<{x0:number,y0:number,x1:number,y1:number,depth:number,tie?:number}>} items
  * @returns {Array} new array in draw order (back to front). Input is not mutated.
@@ -93,24 +98,42 @@ export function sortIsoRenderItems(items) {
   for (let r = 0; r < n; r++) if (isBox(arr[r])) boxes.push(r);
   if (boxes.length === 0) return arr;
 
-  const out = new Array(n); // adjacency: rank -> array of ranks drawn after it
-  const indeg = new Int32Array(n);
-  const addEdge = (from, to) => {
-    (out[from] || (out[from] = [])).push(to);
-    indeg[to]++;
-  };
-  const boxSet = new Set(boxes);
-  for (let bi = 0; bi < boxes.length; bi++) {
-    const br = boxes[bi];
+  if (left.length < n) {
+    left = new Float64Array(n * 2); right = new Float64Array(n * 2);
+    box = new Uint8Array(n * 2);
+    head = new Int32Array(n * 2); indeg = new Int32Array(n * 2);
+  }
+  for (let i = 0; i < n; i++) {
+    left[i] = arr[i].x0 - arr[i].y1;
+    right[i] = arr[i].x1 - arr[i].y0;
+  }
+  box.fill(0, 0, n);
+  head.fill(-1, 0, n);
+  indeg.fill(0, 0, n);
+  let edges = 0, ordered = true;
+  for (const br of boxes) {
     const B = arr[br];
+    const lo = left[br] - PAD, hi = right[br] + PAD;
+    box[br] = 1; // Self and earlier boxes have already been handled.
     for (let r = 0; r < n; r++) {
-      if (r === br) continue;
-      if (boxSet.has(r) && r < br) continue; // box pair handled once (from the lower rank)
-      const A = arr[r];
-      if (isoBehind(A, B)) addEdge(r, br);
-      else if (isoInFront(A, B)) addEdge(br, r);
+      if (left[r] > hi || right[r] < lo || box[r]) continue;
+      let from, to;
+      if (isoBehind(arr[r], B)) { from = r; to = br; }
+      else if (isoInFront(arr[r], B)) { from = br; to = r; }
+      else continue;
+      if (from > to) ordered = false;
+      if (edges === edgeTo.length) {
+        const targets = new Int32Array(edges * 2), links = new Int32Array(edges * 2);
+        targets.set(edgeTo); links.set(nextEdge);
+        edgeTo = targets; nextEdge = links;
+      }
+      edgeTo[edges] = to;
+      nextEdge[edges] = head[from];
+      head[from] = edges++;
+      indeg[to]++;
     }
   }
+  if (ordered) return arr;
 
   // min-heap of ready ranks
   const heap = [];
@@ -148,13 +171,10 @@ export function sortIsoRenderItems(items) {
     if (done[r]) continue;
     done[r] = 1;
     result.push(arr[r]);
-    const nx = out[r];
-    if (nx) {
-      for (let k = 0; k < nx.length; k++) {
-        const t = nx[k];
-        if (done[t]) continue;
-        if (--indeg[t] <= 0 && !queued[t]) { queued[t] = 1; push(t); }
-      }
+    for (let k = head[r]; k !== -1; k = nextEdge[k]) {
+      const t = edgeTo[k];
+      if (done[t]) continue;
+      if (--indeg[t] <= 0 && !queued[t]) { queued[t] = 1; push(t); }
     }
   }
   return result;

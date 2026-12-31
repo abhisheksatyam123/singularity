@@ -4,7 +4,8 @@
  */
 
 /** Threads left to the page, the simulation and the browser's own GPU work. */
-const RESERVED = 3, MOST = 4;
+// Every worker loads the complete procedural art modules in its own JS heap.
+const RESERVED = 3, MOST = 2;
 /** Pictures one worker holds at a time: few enough that an urgent one is never far from its turn. */
 const BATCH = 6;
 

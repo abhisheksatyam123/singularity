@@ -1,5 +1,5 @@
 /** Tiny code-made pixel pictures for effects (smoke, flame, foam, shadows), on the shared art-pixel grid. */
-import { PIXEL_UNITS } from './pixelSprites.js';
+import { PIXEL_UNITS, cachedGetSlot } from './pixelSprites.js';
 
 const broken = new Set();
 /** Log a sprite that cannot be drawn, once per key: the frame goes on, and the gallery check reports it. */
@@ -36,21 +36,10 @@ export function fxRows(key, rows, palette) {
   });
 }
 
-/** Draw a picture with (px, py) of it (0..1) at screen point (x, y); GPU layer when gi is given, else Canvas2D. */
-export function drawFx(gi, ctx, key, pic, x, y, zoom, { alpha = 1, flip = false, px = 0.5, py = 0.5 } = {}) {
-  if (!pic) return false;
+/** Draw a picture with (px, py) of it (0..1) at screen point (x, y) through the WebGPU world layer. */
+export function drawFx(gi, key, pic, x, y, zoom, { alpha = 1, flip = false, px = 0.5, py = 0.5 } = {}) {
+  if (!gi || !pic) return false;
   const k = PIXEL_UNITS * zoom, w = pic.w * k, h = pic.h * k;
-  if (gi) {
-    const slot = gi.getSlot('pxfx:' + key, () => pic);
-    return Boolean(slot) && gi.push(slot, x, y, w, h, px, py, { alpha, flip, shadow: false });
-  }
-  if (!ctx) return false;
-  ctx.save();
-  ctx.globalAlpha *= alpha;
-  ctx.imageSmoothingEnabled = false;
-  ctx.translate(x, y);
-  if (flip) ctx.scale(-1, 1);
-  ctx.drawImage(pic.source, -w * px, -h * py, w, h);
-  ctx.restore();
-  return true;
+  const slot = cachedGetSlot(gi, 'pxfx:' + key, () => pic);
+  return Boolean(slot) && gi.push(slot, x, y, w, h, px, py, { alpha, flip, shadow: false });
 }

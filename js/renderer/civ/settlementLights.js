@@ -88,8 +88,8 @@ export function collectSettlementLight(lights, item, zoom, tick = null) {
 }
 
 /** A light needs a visible source: open fires burn at night although nobody works there. */
-export function drawNightFlames(gi, ctx, item, zoom, tick) {
+export function drawNightFlames(gi, item, zoom, tick) {
   if (zoom < ACTIVITY_MIN_ZOOM || (item.eraIndex || 0) > 4) return;
   const t = tick + (Number(item.entity.id) || 0) * 7;
-  for (const e of emitters(item)) if (!e.side) drawFlame(gi, ctx, item.sx + e.x * zoom, item.sy + e.y * zoom, zoom, t);
+  for (const e of emitters(item)) if (!e.side) drawFlame(gi, item.sx + e.x * zoom, item.sy + e.y * zoom, zoom, t);
 }

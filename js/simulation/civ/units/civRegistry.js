@@ -47,6 +47,25 @@ function pushListMap(map, key, item, pool) {
   list.push(item);
 }
 
+function indexUnit(reg, u) {
+  if (!reg.byId.has(u.id)) reg.byId.set(u.id, u); // first match, even in imported saves
+  pushListMap(reg.byFaction, u.factionId, u, reg._listPool);
+  pushListMap(reg.byKind, u.typeId, u, reg._listPool);
+}
+
+/** Called immediately after spawning. Never revive a dirty registry or skip an earlier list edit. */
+export function noteUnitSpawn(state, unit) {
+  const reg = state._civRegistry, units = state.civUnits;
+  if (!reg || reg.dirty || reg._unitsRef !== units || reg.unitCount !== units.length - 1) return;
+  const n = reg.unitCount;
+  if (n && (units[0]?.id !== reg._firstUnitId || units[n - 1]?.id !== reg._lastUnitId)) return;
+  indexUnit(reg, unit);
+  if (!n) reg._firstUnitId = unit.id;
+  reg._lastUnitId = unit.id;
+  reg.unitCount++;
+  reg.tick = Number.isFinite(state.tick) ? state.tick : 0;
+}
+
 function rebuildRegistry(reg, state, units, buildings, uLen, bLen, firstU, lastU, firstB, lastB) {
   const pool = reg._listPool;
   reg.byId.clear();
@@ -58,10 +77,7 @@ function rebuildRegistry(reg, state, units, buildings, uLen, bLen, firstU, lastU
   for (let i = 0; i < uLen; i++) {
     const u = units[i];
     if (!u) continue;
-    // First-match wins in byId to match linear-scan semantics of getCivUnit.
-    if (!reg.byId.has(u.id)) reg.byId.set(u.id, u);
-    pushListMap(reg.byFaction, u.factionId, u, pool);
-    pushListMap(reg.byKind, u.typeId, u, pool);
+    indexUnit(reg, u);
   }
 
   for (let i = 0; i < bLen; i++) {

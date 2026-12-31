@@ -15,8 +15,9 @@ import { cellKey } from './civSpatialHash.js';
 import { BUILDING_CELL_SIZE, isPointInLiveBuilding, pointInBuilding, rebuildBuildingIndex } from './civBuildingIndex.js';
 import { buildSepGrid, createSepGrid, releaseSepGrid, sepCellIndex } from './sepGrid.js';
 import { hasSplineBridgeAt } from '../../transport/spline/splineNet.js';
-import { clearTileSegment, isWetTileValue, createTileCache, resetTileCache, tileClass, TILE_WET } from './tileWater.js';
+import { clearTileSegment, isWetTileValue, createTileCache, resetTileCache, tileClass, TILE_DRY, TILE_WET } from './tileWater.js';
 import { cos, hypot, sin } from '../../core/detMath.js';
+import { crowdMemory, LARGE_CROWD, separateCrowd, WORKING } from './crowdKernel.js';
 
 const LOS_SAMPLE_STEP = 0.45;
 /** Slack on the segment bounding box, above the rounding of a sample point. */
@@ -352,8 +353,11 @@ function canUnitStandAt(state, buildingIndex, px, py, domain) {
     const c = tileClass(terrain, tx, ty);
     if (domain === 'naval') {
       if (c !== TILE_WET) return false;
-    } else if (!isLandFootDry(state, px, py)) {
-      return false;
+    } else {
+      // Separation never changes tiles. Two cached dry tiles settle the common case; keep bridge probes otherwise.
+      const rx = Math.round(px), ry = Math.round(py);
+      const dry = c === TILE_DRY && rx < width && ry < terrain.height && tileClass(terrain, rx, ry) === TILE_DRY;
+      if (!dry && !isLandFootDry(state, px, py)) return false;
     }
   }
   return !isPointInLiveBuilding(buildingIndex, px, py);
@@ -462,6 +466,55 @@ function gridSeparationVector(unit, grid, out) {
   out.crowd = crowd;
 }
 
+/** Units of the crowd kernel's arrays, by index. */
+const crowdUnits = [];
+
+/**
+ * The separation pass of large battles: everybody moves at once from the same positions (crowdKernel.js), then each step
+ * is checked against terrain and buildings here. Returns -1 when the world does not fit the kernel.
+ */
+function separateLargeCrowd(state) {
+  const units = state.civUnits, width = Number(state.map?.width) || 0, height = Number(state.map?.height) || 0;
+  const mem = crowdMemory(units.length, width, height);
+  if (!mem) return -1;
+  const { x, y, ax, ay, id, flags, crowd } = mem;
+  let n = 0;
+  for (let i = 0; i < units.length; i++) { // the members of buildSepGrid
+    const u = units[i];
+    if (!u || isInactiveSeparationAction(u.action)) continue;
+    if (u.insideBuildingId != null || (Number(u.hp) || 0) <= 0 || u.embarkedIn != null) continue;
+    if (!Number.isFinite(u.x) || !Number.isFinite(u.y)) continue;
+    const domain = resolveUnitDomain(u);
+    x[n] = u.x;
+    y[n] = u.y;
+    id[n] = Number(u.id) || 0;
+    flags[n] = (domain === 'land' ? 0 : domain === 'naval' ? 1 : 2) + (isWorkAction(u.action) ? WORKING : 0);
+    crowdUnits[n++] = u;
+  }
+  separateCrowd(n, width, height);
+  const buildings = rebuildBuildingIndex(state);
+  resetTileCache(terrain, state.map);
+  let resMap = null, nudged = 0;
+  for (let k = 0; k < n; k++) {
+    if (!crowd[k]) continue;
+    const u = crowdUnits[k], domain = resolveUnitDomain(u);
+    let nx = ax[k], ny = ay[k];
+    if ((flags[k] & WORKING) && u.targetResourceId != null) {
+      const clamped = clampToWorkAnchor(resMap || (resMap = buildResourceMap(state)), u, nx, ny);
+      nx = clamped.x;
+      ny = clamped.y;
+    }
+    if (nx === u.x && ny === u.y) continue;
+    if (canUnitStandAt(state, buildings, nx, ny, domain)) { u.x = nx; u.y = ny; }
+    else if (canUnitStandAt(state, buildings, nx, u.y, domain)) u.x = nx;
+    else if (canUnitStandAt(state, buildings, u.x, ny, domain)) u.y = ny;
+    else continue;
+    nudged++;
+  }
+  crowdUnits.length = 0;
+  return nudged;
+}
+
 /**
  * Apply lightweight continuous local-separation nudge pass across active units with
  * crowding pressure decay (`CCmpUnitMotion_System.cpp` style) and O(1) resource lookup.
@@ -471,6 +524,11 @@ function gridSeparationVector(unit, grid, out) {
  */
 export function applyLocalSeparationPass(state) {
   if (!state || !Array.isArray(state.civUnits) || state.civUnits.length === 0) return 0;
+
+  if (state.civUnits.length >= LARGE_CROWD) {
+    const moved = separateLargeCrowd(state);
+    if (moved >= 0) return moved;
+  }
 
   const grid = ensureSepGrid(state);
   let nudged = 0;

@@ -682,7 +682,7 @@ async function main() {
     if (!logger.error('simulation', 'Simulation error', err)) console.error('Simulation error', err);
     app.toast('Simulation error: ' + (err && err.message ? err.message : err), 'error');
   };
-  // The simulation steps in a worker (?simworker=0 turns it off); `game` becomes its mirror. Never in multiplayer.
+  // The simulation steps in a worker (?simworker=0 turns it off); `game` becomes its mirror. LAN matches too, see lanWorker.
   const query = new URLSearchParams(location.search);
   let simWorker = null;
   if (source === 'battle' && battle && query.get('simworker') !== '0' && !query.has('room')) {
@@ -721,7 +721,35 @@ async function main() {
     });
     window.__simWorker = simWorker;
   };
+  // A LAN match moves there before its first tick; the page keeps the network and hands over ordered commands.
+  let lanGame = null;
+  const lanWorker = () => {
+    const g = app.game;
+    if (g === lanGame || !g?.state?.civLan || !app.mp.isLanMatch() || query.get('simworker') === '0' || typeof Worker !== 'function') return;
+    lanGame = g;
+    simWorker?.dispose();
+    const client = createSimWorkerClient({
+      game: g,
+      init: { save: g.serialize(), lan: { checkEvery: app.mp.LAN_CHECK_TICKS } },
+      onReady: () => app.mp.attachLanSim(client),
+      onTurn: (m) => app.mp.onLanSimTurn(m),
+      onOrders: (results) => app.mp.onLanSimOrders(results),
+      onError: reportSimError,
+      onNotice: (text) => app.toast(text, 'error'),
+      onCrash: (err) => { reportError(err, 'simulation'); console.error('Simulation worker stopped', err); app.mp.onLanSimCrash(); },
+    });
+    simWorker = client;
+    window.__simWorker = client;
+  };
+  /** The player left the match: the game goes on here, from what the mirror last showed. */
+  const leaveLanWorker = () => {
+    const g = lanGame, played = simWorker.status === 'ready';
+    simWorker.dispose();
+    simWorker = null;
+    if (played && app.game === g) app.setGame(Game.deserialize(g.serialize()));
+  };
   app.onGameChanged((game) => setTelemetryOff(game?.state?.civLan));
+  app.onGameChanged((game) => { if (lanGame && game !== lanGame) { if (simWorker?.lan) { simWorker.dispose(); simWorker = null; } lanGame = null; } });
   app.onGameChanged(() => { if (campaignGame) { simWorker?.dispose(); simWorker = null; campaignGame = null; } });
   document.addEventListener('visibilitychange', () => { if (document.hidden) simWorker?.setSpeed(0); }, { signal });
 
@@ -731,7 +759,9 @@ async function main() {
     getSpeed: () => (unitSpriteHold || !renderer.gpuUsable ? 0 : app.effectiveSpeed() * app.mp.getPace()),
     getExternalSim: () => {
       if (!simWorker && app.effectiveSpeed() > 0 && !unitSpriteHold && !titleMenuOpen()) campaignWorker();
-      if (simWorker?.active && app.mp.isActiveGame?.()) simWorker.dispose(); // multiplayer runs on the main thread
+      lanWorker();
+      if (simWorker?.lan) { if (simWorker.active && !app.mp.isActiveGame()) leaveLanWorker(); }
+      else if (simWorker?.active && app.mp.isActiveGame?.()) simWorker.dispose(); // company multiplayer runs on the main thread
       return simWorker?.active ? simWorker : null;
     },
     onBeforeStep: (tick) => app.mp.onBeforeStep(tick),

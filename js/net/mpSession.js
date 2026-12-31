@@ -191,6 +191,8 @@ export function createMultiplayerSession(app, opts = {}) {
   let lastSeq = 0;
   /** Set during a LAN match (gameMode 'lan_rts'). @type {ReturnType<typeof createTurnGate>|null} */
   let turns = null;
+  /** Runs the LAN match in a worker, when there is one. @type {any} */
+  let lanSim = null;
   let stopReason = '';
   let matchLoads = 0; // counts matches begun or ended, see endLanMatch
   /** LAN match: last reported tick of every other player, and checksums waiting for their counterpart. */
@@ -478,6 +480,7 @@ export function createMultiplayerSession(app, opts = {}) {
     matchLoads++; // a match that is still loading is no longer wanted
     inGame = false;
     turns = null;
+    lanSim = null;
     stopReason = '';
     peerTicks.clear();
     lanChecks.clear();
@@ -489,6 +492,7 @@ export function createMultiplayerSession(app, opts = {}) {
     if (stopReason) return;
     stopReason = reason;
     if (isHost()) netClient.sendMatchStop({ epoch: turns.epoch, reason });
+    feedLanSim();
     lastError = reason;
     pushSystem(reason);
     toast(reason, 'error');
@@ -511,17 +515,28 @@ export function createMultiplayerSession(app, opts = {}) {
     if (mine !== checksum) stopMatch('The games differ at tick ' + tick + ' (' + playerNameById(peerId) + '). The match cannot go on.');
   };
 
-  const beforeLanStep = (tick) => {
-    if (tick % LAN_CHECK_TICKS === 0) {
-      const checksum = app.game.stateChecksum(), early = lanChecks.get(tick);
+  /** Give the simulation worker the orders and seals that have arrived. Until it is ready they stay in the gate. */
+  const feedLanSim = () => {
+    if (turns && lanSim?.status === 'ready') lanSim.turn(turns.take(Infinity), stopReason ? 0 : turns.limit());
+  };
+
+  /** Right before `tick` runs, here or in the worker. `checksum`: every LAN_CHECK_TICKS, else null. */
+  const reportLanTick = (tick, checksum) => {
+    if (!turns) return;
+    if (checksum !== null) {
+      const early = lanChecks.get(tick);
       lanChecks.set(tick, checksum);
       for (const e of early || []) compareLan(tick, e.checksum, e.peerId);
       for (const t of lanChecks.keys()) if (t < tick - 40 * LAN_CHECK_TICKS) lanChecks.delete(t);
       netClient.sendTickSync({ epoch: turns.epoch, tick, checksum });
     }
+    if (isHost() && !stopReason) netClient.sendSeal({ epoch: turns.epoch, throughTick: tick + TURN_LEAD_TICKS - 1 });
+  };
+
+  const beforeLanStep = (tick) => {
     const due = turns.take(tick);
+    reportLanTick(tick, tick % LAN_CHECK_TICKS === 0 ? app.game.stateChecksum() : null);
     if (due.length) applyOrders(due);
-    if (isHost()) netClient.sendSeal({ epoch: turns.epoch, throughTick: tick + TURN_LEAD_TICKS - 1 });
   };
 
   /** LAN match, host: how far the slowest connected player is behind, and who it is. */
@@ -671,6 +686,7 @@ export function createMultiplayerSession(app, opts = {}) {
   netClient.on('turn_sealed', (msg) => {
     const broken = turns?.seal(msg);
     if (broken) stopMatch('The order stream is broken: ' + broken + '.');
+    feedLanSim();
     if (msg.start) { pushSystem('Everybody is ready.'); notify(); }
   });
 
@@ -679,6 +695,7 @@ export function createMultiplayerSession(app, opts = {}) {
     if (turns) {
       const broken = turns.order(msg);
       if (broken) stopMatch('The order stream is broken: ' + broken + '.');
+      feedLanSim();
       return;
     }
     const currentTick = app.game?.state?.tick ?? 0;
@@ -1029,6 +1046,23 @@ export function createMultiplayerSession(app, opts = {}) {
       batch.sort((a, b) => a.seq - b.seq);
       applyOrders(batch);
     },
+
+    /** A LAN match is on and its simulation may be started in a worker (js/simworker). */
+    isLanMatch: () => Boolean(inGame && turns && !stopReason),
+    LAN_CHECK_TICKS,
+    /** The worker client that runs this LAN match; call again once it is ready. */
+    attachLanSim(client) { lanSim = client; feedLanSim(); },
+    onLanSimTurn({ tick, checksum }) { reportLanTick(tick, checksum); },
+    onLanSimOrders(results) {
+      const own = getNetState().peerId;
+      for (const r of results) {
+        if (r.seq > lastSeq) lastSeq = r.seq;
+        if (r.threw) console.error('Order ' + r.cmd + ' failed', r.error);
+        if (!r.ok && r.peerId && r.peerId === own) toast(r.error || 'Command ' + r.cmd + ' failed', 'error');
+      }
+      if (app.minimap && results.some((r) => r.ok)) app.minimap.lastBase = -Infinity;
+    },
+    onLanSimCrash() { if (turns) stopMatch('The simulation of this browser stopped. The match cannot go on.'); },
 
     /** Why the LAN match was stopped, or ''. */
     getStopReason: () => stopReason,

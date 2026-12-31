@@ -3,8 +3,8 @@
  * from buildingActivity.data.js. Reads the simulation, changes nothing; all motion follows the tick.
  */
 import { BUILDING_VISUAL_SCALE, getPaintedBuilding } from '../core/paintedSprites.js';
-import { drawPersonCanvas, personFrameKey, personSlot } from './pixelPeople.js';
-import { PIXEL_UNITS, pixelCanvas } from './pixelSprites.js';
+import { personFrameKey, personParts } from './pixelPeople.js';
+import { PIXEL_UNITS, cachedGetSlot, pixelArt } from './pixelSprites.js';
 import { BUILDING_ACTIVITY } from './buildingActivity.data.js';
 import { drawFx, fxRows, reportBrokenSprite } from './fxSprites.js';
 import { estimateBuildingRoofHeight } from './civMarkers.js';
@@ -39,9 +39,9 @@ const WHEELS = [
   ['..ddd..', '.w...d.', 'd.w.w.d', 'd..w..d', 'd.w.w.d', '.d...w.', '..ddd..'],
 ];
 /** One flame with its foot at x, y. */
-export function drawFlame(gi, ctx, x, y, zoom, t) {
+export function drawFlame(gi, x, y, zoom, t) {
   const f = Math.floor(t / 4) % FLAMES.length;
-  drawFx(gi, ctx, 'flame' + f, fxRows('flame' + f, FLAMES[f], FIRE), x, y, zoom, { py: 1 });
+  drawFx(gi, 'flame' + f, fxRows('flame' + f, FLAMES[f], FIRE), x, y, zoom, { py: 1 });
 }
 
 /** Animals are drawn smaller than in the wild, so they fit inside a pen. */
@@ -80,40 +80,35 @@ function pointsFor(typeId, era) {
   return out;
 }
 
-function drawWorker(gi, ctx, p, x, y, zoom, era, team, tick) {
+function drawWorker(gi, p, x, y, zoom, era, team, tick) {
   const sel = { dir8: p.dir ?? 5, pose: p.pose || 'build', frame: Math.floor(tick / 6) % 6 };
   const key = personFrameKey('villager', sel, null, era), scale = zoom * 0.87;
-  if (!key) return;
+  if (!gi || !key) return;
   try {
-    if (!gi) { drawPersonCanvas(ctx, key, team, x, y, scale, sel.dir8); return; }
-    const art = personSlot(gi, key, team);
-    if (art) gi.push(art.slot, x, y, art.w * scale, art.h * scale, art.px, art.py, { fine: art.fine, team: art.team });
+    const parts = personParts(gi, key, team);
+    if (parts) for (let i = 0; i < parts.length; i++) {
+      const art = parts[i];
+      gi.push(art.slot, x, y, art.w * scale, art.h * scale, art.px, art.py, { fine: art.fine, team: art.team, shadow: i === 0 });
+    }
   } catch (e) { reportBrokenSprite(key, e); }
 }
 
-function drawAnimals(gi, ctx, b, faction, x, y, zoom, tick) {
+function drawAnimals(gi, b, faction, x, y, zoom, tick) {
+  if (!gi) return;
   const kinds = [...new Set([...(b.breedQueue || []).map((q) => q.kind), ...Object.keys(ANIMAL_POSE).filter((k) => faction?.livestock?.[k] > 0)])];
   kinds.filter((k) => ANIMAL_POSE[k]).slice(0, 3).forEach((kind, i, all) => {
     const frame = Math.floor((tick + b.id * 11 + i * 17) / 25) % 2;
-    const key = kind + ':' + ANIMAL_POSE[kind][frame], art = pixelCanvas(key);
+    const key = kind + ':' + ANIMAL_POSE[kind][frame], art = pixelArt(key);
     if (!art) return;
     const k = PIXEL_UNITS * zoom * 0.75, ax = x + (i - (all.length - 1) / 2) * 17 * zoom, ay = y + (i % 2) * 5 * zoom;
-    if (gi) {
-      const slot = gi.getSlot('pxfx:animal:' + key, () => ({ source: art.canvas, w: art.w, h: art.h }));
-      if (slot) gi.push(slot, ax, ay, art.w * k, art.h * k, 0.5, 1, { flip: i === 1, shadow: false });
-      return;
-    }
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.translate(ax, ay);
-    if (i === 1) ctx.scale(-1, 1);
-    ctx.drawImage(art.canvas, -art.w * k / 2, -art.h * k, art.w * k, art.h * k);
-    ctx.restore();
+    const slot = cachedGetSlot(gi, 'pxfx:animal:' + key, () => ({ source: art, w: art.w, h: art.h }));
+    if (slot) gi.push(slot, ax, ay, art.w * k, art.h * k, 0.5, 1, { flip: i === 1, shadow: false });
   });
 }
 
 /** Draw the effects of one building right after the building itself. */
-export function drawBuildingActivity(gi, ctx, item, zoom, team, faction, served, tick) {
+export function drawBuildingActivity(gi, item, zoom, team, faction, served, tick) {
+  if (!gi) return;
   const b = item.entity;
   if (zoom < ACTIVITY_MIN_ZOOM || !b || b.completed === false || item.constructionPct < 1) return;
   const busy = isBusy(b, faction, served), pen = b.typeId === 'animal_pen';
@@ -124,7 +119,7 @@ export function drawBuildingActivity(gi, ctx, item, zoom, team, faction, served,
   const points = facing.mirror ? mirrored(pointsFor(facing.typeId, era)) : pointsFor(facing.typeId, era);
   if (pen) {
     const at = points.find((p) => p.fx === 'animals')?.at || [0, 6];
-    drawAnimals(gi, ctx, b, faction, item.sx + at[0] * zoom, item.sy + at[1] * zoom, zoom, tick);
+    drawAnimals(gi, b, faction, item.sx + at[0] * zoom, item.sy + at[1] * zoom, zoom, tick);
   }
   if (!busy) return;
   for (const p of points) {
@@ -132,15 +127,15 @@ export function drawBuildingActivity(gi, ctx, item, zoom, team, faction, served,
     if (p.fx === 'smoke') {
       for (let i = 0; i < 3; i++) {
         const age = ((t / 60 + i / 3) % 1), size = age < 0.4 ? 0 : 1;
-        drawFx(gi, ctx, 'puff' + size, fxRows('puff' + size, PUFFS[size], SMOKE), x + age * 9 * zoom, y - age * 24 * zoom, zoom, { alpha: 0.95 - age * 0.7 });
+        drawFx(gi, 'puff' + size, fxRows('puff' + size, PUFFS[size], SMOKE), x + age * 9 * zoom, y - age * 24 * zoom, zoom, { alpha: 0.95 - age * 0.7 });
       }
     } else if (p.fx === 'fire') {
-      drawFlame(gi, ctx, x, y, zoom, t);
+      drawFlame(gi, x, y, zoom, t);
     } else if (p.fx === 'wheel') {
       const f = Math.floor(t / 6) % WHEELS.length;
-      drawFx(gi, ctx, 'wheel' + f, fxRows('wheel' + f, WHEELS[f], WOOD), x, y, zoom);
+      drawFx(gi, 'wheel' + f, fxRows('wheel' + f, WHEELS[f], WOOD), x, y, zoom);
     } else if (p.fx === 'worker' && !(b.typeId === 'armory_workshop' && b.craftJob)) { // that one has its own artisan
-      drawWorker(gi, ctx, p, x, y, zoom, era, team, tick + id);
+      drawWorker(gi, p, x, y, zoom, era, team, tick + id);
     }
   }
 }

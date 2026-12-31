@@ -49,7 +49,7 @@ export function lightUnit(gi, ctx, out, { id, style, lamps, x, y, flip, dir8, un
   const side = flip ? -1 : 1, t = tick + (Number(id) || 0) * 5, spots = lamps?.length ? lamps : [{ x: 0, y: -26 }];
   if (style === 'torch' && lamps) for (const lamp of lamps) {
     const f = Math.floor(t / 4) % FLAMES.length;
-    drawFx(gi, ctx, 'torch' + f, fxRows('torch' + f, FLAMES[f], FIRE), x + lamp.x * side * unitPx, y + (lamp.y + 2) * unitPx, zoom, { py: 1, flip });
+    drawFx(gi, 'torch' + f, fxRows('torch' + f, FLAMES[f], FIRE), x + lamp.x * side * unitPx, y + (lamp.y + 2) * unitPx, zoom, { py: 1, flip });
   }
   const { reach, power, color, glow } = THROW[style], n = spots.length;
   const mx = spots.reduce((s, p) => s + p.x, 0) / n * side * unitPx, my = spots.reduce((s, p) => s + p.y, 0) / n * unitPx;
@@ -67,7 +67,7 @@ const WOOD = { m: '#75645a', h: '#3a2114', b: '#a67343', j: '#c98545', k: '#3a2c
 /** A light on a pole just behind a unit whose picture shows none. */
 export function lightBeside(gi, out, at) {
   const { style, x, y, flip, unitPx, zoom } = at, rows = POLES[style], side = flip ? -1 : 1, lamp = { x: 15, y: -4 - rows.length * 2 };
-  drawFx(gi, null, 'pole:' + style, fxRows('pole:' + style, rows, WOOD), x + lamp.x * side * unitPx, y - 4 * unitPx, zoom, { py: 1, flip });
+  drawFx(gi, 'pole:' + style, fxRows('pole:' + style, rows, WOOD), x + lamp.x * side * unitPx, y - 4 * unitPx, zoom, { py: 1, flip });
   lightUnit(gi, null, out, { ...at, lamps: [lamp] });
 }
 export const machineLift = (typeId, unitPx) => (MACHINE_FLY_HEIGHT[typeId] || 0) * unitPx;

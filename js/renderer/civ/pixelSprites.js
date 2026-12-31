@@ -169,26 +169,14 @@ export function pixelArt(key) {
   return out;
 }
 
-/** Draw a pixel sprite with its bottom centre at (sx, sy); GPU world layer when available, else crisp Canvas2D. */
-export function drawPixelSprite(gi, ctx, key, sx, sy, zoom, { flip = false, shadow = true, alpha = 1, pivotY = 1, fine = false, shear = 0, angle = 0 } = {}) {
-  const e = (gi && pixelArt(key)) || pixelCanvas(key);
+/** Draw a pixel sprite with its bottom centre at (sx, sy) through the WebGPU world layer. */
+export function drawPixelSprite(gi, key, sx, sy, zoom, { flip = false, shadow = true, alpha = 1, pivotY = 1, fine = false, shear = 0, angle = 0 } = {}) {
+  if (!gi) return false;
+  const e = pixelArt(key);
   if (!e) return false;
   const k = (fine ? PIXEL_UNITS / 2 : PIXEL_UNITS) * zoom, w = e.w * k, h = e.h * k;
-  if (gi) {
-    const slot = gi.getSlot('px:' + key, () => ({ source: e.codes ? e : e.canvas, w: e.w, h: e.h }));
-    return !!slot && gi.push(slot, sx, sy, w, h, 0.5, pivotY, { flip, shadow, alpha, fine, shear, angle });
-  }
-  if (!ctx) return false;
-  ctx.save();
-  ctx.imageSmoothingEnabled = false;
-  ctx.globalAlpha *= alpha;
-  ctx.translate(sx, sy);
-  if (angle) ctx.rotate(angle);
-  else if (shear) ctx.transform(1, 0, shear, 1, 0, 0);
-  if (flip) ctx.scale(-1, 1);
-  ctx.drawImage(e.canvas, -w / 2, -h * pivotY, w, h);
-  ctx.restore();
-  return true;
+  const slot = cachedGetSlot(gi, 'px:' + key, () => ({ source: e, w: e.w, h: e.h }));
+  return !!slot && gi.push(slot, sx, sy, w, h, 0.5, pivotY, { flip, shadow, alpha, fine, shear, angle });
 }
 
 /** Ramps that, with PALETTE, form the one palette every converted sprite is reduced to. */
@@ -294,15 +282,34 @@ export function pixelImage(source, unitsW, unitsH, { outline = false, rect = nul
   return { source: cv, w, h };
 }
 
+/**
+ * Atlas slot lookup without rebuilding its key string and hashing the map every frame. A cached slot is only
+ * reused while it belongs to the current atlas generation (page eviction clears its generation).
+ */
+const slotCaches = new WeakMap();
+export function cachedGetSlot(gi, key, make) {
+  const atlas = gi?.atlas;
+  if (!atlas || typeof atlas.generation !== 'number') return gi?.getSlot ? gi.getSlot(key, make) : null;
+  let cache = slotCaches.get(gi);
+  if (!cache) slotCaches.set(gi, cache = new Map());
+  const hit = cache.get(key);
+  if (hit && hit.gen === atlas.generation && hit.slot.gen === atlas.generation) return hit.slot;
+  const slot = gi.getSlot(key, make);
+  if (!slot) { cache.delete(key); return null; }
+  if (cache.size >= 8192) cache.delete(cache.keys().next().value);
+  cache.set(key, { slot, gen: atlas.generation });
+  return slot;
+}
+
 /** Cached pixelImage of an atlas cell. The slot's w/h are art pixels: draw it w * PIXEL_UNITS world units wide. */
 export function pixelSlot(gi, key, source, rect, unitsW, unitsH, { outline = false } = {}) {
   const id = ['pxs', key, Math.round(unitsW / PIXEL_UNITS), Math.round(unitsH / PIXEL_UNITS)].join(':');
-  return gi.getSlot(id, () => pixelImage(source, unitsW, unitsH, { outline, rect }));
+  return cachedGetSlot(gi, id, () => pixelImage(source, unitsW, unitsH, { outline, rect }));
 }
 
 /** Cached pixelImage of code-drawn art: draw(ctx) paints a size x size canvas shown `units` world units wide. */
 export function pixelDrawnSlot(gi, key, size, units, draw) {
-  return gi.getSlot('pxd:' + key, () => {
+  return cachedGetSlot(gi, 'pxd:' + key, () => {
     const cv = makeCanvas(size, size), c = cv?.getContext('2d');
     if (!c) return null;
     draw(c);

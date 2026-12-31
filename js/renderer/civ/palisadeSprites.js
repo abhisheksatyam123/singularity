@@ -1,4 +1,4 @@
-/** Puts the palisade pictures of palisadeArt.js on the map (WebGPU atlas or Canvas2D), on ghosts and on HUD buttons. */
+/** Puts palisade pictures on the map through the WebGPU atlas; the canvas path is only for UI plan previews/icons. */
 import { getPaintedBuilding } from '../core/paintedSprites.js';
 import { LINK, gateAxis, gateOpening, isPalisade, wallLinks } from '../../config/civ/palisade.js';
 import { GATE_PARTS, STAGES, gatePicture, palisadeHeight, wallPicture } from './palisadeArt.js';
@@ -88,8 +88,11 @@ export function drawPalisade(gi, ctx, item, zoom, team) {
   const pic = picture(key, make);
   if (gi) {
     const slot = gi.getSlot(key, () => pic);
-    if (slot && gi.push(slot, item.sx, item.sy, pic.w * k, pic.h * k, pic.ax / pic.w, pic.ay / pic.h)) return;
+    if (slot) gi.push(slot, item.sx, item.sy, pic.w * k, pic.h * k, pic.ax / pic.w, pic.ay / pic.h);
+    return;
   }
+  if (!ctx) return;
+  // UI previews/icons only (drawPalisadePlan); the game world never draws a palisade on Canvas2D.
   const smooth = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(pic.source, Math.round(item.sx - pic.ax * k), Math.round(item.sy - pic.ay * k), Math.round(pic.w * k), Math.round(pic.h * k));

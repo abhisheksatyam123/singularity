@@ -48,6 +48,15 @@ All worker pools use **lazy spawning** so initial page boot starts with **zero**
 `?battle=<id>` runs the whole `Game.step` in one module worker (`worker.js`, `host.js`). The page's `game` becomes a mirror: `snapshot.js` copies civ state into it (typed, transferred buffers; no SharedArrayBuffer), and `client.js` replaces the state-changing `Game` methods with messages (`protocol.js` lists them; others are refused with a toast). `&simworker=0` keeps the battle on the main thread.
 
 - Ignored without `?battle=`, and with `?room=`. Joining multiplayer, a new game or a loaded save disposes the worker.
+- LAN matches (`civLan`) also run in the worker by default (`lanWorker` in `js/main.js`); `?simworker=0` turns it off. The page keeps the
+  network: `mpSession.js` passes ordered commands and the sealed tick (`turn`), the worker runs them before their tick, never passes the seal,
+  and reports each tick with the lockstep checksum. If it cannot start, the match runs on the main thread; if it dies mid-match, the match stops.
+  `tests/lan-worker.test.mjs` compares it bit for bit with a main-thread match. Company multiplayer still steps on the main thread.
+- Helper threads (`crowdPool.js`, `crowdHelper.js`): up to 3 (cores - 4) nested workers share typed arrays with the simulation worker and
+  split two loops of `js/simulation/civ/units/crowdKernel.js`: separation from 2,000 units on, and the nearest enemy of every unit from 400 on.
+  Each unit writes only its own result, so any number of helpers (also none) gives the same bits. Needs a cross-origin isolated page
+  (`docs/DEPLOY.md`); otherwise, or when a helper dies, the simulation worker does the work alone.
+  From 2,000 units on, separation is a different rule (everybody moves at once), so all players of a match need the same version.
 - If the worker cannot start, the battle runs on the main thread. If it dies later, the battle stops and the banner says so; Restart reloads.
 - Saves (slot and file export) are serialized in the worker at one tick (`serializeAsync`, `savesElsewhere`). The mirror itself is incomplete: map tiles and `civTrees` changes are not sent (Battle Lab arenas are flat grass), and non-civ state (`EXTRA_KEYS`) can lag by up to 0.5 s. A synchronous `serialize()` (only the fallbacks: packing worker or sim worker failed) still reads the mirror.
 - It takes no part in campaign, autosave or lockstep multiplayer.

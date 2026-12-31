@@ -9,7 +9,7 @@ import { campaignResearchStatus, campaignTechById } from '../../../config/civ/ca
 import { campaignMatch } from '../../progression/campaignMatch.js';
 import { hasAgeCap, lastEraIndex } from '../../progression/ageCap.js';
 import { getFactionTechGateMods, grantFactionTech } from '../progression/techGates.js';
-import { getUnitByIdFast, getBuildingByIdFast } from './civRegistry.js';
+import { getUnitByIdFast, getBuildingByIdFast, noteUnitSpawn, invalidateCivRegistry } from './civRegistry.js';
 import { getUnitSkillSpeedMult, unitIgnoresTerrain } from '../combat/civSkillEffects.js';
 import { livestockNeed } from '../../../config/civ/livestock.js';
 import { ensureFactionLivestock, livestockCount, refundLivestock } from '../economy/civLivestock.js';
@@ -954,6 +954,7 @@ export function spawnCivUnit(state, { factionId, typeId, x, y, homeBuildingId = 
 
   snapLandUnitToLand(state, unit);
   state.civUnits.push(unit);
+  noteUnitSpawn(state, unit);
 
   if (homeBuildingId != null) {
     const home = getCivBuilding(state, homeBuildingId);
@@ -2121,6 +2122,7 @@ function advanceTrainingQueue(state, b) {
       // Convert the villager into the specific trained unit (unarmed until equipped at Workshop/Armory)
       detachUnitFromHome(state, recruit);
       recruit.typeId = head.typeId;
+      invalidateCivRegistry(state);
       recruit.role = uDef?.role || 'infantry';
       recruit.maxHp = newMaxHp;
       recruit.hp = newMaxHp;
@@ -2601,7 +2603,9 @@ function moveUnit(ctx, u) {
   const { state } = ctx;
   const uDef = lookupById(CIV_UNIT_BY_ID, u.typeId);
   const baseRoadMult = getSplineRoadSpeedMultiplier(state, u.x, u.y, u);
-  const gateEffect = getGatehouseTransitEffect(state, u.x, u.y, u.factionId);
+  // Building membership is fixed for the movement pass. Transit still checks live HP and diplomacy.
+  const gates = ctx.gates ??= state.civBuildings.filter(b => b?.typeId === 'gatehouse');
+  const gateSpeed = gates.length ? getGatehouseTransitEffect(state, u.x, u.y, u.factionId, gates).speedMult : 1;
   const isCamp = campaignMatch(state);
   const uFaction = isCamp ? getCivFaction(state, u.factionId) : null;
   const techGate = isCamp ? getFactionTechGateMods(uFaction) : null;
@@ -2615,7 +2619,7 @@ function moveUnit(ctx, u) {
     const nowTick = Number.isFinite(state.tick) ? state.tick : 0;
     extraMoveMult *= getUnitSkillSpeedMult(uFaction, u, nowTick);
   }
-  const speed = (Number(uDef?.speed) || 0.14) * getMults(ctx, u.factionId).moveSpeedMult * roadSpeedMult * gateEffect.speedMult * extraMoveMult;
+  const speed = (Number(uDef?.speed) || 0.14) * getMults(ctx, u.factionId).moveSpeedMult * roadSpeedMult * gateSpeed * extraMoveMult;
 
   requestPathIfFar(state, u);
   replanIfBlocked(ctx, u);
@@ -2797,6 +2801,7 @@ export function tickCivUnits(state) {
     computeByFaction: new Map(),
     hasExpiredDead: false,
     buildingIndex: null,
+    gates: null,
   };
 
   // 1. Building training queues and science generation, then Scholar specialists.

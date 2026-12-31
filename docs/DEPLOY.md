@@ -72,6 +72,13 @@ PNG files are already compressed; recompressing them is unnecessary.
   `public, max-age=60, must-revalidate` with an `ETag`. `server.js` and `tools/deploy/serve.js` both do this.
 - Everything else: `no-cache` with an `ETag`.
 
+### Cross-origin isolation (faster large battles)
+Send these two headers with every file, or the browser refuses shared memory and the simulation of a large battle runs
+without its helper threads (same result, slower). `server.js` and `tools/deploy/serve.js` send them; a static host needs
+them configured. They work over HTTPS and on localhost only.
+- `Cross-Origin-Opener-Policy: same-origin`
+- `Cross-Origin-Embedder-Policy: require-corp`
+
 ---
 
 ## 5. Web Server Configuration Examples
