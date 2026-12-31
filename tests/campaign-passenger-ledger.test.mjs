@@ -4,7 +4,7 @@
  * homes the settlement's people are spread over, every generated unit is accounted for, a
  * settlement with nobody left produces nothing and the town counters are numbers.
  */
-import { grantEpochTechs } from './campaign-techs.mjs';
+import { grantEpochTechs } from './fixtures/campaign-techs.mjs';
 import { Game } from '../js/simulation/core/game.js';
 import { syncCampaignCivEra } from '../js/simulation/civ/economy/campaignCiv.js';
 import { HISTORY_10K_ERAS } from '../js/config/progression/history10k.js';

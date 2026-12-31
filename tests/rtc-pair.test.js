@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { createFakeRtcWorld } from './rtc-fake.js';
+import { createFakeRtcWorld } from './fixtures/rtc-fake.js';
 import {
   RTC_STAR_PROTOCOL_VERSION,
   packSignal,

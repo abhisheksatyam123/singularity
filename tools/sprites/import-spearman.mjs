@@ -32,7 +32,6 @@ const ROW_MAP = [
   { label: 'DIAG UP-RIGHT', dir: 'NW', flip: true },
   { label: 'DIAG DOWN-RIGHT', dir: 'SW', flip: true },
 ];
-const DIRS = ['S', 'SW', 'W', 'NW', 'N'];
 
 function expandHome(p) { return p && p.startsWith('~/') ? path.join(os.homedir(), p.slice(2)) : p; }
 function parseArgs(argv) {

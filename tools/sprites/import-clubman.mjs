@@ -202,100 +202,6 @@ function assignFrames(png, rowCenters, rowAnchors, labelX) {
 }
 
 
-/** Recover-only: clear dark-neutral glow-matte bleed (mx<55, sat<22) at distance>=3px from
- * sprite core (non-green opaque pixels), sparing outline pixels, bottom shadow band and green glow. */
-function pruneGlowMatte(cell) {
-  const { w, h, rgba } = cell;
-  const dist = new Int16Array(w * h).fill(-1); const q = new Int32Array(w * h); let qh = 0, qt = 0;
-  for (let i = 0; i < w * h; i++) { const di = i * 4; if (!rgba[di+3]) continue;
-    const r=rgba[di],g=rgba[di+1],b=rgba[di+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);
-    const isCore = rgba[di+3] > 200 && !(g > r + 12 && g >= b) && (mx > 55 || mx - mn >= 22);
-    if (isCore) { dist[i] = 0; q[qt++] = i; } }
-  while (qh < qt) { const cp = q[qh++], x = cp % w, y = (cp / w) | 0;
-    for (const np of [x>0?cp-1:-1, x<w-1?cp+1:-1, y>0?cp-w:-1, y<h-1?cp+w:-1])
-      if (np>=0 && dist[np]<0 && rgba[np*4+3]) { dist[np]=dist[cp]+1; q[qt++]=np; } }
-  let cleared = 0;
-  // Sheet-type gray baseline: thin horizontal neutral blue-gray runs (incl. bottom band,
-  // outside the green foot ring). Green ring/shadow is saturated -> untouched.
-  const isBaseCand = (i) => { const di=i*4; if(!rgba[di+3]||dist[i]<3) return false;
-    const r=rgba[di],g=rgba[di+1],b=rgba[di+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);
-    return mx<115 && mx-mn<26 && b>=r-6 && !(g>r+12&&g>=b); }; // note: (3,18,15)-type sat 15 below 26, handled by below-ring pass
-  for (let i=0;i<w*h;i++){ const di=i*4; if(!rgba[di+3]||dist[i]<3) continue;
-    const r=rgba[di],g=rgba[di+1],b=rgba[di+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);
-    const y=(i/w)|0;
-    if (mx<55 && mx-mn<22 && y < h-14) { rgba[di]=rgba[di+1]=rgba[di+2]=rgba[di+3]=0; cleared++; continue; }
-    if (isBaseCand(i)) {
-      // only thin runs: >=8 consecutive candidates horizontally, run height likely 1-2px
-      let run=1; for(let k=i-1;k>=0&&isBaseCand(k)&&(k%w)!==w-1;k--) run++; for(let k=i+1;k<w*h&&isBaseCand(k)&&(k%w)!==0;k++) run++;
-      if (run>=6) { rgba[di]=rgba[di+1]=rgba[di+2]=rgba[di+3]=0; cleared++; }
-    } }
-  // Thin horizontal baseline: on any row, neutral-dark runs >=6px that extend beyond the
-  // green (g>r+15) span on that row are protrusions — clear only outside the green span.
-  for (let y = Math.max(0, h - 40); y < h; y++) {
-    let gMin = w, gMax = -1;
-    for (let x = 0; x < w; x++) { const di=(y*w+x)*4; if (rgba[di+3]>20 && rgba[di+1] > rgba[di] + 15) { if(x<gMin)gMin=x; if(x>gMax)gMax=x; } }
-    if (gMax < 0) continue;
-    let x = 0;
-    while (x < w) { const di=(y*w+x)*4;
-      const cand = (xx) => { const di=(y*w+xx)*4; if(!rgba[di+3]) return false; const r=rgba[di],g=rgba[di+1],b=rgba[di+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b); return mx<64 && mx-mn<30; }; // very dark neutral incl dark-tinted glow matte; bright green sparkles (mx>=64) spared
-      if (!cand(x)) { x++; continue; }
-      let x1 = x; while (x1 + 1 < w && cand(x1+1)) x1++;
-      if (x1 - x + 1 >= 4 && (x < gMin || x1 > gMax)) {
-        for (let k = x; k <= x1; k++) if (k < gMin || k > gMax) { const dk=(y*w+k)*4; rgba[dk]=rgba[dk+1]=rgba[dk+2]=rgba[dk+3]=0; cleared++; }
-      }
-      x = x1 + 1;
-    }
-  }
-  // Below-ring shards: rows below the last green-span row (bottom band): clear dark-neutral runs >=3.
-  let lastGreenY = -1;
-  for (let y = h - 1; y >= Math.max(0, h - 40) && lastGreenY < 0; y--)
-    for (let x = 0; x < w; x++) { const di=(y*w+x)*4; if (rgba[di+3]>20 && rgba[di+1] > rgba[di] + 15) { lastGreenY = y; break; } }
-  let ringMin = w, ringMax = -1;
-  if (lastGreenY >= 0) for (let x = 0; x < w; x++) { const di=(lastGreenY*w+x)*4; if (rgba[di+3]>20 && rgba[di+1] > rgba[di] + 15) { if(x<ringMin)ringMin=x; if(x>ringMax)ringMax=x; } }
-  if (lastGreenY >= 0) for (let y = lastGreenY + 1; y < h; y++) {
-    let x = 0;
-    while (x < w) { const di=(y*w+x)*4;
-      const cand2 = (xx) => { const d2=(y*w+xx)*4; if(!rgba[d2+3]) return false; const r=rgba[d2],g=rgba[d2+1],b=rgba[d2+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b); return mx<64 && mx-mn<30; }; // very dark neutral incl dark-tinted glow matte; bright green sparkles (mx>=64) spared
-      if (!cand2(x)) { x++; continue; }
-      let x1 = x; while (x1 + 1 < w && cand2(x1+1)) x1++;
-      if (x1 - x + 1 >= 1) for (let k = x; k <= x1; k++) { /* below last green row: very-dark matte is never ring/shadow; clear */ const dk=(y*w+k)*4; rgba[dk]=rgba[dk+1]=rgba[dk+2]=rgba[dk+3]=0; cleared++; }
-      x = x1 + 1;
-    }
-  }
-  // Final packed-cell safety: very-dark neutral (mx<64,sat<30) in bottom 12 rows, any x.
-  for (let y = Math.max(0, h - 12); y < h; y++) for (let x = 0; x < w; x++) { const di=(y*w+x)*4; if(!rgba[di+3]) continue;
-    const r=rgba[di],g=rgba[di+1],b=rgba[di+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);
-    if (mx<115 && mx-mn<30) { rgba[di]=rgba[di+1]=rgba[di+2]=rgba[di+3]=0; cleared++; } } // bottom 12 rows only
-  // Also: neutral blue-gray protrusion rows just above bottom band (y<h-12): clear runs >=8 left of first green px on row
-  for (let y = Math.max(0, h - 30); y < h - 12; y++) { let g0=-1; for(let x=0;x<w;x++){const d2=(y*w+x)*4; if(rgba[d2+3]>20&&rgba[d2+1]>rgba[d2]+15){g0=x;break;}} if(g0<1) continue;
-    let x=0; while(x<g0){ const d2=(y*w+x)*4; const cand3=(xx)=>{const d3=(y*w+xx)*4; if(!rgba[d3+3])return false; const r=rgba[d3],g=rgba[d3+1],b=rgba[d3+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b); return mx<115&&mx-mn<30;};
-      if(!cand3(x)){x++;continue;} let x1=x; while(x1+1<g0&&cand3(x1+1))x1++; if(x1-x+1>=3) for(let k=x;k<=x1;k++){const dk=(y*w+k)*4; rgba[dk]=rgba[dk+1]=rgba[dk+2]=rgba[dk+3]=0; cleared++;} x=x1+1; } }
-  return cleared;
-}
-
-/** Convert additive green glow (over black) in an extracted cell to translucent alpha. Skin/brown unaffected (r>=g). */
-function greenGlowAlpha(cell) {
-  const { w, h, rgba } = cell;
-  for (let i = 0; i < w * h; i++) {
-    const di = i * 4; if (rgba[di + 3] === 0) continue;
-    let r = rgba[di], g = rgba[di + 1], b = rgba[di + 2];
-    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-    if (!(g > r + 12 && g >= b && mx > 30)) continue;
-    if (mx > 190 && mx - mn < 45) continue; // bright near-white core: keep solid
-    const a = Math.min(1, Math.max(0, (mx - 28) / 165));
-    if (a <= 0.02) { rgba[di] = rgba[di + 1] = rgba[di + 2] = rgba[di + 3] = 0; continue; }
-    const inv = 1 / Math.max(0.3, a);
-    rgba[di] = Math.min(255, Math.round(r * inv)); rgba[di + 1] = Math.min(255, Math.round(g * inv)); rgba[di + 2] = Math.min(255, Math.round(b * inv));
-    rgba[di + 3] = Math.round(a * 255);
-  }
-  // recompute tight bbox + feet from remaining alpha
-  let bx0 = w, by0 = h, bx1 = -1, by1 = -1;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (rgba[(y * w + x) * 4 + 3] > 20) { if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y; }
-  if (bx1 < 0) return cell;
-  cell.bx0 = bx0; cell.by0 = by0; cell.bx1 = bx1; cell.by1 = by1; cell.bw = bx1 - bx0 + 1; cell.bh = by1 - by0 + 1;
-  return cell;
-}
-
 /** Clubman: remove large neutral-gray star components (4-point overlay stars, e.g. last-row f8). Club head grey comps are
  *  compact (area<1200 at source res, attached to brown rope, bounded w/h); stars are large (>=1400) and spiky.
  *  Lower star in Hit SE f8 overlaps shaft but its gray area is huge; blade kept by compactness test. */
@@ -317,45 +223,6 @@ function stripGrayStars(png){
   }
   return cleared;
 }
-/** Restore Hit SE f8 head/hair pixels covered by gray star: copy from Idle SE f8 (same dir, at rest, head clean
- *  except lower star which does not reach head) aligned by figure bbox (feet/shaft), only where target was gray-star-cleared
- *  (now black) and donor is figure (non-black, non-gray-star). Feather not needed at source res before downscale. */
-function restoreHitHead(hitPng, idlePng, idleBoundsSE, hitBoundsSE, baseIdle, baseHit){
-  const {width:W,height:H,data:d}=hitPng; const id=idlePng.data;
-  const fg=(data,x,y)=>{const i=(y*W+x)*4;return Math.max(data[i],data[i+1],data[i+2])>28;};
-  const bbox=(data,x0,x1,y0,y1)=>{let minX=1e9,maxX=-1,minY=1e9,maxY=-1;for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)if(fg(data,x,y)){if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y;}return{minX,maxX,minY,maxY};};
-  const hb=bbox(d,hitBoundsSE[7],hitBoundsSE[8],Math.round(baseHit-260),Math.min(H,Math.round(baseHit+18)));
-  const ib=bbox(id,idleBoundsSE[7],idleBoundsSE[8],Math.round(baseIdle-260),Math.min(H,Math.round(baseIdle+18)));
-  // Align by feet bottom + head top: use minY (head top) and maxY (feet) average offset, x by shaft center approx minX of non-head? Use bbox minX.
-  const dx = ib.minX - hb.minX, dy = ib.minY - hb.minY;
-  const dyFeet = ib.maxY - hb.maxY;
-  const useDy = Math.round((dy+dyFeet)/2);
-  console.log('  [clubman] Hit head restore hitBbox='+JSON.stringify(hb)+' idleBbox='+JSON.stringify(ib)+' dx='+dx+' dy='+useDy);
-  let copied=0;
-  // STRICT head box: top-left quadrant of figure bbox (hair/face only) — never tool/body/sparks.
-  const headW = Math.round((hb.maxX-hb.minX)*0.52), headH = Math.round((hb.maxY-hb.minY)*0.34);
-  const hx0=hb.minX, hy0=hb.minY, hx1=hb.minX+headW, hy1=hb.minY+headH;
-  console.log('  [clubman] Hit head strict box x='+hx0+'-'+hx1+' y='+hy0+'-'+hy1);
-  for(let y=hy0;y<hy1;y++){
-    for(let x=hx0;x<hx1;x++){
-      const i=(y*W+x)*4;
-      // target covered by star -> now black (cleared) but originally gray; we restore where target black AND donor figure present AND donor not in lower-star area (y donor < baseIdle-90)
-      const tMx=Math.max(d[i],d[i+1],d[i+2]);
-      const sx=x+dx, sy=y+useDy;
-      if(sx<0||sy<0||sx>=W||sy>=H||sy>baseIdle-85) continue;
-      const si=(sy*W+sx)*4;
-      const sMx=Math.max(id[si],id[si+1],id[si+2]);
-      const sr=id[si],sg=id[si+1],sb=id[si+2];
-      const isSparkle = sg>sr+18 && sg>sb+18; // floating idle gold sparks excluded
-      const isGrayStarDonor = sMx>=60 && sMx<=200 && (sMx-Math.min(sr,sg,sb))<=28 && sg>=sr-4 && sr>=sg-4;
-      if(tMx<=28 && sMx>28 && !isSparkle){
-        d[i]=sr; d[i+1]=sg; d[i+2]=sb; copied++;
-      }
-    }
-  }
-  console.log('  [clubman] Hit head restored px='+copied);
-}
-
 /** Per clip/row frame boundaries: search widest near-empty column gap near idle-anchor midpoint (exploits real gaps; death bodies/hit poses differ from idle spacing). */
 function gapBoundaries(png, baseY, labelX, idleAnchors){
   const {width:W,height:H,data:d}=png;
@@ -375,30 +242,6 @@ function gapBoundaries(png, baseY, labelX, idleAnchors){
   bounds.push(W); return bounds;
 }
 
-/** Restore solid alpha for true artwork pixels: any output pixel whose source neighbourhood in the raw
- *  extracted cell was mostly opaque AND whose colour is NOT yellow-green/red glow and NOT slate baseline
- *  is forced opaque. This undoes white holes from shared edge-cov paths without touching glow halos. */
-function protectSolids(rs, cell, scale){
-  const {w:dw,h:dh,rgba}=rs; const inv=1/scale;
-  const isYG=(r,g,b)=> g>=r*0.94 && g>b*1.4;
-  const isRedGlow=(r,g,b)=> r>g*1.5 && r>b*1.5 && Math.max(r,g,b)<210;
-  for(let dy=0;dy<dh;dy++)for(let dx=0;dx<dw;dx++){
-    const di=(dy*dw+dx)*4;
-    const sx=Math.min(cell.bx1, cell.bx0+Math.floor(dx*inv)), sy=Math.min(cell.by1, cell.by0+Math.floor(dy*inv));
-    // coverage in source block
-    let solid=0,tot=0;
-    for(let yy=sy;yy<=Math.min(cell.by1,sy+Math.max(1,Math.round(inv)));yy++)for(let xx=sx;xx<=Math.min(cell.bx1,sx+Math.max(1,Math.round(inv)));xx++){tot++; if(cell.rgba[(yy*cell.w+xx)*4+3]>200)solid++;}
-    if(!tot||solid/tot<0.6) continue;
-    const r=rgba[di],g=rgba[di+1],b=rgba[di+2];
-    if(isYG(r,g,b)||isRedGlow(r,g,b)) continue;
-    if(dy>dh*0.70 && b>r+6 && Math.max(r,g,b)<115) continue; // slate baseline stays clearable
-    // Colour: average raw solid neighbours (not single nearest) so hair/face colours are source-accurate
-    let sr=0,sg=0,sb=0,cnt=0;
-    for(let yy=sy;yy<=Math.min(cell.by1,sy+Math.max(1,Math.round(inv)));yy++)for(let xx=sx;xx<=Math.min(cell.bx1,sx+Math.max(1,Math.round(inv)));xx++){const si2=(yy*cell.w+xx)*4;if(cell.rgba[si2+3]>200){sr+=cell.rgba[si2];sg+=cell.rgba[si2+1];sb+=cell.rgba[si2+2];cnt++;}}
-    if(cnt>=2){rgba[di]=Math.round(sr/cnt); rgba[di+1]=Math.round(sg/cnt); rgba[di+2]=Math.round(sb/cnt);}
-    rgba[di+3]=255;
-  }
-}
 /** Farmer glow/sparkles over black: translucent unpremultiply preserving bright cores; dark olive matte becomes faint instead of black bubbles. Slate ground ellipse/baseline residue near feet cleared (warm feet/skin spared). */
 function clubmanParticleAlpha(rgba,w,h){
   // Pass2 solid protection: largest component (figure+hoe+connected soil) untouched.

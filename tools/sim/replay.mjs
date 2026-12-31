@@ -3,14 +3,14 @@
  * CLI tool to inspect and verify deterministic replay JSON files.
  *
  * Usage:
- *   bun tools/replay.mjs <file.json> [--verify] [--expected <checksums.json>]
+ *   bun tools/sim/replay.mjs <file.json> [--verify] [--expected <checksums.json>]
  */
 import { readFileSync } from 'node:fs';
 import process from 'node:process';
-import { parseReplay, verifyReplayChecksums } from '../js/simulation/core/save/replayRecorder.js';
+import { parseReplay, verifyReplayChecksums } from '../../js/simulation/core/save/replayRecorder.js';
 
 function printUsage() {
-  console.error('Usage: bun tools/replay.mjs <file.json> [--verify] [--expected <checksums.json>]');
+  console.error('Usage: bun tools/sim/replay.mjs <file.json> [--verify] [--expected <checksums.json>]');
 }
 
 function parseArgs(argv) {

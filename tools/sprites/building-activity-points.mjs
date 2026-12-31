@@ -1,9 +1,9 @@
 // Writes js/renderer/civ/buildingActivity.data.js from the point files of the picture makers. Run again after a picture
-// changes: bun tools/building-activity-points.mjs
+// changes: bun tools/sprites/building-activity-points.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-const root = resolve(import.meta.dir, '..');
+const root = resolve(import.meta.dir, '../..');
 const art = join(root, 'tools/data/building-activity');
 const read = (name) => JSON.parse(readFileSync(join(art, name), 'utf8'));
 const pngSize = (name) => {

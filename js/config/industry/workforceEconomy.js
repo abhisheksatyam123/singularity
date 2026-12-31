@@ -81,7 +81,7 @@ export const TRANSPORT_ARCHETYPES = Object.freeze({
   train: { capacity: 180, passengerCapacity: 240, speedTilesPerDay: 14, loadDays: 1.5, purchaseCost: 60000, runningPerMonth: 3000, trackCostPerTile: 500 },
 });
 
-/** KPI bands verified by tools/balanceSim.js and tests/balanceTargets.test.js. */
+/** KPI bands verified by tools/sim/balanceSim.js and tests/balanceTargets.test.js. */
 export const WORKFORCE_KPI_BANDS = Object.freeze({
   busPaybackYears: [1.5, 3.5],
   coalTruckPaybackYears: [0.8, 2.5],

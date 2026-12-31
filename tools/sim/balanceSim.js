@@ -6,13 +6,13 @@
  * and truck/bus/train route economics, and checks every KPI against WORKFORCE_KPI_BANDS.
  *
  * Usage:
- *   bun tools/balanceSim.js
+ *   bun tools/sim/balanceSim.js
  */
 import {
   WORKFORCE_RULES,
   WORKFORCE_KPI_BANDS,
   workforceIndustrySpec,
-} from '../js/config/industry/workforceEconomy.js';
+} from '../../js/config/industry/workforceEconomy.js';
 import {
   initIndustryReserves,
   mineRichnessFactor,
@@ -21,7 +21,7 @@ import {
   computeRouteThroughput,
   industryOutputStorageCap,
   industryWorkforceMultiplier,
-} from '../js/simulation/industry/resourceFlow.js';
+} from '../../js/simulation/industry/resourceFlow.js';
 
 /** Run the deterministic 25-year balance simulation and return structured KPI metrics. */
 export function runBalanceSimulation() {

@@ -7,7 +7,7 @@
  * stay identical (state checksum every tick and a richer digest of units, waypoints,
  * vehicles, station cargo, industries, towns, buildings and history10k periodically).
  */
-import { grantEpochTechs } from './campaign-techs.mjs';
+import { grantEpochTechs } from './fixtures/campaign-techs.mjs';
 import { Game } from '../js/simulation/core/game.js';
 import { stateChecksum } from '../js/simulation/core/save/stateChecksum.js';
 import { syncCampaignCivEra } from '../js/simulation/civ/economy/campaignCiv.js';

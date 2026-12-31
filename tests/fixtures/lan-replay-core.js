@@ -16,12 +16,12 @@
  * (reusing the FNV-style 64-bit bit-mixing design of tests/sim-digest.mjs).
  */
 
-import { Game } from '../js/simulation/core/game.js';
-import { initCivState, spawnCivUnit, placeCivBuilding } from '../js/simulation/civ/units/civUnits.js';
-import { initCivDiplomacy, setDiplomacyState } from '../js/simulation/civ/ai/civDiplomacy.js';
-import { seedCivGame } from '../js/simulation/civ/economy/civHerds.js';
-import { CIV_UNIT_BY_ID } from '../js/config/civ/civUnits.js';
-import { hypot as detHypot, sin as detSin, cos as detCos, atan2 as detAtan2, pow as detPow } from '../js/simulation/core/detMath.js';
+import { Game } from '../../js/simulation/core/game.js';
+import { initCivState, spawnCivUnit, placeCivBuilding } from '../../js/simulation/civ/units/civUnits.js';
+import { initCivDiplomacy, setDiplomacyState } from '../../js/simulation/civ/ai/civDiplomacy.js';
+import { seedCivGame } from '../../js/simulation/civ/economy/civHerds.js';
+import { CIV_UNIT_BY_ID } from '../../js/config/civ/civUnits.js';
+import { hypot as detHypot, sin as detSin, cos as detCos, atan2 as detAtan2, pow as detPow } from '../../js/simulation/core/detMath.js';
 
 export const DEFAULT_TICKS = 1600;
 export const DEFAULT_CHECKPOINT_INTERVAL = 100;

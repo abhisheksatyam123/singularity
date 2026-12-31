@@ -2,11 +2,11 @@
 /**
  * Headless screenshot harness (Playwright Chromium). See docs/ARCHITECTURE.md "Screenshots".
  *
- *   bun tools/screenshot.js [scene ...] [--out dir]                render scenes to PNG (default: all)
- *   bun tools/screenshot.js [scene ...] --url http://localhost:5174 [--query k=v] [--out dir]   (an already running server)
+ *   bun tools/qa/screenshot.js [scene ...] [--out dir]                render scenes to PNG (default: all)
+ *   bun tools/qa/screenshot.js [scene ...] --url http://localhost:5174 [--query k=v] [--out dir]   (an already running server)
  *   ... --time <hour> (repeatable)   pin the time of day (default 12); file gets a -h<hour> suffix
  *   ... --zoom <z>   override the scene camera zoom (file gets a -z<z> suffix)
- *   bun tools/screenshot.js --compare <dirA> <dirB> [--diff dir]   pixel-diff same-named PNGs
+ *   bun tools/qa/screenshot.js --compare <dirA> <dirB> [--diff dir]   pixel-diff same-named PNGs
  *
  * Server: reuses http://localhost:$PORT when PORT is set and already answering; otherwise starts
  * `bun server.js` on a free port and stops it on exit. Each scene runs in a fresh browser context
@@ -23,8 +23,8 @@ import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import pixelmatch from 'pixelmatch';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const DEFAULT_OUT = join(ROOT, 'tasks/2026-12-10-progression-registry/artifacts/shots');
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const DEFAULT_OUT = join(ROOT, 'scratchpad/screenshot');
 const VIEW = { width: 1600, height: 1000 };
 
 // In-page scene builders: serialised with Function#toString and run via page.evaluate, so this

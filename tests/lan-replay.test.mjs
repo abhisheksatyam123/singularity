@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * Cross-engine lockstep replay sanity test (Bun only; part of `bun run test`).
- * Runs the shared browser-safe core (`tests/lan-replay-core.js`) to verify:
+ * Runs the shared browser-safe core (`tests/fixtures/lan-replay-core.js`) to verify:
  *  1. Two games started from the same packed save with the same orders stay
  *     bit-for-bit identical at every checkpoint.
  *  2. A mid-battle save and reload (tick 800) stays bit-for-bit identical to
@@ -15,7 +15,7 @@ import {
   buildLanReplayFixture,
   runLanReplay,
   diffCanonicalSnapshots,
-} from './lan-replay-core.js';
+} from './fixtures/lan-replay-core.js';
 
 let passed = 0;
 let failed = 0;

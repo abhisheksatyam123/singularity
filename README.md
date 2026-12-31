@@ -77,8 +77,8 @@ at an Animal Pen. Breeding takes food and time, with no ownership cap. Mounted r
 Run from the project root with Bun. The match runner drives both sides by default, without a browser or GPU.
 
 ```sh
-bun tools/headless-match.mjs --seed 1 --rivals 1 --ticks 65000
-bun tools/headless-match.mjs --seed 1 --rivals 2 --start-age 6 --ticks 20000 --json
+bun tools/sim/headless-match.mjs --seed 1 --rivals 1 --ticks 65000
+bun tools/sim/headless-match.mjs --seed 1 --rivals 2 --start-age 6 --ticks 20000 --json
 bun test ./tests/headless-match.test.js ./tests/civ-tech-walk.test.js ./tests/sprite-coverage.test.js
 ```
 
@@ -86,7 +86,7 @@ Omit `--start-age` for normal progression. Supplying an age index (0–7) sets u
 buildings and supplies. The runner records the first victory but keeps simulating to the requested tick count.
 Use `--passive-player` to defend without raiding, `--swap-sides` to trade starting positions, or `--help` for options.
 
-To check the actual sprites, run the development server on port 8466 and use `bun tools/sprite-gallery.mjs --out gallery`
+To check the actual sprites, run the development server on port 8466 and use `bun tools/sprites/sprite-gallery.mjs --out gallery`
 with Playwright Chromium installed. The gallery checks units, work and combat clips, corpses and building states across all ages.
 
 ## Transport gameplay

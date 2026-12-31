@@ -116,7 +116,7 @@ describe('Replay: active attach API, parseReplay, verifyReplayChecksums & CLI', 
     expect(badRes.mismatches).toEqual([{ tick: 10, recorded: 0x12345678, expected: 0xdeadbeef }]);
   });
 
-  test('tools/replay.mjs CLI inspects valid replay, verifies checksums, and exits non-zero on failure', () => {
+  test('tools/sim/replay.mjs CLI inspects valid replay, verifies checksums, and exits non-zero on failure', () => {
     const dir = mkdtempSync(join(tmpdir(), 'singularity-replay-'));
     try {
       const rec = createReplayRecorder({ seed: 99, map: { width: 16, height: 16, presetId: 'arena' } });
@@ -133,7 +133,7 @@ describe('Replay: active attach API, parseReplay, verifyReplayChecksums & CLI', 
       writeFileSync(invalidFile, '{"header":{}}');
 
       const bunBin = process.execPath;
-      const runOk = spawnSync(bunBin, ['tools/replay.mjs', validFile, '--verify', '--expected', expectedOkFile], {
+      const runOk = spawnSync(bunBin, ['tools/sim/replay.mjs', validFile, '--verify', '--expected', expectedOkFile], {
         encoding: 'utf8',
       });
       expect(runOk.status).toBe(0);
@@ -142,13 +142,13 @@ describe('Replay: active attach API, parseReplay, verifyReplayChecksums & CLI', 
       expect(runOk.stdout).toContain('tick span: 2 -> 8');
       expect(runOk.stdout).toContain('verify:    OK');
 
-      const runMismatch = spawnSync(bunBin, ['tools/replay.mjs', validFile, '--verify', '--expected', expectedBadFile], {
+      const runMismatch = spawnSync(bunBin, ['tools/sim/replay.mjs', validFile, '--verify', '--expected', expectedBadFile], {
         encoding: 'utf8',
       });
       expect(runMismatch.status).not.toBe(0);
       expect(runMismatch.stderr).toContain('mismatch');
 
-      const runBad = spawnSync(bunBin, ['tools/replay.mjs', invalidFile], { encoding: 'utf8' });
+      const runBad = spawnSync(bunBin, ['tools/sim/replay.mjs', invalidFile], { encoding: 'utf8' });
       expect(runBad.status).not.toBe(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });

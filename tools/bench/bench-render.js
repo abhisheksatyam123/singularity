@@ -3,7 +3,7 @@
  * Render benchmark: real frame time from the game's own rAF loop (includes GPU/compositor work),
  * plus render() CPU time. See docs/ARCHITECTURE.md "Benchmark".
  *
- *   bun tools/bench-render.js [--url http://localhost:5173/] [--json out.json]
+ *   bun tools/bench/bench-render.js [--url http://localhost:5173/] [--json out.json]
  *                             [--frames 300] [--big] [--scene classic-z0.5,...] [--soft]
  *
  * Launches Chromium (channel 'chromium') with WebGPU/Vulkan flags (real iGPU adapter where present;
@@ -16,7 +16,7 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const argv = process.argv.slice(2);
 const opt = (n, d) => { const i = argv.indexOf('--' + n); return i < 0 ? d : (argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : true); };
 const FRAMES = Number(opt('frames', 300));

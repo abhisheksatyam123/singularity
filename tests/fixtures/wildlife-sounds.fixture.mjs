@@ -21,9 +21,9 @@ globalThis.window = globalThis;
 globalThis.localStorage = { _m:new Map(), getItem(k){return this._m.get(k)??null;}, setItem(k,v){this._m.set(k,String(v));} };
 
 const assert=(c,m)=>{ if(!c) throw new Error('FAIL: '+m); };
-const sfx = await import('../js/audio/sfx.js');
-const spatial = await import('../js/audio/spatial.js');
-const W = await import('../js/audio/wildlifeSfx.js');
+const sfx = await import('../../js/audio/sfx.js');
+const spatial = await import('../../js/audio/spatial.js');
+const W = await import('../../js/audio/wildlifeSfx.js');
 
 assert(typeof W.playWildlifeSound==='function' && typeof W.playWildlifeActivity==='function','exports');
 assert(W.WILDLIFE_COOLDOWNS_MS.attack>W.WILDLIFE_COOLDOWNS_MS.flee,'cooldown ordering');

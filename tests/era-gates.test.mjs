@@ -4,7 +4,7 @@
  * old saves keeping what they built, and the campaign rule that spline vehicles earn nothing without real
  * passengers/cargo carried. Classic modes stay as they were. Runs in a few seconds.
  */
-import { grantEpochTechs } from './campaign-techs.mjs';
+import { grantEpochTechs } from './fixtures/campaign-techs.mjs';
 import { Game } from '../js/simulation/core/game.js';
 import { syncCampaignCivEra } from '../js/simulation/civ/economy/campaignCiv.js';
 import { HISTORY_10K_ERAS } from '../js/config/progression/history10k.js';

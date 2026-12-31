@@ -2,9 +2,9 @@
 """Cut the Era I forager walk spec sheet into a clean game sprite sheet.
 
 Usage (from the repository root, or anywhere -- paths are resolved
-relative to the repository root, i.e. the parent of this file's folder):
+relative to the repository root, two levels above this file):
 
-    python3 tools/cut-sprite-sheet.py [--src PATH] [--sheet PATH]
+    python3 tools/sprites/cut-sprite-sheet.py [--src PATH] [--sheet PATH]
                                       [--json PATH] [--preview PATH]
                                       [--no-preview]
 
@@ -12,7 +12,7 @@ Defaults:
     --src     assets/source/sprites/era1_stone_age/units/forager_walk_8dir_8f_source.png
     --sheet   assets/source/samples/villager_walk.png  (scratch; never a shipped/unit path under buildings/)
     --json    assets/source/samples/villager_walk.json
-    --preview tasks/sprites/preview.png   (2x preview, not committed)
+    --preview scratchpad/cut-sprite-sheet/preview.png   (2x preview, not committed)
 
 Input is the annotated spec sheet (cream grid paper, title block, a
 table with WALK_S/SE/E/NE/N/NW/W/SW rows and F00..F07 columns, a left
@@ -893,7 +893,7 @@ def make_preview(sheet, path):
 # --------------------------------------------------------------------------
 
 def main(argv=None):
-    root = Path(__file__).resolve().parent.parent
+    root = Path(__file__).resolve().parent.parent.parent
     ap = argparse.ArgumentParser(
         description="Cut the forager walk spec sheet into a sprite sheet.")
     ap.add_argument("--src", default=str(
@@ -904,7 +904,7 @@ def main(argv=None):
     ap.add_argument("--json", default=str(
         root / "assets/source/samples/villager_walk.json"))
     ap.add_argument("--preview", default=str(
-        root / "tasks/sprites/preview.png"))
+        root / "scratchpad/cut-sprite-sheet/preview.png"))
     ap.add_argument("--no-preview", action="store_true")
     args = ap.parse_args(argv)
 
