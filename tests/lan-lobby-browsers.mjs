@@ -188,7 +188,7 @@ try {
     }
     while (game.state.tick < top) { if (game.state.tick >= mp.getMaxTick()) return 'not sealed'; mp.onBeforeStep(game.state.tick); game.step(); }
     if (rounded) return 'checksum ' + game.stateChecksum() + ' '.repeat(50);
-    const { computeStateDigest } = await import('/tests/lan-replay-core.js');
+    const { computeStateDigest } = await import('/tests/fixtures/lan-replay-core.js');
     return JSON.stringify(computeStateDigest(game.state));
   }, [Math.max(...ticks), Boolean(built)])));
   check(states.every((s) => s === states[0] && s.length > 50), 'all games are equal bit by bit at tick ' + Math.max(...ticks));

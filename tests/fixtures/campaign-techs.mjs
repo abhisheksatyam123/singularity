@@ -1,7 +1,7 @@
 /** Fixture help: tests that jump the calendar to a later epoch also need the discoveries of that epoch. */
-import { campaignTechs } from '../js/config/civ/campaignResearch.js';
-import { CIV_ERAS } from '../js/config/civ/civRtsEras.js';
-import { HISTORY_10K_ERAS } from '../js/config/progression/history10k.js';
+import { campaignTechs } from '../../js/config/civ/campaignResearch.js';
+import { CIV_ERAS } from '../../js/config/civ/civRtsEras.js';
+import { HISTORY_10K_ERAS } from '../../js/config/progression/history10k.js';
 
 export function grantEpochTechs(state) {
   const f = state.civFactions?.find((x) => x?.id === 1);

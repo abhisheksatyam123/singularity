@@ -2,7 +2,7 @@
  * Sweep: every allowlisted command is classified, and no command that builds transport works in a campaign match
  * ahead of its era, free of charge, or without its stockpile goods. A new command fails here until classified.
  */
-import { grantEpochTechs } from './campaign-techs.mjs';
+import { grantEpochTechs } from './fixtures/campaign-techs.mjs';
 const { Game } = await import('../js/simulation/core/game.js');
 const { COMMAND_ALLOWLIST } = await import('../js/simulation/core/commandBus.js');
 const { syncCampaignCivEra } = await import('../js/simulation/civ/economy/campaignCiv.js');

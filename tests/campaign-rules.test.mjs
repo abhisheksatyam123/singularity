@@ -1,5 +1,5 @@
 /** Campaign rule bugs (recheck F2): era gates, goods, economic victory, skirmish over campaign, years. */
-import { grantEpochTechs } from './campaign-techs.mjs';
+import { grantEpochTechs } from './fixtures/campaign-techs.mjs';
 import path from 'node:path';
 
 const root = process.env.TT_ROOT || path.resolve(import.meta.dir, '..');

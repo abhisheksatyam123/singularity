@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { SCENARIOS, startScenario } from './sim-scenarios.mjs';
+import { SCENARIOS, startScenario } from './fixtures/sim-scenarios.mjs';
 
 const root = path.resolve(import.meta.dir, '..');
 const DEFAULTS = ['stone_mirror:600', 'mass_stone_mirror:400', 'mass_all_mirror:300', 'mass_ancient_vs_modern:300',

@@ -7,7 +7,7 @@
  *    written by the base version (2a11799 fixture) with total value conserved, old stalled jobs resume.
  *  - D5: livestock rides the bullock cart; the Industrial era has a road steel carrier; GOOD feeds science.
  */
-import { grantEpochTechs } from './campaign-techs.mjs';
+import { grantEpochTechs } from './fixtures/campaign-techs.mjs';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { Game } from '../js/simulation/core/game.js';

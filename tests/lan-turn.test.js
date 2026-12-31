@@ -1,7 +1,7 @@
 /** Two to eight browsers in one LAN match, over connections in memory with delays, on a clock of the test. */
 import { describe, expect, test } from 'bun:test';
-import { createFakeRtcWorld } from './rtc-fake.js';
-import { computeStateDigest } from './lan-replay-core.js';
+import { createFakeRtcWorld } from './fixtures/rtc-fake.js';
+import { computeStateDigest } from './fixtures/lan-replay-core.js';
 import { createRtcRoomClient } from '../js/net/rtcRoomClient.js';
 import { createMultiplayerSession } from '../js/net/mpSession.js';
 import { createTurnGate } from '../js/net/turnGate.js';

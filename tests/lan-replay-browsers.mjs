@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * Cross-engine determinism probe (NOT part of `bun run test` runner).
- * Serves the repository over HTTP on a free local port, runs `tests/lan-replay-core.js`
+ * Serves the repository over HTTP on a free local port, runs `tests/fixtures/lan-replay-core.js`
  * inside Chromium (V8), Firefox (SpiderMonkey), and WebKit (JavaScriptCore) via Playwright,
  * and compares every checkpoint + direct Math function bits against Bun (JavaScriptCore).
  *
@@ -22,7 +22,7 @@ import {
   runLanReplay,
   runMathDeterminismProbe,
   diffCanonicalSnapshots,
-} from './lan-replay-core.js';
+} from './fixtures/lan-replay-core.js';
 
 const ROOT = path.resolve(import.meta.dir, '..');
 const MIME = {
@@ -99,7 +99,7 @@ async function runInBrowser(name, launcher, baseUrl, fx) {
     const version = browser.version();
 
     const result = await page.evaluate(async ({ startSave, orders, ticks, interval, reloadAt }) => {
-      const mod = await import('/tests/lan-replay-core.js');
+      const mod = await import('/tests/fixtures/lan-replay-core.js');
       const mathProbe = mod.runMathDeterminismProbe();
       const replay = mod.runLanReplay({
         startSave,
@@ -142,7 +142,7 @@ async function narrowFirstDiff(browserRun, bunRun, fx, firstDiffCheckpointTick) 
 
   // Re-run browser up to firstDiffCheckpointTick capturing every tick's digest
   const browserFine = await browserRun.page.evaluate(async ({ startSave, orders, ticks, reloadAt }) => {
-    const mod = await import('/tests/lan-replay-core.js');
+    const mod = await import('/tests/fixtures/lan-replay-core.js');
     return mod.runLanReplay({
       startSave,
       orders,
@@ -179,7 +179,7 @@ async function narrowFirstDiff(browserRun, bunRun, fx, firstDiffCheckpointTick) 
     captureSnapshotAt: [exactTick],
   });
   const browserSnapRun = await browserRun.page.evaluate(async ({ startSave, orders, ticks, reloadAt }) => {
-    const mod = await import('/tests/lan-replay-core.js');
+    const mod = await import('/tests/fixtures/lan-replay-core.js');
     const r = mod.runLanReplay({
       startSave,
       orders,
@@ -299,7 +299,7 @@ async function main() {
     for (const r of results) {
       for (const ex of extraConfigs) {
         const brRes = await r.page.evaluate(async ({ startSave, orders, ticks }) => {
-          const m = await import('/tests/lan-replay-core.js');
+          const m = await import('/tests/fixtures/lan-replay-core.js');
           return m.runLanReplay({ startSave, orders, ticks, checkpointInterval: 100 });
         }, { startSave: ex.cfg.startSave, orders: ex.cfg.orders, ticks: ex.cfg.ticks });
         let diffTick = null;

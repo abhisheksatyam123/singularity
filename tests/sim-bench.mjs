@@ -5,7 +5,7 @@
  * Ids are those of sim-scenarios.mjs (large, buildings, naval, economy, edges) or of the Battle Lab.
  */
 import path from 'node:path';
-import { alive, startScenario } from './sim-scenarios.mjs';
+import { alive, startScenario } from './fixtures/sim-scenarios.mjs';
 
 const args = process.argv.slice(2);
 const at = args.indexOf('--ticks');
