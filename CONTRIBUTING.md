@@ -74,7 +74,7 @@ AI-assisted contributions are welcome if you understand, test and take responsib
 line you submit. Do not submit generated code you cannot explain.
 
 ## Project goals
-- A faithful-feeling, approachable transport tycoon game that runs in any modern browser.
+- A fast, approachable browser strategy game (Singularity RTS campaign + OpenTTD-inspired transport simulation), rendered with WebGPU.
 - Zero install for players, zero build step for developers.
 - Deterministic simulation (same seed + same commands = same result), enabling tests,
   replays and future multiplayer.
