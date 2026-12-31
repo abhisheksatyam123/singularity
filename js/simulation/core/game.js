@@ -101,6 +101,7 @@ import { buyImportsForSite as buyImportsForSiteCmd } from '../city/constructionS
 import { generateDeposits, getDepositStats as getDepositStatsOf } from '../industry/deposits.js';
 import { isCivRtsMode, tickCivRts } from '../civ/world/civTick.js';
 import { bootstrapCivRtsWorld } from '../civ/world/civBootstrap.js';
+import { LAST_PLAYABLE_ERA } from '../../config/progression/eraTable.js';
 import { campaignCivBootstrapOpts, syncCampaignCivEra, campaignCivEraBlock, tickCampaignVillagerGrowth } from '../civ/economy/campaignCiv.js';
 import { createMassBattleScenario } from '../civ/battle/civWarScenario.js';
 import { createBattleLabScenario } from '../civ/battle/civBattleLab.js';
@@ -322,6 +323,7 @@ export class Game {
     installHistory10kViews(state);
     // economic victory counts money earned above this (campaignMatch.js treasuryEarned)
     if (campaignActive(state)) state.history10k.techLocks = true; // technologies open items and ages (unlocks.js, wildernessMap.js)
+    if (campaignActive(state)) state.history10k.lastEra = LAST_PLAYABLE_ERA; // the match ends there (progression/ageCap.js)
     if (campaignActive(state)) state.history10k.treasuryBaseline = state.company.money - (state.company.loan || 0);
     if (sc0) {
       state.scenario = sc0.id;

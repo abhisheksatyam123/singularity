@@ -464,7 +464,7 @@ export function buildLanReplayFixture() {
       color: colors[i],
       isPlayer: id <= 6, // 7 & 8 run civRivalAi!
       eraIndex: 8,
-      unlockedTechs: [],
+      unlockedTechs: ['wheel_and_chariotry', 'sailing_shipwrighting'], // market, shipyard
       activeResearch: null,
       popCap: 0,
       stockpile: { wood: 1200, food: 1200, stone: 800, gold: 1200, iron: 800, oil: 800, science: 200, compute: 0 },

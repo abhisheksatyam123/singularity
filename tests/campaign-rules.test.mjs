@@ -157,6 +157,7 @@ attempt('victory', () => {
   // New games (technology locks): the same earnings win only in the AI Age, with the Singularity Core held.
   evaluateCivVictory(s);
   check('earned 5000 does not win in the Stone Age', !s.civVictory, JSON.stringify(s.civVictory));
+  delete s.history10k.lastEra; // a match through all ages
   const me = s.civFactions[0];
   me.eraIndex = 7;
   me.unlockedTechs.push('singularity_core');
@@ -171,6 +172,7 @@ attempt('victory', () => {
   const old = campaign(0, null).state;
   old.civStats = { ...(old.civStats || {}), transitDeliveries: 50 };
   delete old.history10k.techLocks;
+  delete old.history10k.lastEra;
   delete old.history10k.treasuryBaseline;
   old.company.money += 5200;
   evaluateCivVictory(old);
@@ -199,7 +201,8 @@ attempt('skirmish trade', () => {
   const f = g.state.civFactions[1].stockpile;
   // Raw stockpile shifted across intended commits: e9f681e0 (+10w), 15ea767f (archery_range tech-gated -> built market,
   // 77 naval trades vs 76: 2082g/770w), b176213a (AI bridge spend -60w/-80s at t=894 -> 2082g/710w).
-  check('rival trade income as before ea86e26', Math.round(f.gold) === 2082 && Math.round(f.wood) === 710, f.gold + ' ' + f.wood);
+  // Presets start in the Iron Age with the technologies of their units, and rivals farm: 1146g/405w.
+  check('rival trade income as before ea86e26', Math.round(f.gold) === 1146 && Math.round(f.wood) === 405, f.gold + ' ' + f.wood);
 });
 attempt('new campaign', () => {
   const s = campaign(0, null).state;

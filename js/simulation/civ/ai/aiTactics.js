@@ -122,6 +122,12 @@ function validState(value, fallback = AI_TACTIC_STATES.GATHERING) {
   return typeof value === 'string' && VALID_STATES.has(value) ? value : fallback;
 }
 
+/** Villagers hide this long in one attack, then work this long, and so on until the enemy is gone. */
+const SHELTER_TICKS = 1200;
+const SHELTER_WORK_TICKS = 2400;
+/** An alert after a longer pause than this is a new attack. */
+const SAME_ALERT_TICKS = 300;
+
 /**
  * Create a fresh, deterministic, JSON-serializable tactics state object.
  *
@@ -149,6 +155,7 @@ export function createAiTacticsState(opts = {}) {
     alertX: toFiniteOrNull(src.alertX),
     alertY: toFiniteOrNull(src.alertY),
     lastAlertTick: toIntOrNull(src.lastAlertTick),
+    alertSinceTick: toIntOrNull(src.alertSinceTick),
     lastRetreatTick: toIntOrNull(src.lastRetreatTick),
   };
 }
@@ -170,6 +177,7 @@ export function createAiTacticsState(opts = {}) {
  *   targetX: number|null,
  *   targetY: number|null,
  *   shouldGarrisonVillagers: boolean,
+ *   shouldReleaseVillagers: boolean,
  *   shouldPullDefenders: boolean,
  *   enteredAtTick: number,
  *   nextState: object,
@@ -239,6 +247,8 @@ export function stepAiTactics(tactics, snapshot = {}, opts = {}) {
     if (hasOwn(snap, 'alertY')) nextAlertY = toFiniteOrNull(snap.alertY);
     nextLastAlertTick = tick;
   }
+  const sameAlert = underAttack && current.alertSinceTick != null && tick - (current.lastAlertTick ?? tick) <= SAME_ALERT_TICKS;
+  const alertSinceTick = !underAttack ? null : sameAlert ? current.alertSinceTick : tick;
 
   const hasAlert = nextAlertX !== null && nextAlertY !== null;
   const shouldPullDefenders = underAttack;
@@ -247,7 +257,9 @@ export function stepAiTactics(tactics, snapshot = {}, opts = {}) {
     || armyCount < minArmy
     || (enemyStrength > 0 && enemyStrength >= Math.max(1, armyCount * highThreatRatio))
   );
-  const shouldGarrisonVillagers = highThreat;
+  // A few soldiers camping by the town must not stop its work for good: shelter and work take turns.
+  const shelterOver = underAttack && (tick - alertSinceTick) % (SHELTER_TICKS + SHELTER_WORK_TICKS) >= SHELTER_TICKS;
+  const shouldGarrisonVillagers = highThreat && !shelterOver;
 
   let nextStateName = current.state;
   let enteredAtTick = current.enteredAtTick;
@@ -345,6 +357,7 @@ export function stepAiTactics(tactics, snapshot = {}, opts = {}) {
     alertX: nextAlertX,
     alertY: nextAlertY,
     lastAlertTick: nextLastAlertTick,
+    alertSinceTick,
     lastRetreatTick,
   };
 
@@ -359,6 +372,7 @@ export function stepAiTactics(tactics, snapshot = {}, opts = {}) {
     targetX: decisionTargetX,
     targetY: decisionTargetY,
     shouldGarrisonVillagers,
+    shouldReleaseVillagers: !underAttack || shelterOver,
     shouldPullDefenders,
     enteredAtTick: nextState.enteredAtTick,
     nextState,
@@ -497,6 +511,7 @@ export function serializeAiTactics(tactics) {
     alertX: s.alertX,
     alertY: s.alertY,
     lastAlertTick: s.lastAlertTick,
+    alertSinceTick: s.alertSinceTick,
     lastRetreatTick: s.lastRetreatTick,
   };
 }

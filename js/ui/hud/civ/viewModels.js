@@ -1,6 +1,7 @@
 /** Pure view models read from the sim state. No DOM. */
 
 import { CIV_TECHS } from '../../../config/civ/civRtsEras.js';
+import { hasAgeCap } from '../../../simulation/progression/ageCap.js';
 import { BUILDING_BY_ID, UNIT_BY_ID } from './data.js';
 import { isMilitaryUnit } from './format.js';
 import { isRivalFaction, viewerFactionId } from '../../../renderer/civ/viewerFaction.js';
@@ -249,6 +250,7 @@ export function computeVictoryPaths(state, faction) {
     ? `${wonderPoints} / ${wonderTarget} Wonder Points — Wonder Victory ready!`
     : `${wonderPoints} / ${wonderTarget} Wonder Points built`;
 
+  const conquestOnly = hasAgeCap(state);
   return {
     winnerId,
     winnerName,
@@ -259,7 +261,7 @@ export function computeVictoryPaths(state, faction) {
       { id: 'conquest', name: 'Military Conquest', pct: Math.max(0, Math.min(100, Math.round(conqPct))), sub: conqSub },
       { id: 'territory', name: '65% Territory Domination', pct: Math.max(0, Math.min(100, Math.round(terrPct))), sub: terrSub },
       { id: 'economic', name: 'Economic & Transit Dominance', pct: Math.max(0, Math.min(100, Math.round(econPct))), sub: econSub },
-    ],
+    ].filter((p) => !conquestOnly || p.id === 'conquest'),
   };
 }
 

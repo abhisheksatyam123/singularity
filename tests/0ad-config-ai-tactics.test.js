@@ -211,6 +211,22 @@ describe('aiTactics FSM', () => {
     expect(d.prevState).toBe(AI_TACTIC_STATES.STAGING);
   });
 
+  test('villagers do not hide for good from a few soldiers camping by the town, also across a save', () => {
+    let t = createAiTacticsState({ tick: 0 });
+    const hidden = [];
+    for (let tick = 0; tick < 7200; tick += 100) {
+      const d = stepAiTactics(t, { tick, armyCount: 0, minArmy: 1, underAttack: true, alertX: 5, alertY: 5, enemyStrength: 3 });
+      expect(d.shouldReleaseVillagers).toBe(!d.shouldGarrisonVillagers);
+      hidden.push(d.shouldGarrisonVillagers);
+      t = JSON.parse(JSON.stringify(serializeAiTactics(d.nextState)));
+    }
+    expect(hidden.slice(0, 12).every(Boolean)).toBe(true); // safe at first
+    expect(hidden.slice(12, 36).some(Boolean)).toBe(false); // then they work
+    expect(hidden[36]).toBe(true);
+    const later = stepAiTactics(t, { tick: 9000, armyCount: 0, minArmy: 1, underAttack: true, alertX: 5, alertY: 5, enemyStrength: 3 });
+    expect(later.shouldGarrisonVillagers).toBe(true); // a new attack
+  });
+
   test('underAttack tracks alert coords and flags garrison/defender pull', () => {
     const small = createAiTacticsState({ tick: 0, rallyX: 8, rallyY: 8 });
     const dSmall = stepAiTactics(small, {

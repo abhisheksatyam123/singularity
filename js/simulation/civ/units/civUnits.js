@@ -7,6 +7,7 @@
 import { gateFootprint } from '../../../config/civ/palisade.js';
 import { campaignResearchStatus, campaignTechById } from '../../../config/civ/campaignResearch.js';
 import { campaignMatch } from '../../progression/campaignMatch.js';
+import { hasAgeCap, lastEraIndex } from '../../progression/ageCap.js';
 import { getFactionTechGateMods, grantFactionTech } from '../progression/techGates.js';
 import { getUnitByIdFast, getBuildingByIdFast } from './civRegistry.js';
 import { getUnitSkillSpeedMult, unitIgnoresTerrain } from '../combat/civSkillEffects.js';
@@ -1114,8 +1115,9 @@ export function trainCivUnit(state, buildingId, typeId) {
   const def = lookupById(CIV_UNIT_BY_ID, typeId);
   if (!def) return { ok: false, reason: 'unknown_unit' };
   if (def.battleLabOnly) return { ok: false, reason: 'battle_lab_only' };
-  if (state.civLan && !trainableUnitIds(building.typeId).includes(typeId)) return { ok: false, reason: 'wrong_building' };
-  const unified = campaignMatch(state) || Boolean(state.civLan); // the other modes do not lock units by age and technology
+  if ((state.civLan || hasAgeCap(state)) && !trainableUnitIds(building.typeId).includes(typeId)) return { ok: false, reason: 'wrong_building' };
+  // Battle Lab, mass war and skirmishes from older saves do not lock units by age and technology.
+  const unified = campaignMatch(state) || Boolean(state.civLan) || hasAgeCap(state);
   const reqEra = def.eraIndex ?? (unified ? CIV_ERA_BY_ID[def.eraId]?.index : null) ?? def.era;
   if (typeof reqEra === 'number' && (faction.eraIndex || 0) < reqEra) {
     return { ok: false, reason: 'era_locked' };
@@ -1629,6 +1631,7 @@ export function startCivResearch(state, factionId, techId) {
 
   const tech = lookupById(CIV_TECH_BY_ID, techId);
   if (!tech) return { ok: false, reason: 'unknown_tech' };
+  if (CIV_ERA_BY_ID[tech.eraId]?.index > lastEraIndex(state)) return { ok: false, reason: 'era_locked' };
 
   if (!Array.isArray(faction.unlockedTechs)) faction.unlockedTechs = [];
   if (faction.unlockedTechs.includes(techId)) {
@@ -1757,7 +1760,7 @@ export function advanceCivEra(state, factionId, opts = {}) {
 
   const nextIndex = (Number(faction.eraIndex) || 0) + 1;
   const nextEra = getEraSafe(nextIndex);
-  if (!nextEra) return { ok: false, reason: 'max_era' };
+  if (!nextEra || nextIndex > lastEraIndex(state)) return { ok: false, reason: 'max_era' };
 
   const ignoreTechGate = Boolean(opts && (opts.ignoreTechGate || opts.free));
   if (!ignoreTechGate) {

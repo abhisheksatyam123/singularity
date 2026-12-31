@@ -29,8 +29,9 @@ describe('iron & medieval foot units', () => {
     expect(personKindFor('villager', 2, 3)).toBe('villager');
     expect(personKindFor('villager', 3, 3)).toBe('villager_f');
     // Riders, siege engines and wagons come from pixelMounted
+    expect(personKindFor('battering_ram', 2, 2)).toBe('mounted:battering_ram');
     for (const m of ['battering_ram', 'mangonel', 'trebuchet']) {
-      expect(personKindFor(m, 2, 2)).toBeNull();
+      if (m !== 'battering_ram') expect(personKindFor(m, 2, 2)).toBeNull();
       expect(personKindFor(m, 2, 3)).toBe('mounted:' + m);
     }
     expect(personKindFor('war_chariot', 2, 2)).toBe('mounted:war_chariot');

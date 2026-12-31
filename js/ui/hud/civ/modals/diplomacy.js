@@ -104,7 +104,7 @@ export function createDiplomacyModal(ctx) {
     const vicSec = document.createElement('section');
     const vicHeading = document.createElement('h3');
     vicHeading.className = 'civ-section-title';
-    vicHeading.textContent = 'Victory Progress (5 Paths)';
+    vicHeading.textContent = victory.paths.length > 1 ? 'Victory Progress (' + victory.paths.length + ' Paths)' : 'Victory Progress';
     const vicGrid = document.createElement('div');
     vicGrid.className = 'civ-victory-grid';
 

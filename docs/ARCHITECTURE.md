@@ -454,3 +454,11 @@ The seam used by UI/input/tools is typed in `js/renderer/core/api.d.ts` (`Render
 
 ## Benchmark
 `bun tools/bench-render.js [--url http://localhost:5174/] [--json out.json] [--frames 300] [--big] [--scene id,..] [--soft]`. Scenes: `classic-z0.5`, `classic-z1`, `classic-z2` (paused), `campaign-z1`; `--big` adds `pan-classic` and `tour-classic`. Real frame time = rAF timestamp deltas of the game's own loop (p50/p90/p99, fps) plus `render()` CPU time. Headless rAF is vsync-capped at 60 fps, so use tails and CPU time to compare. Chromium launches with WebGPU/Vulkan flags (real iGPU); `--soft` omits them.
+
+## Last playable age
+
+New matches end with the age `LAST_PLAYABLE_ERA` (`js/config/progression/eraTable.js`, now Iron & Classical).
+- The limit is saved per match: `history10k.lastEra` (campaign) or `civRts.lastEra` (local and skirmish matches). Read it with
+  `lastEraIndex(state)` / `hasAgeCap(state)` from `js/simulation/progression/ageCap.js`. Saves without it keep all ages.
+- With a limit, conquest is the only victory, units need their age, technology and training building, and the HUD hides later ages.
+- `tests/iron-age-cap.test.js` fails when a technology, building or unit up to that age cannot be reached.

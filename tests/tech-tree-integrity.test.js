@@ -247,7 +247,7 @@ test('building training roster hides future-era units and orders current era abo
   // Iron Age (Era 2): Iron units top, then Bronze Archer, then Stone units
   const ironFaction = { eraIndex: 2, unlockedTechs: ['tribal_spears', 'archery_fletching', 'phalanx_pikes'], stockpile: { food: 500, wood: 500, iron: 200, gold: 200 } };
   const ironBarracks = getBuildingTrainRoster('barracks', ironFaction, 2);
-  expect(ironBarracks.currentEra.map((u) => u.id).sort()).toEqual(['pikeman', 'skirmisher']);
+  expect(ironBarracks.currentEra.map((u) => u.id).sort()).toEqual(['general', 'pikeman', 'skirmisher']);
   expect(ironBarracks.pastEras[0].id).toBe('archer');
   expect(ironBarracks.pastEras[0].eraIndex).toBe(1);
 });

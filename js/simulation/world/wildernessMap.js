@@ -20,6 +20,7 @@ import { allocId, manhattan } from '../core/state.js';
 import { consumeSettlementDeliveries } from '../industry/campaignIndustries.js';
 import { creditGood, installHistory10kViews } from '../company/campaignEconomy.js';
 import { campaignMatch } from '../progression/campaignMatch.js';
+import { lastEraIndex } from '../progression/ageCap.js';
 import { campaignAgeGate } from '../../config/civ/campaignResearch.js';
 import { cos, hypot, sin } from '../core/detMath.js';
 
@@ -385,11 +386,12 @@ export function convertClearedToFarm(state, x, y, factionId = 1) {
   const ownerId = Number.isFinite(factionId) ? factionId : 1;
   const faction = Array.isArray(state.civFactions) ? state.civFactions.find((f) => f && f.id === ownerId) : null;
   const hasFactionAgri = Boolean(faction && Array.isArray(faction.unlockedTechs) && faction.unlockedTechs.includes(AGRICULTURE_TECH));
+  // Agriculture is a campaign technology; other matches farm from the start.
   if (ownerId === 1) {
-    if (campaignPlayerCivActive(state) && !beyondStoneAge(state.history10k) && !hasCampaignTech(state.history10k, AGRICULTURE_TECH) && !hasFactionAgri) {
+    if (campaignMatch(state) && campaignPlayerCivActive(state) && !beyondStoneAge(state.history10k) && !hasCampaignTech(state.history10k, AGRICULTURE_TECH) && !hasFactionAgri) {
       return { ok: false, error: 'Research Agriculture & Oxen (domestication_and_plow) before converting cleared land into farmland' };
     }
-  } else if (state.history10k?.enabled && !hasFactionAgri) {
+  } else if (campaignMatch(state) && !hasFactionAgri) {
     return { ok: false, error: 'Research Agriculture & Oxen (domestication_and_plow) before converting cleared land into farmland' };
   }
 
@@ -519,6 +521,10 @@ export function advanceHistoryYear(state) {
   const player = isCampaign && h10.techLocks ? state.civFactions.find((f) => f?.id === 1) : null;
   const age = eraIndexForYear(h10.historicalYear); // the Stone Age has its own rule above
   if (player && age > 0 && eraIndexForYear(nextYear) > age && !campaignAgeGate({ eraIndex: age, unlockedTechs: player.unlockedTechs }).ok) {
+    return { year: h10.historicalYear, label: formatHistoryYear(h10.historicalYear), era, gated: true };
+  }
+  // The years also wait at the end of the last age this match may reach.
+  if (isCampaign && eraIndexForYear(nextYear) > Math.max(age, lastEraIndex(state))) {
     return { year: h10.historicalYear, label: formatHistoryYear(h10.historicalYear), era, gated: true };
   }
   h10.historicalYear = nextYear;

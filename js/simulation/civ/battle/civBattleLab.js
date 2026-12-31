@@ -230,6 +230,7 @@ export function createBattleLabScenario(state, opts = {}) {
   state.settings.civRtsMode = true;
   if (!state.civRts || typeof state.civRts !== 'object' || Array.isArray(state.civRts)) state.civRts = {};
   if (!state.civRts.wonderTimers || typeof state.civRts.wonderTimers !== 'object') state.civRts.wonderTimers = {};
+  delete state.civRts.lastEra; // armies of any age
 
   state.civFactions = [];
   state.civBuildings = [];

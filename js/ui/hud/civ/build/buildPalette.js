@@ -17,6 +17,7 @@ import {
 } from '../format.js';
 import { campaignBuildingIconSvg } from '../icons.js';
 import { campaignBuildCost } from '../../../../simulation/civ/progression/techGates.js';
+import { lastEraIndex } from '../../../../simulation/progression/ageCap.js';
 
 export function createBuildPalette(ctx, { getUnifiedTab, startBuild }) {
   const { rtsController, splineBuildTool, onToolClear, onToolbarRefresh } = ctx;
@@ -222,7 +223,7 @@ export function createBuildPalette(ctx, { getUnifiedTab, startBuild }) {
       } else if (EXTRA_BUILDING_IDS.has(b.id)) {
         btn.hidden = !tabOk || !(eraOk && techOk);
       } else {
-        btn.hidden = !tabOk;
+        btn.hidden = !tabOk || reqEraIdx > lastEraIndex(ctx.game?.state);
       }
       const reqEraName = ERA_BY_ID[b.eraId]?.name || b.eraId;
       const reqTechName = b.techReq ? (TECH_BY_ID[b.techReq]?.name || b.techReq) : null;

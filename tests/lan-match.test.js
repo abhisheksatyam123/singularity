@@ -174,7 +174,7 @@ describe('unit limit', () => {
     expect(units(g, 2).length).toBe(500); // the full neighbour takes nothing away
     for (let i = 0; i < 2000; i++) g.step();
     expect(units(g, 1).length).toBeLessThanOrEqual(500);
-  });
+  }, 20000);
   test('800 when chosen', () => {
     const g = match(2, { unitsPerSeat: 800 });
     fill(g, 1, 900);

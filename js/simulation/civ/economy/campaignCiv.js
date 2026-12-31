@@ -13,6 +13,7 @@ import { historyEraForYear, formatHistoryYear } from '../../../config/progressio
 import { CIV_UNIT_BY_ID } from '../../../config/civ/civUnits.js';
 import { getCivFaction, computeFactionPopStats, spawnCivUnit } from '../units/civUnits.js';
 import { FOOD_VALUE } from '../../industry/campaignIndustries.js';
+import { lastEraIndex } from '../../progression/ageCap.js';
 
 /** Campaign era id (js/config/progression/history10k.js) -> Civ era index (js/config/civ/civRtsEras.js). */
 export const HISTORY_TO_CIV_ERA = Object.freeze({
@@ -168,7 +169,7 @@ export function syncCampaignCivEra(state) {
   if (!campaignCivActive(state)) return null;
   const f = playerFaction(state);
   if (!f) return null;
-  const target = Math.min(campaignCivEraIndex(state), CIV_ERAS.length - 1);
+  const target = Math.min(campaignCivEraIndex(state), CIV_ERAS.length - 1, lastEraIndex(state));
   if ((Number(f.eraIndex) || 0) >= target) return null;
   const era = CIV_ERAS[target];
   f.eraIndex = target;

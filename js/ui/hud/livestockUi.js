@@ -6,6 +6,7 @@ import { LIVESTOCK, LIVESTOCK_KINDS, livestockKindForSpecies, livestockNeed } fr
 import { campaignAgeGate, campaignTechById } from '../../config/civ/campaignResearch.js';
 import { CIV_ERAS } from '../../config/civ/civRtsEras.js';
 import { CIV_TECHS } from '../../config/civ/civRtsEras.js';
+import { lastEraIndex } from '../../simulation/progression/ageCap.js';
 import { livestockCount, canTameAnimal } from '../../simulation/civ/economy/civLivestock.js';
 import { wildlifePortraitSrc } from './wildlifeInspector.js';
 
@@ -343,7 +344,7 @@ export function allowedFarmTilesNear(state, cx, cy, maxRadius = 6, factionId = 1
 export function ageGateStatus(state, faction) {
   if (!state?.history10k?.enabled || !faction) return null;
   const eraIdx = Math.max(0, Number(faction.eraIndex) || 0);
-  if (eraIdx >= CIV_ERAS.length - 1) return null;
+  if (eraIdx >= Math.min(CIV_ERAS.length - 1, lastEraIndex(state))) return null;
   if (eraIdx >= 1 && !state.history10k.techLocks) return null;
   const curEra = CIV_ERAS[eraIdx];
   const nextEra = CIV_ERAS[eraIdx + 1];

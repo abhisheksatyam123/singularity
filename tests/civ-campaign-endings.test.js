@@ -79,6 +79,7 @@ describe('economic victory with technology locks', () => {
     const rival = game.state.civFactions[1];
     Object.assign(rival, { eraIndex });
     rival.stockpile.science = 1e6;
+    delete game.state.history10k.lastEra; // a match through all ages
     return { game, state: game.state, rival };
   };
 

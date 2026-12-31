@@ -984,17 +984,17 @@ export const CIV_TECHS = Object.freeze([
   }),
   Object.freeze({
     id: 'siege_engineering',
-    eraId: 'medieval_feudal',
+    eraId: 'iron_classical',
     name: 'Siege Engineering',
     category: 'military',
-    cost: Object.freeze({ science: 390, wood: 260, stone: 180, iron: 140 }),
-    researchTicks: 560,
-    prereqs: Object.freeze(['masonry_walls', 'watermills']),
+    cost: Object.freeze({ science: 240, wood: 220, stone: 140, iron: 100 }),
+    researchTicks: 460,
+    prereqs: Object.freeze(['masonry_walls', 'iron_smelting']),
     effects: Object.freeze({
       buildSpeedMult: 1.1,
       unlockUnits: Object.freeze(['battering_ram', 'mangonel', 'trebuchet']),
     }),
-    desc: 'Counterweight trebuchets, torsion mangonels, and iron-clad battering rams reduce fortified citadels.',
+    desc: 'Iron-shod battering rams break walls and gates; mangonels and trebuchets follow in the Medieval Age.',
   }),
   Object.freeze({
     id: 'heavy_cavalry_chivalry',

@@ -4,6 +4,7 @@ import { playCivSfx } from '../../../../audio/civSfx.js';
 import { CIV_ERAS, CIV_TECHS, canResearchCivTech } from '../../../../config/civ/civRtsEras.js';
 import { campaignTechs, campaignResearchStatus, formatResearchTime, campaignTechById } from '../../../../config/civ/campaignResearch.js';
 import { campaignMatch } from '../../../../simulation/progression/campaignMatch.js';
+import { lastEraIndex } from '../../../../simulation/progression/ageCap.js';
 import { BUILDINGS_BY_TECH_REQ, TECH_BY_ID, UNITS_BY_TECH_REQ } from '../data.js';
 import { UNLOCK_DOMAINS, getTechUnlocks } from '../../../../config/progression/techUnlockRegistry.js';
 import { livestockUnlockedByTech, animalPortraitSrc, ageGateStatus } from '../../livestockUi.js';
@@ -54,6 +55,18 @@ const TECH_TILE = {
   railgun_ballistics: 74, antigrav_propulsion: 75,
   metamaterials_superconductors: 56, orbital_infrastructure: 66,
 };
+/** The technologies of the ages this match can reach; the same array for the same list and age. */
+const shownTechs = new Map();
+function techsUpTo(all, lastEra) {
+  if (lastEra >= CIV_ERAS.length - 1) return all;
+  let byAge = shownTechs.get(all);
+  if (!byAge) shownTechs.set(all, byAge = new Map());
+  if (!byAge.has(lastEra)) {
+    const eras = new Set(CIV_ERAS.slice(0, lastEra + 1).map((e) => e.id));
+    byAge.set(lastEra, all.filter((t) => eras.has(t.eraId)));
+  }
+  return byAge.get(lastEra);
+}
 const CAT_TILE = { economy: 9, industry: 10, transit: 11, military: 13, science: 14, civic: 15 };
 function setInvention(ico, tech) {
   ico.setAttribute('aria-hidden', 'true');
@@ -211,7 +224,8 @@ export function createTechTreeModal(ctx) {
     const unlockedSet = new Set(unlockedList);
     const activeRes = faction?.activeResearch || null;
     const stockpile = faction?.stockpile || {};
-    const techList = inCampaign ? campaignTechs : CIV_TECHS;
+    const lastEra = lastEraIndex(state);
+    const techList = techsUpTo(inCampaign ? campaignTechs : CIV_TECHS, lastEra);
     const techNameOf = id => (inCampaign ? campaignTechById.get(id) : TECH_BY_ID[id])?.name || id;
 
     const progressPct = activeRes && activeRes.required > 0
@@ -219,7 +233,7 @@ export function createTechTreeModal(ctx) {
       : 0;
 
     if (lastTechList !== techList) {
-      graph.build(techList, CIV_ERAS);
+      graph.build(techList, CIV_ERAS.filter((e) => e.index <= lastEra));
       lastTechList = techList;
       lastSignature = '';
     }
@@ -385,7 +399,8 @@ export function createTechTreeModal(ctx) {
       }
       mid.append(row);
     }
-    const reg = getTechUnlocks(t.id);
+    const allUnlocks = getTechUnlocks(t.id);
+    const reg = Object.fromEntries(UNLOCK_DOMAINS.map((d) => [d.id, (allUnlocks[d.id] || []).filter((item) => item.eraIndex <= lastEra)]));
     const unlockDomains = UNLOCK_DOMAINS.filter((d) => (reg[d.id]?.length || 0) > 0);
     if (unlockDomains.length) {
       for (const d of unlockDomains) {

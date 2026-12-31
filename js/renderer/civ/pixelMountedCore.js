@@ -44,7 +44,7 @@ export const MOUNTED_ERA_MIN = Object.freeze({
   knight: 3,
   hussar: 3,
   paladin: 3,
-  battering_ram: 3,
+  battering_ram: 2,
   mangonel: 3,
   trebuchet: 3,
   trade_cart: 3,

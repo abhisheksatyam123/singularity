@@ -59,7 +59,8 @@ import {
   spawnUnifiedAirOrNavalCraft,
 } from '../../transport/spline/civTransitBridge.js';
 import { hasSplineBridgeAt } from '../../transport/spline/splineNet.js';
-import { campaignMatch } from '../../progression/campaignMatch.js';
+import { campaignMatch, hasRenewableResources } from '../../progression/campaignMatch.js';
+import { countFactionFarms, establishFarmNear } from '../economy/civFarming.js';
 import {
   CAMPAIGN_AI_DIFFICULTY,
   runCivAiFaction,
@@ -76,6 +77,8 @@ const AI_TICK_INTERVAL = 20;
 const AI_DIPLOMACY_INTERVAL = 60;
 const DIPLO_CHANGE_COOLDOWN_TICKS = 120;
 const TARGET_RIVAL_VILLAGERS = 8;
+/** Fields by the town: food that lasts and keeps the villagers away from the front. */
+const TARGET_RIVAL_FARMS = 5;
 const SILO_SURPLUS_GOLD = 200;
 const SILO_SURPLUS_IRON = 130;
 const MIN_RAID_SQUAD_SIZE = 4;
@@ -1231,6 +1234,10 @@ export function tickCivRivalAi(state) {
       issueUnitOrder(state, [builder.id], { type: 'build', buildingId: b.id });
     }
 
+    if (civicCenter && hasRenewableResources(state) && countFactionFarms(state, faction.id) < TARGET_RIVAL_FARMS) {
+      establishFarmNear(state, faction.id, capX, capY, 10);
+    }
+
     // 1. Housing expansion when near popCap (picks highest unlocked era housing).
     const popStats = computeFactionPopStats(state, faction.id);
     if (popStats.population >= popStats.popCap - 2 && !hasHousingUnderConstruction) {
@@ -1573,7 +1580,7 @@ export function tickCivRivalAi(state) {
           issueUnitOrder(state, [v.id], { type: 'garrison', buildingId: civicCenter.id });
         }
       }
-    } else if (!underAttack && Array.isArray(civicCenter?.garrisonIds) && civicCenter.garrisonIds.length > 0) {
+    } else if (decision.shouldReleaseVillagers && Array.isArray(civicCenter?.garrisonIds) && civicCenter.garrisonIds.length > 0) {
       ungarrisonBuilding(state, civicCenter);
     }
 

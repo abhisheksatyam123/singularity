@@ -19,7 +19,14 @@ import { createMassBattleScenario } from './civWarScenario.js';
 import { initSplineNet, buildSplineChain } from '../../transport/spline/splineNet.js';
 import { buildUnifiedSplineRoad, buildUnifiedSplineRail, spawnUnifiedTransitVehicle } from '../../transport/spline/civTransitBridge.js';
 import { CIV_ERAS } from '../../../config/civ/civRtsEras.js';
+import { LAST_PLAYABLE_ERA } from '../../../config/progression/eraTable.js';
 import { cos, sin } from '../../core/detMath.js';
+
+/** What both sides know at the start: the technologies of the units and buildings the presets hand out. */
+const START_TECHS = Object.freeze([
+  'flint_tools', 'woven_baskets', 'stone_axes', 'tribal_spears',
+  'archery_fletching', 'wheel_and_chariotry', 'sailing_shipwrighting',
+]);
 
 /**
  * Available tactical skirmish map presets.
@@ -175,9 +182,9 @@ function addResource(state, type, x, y, amount = 300) {
  * @param {object} state
  * @param {{ x: number, y: number }} blueCap
  * @param {{ x: number, y: number }} redCap
- * @param {number} [eraIndex=3]
+ * @param {number} [eraIndex=LAST_PLAYABLE_ERA]
  */
-function resetFactions(state, blueCap, redCap, eraIndex = 3) {
+function resetFactions(state, blueCap, redCap, eraIndex = LAST_PLAYABLE_ERA) {
   state.civFactions = [];
   state.civBuildings = [];
   state.civUnits = [];
@@ -209,9 +216,9 @@ function resetFactions(state, blueCap, redCap, eraIndex = 3) {
       color: '#2563eb',
       isPlayer: true,
       eraIndex: era.index ?? eraIndex,
-      eraId: era.id ?? 'medieval_feudal',
+      eraId: era.id ?? 'iron_classical',
       stockpile: stockpile(),
-      unlockedTechs: [],
+      unlockedTechs: [...START_TECHS],
       activeResearch: null,
       popCap: 0,
       capitalX: blueCap.x,
@@ -223,9 +230,9 @@ function resetFactions(state, blueCap, redCap, eraIndex = 3) {
       color: '#dc2626',
       isPlayer: false,
       eraIndex: era.index ?? eraIndex,
-      eraId: era.id ?? 'medieval_feudal',
+      eraId: era.id ?? 'iron_classical',
       stockpile: stockpile(),
-      unlockedTechs: [],
+      unlockedTechs: [...START_TECHS],
       activeResearch: null,
       popCap: 0,
       capitalX: redCap.x,
@@ -306,7 +313,7 @@ function seedFourKingdomsPreset(state, map, presetId, preset) {
   state.nextCivId = 1;
   initCivState(state);
 
-  const eraIndex = 3;
+  const eraIndex = LAST_PLAYABLE_ERA;
   const era = CIV_ERAS[eraIndex] || CIV_ERAS[0];
   const makeStockpile = () => ({
     wood: 400,
@@ -339,9 +346,9 @@ function seedFourKingdomsPreset(state, map, presetId, preset) {
       color: sp.color,
       isPlayer: sp.isPlayer,
       eraIndex: era.index ?? eraIndex,
-      eraId: era.id ?? 'medieval_feudal',
+      eraId: era.id ?? 'iron_classical',
       stockpile: makeStockpile(),
-      unlockedTechs: [],
+      unlockedTechs: [...START_TECHS],
       activeResearch: null,
       popCap: 0,
       capitalX: sp.base.x,
@@ -551,6 +558,7 @@ export function applyCivSkirmishPreset(state, presetId, opts = null) {
     };
   }
 
+  state.civRts.lastEra = LAST_PLAYABLE_ERA;
   state.splineNet = null;
   initSplineNet(state);
   state.civRts.lockedDiplomacy = false;
@@ -573,7 +581,7 @@ export function applyCivSkirmishPreset(state, presetId, opts = null) {
     const blueBase = { x: westCoastX, y: midY - 1 };
     const redBase = { x: eastCoastX, y: midY - 1 };
 
-    resetFactions(state, blueBase, redBase, 3);
+    resetFactions(state, blueBase, redBase);
     seedSettlementBase(state, 1, blueBase, -1);
     seedSettlementBase(state, 2, redBase, 1);
 
@@ -624,7 +632,7 @@ export function applyCivSkirmishPreset(state, presetId, opts = null) {
     const blueBase = { x: westIx - 2, y: midY - 1 };
     const redBase = { x: eastIx - 1, y: midY - 1 };
 
-    resetFactions(state, blueBase, redBase, 3);
+    resetFactions(state, blueBase, redBase);
     seedSettlementBase(state, 1, blueBase, -1);
     seedSettlementBase(state, 2, redBase, 1);
 
@@ -670,7 +678,7 @@ export function applyCivSkirmishPreset(state, presetId, opts = null) {
     const blueBase = { x: westX, y: midY - 1 };
     const redBase = { x: eastX, y: midY - 1 };
 
-    resetFactions(state, blueBase, redBase, 3);
+    resetFactions(state, blueBase, redBase);
     seedSettlementBase(state, 1, blueBase, -1);
     seedSettlementBase(state, 2, redBase, 1);
 

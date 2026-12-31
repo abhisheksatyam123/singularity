@@ -28,6 +28,7 @@ import {
   spawnWoodGroveNode,
   spawnResourceNode,
 } from '../world/civBootstrap.js';
+import { LAST_PLAYABLE_ERA } from '../../../config/progression/eraTable.js';
 import { LAN_MAX_SEATS, LAN_MIN_SEATS, LAN_UNITS_PER_SEAT } from '../../../config/civ/lan.js';
 
 export const LAN_DEFAULT_COLORS = Object.freeze([
@@ -142,6 +143,7 @@ export function createLanMatch(opts = {}) {
       wonderTimers: {},
       activeSkirmishPreset: 'lan_rts',
       activePreset: 'lan_rts',
+      lastEra: LAST_PLAYABLE_ERA,
       lockedDiplomacy: true, // everybody is at war until one is left
     },
     civLan: {

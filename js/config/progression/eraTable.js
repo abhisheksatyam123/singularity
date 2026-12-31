@@ -1,3 +1,6 @@
+/** New matches end with the Iron & Classical Age for now; the later ages stay in the code. Raise this to open them. */
+export const LAST_PLAYABLE_ERA = 2;
+
 /**
  * Canonical 8-era table: the single pure source of truth for era ids, year spans,
  * legacy aliases and year/index mapping. ZERO imports, ZERO DOM.

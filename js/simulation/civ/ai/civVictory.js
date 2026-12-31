@@ -10,6 +10,8 @@
  *                   (or `science >= 3000` + era >= 6).
  *  - 'wonder':      Accumulate >= 8 Wonder Points (or >= 6 with `wonder_supercollider`).
  *
+ * A match that ends before the last age (progression/ageCap.js) is won by conquest only.
+ *
  * Zero DOM, zero `performance.now`, zero UI/renderer imports, zero circular imports.
  */
 
@@ -19,6 +21,7 @@ import { getFactionWonderBonuses } from '../economy/civWonders.js';
 import { ensureWarStats } from '../combat/civWarStats.js';
 import { getDiplomacyState, recordCivChronicle } from './civDiplomacy.js';
 import { campaignMatch, treasuryEarned } from '../../progression/campaignMatch.js';
+import { hasAgeCap } from '../../progression/ageCap.js';
 import { getTerritoryStats } from '../world/civTerritory.js';
 import { lastFactionStanding } from './lanVictory.js';
 
@@ -47,6 +50,8 @@ const ECONOMIC_GOAL_TECH = 'singularity_core';
 // With technology locks a side whose civic centre stands but that has nobody left gets this long for a
 // delivery or the monthly newcomer before it counts as defeated; without a civic centre it is out at once.
 export const DEFEAT_GRACE_TICKS = 5000;
+/** Goals that win nothing in a match that ends before the last age. */
+const OTHER_VICTORY_GOALS = new Set(['victory_wonder', 'victory_singularity', 'victory_economic', 'preset_highland_territory']);
 const MAX_FLOATING_EVENTS = 40;
 const MAX_CHRONICLE_EVENTS = 120;
 
@@ -335,6 +340,7 @@ export function evaluateCivVictory(state) {
   // no rival to defeat or out-claim.
   const validFactionCount = factions.filter((other) => other && other.id != null).length;
   const hasRivalWorld = validFactionCount > 1;
+  const conquestOnly = hasAgeCap(state);
 
   for (let i = 0; i < factions.length; i++) {
     const f = factions[i];
@@ -422,7 +428,8 @@ export function evaluateCivVictory(state) {
 
     if (!state.civVictory && !detectedWinner && f.defeatedTick == null) {
       let victoryType = null;
-      if (singularityWon) victoryType = 'singularity';
+      if (conquestOnly) victoryType = conquestWon ? 'conquest' : null;
+      else if (singularityWon) victoryType = 'singularity';
       else if (conquestWon) victoryType = 'conquest';
       else if (territoryWon) victoryType = 'territory';
       else if (economicWon) victoryType = 'economic';
@@ -712,7 +719,7 @@ export function getCivScenarioObjectives(state, factionId) {
     progressText: rivalCount > 0 ? `${defeatedRivals}/${rivalCount} rivals` : '0 rivals',
   });
 
-  return objectives;
+  return hasAgeCap(state) ? objectives.filter((o) => !OTHER_VICTORY_GOALS.has(o.id)) : objectives;
 }
 
 /**

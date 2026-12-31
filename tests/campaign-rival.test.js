@@ -314,6 +314,7 @@ describe('one age rule for everybody', () => {
 
   test('the discoveries open the next age at once, free, and move the calendar with the player', () => {
     const { game, state, player, rival } = setup();
+    delete state.history10k.lastEra; // through later ages too
     for (const f of [player, rival]) learn(f, ['bronze_metallurgy']);
     game.step();
     expect([player.eraIndex, rival.eraIndex]).toEqual([1, 1]);

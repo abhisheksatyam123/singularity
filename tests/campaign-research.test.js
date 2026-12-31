@@ -17,7 +17,10 @@ function advance(s, ticks) {
 
 test('campaign material research charges once, is exclusive and completes on time without Ideas', () => {
   const { g, s, f } = setup();
-  expect(g.civTrain(s.civBuildings[0].id, 'spearman').reason).toBe('tech_locked');
+  expect(g.civTrain(s.civBuildings[0].id, 'spearman').reason).toBe('wrong_building');
+  s.civBuildings.push({ ...s.civBuildings[0], id: 799, typeId: 'barracks', trainQueue: [] });
+  expect(g.civTrain(799, 'spearman').reason).toBe('tech_locked');
+  s.civBuildings.pop();
   const stone = f.stockpile.stone;
   expect(g.civResearch('flint_tools').ok).toBe(true);
   expect(f.stockpile.stone).toBe(stone - 20);

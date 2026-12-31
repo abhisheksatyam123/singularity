@@ -92,8 +92,7 @@ function resolveTerracottaInfantryType(eraIndex) {
     return 'spearman';
   }
   if (era >= 2) {
-    if (CIV_UNIT_BY_ID.swordsman) return 'swordsman';
-    if (CIV_UNIT_BY_ID.champion) return 'champion';
+    if (era >= (CIV_UNIT_BY_ID.champion?.eraMin ?? 3)) return 'champion';
     if (CIV_UNIT_BY_ID.pikeman) return 'pikeman';
     return 'spearman';
   }

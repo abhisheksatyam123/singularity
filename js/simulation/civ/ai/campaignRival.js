@@ -1602,7 +1602,7 @@ function runCombatTactics(state, faction, aiState, capX, capY, military, diff, n
     }
   }
 
-  const applyGarrisonPolicy = (shouldGarrison) => {
+  const applyGarrisonPolicy = (shouldGarrison, release = !underAttack) => {
     if (shouldGarrison && civicCenter?.completed) {
       const cx = (Number(civicCenter.x) || 0) + (Number(civicCenter.w) || 2) * 0.5;
       const cy = (Number(civicCenter.y) || 0) + (Number(civicCenter.h) || 2) * 0.5;
@@ -1615,7 +1615,7 @@ function runCombatTactics(state, faction, aiState, capX, capY, military, diff, n
           issueUnitOrder(state, [v.id], { type: 'garrison', buildingId: civicCenter.id });
         }
       }
-    } else if (!underAttack && Array.isArray(civicCenter?.garrisonIds) && civicCenter.garrisonIds.length > 0) {
+    } else if (release && Array.isArray(civicCenter?.garrisonIds) && civicCenter.garrisonIds.length > 0) {
       ungarrisonBuilding(state, civicCenter);
     }
   };
@@ -1641,7 +1641,7 @@ function runCombatTactics(state, faction, aiState, capX, capY, military, diff, n
       retreatCooldownTicks,
     });
     aiState.tactics = serializeAiTactics(defendDecision.nextState);
-    applyGarrisonPolicy(defendDecision.shouldGarrisonVillagers);
+    applyGarrisonPolicy(defendDecision.shouldGarrisonVillagers, defendDecision.shouldReleaseVillagers);
     if (defendDecision.shouldPullDefenders && alertX != null && alertY != null) {
       const defenders = military.filter((u) => !nowRetreating.has(u.id) && u.insideBuildingId == null);
       if (defenders.length > 0) {

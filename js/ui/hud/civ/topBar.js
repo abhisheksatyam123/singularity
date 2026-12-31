@@ -4,6 +4,7 @@ import { playCivSfx } from '../../../audio/civSfx.js';
 import { CIV_ERAS, CIV_RESOURCES } from '../../../config/civ/civRtsEras.js';
 import { campaignTechById } from '../../../config/civ/campaignResearch.js';
 import { campaignMatch } from '../../../simulation/progression/campaignMatch.js';
+import { lastEraIndex } from '../../../simulation/progression/ageCap.js';
 import { formatClockTime, getDayHour, getDayPhase } from '../../../simulation/world/dayCycle.js';
 import { openCivModelViewer } from '../../windows/civ/civModelViewer.js';
 import { focusCameraOnTile } from './camera.js';
@@ -328,12 +329,12 @@ export function createTopBar(ctx, { chronicleButton: chronicleBtn }) {
     }
 
     // 5. Advance Era button
-    const nextEra = CIV_ERAS[eraIdx + 1] || null;
+    const nextEra = (eraIdx < lastEraIndex(state) && CIV_ERAS[eraIdx + 1]) || null;
     const unlockedSet = new Set(Array.isArray(faction?.unlockedTechs) ? faction.unlockedTechs : []);
     if (!nextEra) {
       eraAdvBtn.textContent = '✨ Max Era';
       eraAdvBtn.disabled = true;
-      eraAdvBtn.title = 'You have reached the AI & Singularity Age';
+      eraAdvBtn.title = 'You have reached the ' + curEra.name + ', the last age of this match';
     } else if (inCampaign) {
       eraAdvBtn.textContent = eraIdx === 0 ? 'Bronze Age requirements' : 'View technologies';
       eraAdvBtn.disabled = false;

@@ -10,6 +10,7 @@ import { campaignTechs, campaignResearchStatus } from '../js/config/civ/campaign
 test('every campaign technology can be reached through player commands', () => {
   const game = Game.create({ scenario: 'human_history_10k', seed: 1 });
   const state = game.state;
+  delete state.history10k.lastEra; // through all ages
   const player = state.civFactions[0];
   const known = () => player.unlockedTechs;
   const mine = (list) => (list || []).filter((x) => x.factionId === 1 && x.hp > 0);

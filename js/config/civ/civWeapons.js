@@ -651,7 +651,7 @@ export const CIV_WEAPONS = freeze([
     kind: 'weapon',
     track: 'siege_ordnance',
     tier: 1,
-    eraId: 'medieval_feudal',
+    eraId: 'iron_classical',
     techReq: 'siege_engineering',
     upgradesFrom: null,
     appliesTo: ['battering_ram', 'mangonel', 'trebuchet'],
