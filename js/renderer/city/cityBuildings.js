@@ -391,7 +391,6 @@ function drawStageExcavation(ctx, ox, oy, meta, elev, tick = 0, reduceMotion = f
   const depth = Math.min(7, 3 + Math.max(meta.w, meta.h));
   const pitN = { x: pit.N.x, y: pit.N.y + depth };
   const pitE = { x: pit.E.x, y: pit.E.y + depth };
-  const pitS = { x: pit.S.x, y: pit.S.y + depth };
   const pitW = { x: pit.W.x, y: pit.W.y + depth };
 
   // Pit floor

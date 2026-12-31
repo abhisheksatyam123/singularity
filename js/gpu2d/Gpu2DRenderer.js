@@ -31,11 +31,11 @@ import '../renderer/city/cityBuildings.js';
 import { vehicleSprite } from '../renderer/sprites/vehicles.js';
 import { shipSegmentSprite } from '../renderer/sprites/ships.js';
 import { vectorShipSprite } from '../renderer/canvasArt/vehicles/shipArt.js';
-import { angleToBin, resolveHeadingAngle } from '../renderer/canvasArt/isoAngle.js';
+import { resolveHeadingAngle } from '../renderer/canvasArt/isoAngle.js';
 import { playerVehicleColour } from '../renderer/core/palette.js';
 import { getSeason, getWinterBlend } from '../renderer/canvasArt/infrastructure/groundArt.js';
 import { invalidateNet, invalidateNetArea, netEdgeTilesInArea } from '../renderer/net/index.js';
-import { setPoseMap, smoothPose, poseCovered, angleFromBit } from '../renderer/net/pose.js';
+import { smoothPose, poseCovered, angleFromBit } from '../renderer/net/pose.js';
 import { loadTransparency, tileTransparency, catenaryAlpha } from '../renderer/core/transparency.js';
 import { drawTrackDecor } from '../renderer/transport/trackDecor.js';
 import { catenaryPiecesByTile, drawCatenaryPiece } from '../renderer/transport/catenary.js';
@@ -561,7 +561,6 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
     this._decalDirty = false;
     const st = game?.state;
     if (!st?.map) return;
-    setPoseMap(st.map);
     setHidePeopleSprites(shouldHidePeopleSprites(st) || Boolean(st?.settings?.civRtsMode));
     // the climate tests take the whole state; the pack loader takes the climate id ('temperate' loads nothing)
     setArcticClimate(isArctic(st), snowLineOf(st));
@@ -868,7 +867,6 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
 
     const chunkUpBefore = this._chunkTex.uploads;
     const atlasUpBefore = this._atlas.uploads;
-    const uploadsBefore = chunkUpBefore + atlasUpBefore;
     this._chunkTex.beginFrame();
     this._cityAtlas.beginFrame();
     this._atlas.beginFrame();
@@ -1096,7 +1094,6 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
             }
           }
           const resolvedAng = resolveHeadingAngle(dir, ang);
-          const bin = angleToBin(resolvedAng);
 
           let sp;
           if (part === 'ship') {

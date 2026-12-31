@@ -10,7 +10,7 @@
 const STONE_COVERED = new Set(['villager','clubman','spearman','stone_age_archer','oldman','shaman','chieftain']);
 const MAX_TINTED_FRAMES = 4096; const MAX_TINT_BYTES = 192*1024*1024; const MAX_TEAM_COLORS = 16;
 let tintBytes=0;
-let manifest=null, manifestUrl=null, loadPromise=null, ready=false, loadError=null;
+let manifest=null, manifestUrl=null, loadPromise=null, loadError=null;
 const sheets=new Map(); // key -> {entry,img(Image|canvas),canvas}
 const tinted=new Map(); // key|color -> canvas (LRU, bounded)
 const teamColorsSeen=new Set();
@@ -39,7 +39,7 @@ function loadImg(url){return new Promise((res,rej)=>{const i=new Image(); i.onlo
 export async function loadUnitSpriteAtlas(opts={}){
   const wantKeys = opts.keys || opts.types || null;
   if(loadPromise&&!opts.force&&!wantKeys) return loadPromise;
-  if(opts.force){tinted.clear();tintBytes=0;sheets.clear();manifest=null;ready=false;loadPromise=null;loadError=null;}
+  if(opts.force){tinted.clear();tintBytes=0;sheets.clear();manifest=null;loadPromise=null;loadError=null;}
   manifestUrl=opts.manifestUrl||opts.url||manifestUrl||defaultManifestUrl();
   const run=(async()=>{
     try{
@@ -58,9 +58,6 @@ export async function loadUnitSpriteAtlas(opts={}){
       }
       const missing=[];
       await Promise.all(keys.map(async k=>{ if(sheets.has(k))return; const e=manifest.types[k]; try{const img=await loadImg(assetUrl(e.file)); sheets.set(k,{entry:e,img,canvas:img});}catch{missing.push(k);}}));
-      // ready = full load complete, or selective load satisfied for requested keys
-      const allLoaded = sheets.size>=Object.keys(manifest.types||{}).length;
-      ready = allLoaded && missing.length===0;
       loadError=missing.length?('missing:'+missing.join(',')):null;
       return {ok:missing.length===0,missing:missing.length?missing:undefined,error:loadError||undefined,loaded:sheets.size,total:Object.keys(manifest.types||{}).length,selective:!!wantKeys};
     }catch(e){loadError=String(e&&e.message||e); return {ok:false,error:loadError};}

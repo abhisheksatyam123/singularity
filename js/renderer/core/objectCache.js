@@ -188,7 +188,6 @@ export class ObjectChunkCache {
     const cx1 = Math.min(Math.floor(range.x1 / OBJ_CHUNK), this.cols - 1);
     const cy1 = Math.min(Math.floor(range.y1 / OBJ_CHUNK), this.rows - 1);
     const checkSig = (this.frame % SIG_EVERY) === 0;
-    const t0 = performance.now();
     const st = this.stats;
     const view = o.view || null;
     const skipBands = !!o.onDrawChunk && !ctx;

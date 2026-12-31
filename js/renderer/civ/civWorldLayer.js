@@ -202,7 +202,6 @@ function gpuAddSupportAuras(gi, state, camera, heights, zoom, tileBounds, viewW,
     chieftain: auraSpriteSlot(gi, 'chieftain', GENERAL_AURA_RADIUS, '#facc15'),
   };
   if (!slots.shaman || !slots.chieftain) return false;
-  let pushed = 0;
   for (let i = 0; i < state.civUnits.length; i++) {
     const u = state.civUnits[i];
     let r = 0, slot = null;
@@ -219,7 +218,7 @@ function gpuAddSupportAuras(gi, state, camera, heights, zoom, tileBounds, viewW,
     if (!Number.isFinite(sp.x) || !Number.isFinite(sp.y)) continue;
     if (sp.x + sw * 0.5 < 0 || sp.x - sw * 0.5 > viewW || sp.y + sh * 0.5 < 0 || sp.y - sh * 0.5 > viewH) continue;
     // Exact 1.25 world units per texel; hard alpha 0/255 dashed ring, no shadow.
-    if (gi.push(slot, sp.x, sp.y, sw, sh, 0.5, 0.5, { shadow: false })) pushed++;
+    gi.push(slot, sp.x, sp.y, sw, sh, 0.5, 0.5, { shadow: false });
   }
   return true;
 }

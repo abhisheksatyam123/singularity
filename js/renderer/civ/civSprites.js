@@ -1,8 +1,6 @@
 /**
- * Pure-code Canvas2D isometric procedural sprite renderer for civilization
- * units, buildings, resource nodes, and projectiles.
- *
- * Requires no raster image assets. Imports kinematic poses from `./civAnim.js`.
+ * Isometric Canvas2D renderers for civilization resource nodes and in-flight
+ * projectiles. Called from civWorldLayer.js for overlay/fallback drawing.
  */
 
 import { drawResourceNodeModel, drawBattleProjectileModel } from '../models/civEnvironmentModels.js';
@@ -15,15 +13,6 @@ import { drawSpriteResourceNode } from '../core/staticSprites.js';
 function clamp(v, min, max) {
   return v < min ? min : v > max ? max : v;
 }
-
-/* -------------------------------------------------------------------------- */
-/* Unit Renderers                                                             */
-/* -------------------------------------------------------------------------- */
-
-
-/* -------------------------------------------------------------------------- */
-/* Building Renderers                                                         */
-/* -------------------------------------------------------------------------- */
 
 /* -------------------------------------------------------------------------- */
 /* Resource Node Renderer                                                     */

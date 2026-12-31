@@ -1,16 +1,7 @@
 /**
- * Cartoon resource-node art for the campaign world (render-only).
- *
- * Draws the depletable `state.civResources` nodes ({ id, type, x, y, amount,
- * maxAmount }) as outlined, flat-shaded 2:1 isometric props in the Stone-Age
- * reference style, instead of the simple markers: round/pine trees and a log
- * pile for wood, a berry bush for food (shrinking and losing berries as the
- * node depletes), boulder piles for stone, flecked rocks for gold/iron, and a
- * dark pool for oil. Every prop sits on a ground shadow ellipse, scales with
- * the camera zoom, and varies deterministically from a hash of its tile/id —
- * no Math.random and no state writes. Depth sorting is the caller's job: the
- * civ world layer pushes these into the same depth-sorted draw list as
- * buildings and units.
+ * Resource-node and farm crop sprite dispatch for the campaign world (render-only).
+ * Submits pixel-art deposits and early-era crops to the GPU world layer and draws
+ * hovered/selected target rings on the 2D overlay. Deterministic hash variation, no state writes.
  */
 
 import { drawEarlyFrame } from './earlyArt.js';

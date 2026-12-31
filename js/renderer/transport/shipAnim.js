@@ -1,13 +1,6 @@
 /**
- * Live maritime motion & nautical FX overlays for ships (render-only, deterministic, no RNG).
- *
- * Provides:
- *   - `computeShipMotion(v, seg, frame, reduceMotion)`: deterministic buoyancy heave (±1.2px)
- *     and subtle roll (±0.025 rad), both zeroed when `reduceMotion` is true.
- *   - `drawShipAnimOverlay(ctx, sx, sy, seg, motion, frame, emissive, pass)`: renders soft
- *     waterline contact shadow, animated bow V-wake chevrons & stern foam ribbons oriented
- *     along isometric heading (ux, uy) when moving, and night navigation lights (port #ef4444,
- *     starboard #22c55e, masthead #f8fafc, warm wheelhouse glow #f2b24c) when emissive > 0.35.
+ * Deterministic maritime buoyancy heave and roll for ships (render-only, no RNG).
+ * Called by js/gpu2d/Gpu2DRenderer.js; zeroes motion when reduceMotion is true.
  */
 
 /** Maximum buoyancy heave amplitude in screen pixels. */

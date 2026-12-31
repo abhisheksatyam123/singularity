@@ -488,7 +488,6 @@ export class GroundCache {
     const cx0 = Math.floor(range.x0 / CHUNK), cx1 = Math.floor(range.x1 / CHUNK);
     const cy0 = Math.floor(range.y0 / CHUNK), cy1 = Math.floor(range.y1 / CHUNK);
     this.pending = 0; // chunks drawn as placeholders this call (whole-map export waits for 0)
-    const t0 = performance.now();
     const budgetMs = budgetOverrideMs > 0 ? budgetOverrideMs : (this.missingLast > 0 ? BUILD_BUDGET_MISSING_MS : BUILD_BUDGET_MS);
     const skipBands = !!onDrawChunk && !ctx;
     let worked = false;

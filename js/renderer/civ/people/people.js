@@ -50,8 +50,6 @@ export function personAnchor(kind) {
   const character = CHARACTERS.get(kind);
   return character ? { x: character.size.originX, y: character.size.originY + GROUND + 1 } : null;
 }
-// The anchor of the usual 80x64 canvas. Prefer personAnchor(kind).
-export const PEOPLE_ANCHOR = personAnchor('villager');
 
 // Splits a key into its parts, or returns null when any of them is unknown.
 export function parseKey(key) {

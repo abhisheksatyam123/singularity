@@ -1,7 +1,7 @@
 /**
  * Motion from rules: a walk from a gait formula, a strike from three key poses. The result is an ordinary character for
- * rig.js, so outfits, weapons, views and shading work as they do for hand-made poses. Pilot: no unit in the game uses
- * it yet; tests/motion.test.js covers it.
+ * rig.js, so outfits, weapons, views and shading work as they do for hand-made poses.
+ * Finished experiment kept on purpose: only tests/motion.test.js imports it.
  */
 
 const FRAMES = 8; // of a walk; a foot is planted for phases 0-4 and swings forward in 5-7

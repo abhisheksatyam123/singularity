@@ -1,14 +1,6 @@
 /**
- * Rich procedural locomotive animation & kinetic FX overlays (render-only; NO spinning wheels).
- *
- * Provides:
- *   - `classifyTrainTraction(v, model)`: resolves traction ('steam' | 'diesel' | 'electric' | 'maglev'),
- *     `isHighSpeed`, and `isMaglev` flags from vehicle/model metadata.
- *   - `computeTrainMotion(v, seg, frame, reduceMotion)`: computes per-frame body sway, engine
- *     vibration, maglev hover float, speed-scaled curve banking (<= 3 deg), and steam firebox glow.
- *   - `drawLocomotiveAnimOverlay(ctx, sx, sy, seg, motion, frame, elecActive)`: renders firebox
- *     ember pool, overhead pantograph arc flash, maglev under-hull levitation pulse, high-speed
- *     aerodynamic slipstream highlights, and subtle traction-tinted daytime forward headlight cone.
+ * Deterministic locomotive traction classification and motion sway/banking (render-only).
+ * Zeroes motion when reduceMotion is true.
  */
 import { MODEL_BY_ID } from '../../config/transport/vehicles.js';
 

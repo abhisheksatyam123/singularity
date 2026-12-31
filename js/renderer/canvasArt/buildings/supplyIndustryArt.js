@@ -943,7 +943,6 @@ const BUILDERS = {
       for (let e = 0; e < 4; e++) {
         const a = legs[e], b = legs[(e + 1) % 4];
         const ax0 = a[0] + (apex[0] - a[0]) * k0, ay0 = a[1] + (apex[1] - a[1]) * k0;
-        const bx0 = b[0] + (apex[0] - b[0]) * k0, by0 = b[1] + (apex[1] - b[1]) * k0;
         const ax1 = a[0] + (apex[0] - a[0]) * k1, ay1 = a[1] + (apex[1] - a[1]) * k1;
         const bx1 = b[0] + (apex[0] - b[0]) * k1, by1 = b[1] + (apex[1] - b[1]) * k1;
         line(items, [ax1, ay1, z1], [bx1, by1, z1], '#52585e', 0.75);

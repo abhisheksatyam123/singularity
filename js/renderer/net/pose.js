@@ -14,11 +14,6 @@ const POSE_BLEND = 0.25;
 /** Heading weight in the edge choice (squared tile distance units). */
 const HEADING_W = 0.05;
 
-/** @type {any} map used by the renderer-side helpers (set once per frame by the renderer). */
-let poseMap = null;
-/** @param {any} map the game map (or null to disable) */
-export function setPoseMap(map) { poseMap = map || null; }
-
 /** Heading (rad) of a travel bit (1=N, 2=E, 4=S, 8=W) in tile space. */
 export function angleFromBit(bit) {
   return bit === 1 ? -Math.PI / 2 : bit === 8 ? Math.PI : bit === 4 ? Math.PI / 2 : 0;
