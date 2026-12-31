@@ -82,10 +82,10 @@ All worker pools use **lazy spawning** so initial page boot starts with **zero**
 ## 3. Historical Context & Future Roadmap
 
 ### Pruned Prototype (Wave 5 Track 5A)
-An earlier off-main-thread single-worker simulation prototype (`simThreadWorker.js`, `simThreadClient.js`, `simSnapshot.js`, `workerSimBridge.js`, and `nationWorkerOffload.js`) was pruned in Wave 5 Track 5A (`docs/WORKERS_AND_RESOURCES_GAP_ANALYSIS.md`) because it was never wired into `main.js` and duplicated the live `simPool` + `simWorkerPool` architecture.
+An earlier off-main-thread single-worker simulation prototype (`simThreadWorker.js`, `simThreadClient.js`, `simSnapshot.js`, `workerSimBridge.js`, and `nationWorkerOffload.js`) was pruned in Wave 5 Track 5A because it was never wired into `main.js` and duplicated the live `simPool` + `simWorkerPool` architecture.
 
 ### Measured Main-Thread Baseline (`stress_nation`)
-Headless profiling on `stress_nation` (`192×192`, `1,200` vehicles) established that normal `game.step()` ticks average `~2.44 ms` (`p95: 7.65 ms`, `p99: 13.33 ms`) with day-boundary spikes around `~19.5 ms`, while Canvas 2D / WebGPU rendering shares the `16.6 ms` frame budget.
+Headless profiling on `stress_nation` (`192×192`, `1,200` vehicles) established that normal `game.step()` ticks average `~2.44 ms` (`p95: 7.65 ms`, `p99: 13.33 ms`) with day-boundary spikes around `~19.5 ms`, while WebGPU rendering (plus 2D overlay) shares the `16.6 ms` frame budget.
 
 ### Optional Future Roadmap (If Full Off-Main-Thread Simulation Is Pursued)
 If future mega-map targets (`512×512`, `3,000+` vehicles) saturate the main thread even with `simWorkerPool` (`K = 4..10`):

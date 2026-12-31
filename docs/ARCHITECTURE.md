@@ -1,8 +1,7 @@
 # Singularity — Architecture & Module Contract
 
-Original JavaScript transport-simulation game *inspired by* OpenTTD gameplay (tile map, towns,
-industries, cargo chains, rail/road networks, stations, vehicles with orders, company finances).
-No OpenTTD code or assets are copied (OpenTTD is GPL-2.0); graphics are sprite atlases, OpenGFX and procedural canvas art, drawn with WebGPU.
+Browser game combining **Singularity** (a civilisation RTS campaign — Stone, Bronze and Iron Age in new matches, victory by conquest) with the original OpenTTD-inspired transport simulation (tile map, towns, industries, cargo chains, rail/road networks, stations, vehicles with orders, company finances).
+Parts of the transport layer are ported from OpenTTD (see `LICENSE`, GPL-2.0); graphics are sprite atlases, OpenGFX and procedural canvas art baked for WebGPU.
 
 Zero runtime dependencies. Native ES modules in the browser (no bundler in dev; Vite bundles the web build). `bun` for the dev server and tools.
 
@@ -21,7 +20,7 @@ but each area is a folder of small ES modules instead of one large script.
 singularity/
   index.html                 entry; <script type="module" src="js/main.js">
   css/                       HUD, window and panel stylesheets (main.css, windows.css, ...)
-  server.js, server/         bun dev/prod server (port 5173, PORT overrides) + multiplayer rooms and WebSocket
+  server.js, server/         bun run dev / bun run serve:prod server (port 5173, PORT overrides) + multiplayer rooms and WebSocket
   js/initialGame.js          selects URL scenario, autosave, fresh campaign or automation map
   js/main.js                 wiring: Game, Renderer, Minimap, UI, game loop, autosave
   js/config/                 static data tables, by domain: city/ civ/ industry/ progression/ transport/
@@ -296,7 +295,7 @@ Gap #8. Sources: OpenLoco `World/Town.cpp` (`adjustCompanyRating`, `companyRatin
 - Refusal (rating < 0): station construction within 20 tiles is refused, and so is demolition of houses and
   town roads. The error text names the town ("<Town> local authority refuses permission") and reaches the UI via `app.exec`.
 - Penalties on a real demolition: each forest tile -35, each town road tile -18 (within the authority radius).
-- Actions (`game.townAction(townId, id)`, costs in `config/transport/costs.js`, inflated via `constructionTotal`):
+- Actions (`game.townAction(townId, id)`, costs in `js/config/transport/costs.js`, inflated via `constructionTotal`):
   advertise small/medium/large $2k/$4k/$9k: stations within 10/15/20 tiles get a cargo rating target bonus
   +15/+25/+35 for 2/3/4 months (`stations.updateRatings` via `advertBonus`); statue $35k: once per town,
   permanent +200 rating; fund new buildings $48k: build speed 4 for 3 months.
@@ -306,7 +305,7 @@ Gap #8. Sources: OpenLoco `World/Town.cpp` (`adjustCompanyRating`, `companyRatin
 - Left out: statue tile placement, OpenTTD's per-company rating list (single company only), tunnel/bridge rating steps.
 
 ## Vehicle eras, refit, autorenew (T17/T18)
-- **Eras** (`config/transport/vehicles.js`, `config/transport/aircraft.js`): models have `introYear` and an optional `obsoleteYear`,
+- **Eras** (`js/config/transport/vehicles.js`, `js/config/transport/aircraft.js`): models have `introYear` and an optional `obsoleteYear`,
   set only when a successor carrying the same cargo exists (successor intro + 10), so every cargo always has a
   buyable model; wagons and the last model of each line never go obsolete. `vehicles.purchasable(model, year)`
   is the single purchase rule: buy list (`queries.listModels`) hides obsolete models, `resolvePurchase` refuses
@@ -353,10 +352,10 @@ the existing game unless noted. When the code and this table disagree, the code 
 | `localGiveMoney` | off | Opt-in town action: donate money to the local authority for a rating gain. Hidden when off. |
 | `autoreplaceProtectOttd` | off | Protected group: on = protection blocks only the company-wide rule (the group's own rule and autorenew still run). Off = protection blocks all three. |
 | `shipTurnCost` | off | Ship routing adds the cost of 6 tile steps per 90-degree turn, so ships prefer straighter routes. Movement stays 4-connected. |
-| `heightmapRotation` | `none` | New-game map option, not a setting: rotates or mirrors the imported heightmap (`none`, `rot90`, `rot180`, `rot270`, `flipX`, `flipY`, `transpose`, `antiTranspose`). See `docs/decisions/f3-heightmap-rot.md`. |
-| `waterBorders` | `none` | New-game map option, not a setting: floods chosen map edges with water (`none`, `all`, `random`, or comma-separated `north`/`east`/`south`/`west`). `random` is derived from the seed. See `docs/decisions/f4-water-borders.md`. |
+| `heightmapRotation` | `none` | New-game map option, not a setting: rotates or mirrors the imported heightmap (`none`, `rot90`, `rot180`, `rot270`, `flipX`, `flipY`, `transpose`, `antiTranspose`). See `docs/decisions/map-and-climate.md`. |
+| `waterBorders` | `none` | New-game map option, not a setting: floods chosen map edges with water (`none`, `all`, `random`, or comma-separated `north`/`east`/`south`/`west`). `random` is derived from the seed. See `docs/decisions/map-and-climate.md`. |
 
-Per-round records with the rationale: `docs/decisions/` (for example `e2-autoreplace.md`, `settings-round-ad-givemoney.md`, `d19-ship-8way.md`).
+Decisions and rationale: `docs/decisions/` (`transport.md`, `economy.md`, `settings.md`, `ui.md`, `map-and-climate.md`, plus `settings-round-ab.md` and `settings-round-ac.md`).
 
 ### Save protection and save slots (N8 / N9)
 - **Boot with a bad Continue save:** when the `autosave` slot cannot be read or deserialized, the game starts a new
@@ -438,7 +437,7 @@ whole preflight passes. A failure after the first commit is undone by a snapshot
 Render fixed scenes to PNG with Playwright Chromium, so visual changes can be checked without a browser UI.
 
 - Install once: `bun add -d playwright` then `bunx playwright install chromium` (about 1 GB under `~/.cache/ms-playwright`).
-- Run: `bun tools/qa/screenshot.js [scene ...] [--out dir]`. Default out dir: `scratchpad/screenshot/`. With no scene names, all scenes run. Starts `server.js` on a free port (or reuses `PORT` if it is already answering) and stops it on exit.
+- Run: `bun tools/qa/screenshot.js [scene ...] [--out dir]`. Default out dir: git-ignored `tasks/2026-12-10-progression-registry/artifacts/shots/` (pass `--out` to choose another). With no scene names, all scenes run. Starts `server.js` on a free port (or reuses `PORT` if it is already answering) and stops it on exit.
 - Scenes: `stone-age` (Nation frontier start, dirt road, depot, bullock cart + pack mule), `road-surfaces` (three parallel roads at dirt, cobble and asphalt), `bridges` (wooden, concrete, girder_steel, suspension_steel, tubular_steel, 6-lane boulevard road bridges and a rail bridge), `town` (largest town, default zoom).
 - Compare: `bun tools/qa/screenshot.js --compare <dirA> <dirB> [--diff dir]` prints the % of changed pixels per same-named PNG and writes diff PNGs (pixelmatch, threshold 0.1).
 - Determinism: fixed seeds per scene, simulation paused (`app.setSpeed(0)`), time of day pinned to noon (`renderer.overlay.timeOfDayOverride = 12`), fixed zoom, 1600x1000 viewport at DPR 1. Each scene runs in a fresh browser context, so no autosave is loaded.

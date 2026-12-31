@@ -1,8 +1,8 @@
 # Singularity: Civilization & RTS Evolution — Master Feature Catalog & Implementation Blueprint
 
 **Target Mode:** `civRtsMode` (Blended Age of Empires + Rise of Nations + Singularity)
-**Progression Span:** Stone Age (8000 BCE) → AI Age & The Singularity (2075+ CE)  
-**Target Codebase:** `singularity` (Lively Living-World Simulation + 100% Procedural JavaScript Canvas/SVG Animation)
+**Progression Span:** 8 eras defined in config; **new matches end at Iron & Classical Age** (`LAST_PLAYABLE_ERA = 2` in `js/config/progression/eraTable.js`, conquest-only victory)  
+**Target Codebase:** `singularity` (WebGPU world rendering with sprite atlases; 2D canvas used for overlays/baking)
 
 ---
 
@@ -13,13 +13,13 @@ All core Civ-RTS, 3-Layer Hybrid World, and AoE/RoN strategic systems across **W
 
 | Subsystem | Verified Count / Metric | Source Module(s) |
 | :--- | :--- | :--- |
-| **Eras & Tech Tree** | **8 Eras**, **74 Technologies**, **8 Core Resources** | `js/config/civ/civRtsEras.js` |
-| **Trainable Units** | **57 Trainable Units** (land, naval, submarine, air, missile, support) | `js/config/civ/civUnits.js` |
-| **Buildings & Wonders** | **31 Buildings** (**6 World Wonders**, **2 fortifications** — Watchtower & Castle — plus AA Turret & Missile Silo) | `js/config/civ/civUnits.js`, `js/simulation/civ/economy/civWonders.js` |
-| **Unit Models & Gear (sprite atlases)** | Unit rendering uses sprite atlases (legacy procedural vector unit-model fallback removed); **5-slot Unit Gear Catalog** (62 entries / 61 equippable items, expanded from initial 46-item baseline, across `weapon`, `headgear`, `armor`, `offhand`, `pack`) | `js/renderer/civ/civSprites.js`, `js/renderer/civVectorUnits.js`, `js/config/civ/civUnitInventory.js` |
-| **Procedural Web Audio SFX** | **30 Procedural SFX** (`MAX_CIV_VOICES = 24`) | `js/audio/civSfx.js` |
+| **Eras & Tech Tree** | **8 Eras defined** (new matches cap at index `2`, Iron & Classical), **111 Technologies**, **8 Core Resources** | `js/config/civ/civRtsEras.js`, `js/config/progression/eraTable.js` |
+| **Trainable Units** | **61 Unit Types** (land, naval, submarine, air, missile, support) | `js/config/civ/civUnits.js` |
+| **Buildings & Wonders** | **53 Buildings** (incl. **6 World Wonders**, fortifications, AA Turret & Missile Silo) | `js/config/civ/civUnits.js`, `js/simulation/civ/economy/civWonders.js` |
+| **Unit Models & Gear (sprite atlases)** | Unit rendering uses sprite atlases (legacy procedural vector unit-model fallback removed); **5-slot Unit Gear Catalog** (62 entries / 61 equippable items, expanded from initial 46-item baseline, across `weapon`, `headgear`, `armor`, `offhand`, `pack`) | `js/renderer/civ/civSprites.js`, `js/config/civ/civUnitInventory.js` |
+| **Audio SFX** | Recorded SFX (`assets/audio/sfx/manifest.json`) + procedural Web Audio (`MAX_CIV_VOICES = 24`) | `js/audio/civSfx.js` |
 | **3-Layer Hybrid World** | Layer 1 tile terrain/territory, Layer 2 cubic Bézier spline roads/rail + live citizen boarding, Layer 3 continuous steering + **`48/tick` A* budget** + **WebGPU unit batching** | `splineNet.js`, `civTransitBridge.js`, `civPathfinder.js`, `civSteering.js`, `civWorldLayer.js` |
-| **Skirmish & Mass War** | **4 Skirmish Presets** (`continental_divide`, `archipelago_straits`, `highland_crossroads`, `mass_war_arena`) + **500 vs 500 Mass War & Analytics** | `civSkirmishPresets.js`, `civWarScenario.js`, `civWarStats.js` |
+| **Skirmish & Mass War** | **6 Skirmish Presets** (`continental_divide`, `archipelago_straits`, `highland_crossroads`, `mass_war_arena`, `two_v_two_alliance`, `four_kingdoms_ffa`) + **500 vs 500 Mass War & Analytics** | `civSkirmishPresets.js`, `civWarScenario.js`, `civWarStats.js` |
 
 ---
 
@@ -42,9 +42,9 @@ This blueprint evolves **Singularity** into a unified civilization-building, rea
 
 ### 0.2 Engineering Principles & Living-World Simulation Policy
 
-1. **Relaxed Determinism in `civRtsMode` (Lively Simulation Priority):** Unlike Classic/Republic multiplayer lockstep, **strict bit-for-bit determinism is intentionally relaxed in `civRtsMode`** in favor of a lively, organic, visually rich world. Citizens exhibit natural stride variance, organic idle fidgets, staggered morning/evening commutes, subtle crowd-avoidance jitter, and live flickering campfires/torches. Baseline Classic and Republic scenarios remain untouched behind the opt-in `civRtsMode` flag.
-2. **100% Procedural JavaScript Animations (Canvas 2D / `Path2D` / SVG):** Every citizen, soldier, war chariot, battle tank, bus passenger, campfire, and drone is animated purely in JavaScript using articulated Canvas 2D / `Path2D` / SVG vector geometry (`js/renderer/canvasArt/**`, `js/renderer/nationSpriteCache.js`, `js/renderer/effects/particles.js`, `js/renderer/effects/timeOfDayGrade.js`)—zero external raster sprite sheets required.
-3. **Zero Layer Violations:** `js/config/**` holds pure static data; `js/simulation/**` updates entity/world state (no DOM); `js/renderer/**` reads state and executes procedural animations; `js/ui/**` dispatches player commands. Verified via `node tools/check-imports.js`.
+1. **Determinism in `civRtsMode`:** Simulation logic stays deterministic for lockstep LAN matches (`tests/lan-worker.test.mjs`); purely visual idle variation lives in the renderer rather than simulation RNG. Citizens exhibit natural stride variance, organic idle fidgets, staggered morning/evening commutes, subtle crowd-avoidance jitter, and live flickering campfires/torches. Baseline Classic and Republic scenarios remain untouched behind the opt-in `civRtsMode` flag.
+2. **Sprite Atlases & WebGPU Rendering (historical note):** Originally authored as procedural Canvas 2D / `Path2D` / SVG animations; unit and building world rendering now uses baked sprite atlases (`assets/sprites/index.json`, `js/renderer/core/spriteAtlases.js`) drawn through the WebGPU backend (`js/gpu2d/`), with no procedural/vector unit fallback.
+3. **Zero Layer Violations:** `js/config/**` holds pure static data; `js/simulation/**` updates entity/world state (no DOM); `js/renderer/**` reads state and executes procedural animations; `js/ui/**` dispatches player commands. Verified via `bun run check`.
 4. **Every Entity Has Real Identity & Gameplay Purpose:** No decorative crowds or fake traffic. Every citizen has a real `entityId`, an assigned home (`homeBuildingId`), an assigned workplace or gather task, a daily Day/Night schedule, and—when riding buses or trains—a real seat in the vehicle's `passengerManifest`.
 
 ---
@@ -106,7 +106,7 @@ Every citizen runs a unified finite-state machine (FSM) spanning resource gather
 
 ## 2. Exhaustive Procedural JavaScript Animation & Visual Feedback Catalog
 
-All animations are authored in **pure procedural JavaScript (Canvas 2D / `Path2D` / SVG)** inside `js/renderer/` using articulated limb transforms, velocity-coupled wheel/tread rotation, and particle emitters (`js/renderer/effects/particles.js`). Because strict determinism is relaxed in `civRtsMode`, per-entity jitter, micro-pauses, and natural flicker make crowds and towns feel genuinely alive.
+*(Design catalog — unit and world rendering now uses baked sprite atlases on WebGPU rather than procedural Canvas 2D vector models.)* Particle emitters remain in `js/renderer/effects/particles.js`.
 
 ### 2.1 Villager & Citizen Procedural JS Animations (11 States)
 
@@ -350,7 +350,7 @@ Singularity's core identity—building physical road, rail, and air networks—s
 
 | Wave Group | Delivered Features & Systems | Primary Modules |
 | :--- | :--- | :--- |
-| **Waves 1–6: Living-Town Core, Home Assignment & Day/Night** | Opt-in `civRtsMode`, 8 Eras, initial tech/building/unit catalogs, specific house assignment (`homeBuildingId`), 24-hour Day/Night cycle with warm lit windows/torches/campfires, villager gather/build/haul FSM, and procedural JS Canvas/SVG animations (`civAnim.js`, `civSprites.js`). | `civRtsEras.js`, `civUnits.js`, `civBootstrap.js`, `civGathering.js`, `civTick.js` |
+| **Waves 1–6: Living-Town Core, Home Assignment & Day/Night** | Opt-in `civRtsMode`, 8 Eras, initial tech/building/unit catalogs, specific house assignment (`homeBuildingId`), 24-hour Day/Night cycle with warm lit windows/torches/campfires, villager gather/build/haul FSM, and initial animations (`civSprites.js`; units now render via sprite atlases). | `civRtsEras.js`, `civUnits.js`, `civBootstrap.js`, `civGathering.js`, `civTick.js` |
 | **Waves 7–12: 3-Layer Hybrid World, Spline Transit & Live Boarding** | Layer 1 discrete terrain/territory grid (`civTerritory.js`), Layer 2 cubic Bézier spline roads/rail (`splineNet.js`, `splineVehicles.js`), Layer 3 continuous float unit space with string-pulling & RVO/Boids separation (`civSteering.js`, `civSpatialHash.js`), live citizen stop-to-vehicle boarding (`civTransitBridge.js`), and `48/tick` A* budget (`civPathfinder.js`). | `splineNet.js`, `civTransitBridge.js`, `civPathfinder.js`, `civSteering.js`, `civSpatialHash.js` |
 | **Waves 13–18: AoE/RoN Combat, Auras, Wonders, Diplomacy & Spy Ops** | Expanded to **57 trainable units**, **74 techs**, **31 buildings** (**6 World Wonders** + Watchtower/Castle fortifications + AA/Missile Silo), **61 unit model IDs**, **5-slot unit gear catalog** (62 entries / 61 equippable), General/Monk/Supply Wagon auras (`civSupply.js`), border attrition, unit counters, City Capture assimilation, Wonder Victory (`civWonders.js`), Diplomacy & Tribute + Spy ops (`civDiplomacy.js`). | `civCombat.js`, `civSupply.js`, `civWonders.js`, `civDiplomacy.js`, `civUnitInventory.js` (units render via sprite atlases) |
 | **Waves 19–24: Naval/Air/Missile Warfare, Trade Carts, Mass War & Polish** | Naval Transport & Submarine Stealth (`civNaval.js`), Active Trade Carts, Air & Missile Warfare with AA interception & carrier sorties (`civAirMissile.js`), Rival AI (`civRivalAi.js`), **30 procedural Web Audio SFX** (`civSfx.js`), **WebGPU unit batching** (`civWorldLayer.js`), **4 Skirmish Presets** (`civSkirmishPresets.js`), **500 vs 500 Mass War & Analytics** (`civWarScenario.js`, `civWarStats.js`), Tactical Minimap, and Objectives & Victory Summary (`civVictory.js`). | `civNaval.js`, `civAirMissile.js`, `civRivalAi.js`, `civSfx.js`, `civWorldLayer.js`, `civSkirmishPresets.js`, `civWarScenario.js`, `civWarStats.js`, `civVictory.js` |
