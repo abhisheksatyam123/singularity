@@ -27,7 +27,7 @@ bun tools/pixel-studio/server.mjs
   - Assign detected rows to the asset's poses; all frames of an animal are aligned to one shared canvas size so standing and walking never change size.
 - **Save & change history**:
   - `Save` writes overrides to `js/renderer/civ/pixelOverrides.json`, which `pixelRows()` and `paletteFor()` read first (unedited sprites remain untouched).
-  - Every save or restore appends one line to `tools/pixel-studio/changes.jsonl` (key, pixel count, cell diff, palette diff, timestamp). Click `Changes` to browse history and jump straight to any edited frame.
+  - Every save or restore appends one line to changes.jsonl (inside `tools/pixel-studio/`, created on first save) (key, pixel count, cell diff, palette diff, timestamp). Click `Changes` to browse history and jump straight to any edited frame.
 - **Update game preview**: Runs `tools/build-web.js` and copies `dist/` to `tasks/2026-12-25-living-world/artifacts/preview-site` (or `PIXEL_STUDIO_PREVIEW`).
 
 ## Notes & limits

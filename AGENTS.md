@@ -12,7 +12,7 @@ the first sentence of each. Do not add `.md` files; write a clear header, clear 
 | --- | --- |
 | Units, buildings, technologies, weapons (numbers and lists) | `js/config/civ/`, `js/config/progression/` |
 | What happens in one campaign tick | `js/simulation/civ/world/civTick.js` |
-| Unit orders and movement; fighting; gathering; rival AI | `js/simulation/civ/units/civUnits.js`; `combat/civCombat.js`; `economy/civGathering.js`; `ai/campaignRival.js` |
+| Unit orders and movement; fighting; gathering; rival AI | `js/simulation/civ/units/civUnits.js`; `js/simulation/civ/combat/civCombat.js`; `js/simulation/civ/economy/civGathering.js`; `js/simulation/civ/ai/campaignRival.js` |
 | A player command (works in LAN and replays) | `js/simulation/core/commandBus.js`, `game.js` |
 | How the campaign world is drawn; how a person looks | `js/renderer/civ/civWorldLayer.js`; `js/renderer/civ/people/` |
 | WebGPU, atlas pages, shaders | `js/gpu2d/Gpu2DRenderer.js` |
@@ -23,7 +23,7 @@ the first sentence of each. Do not add `.md` files; write a clear header, clear 
 ## Rules
 
 - `js/simulation/` and `js/config/` are deterministic and import no UI, renderer or worker code. LAN players compare checksums, so use
-  the game's random numbers and `core/detMath.js`, never `Math.random`, the clock or `Math.sin`. `bun run check` enforces this.
+  the game's random numbers and `js/simulation/core/detMath.js`, never `Math.random`, the clock or `Math.sin`. `bun run check` enforces this.
 - UI and renderer read `game.state` and change it only through game commands.
 - `tests/goldens/` holds expected simulation results. A mismatch means the game's behaviour changed: rewrite it only when that was
   intended, with `bun tests/sim-digest.mjs write` and no scenario name (a name drops all other scenarios).
