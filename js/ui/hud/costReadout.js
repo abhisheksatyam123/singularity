@@ -1,7 +1,6 @@
 /**
- * Construction cost readout (T43, gap #23): a small persistent line under the tool hint while a build tool
- * hovers or drags. It reads the dry-run result the tool already publishes as overlay.preview (ok + label) and
- * shows the cost, the balance after building, or the refusal reason in red. No tool command logic is touched.
+ * Persistent cost line under the tool hint while a build tool hovers or drags.
+ * Reads the tool's dry-run `overlay.preview` (ok + label) to show cost, balance after building, or refusal reason.
  */
 import { money } from '../core/format.js';
 import { parseMoney } from '../../simulation/company/currency.js';

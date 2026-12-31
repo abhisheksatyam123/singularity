@@ -1,7 +1,8 @@
 /**
- * Tool registry. A tool receives tile coordinates from input.js:
- *   move(tile) on hover, down(tile) on left press, up(tile) on left release,
- *   key(event) for tool-specific keys (return true if consumed), cancel() on deactivate.
+ * Tool registry constructed by App via `createTools(app)`; maps tool ids to tool controllers.
+ * Input flow: input.js converts canvas pointer events to tile coordinates and calls move(tile), down(tile),
+ * up(tile), key(event) (return true if consumed), and cancel() on deactivate.
+ * Tools preview locally and send player actions through Game commands — never mutate state directly.
  */
 import { createTramTool } from './transport/tram.js';
 import { createRailTool } from './transport/rail.js';

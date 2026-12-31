@@ -1,3 +1,9 @@
+/*
+ * CSS load order is defined by <link> tags in index.html; later sheets override earlier ones, so do not reorder files or rules.
+ * Order: main -> windows -> polish -> theme -> palette -> quickstart -> hud -> roadBuilder -> buildingCatalog ->
+ * toolActionBar -> lensDock -> multiplayer -> techTree -> diagrams -> civRts -> campaignMinimap ->
+ * singularityHud -> pixelHud -> title -> gameSkin -> buildingPanel -> researchBoard.
+ */
 /* the hidden attribute always hides (class rules like .btn-row { display: flex } would otherwise override it) */
 [hidden] { display: none !important; }
 

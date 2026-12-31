@@ -1,5 +1,5 @@
 /**
- * Town window: population, houses, passengers, growth; the company's local authority rating (T8) and the
+ * Town window: population, houses, passengers, growth; the company's local authority rating and the
  * authority actions (advertising, statue, fund buildings) with their costs.
  */
 import { el } from '../../core/dom.js';

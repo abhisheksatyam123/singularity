@@ -1,5 +1,5 @@
 /**
- * One-way road tool (T42): click a straight road tile to cycle two-way -> one-way -> the other
+ * One-way road tool: click a straight road tile to cycle two-way -> one-way -> the other
  * one-way -> two-way. The hint shows the hovered tile's current state, or why it is refused.
  */
 import { createPlacementTool } from '../placement.js';

@@ -3,7 +3,7 @@
  * 8-Era Industrial Tech Tree Modal, and Diplomacy & Victory Modal.
  *
  * Pure UI module (named exports only). This file only composes the panels in
- * js/ui/hud/civ/ and runs the update order; see js/ui/hud/civ/README.md.
+ * js/ui/hud/civ/ and runs the update order; panel contract lives in js/ui/hud/civ/context.js.
  */
 
 import { createCivMinimap, pushMinimapFlare } from './civMinimap.js';

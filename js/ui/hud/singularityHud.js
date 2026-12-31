@@ -1,3 +1,9 @@
+/**
+ * Unified 8-era Singularity HUD shell (top bar, minimap slot, selection dock, command/orders deck).
+ * Driven every 250 ms from js/main.js using the pure snapshot in hudViewModel.js; patches existing DOM nodes
+ * via setText/key checks instead of rebuilding. Phone/narrow layout (<= 900 px) is handled by CSS media queries
+ * in singularityHud.css and pixelHud.css, hiding secondary pills and switching the bottom dock to a compact grid.
+ */
 import { createSelectionCard } from './selectionCard.js';
 import { wildlifeInspectorModel } from './wildlifeInspector.js';
 import { palisadeIcon } from '../../renderer/civ/palisadeSprites.js';

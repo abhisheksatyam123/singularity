@@ -1,5 +1,5 @@
 /**
- * Block signal tool (T3b, OpenTTD CMD_BUILD_SIGNALS): click a straight rail tile to place a two-way block
+ * Block signal tool (OpenTTD CMD_BUILD_SIGNALS): click a straight rail tile to place a two-way block
  * signal; click a tile that already has one to remove it. Hover shows the price or the refusal reason.
  *
  * Drag (OpenTTD drag signals): press on one tile, drag along a straight, diagonal or L run, release to place a

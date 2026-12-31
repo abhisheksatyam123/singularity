@@ -1,6 +1,6 @@
 /**
- * Parallel City Workers & Wave 19B Multi-Core Worker Telemetry monitor window:
- *  - Wave 19B 3-Role Multi-Core Worker Pool (`app.simWorkerPool`):
+ * Parallel worker pool telemetry monitor window:
+ *  - 3-Role Multi-Core Worker Pool (`app.simWorkerPool`):
  *    - Pool mode badge (`Web Workers (N cores)` vs `Sync Fallback`),
  *    - Active fixed-horizon selector (`K = 0 / 4 / 10 / 20` ticks) updating
  *      `state.settings.asyncWorkerHorizon` and `pool.setConfig({ horizon })`,

@@ -1,6 +1,5 @@
 /**
- * Cached access to the diagnostics module (T11). The module is loaded lazily with a
- * dynamic import so the UI still works (showing "not available") if it is missing.
+ * Cached lazy loader for the diagnostics module so the UI still works (showing "not available") if it is missing.
  */
 
 /** @type {any} undefined = not tried yet, null = unavailable */

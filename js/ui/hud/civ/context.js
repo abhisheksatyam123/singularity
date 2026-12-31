@@ -1,7 +1,12 @@
 /**
- * The one object the HUD panels share: the current game, the tools the panels
- * drive, the modal stack and the few values more than one panel reads or writes.
- * `refresh` is the HUD's own update(); the composer assigns it.
+ * Shared context passed to every panel under js/ui/hud/civ/ and composed by js/ui/windows/civ/civRtsHud.js.
+ *
+ * Panel contract:
+ *   - Export createMyPanel(ctx, deps) returning { el, update(...), destroy?() }.
+ *   - Always read the live game from ctx.game (it changes on new game; never cache a reference).
+ *   - Full-screen modals also register in MODAL_NAMES (modalStack.js) and escapeKey.js.
+ *   - Keep updates cheap by redrawing only when a signature of the displayed data changes.
+ *   - Layout: data/format/viewModels/simModules are pure readers (no DOM); topBar/chronicle/commandBar/build/selection/modals are panels.
  */
 
 import { createModalStack } from './modalStack.js';

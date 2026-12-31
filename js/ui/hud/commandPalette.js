@@ -1,9 +1,9 @@
+/**
+ * Command palette (Ctrl+K) for jumping to windows, tools, lenses, exports and scenarios.
+ * Never mutates simulation state directly; every action delegates to existing `app` hooks.
+ */
 import { usesFootpaths } from '../../simulation/transport/road/roadSurface.js';
 import { unlockRefusal } from '../../simulation/progression/unlocks.js';
-/**
- * Glassmorphic Command Palette (Ctrl+K) — pure UI module.
- * Never mutates simulation state directly; all actions delegate to existing `app` hooks.
- */
 import { el, clear } from '../core/dom.js';
 import { nextFocusIndex } from '../core/modal.js';
 import { money } from '../core/format.js';

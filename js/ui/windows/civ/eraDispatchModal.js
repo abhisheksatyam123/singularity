@@ -1,5 +1,5 @@
 /**
- * Era I–VI Milestone Broadsheet Modal (Wave 19B / Wave 20 CSS cohesion).
+ * Era I–VI milestone broadsheet modal.
  *
  * Railhead Dispatch v2 styled broadsheet card shown on `ageUp` events, featuring the era's
  * masthead, headline, narrative voice, world shift summary, a special Age V automatic town

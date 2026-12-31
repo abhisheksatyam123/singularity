@@ -1,5 +1,5 @@
 /**
- * In-Game Multiplayer Chat & Activity Log Window (Wave 7 Track D).
+ * In-game multiplayer chat and activity log window.
  * Scrollable message list with player company colour badges, system events
  * (player joined/left, pause/speed changes, resync notices), and Enter-to-send input.
  */

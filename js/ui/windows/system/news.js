@@ -1,5 +1,5 @@
 /**
- * Dispatch-Styled News Archive window (newest first, Wave 19B).
+ * Dispatch-styled news archive window (newest first).
  * Click an item with a location to jump there. Filter via quick category pills or full dropdown;
  * Clear hides current items from this view only; "Message settings" sets Off / Summary / Full.
  */

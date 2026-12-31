@@ -1,7 +1,7 @@
 /**
  * Visual-only "pet" reaction for the new Stone Age predator cats.
  *
- * Renderer contract (T3c): pet timestamps live ONLY in this module's
+ * Renderer contract: pet timestamps live ONLY in this module's
  * WeakMap keyed by the sim animal object — nothing is written to sim
  * objects (no fields, no save/MP impact, no taming/owner/hp/state changes).
  * The renderer plays the pet clip while wildlifePetElapsed(animal, nowSec)

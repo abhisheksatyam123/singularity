@@ -1,3 +1,7 @@
+/**
+ * Reusable selection profile card for the Singularity HUD bottom dock.
+ * Creates DOM nodes once and patches text/src in place while the simulation runs.
+ */
 import { getUnitPortraitSrc } from './civ/portraits.js';
 import { wildlifePortraitSrc } from './wildlifeInspector.js';
 

@@ -1,10 +1,10 @@
+/**
+ * Translates mouse, keyboard and touch events on the world canvas into camera moves and active tool calls.
+ * Click-to-command flow: canvas pointer event -> app.tool.down/move/up(tile) -> Game command (never mutates state directly).
+ * Left button drives the active tool (or inspects when none is selected); right/middle drag pans; wheel zooms; Esc cancels.
+ */
 import { isPixelArtEnabled, stepPixelZoom } from '../gpu2d/pixelArt.js';
 import { saveHeld } from '../simulation/core/save/saveHold.js';
-/**
- * Input: mouse / keyboard / touch on the world canvas -> camera movement and active tool.
- * Left button = tool (or inspect when no tool), right/middle drag = pan, wheel = zoom,
- * WASD / arrows = pan, + / - = zoom, Esc = cancel tool / close top window.
- */
 import { play } from '../audio/sfx.js';
 import { netActive, setNetActive } from '../renderer/net/state.js';
 import { labelAt } from '../renderer/overlays/labelLayer.js';

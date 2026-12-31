@@ -1,10 +1,9 @@
+/**
+ * Main top toolbar: speed controls, build tools, window launchers and sound toggle.
+ * Keeps common actions visible and puts the rest in flyout groups so desktop widths stay on one row.
+ */
 import { toggleEnvironmentOverlay } from '../../renderer/overlays/environmentOverlay.js';
 import { toggleBottlenecks } from '../../renderer/overlays/bottlenecks.js';
-/**
- * Main toolbar: speed controls, build tools, window buttons, sound toggle.
- * The most used items are always visible; the rest sit in flyout groups (OpenTTD-style) so the
- * toolbar stays one row on desktop widths.
- */
 import { getSetting } from '../../simulation/core/settings.js';
 import { calendarYearOf } from '../../simulation/core/calendarClock.js';
 import { hotkeyTitle, currentOverrides, effectiveKeys, onHotkeysChanged, keyLabel, bindGlobalUndoHotkey, performUndoBuild } from '../prefs/hotkeys.js';

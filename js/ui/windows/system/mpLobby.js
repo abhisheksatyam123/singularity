@@ -1,5 +1,5 @@
 /**
- * Play with Friends Lobby Window (Wave 7 Track D).
+ * Play with Friends multiplayer lobby window.
  *
  * - Entry view (not in a room): Player Name (persisted in localStorage), 16-color swatch picker
  *   (COMPANY_COLOURS), "Create Room", and "Join Room" (6-char room code, auto-filled from ?room=CODE).

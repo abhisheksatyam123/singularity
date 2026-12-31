@@ -1,5 +1,5 @@
 /**
- * Road Builder panel (architecture 2.5, phase P1; visual redesign UX task 2026-12-01): one place to pick a road
+ * Road Builder panel: one place to pick a road
  * type, draw shape, level (ground / tunnel / bridge with a bridge type), direction and build mode, plus the
  * component tools (roundabouts, interchanges, junctions, stops & depots). Everything drives the existing road line
  * tool (ui/tools/lineDrag.js, layer 'road') through setOption/getOptions, so hotkeys and the panel always show the

@@ -1,3 +1,6 @@
+/**
+ * Tracks the last heard simulation SFX sequence number and plays newly queued civ sound cues via audio/civSfx.js.
+ */
 import { playCivSfx } from '../../../audio/civSfx.js';
 
 export function createSfxPlayer(ctx) {

@@ -1,5 +1,5 @@
 /**
- * Company HQ tool (T31, OpenTTD CMD_BUILD_OBJECT OBJECT_HQ): click-to-place 2x2 HQ with top-left tile at the
+ * Company HQ tool (OpenTTD CMD_BUILD_OBJECT OBJECT_HQ): click-to-place 2x2 HQ with top-left tile at the
  * hover tile. Hover shows the price or the refusal reason; building again relocates the HQ.
  */
 import { createPlacementTool } from '../placement.js';

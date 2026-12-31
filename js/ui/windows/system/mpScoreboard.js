@@ -1,5 +1,5 @@
 /**
- * Competitive Multiplayer Live Ranked Scoreboard Window (Wave 10 Track C).
+ * Competitive multiplayer live ranked scoreboard window.
  * Displays live ranked standings from `getMpStandings(app.game.state)` with 1s refresh,
  * Victory Mode header, Winner badge when decided, Tech Age, Net Worth, target progress bar,
  * and Jump button to center on each company's HQ / first depot / first station.

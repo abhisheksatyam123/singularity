@@ -1,3 +1,15 @@
+/**
+ * Browser entry point loaded by index.html; wires boot, rendering, HUD, input and the fixed-step loop.
+ *
+ * Folders under js/:
+ *   simulation/ (deterministic game rules, never imports UI), config/ (data tables),
+ *   renderer/ + gpu2d/ (WebGPU drawing), audio/, net/ (multiplayer/LAN), input/,
+ *   simworker/ + workers/ (off-thread helpers), telemetry/ (boot trace), ui/ (HUD, tools, windows).
+ *
+ * Boot: createInitialGame -> createRenderer (WebGPU) -> Minimap -> App -> HUDs -> setupInput -> startLoop.
+ * Loop: frame() draws every rAF and refreshes HUD/windows every 250 ms; simulation runs in fixed steps.
+ * Boundary rule (tools/checks/config.js): simulation/ and config/ never import ui/, renderer/, input/, audio/, net/ or workers/.
+ */
 import { trace } from './telemetry/bootTrace.js'; // TEMP: Firefox blank-screen diagnosis
 import { preloadSpriteUnits } from './renderer/core/spriteAtlases.js';
 import { preloadUnitSpritesForState, isUnitRosterSpriteReady } from './renderer/civ/civUnitSprites.js';
