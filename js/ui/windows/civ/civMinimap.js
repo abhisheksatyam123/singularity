@@ -1,7 +1,6 @@
 /**
- * Interactive Tactical Minimap for Civilization + RTS Mode (Wave 19B).
- *
- * Pure UI module (named exports only, zero simulation/renderer imports).
+ * Interactive tactical minimap for Civilization + RTS mode.
+ * Reads stealth/viewer state from simulation and renderer helpers to draw terrain, buildings, units and viewport box.
  * Renders terrain backdrop, Layer 2 spline road/rail segments, faction
  * buildings & World Wonders, live unit dots, and the camera viewport box
  * with click-and-drag camera panning.

@@ -1,9 +1,9 @@
-import { usesFootpaths } from '../../simulation/transport/road/roadSurface.js';
 /**
- * App: the UI controller that ties a Game to the renderer, windows, tools and sounds.
- * Owns the active tool, simulation speed and game event subscriptions. Never mutates
- * game.state directly — only calls Game commands.
+ * Central UI controller tying a Game instance to the renderer, minimap, windows, tools and audio.
+ * Owns the active tool (`setTool`), window opening (`open` -> `windows/index.js`), speed and game event subscriptions.
+ * Rule: never mutates `game.state` directly — send player actions through Game commands.
  */
+import { usesFootpaths } from '../../simulation/transport/road/roadSurface.js';
 import { newsLevel, loadNewsPrefs, createNewsRateLimiter } from '../prefs/newsPrefs.js';
 import { newsCategoryOf } from '../../simulation/core/news.js';
 import { WindowManager } from './windowManager.js';

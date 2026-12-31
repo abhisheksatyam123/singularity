@@ -1,5 +1,5 @@
 /**
- * Live Mode-Aware Chronicle & Story Book window (Wave 19B).
+ * Live mode-aware chronicle and story book window.
  *
  * - Classic Mode: classic Story Book chapters (read state in localStorage 'tt-story-v1') + live Town Milestones.
  * - Republic / Tech-Driven Mode: unlocked Era I–VI broadsheet chapters, Five-Year Plan Directives ledger,

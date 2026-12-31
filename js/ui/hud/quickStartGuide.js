@@ -316,11 +316,6 @@ export const REPUBLIC_QUICK_START_STEPS = Object.freeze([
   }),
 ]);
 
-export const VALID_STEP_IDS = new Set([
-  ...QUICK_START_STEPS.map((s) => s.id),
-  ...REPUBLIC_QUICK_START_STEPS.map((s) => s.id),
-]);
-
 /**
  * Return the active checklist steps for the current game mode.
  * @param {any} game

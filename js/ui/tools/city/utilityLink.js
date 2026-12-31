@@ -1,5 +1,5 @@
 /**
- * Wave 20 Track C1 / Wave 21 Phase C — Utility Corridor Line Tool (power lines, water pipes, heating pipes).
+ * Utility corridor line tool (power lines, water pipes, heating pipes).
  * Wraps `createLineTool` with:
  *  - `X` cycling `power_line` -> `water_pipe` -> `heating_pipe`
  *  - `R` toggling removal mode (rebound from `D` so WASD camera pan is never hijacked)

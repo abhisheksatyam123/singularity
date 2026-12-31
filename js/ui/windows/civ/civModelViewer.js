@@ -1,5 +1,5 @@
 /**
- * Interactive Model Showcase & Animation Codex Modal (Wave 9D + Wave 10D).
+ * Interactive model showcase & animation codex modal.
  *
  * Pure UI module (named exports only, zero circular dependencies).
  * Displays live-animated Canvas2D previews for all Civilization Units,
@@ -19,7 +19,7 @@ import {
 } from '../../../config/civ/civUnits.js';
 import { getFinalUnitSpriteForType, preloadUnitSpritesForTypes } from '../../../renderer/civ/civUnitSprites.js';
 import { drawFootLockedShadow } from '../../../renderer/civ/civUnitSprites.js';
-/* T3c: unit previews use final raster sprites only (SPRITE first, then atlas). No live models for units; buildings/vehicles/env unchanged. */
+/* Unit previews use final raster sprites only (SPRITE first, then atlas); buildings, vehicles and environment unchanged. */
 import {
   UNIT_INVENTORY_SLOTS,
   getDefaultUnitInventory,

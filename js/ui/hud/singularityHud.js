@@ -1,3 +1,9 @@
+/**
+ * Unified 8-era Singularity HUD shell (top bar, minimap slot, selection dock, command/orders deck).
+ * Driven every 250 ms from js/main.js using the pure snapshot in hudViewModel.js; patches existing DOM nodes
+ * via setText/key checks instead of rebuilding. Phone/narrow layout (<= 900 px) is handled by CSS media queries
+ * in singularityHud.css and pixelHud.css, hiding secondary pills and switching the bottom dock to a compact grid.
+ */
 import { createSelectionCard } from './selectionCard.js';
 import { wildlifeInspectorModel } from './wildlifeInspector.js';
 import { palisadeIcon } from '../../renderer/civ/palisadeSprites.js';
@@ -326,7 +332,6 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
       default: return TASKS[u.action] || cap(u.action || 'idle');
     }
   }
-  const mine = (o) => o && (o.factionId == null || o.factionId === viewerFactionId());
   /** Group summary helpers: "3 Villagers, 2 Spearmen" and "Chopping Wood 3 · Idle 2" (never one unit's task). */
   function tally(list, keyOf) {
     const m = new Map();
@@ -975,7 +980,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
 
   // Orders
   const ord = h('div', 'shud-orders', null, el); ord.id = 'shud-orders'; ord.hidden = true;
-  const ordTitle = h('div', 'shud-panel-title', 'VEHICLE ORDERS', ord);
+  h('div', 'shud-panel-title', 'VEHICLE ORDERS', ord);
   const vTitle = h('div', 'shud-v-title', '', ord);
   const vSub = h('div', 'shud-v-sub', '', ord);
   const cargoRow = h('div', 'shud-cargo', null, ord);

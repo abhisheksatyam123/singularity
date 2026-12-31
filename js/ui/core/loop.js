@@ -1,8 +1,9 @@
-import { saveHeld } from '../../simulation/core/save/saveHold.js';
 /**
- * Fixed-step game loop: requestAnimationFrame drives input/rendering first using real elapsed time,
- * then advances simulation ticks within a per-frame wall-clock budget to prevent UI stalls and spirals.
+ * Fixed-step game loop driven by requestAnimationFrame (BASE_TPS = 40 ticks/sec at 1x speed).
+ * Each frame renders with real elapsed time first, then advances simulation ticks inside a per-frame wall-clock budget
+ * so slow ticks never freeze input or trigger a spiral of death.
  */
+import { saveHeld } from '../../simulation/core/save/saveHold.js';
 
 /** OpenLoco runs 40 logic updates per second at normal speed (OpenLoco.cpp tickWait, 40 FPS). */
 export const BASE_TPS = 40;

@@ -1,3 +1,7 @@
+/**
+ * Creates the initial Game on boot from URL parameters, a saved autosave (via resume prompt), or a fresh world.
+ * Called by js/main.js before the renderer and App are constructed.
+ */
 import { TOWN_LAYOUT_MODES } from './simulation/city/towns.js';
 import { Game } from './simulation/core/game.js';
 import { SCENARIO_IDS } from './simulation/core/scenarios.js';

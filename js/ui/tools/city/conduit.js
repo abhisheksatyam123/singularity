@@ -1,5 +1,5 @@
 /**
- * Wave 20 Track C2 / Wave 21 Phase C — Explicit Factory Conduit placement & removal tool.
+ * Explicit Factory Conduit placement & removal tool.
  * Click or drag from a completed source building to a completed destination building to build
  * a bulk conveyor belt (`conveyor`) or fluid pipeline (`pipeline`).
  * Shows an orthogonal L-path preview (green when valid, red when incompatible or out of span).

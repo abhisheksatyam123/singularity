@@ -1,3 +1,7 @@
+/**
+ * Building action deck and training/breeding panel for the Singularity HUD.
+ * Builds pure view models (`buildingPanelModel`) and DOM controls (`createBuildingPanel`) for the selected building.
+ */
 import { CIV_BUILDING_BY_ID, CIV_UNIT_BY_ID } from '../../config/civ/civUnits.js';
 import { CIV_WEAPON_BY_ID } from '../../config/civ/civWeapons.js';
 import { campaignTechById } from '../../config/civ/campaignResearch.js';

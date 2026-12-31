@@ -1,9 +1,9 @@
-import { usesFootpaths } from '../../simulation/transport/road/roadSurface.js';
 /**
- * Window registry: lazily loads each window module on first open so Vite code-splits
- * UI windows out of the main bundle.
- * Each window module exports `open<Name>(app, arg)` and returns the FloatingWindow.
+ * Lazy window registry: maps each window id in LOADERS to a dynamic import so Vite code-splits windows.
+ * To add a window: export `open<Name>(app, arg)` returning a FloatingWindow, add its id to LOADERS below,
+ * and open it with `app.open(name, arg)` (which calls `openWindow`). Deduplicates concurrent first-time loads.
  */
+import { usesFootpaths } from '../../simulation/transport/road/roadSurface.js';
 import { logger } from '../core/logger.js';
 
 /** @typedef {(app: any, arg?: any) => any} WindowOpenFn */

@@ -1,3 +1,15 @@
+/**
+ * Browser entry point loaded by index.html; wires boot, rendering, HUD, input and the fixed-step loop.
+ *
+ * Folders under js/:
+ *   simulation/ (deterministic game rules, never imports UI), config/ (data tables),
+ *   renderer/ + gpu2d/ (WebGPU drawing), audio/, net/ (multiplayer/LAN), input/,
+ *   simworker/ + workers/ (off-thread helpers), telemetry/ (boot trace), ui/ (HUD, tools, windows).
+ *
+ * Boot: createInitialGame -> createRenderer (WebGPU) -> Minimap -> App -> HUDs -> setupInput -> startLoop.
+ * Loop: frame() draws every rAF and refreshes HUD/windows every 250 ms; simulation runs in fixed steps.
+ * Boundary rule (tools/checks/config.js): simulation/ and config/ never import ui/, renderer/, input/, audio/, net/ or workers/.
+ */
 import { trace } from './telemetry/bootTrace.js'; // TEMP: Firefox blank-screen diagnosis
 import { preloadSpriteUnits } from './renderer/core/spriteAtlases.js';
 import { preloadUnitSpritesForState, isUnitRosterSpriteReady } from './renderer/civ/civUnitSprites.js';
@@ -218,7 +230,6 @@ async function main() {
     trace('main: createRenderer done');
   } catch (err) {
     trace('main: createRenderer FAILED', String(err?.message || err));
-    const msg = err && err.message ? err.message : String(err);
     console.error('[boot] WebGPU renderer initialization failed:', err);
     showWebGpuError(err);
     return;
@@ -618,7 +629,6 @@ async function main() {
   let lastGateCount = -1;
   let lastGateNextId = -1;
   let lastGateEraSig = '';
-  const gateErrorHandler = () => {};
   function gateEraSignature(st) {
     const fs = Array.isArray(st?.civFactions) ? st.civFactions : [];
     let sig = '';

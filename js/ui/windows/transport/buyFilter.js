@@ -1,11 +1,8 @@
-
-import { modelTractiveKn } from '../../../simulation/transport/vehicles/vehicleSpec.js';
-
 /**
- * Build-vehicle window helpers (OpenTTD build_vehicle_gui.cpp: cargo filter ~:487 and the sorter list
- * ~:107). Pure (no DOM) so the filter and sorter can be unit-tested. The sort choice is a UI preference
- * only (localStorage, never the save). Default order = the model order the window already had.
+ * Pure (no DOM) filter and sorter helpers for the build-vehicle window.
+ * The sort choice is stored in localStorage only (never in the save).
  */
+import { modelTractiveKn } from '../../../simulation/transport/vehicles/vehicleSpec.js';
 
 export const BUY_SORT_KEY = 'tt.buySort';
 export const BUY_FILTER_ALL = '';

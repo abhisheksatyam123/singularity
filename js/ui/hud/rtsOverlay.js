@@ -1,3 +1,6 @@
+/**
+ * Screen-space Canvas2D overlay for RTS feedback such as unit work-order pins and palisade placement plans.
+ */
 import { viewerFaction } from '../../renderer/civ/viewerFaction.js';
 import { drawPalisadePlan } from '../../renderer/civ/palisadeSprites.js';
 

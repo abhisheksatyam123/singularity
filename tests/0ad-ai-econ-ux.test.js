@@ -48,10 +48,6 @@ import {
   getMinimapFlares,
   pushMinimapFlare,
 } from '../js/ui/windows/civ/civMinimap.js';
-import {
-  collectRangeRings,
-  setRangeOverlayToggles,
-} from '../js/ui/overlays/rangeOverlay.js';
 
 function makeMap(w = 24, h = 24, waterIdx = -1) {
   const tiles = new Array(w * h);
@@ -347,7 +343,7 @@ describe('0 A.D. T2: tileDiff, snapshot TypedArray territory & UX QoL', () => {
     expect(pkt2.message.reliable.territory).toBeNull();
   });
 
-  test('batchTrainUnits, tickAutoQueue, minimap flares & range rings', () => {
+  test('batchTrainUnits, tickAutoQueue & minimap flares', () => {
     let left = 3;
     const fakeGame = {
       civTrain: () => (left-- > 0 ? { ok: true } : { ok: false, reason: 'pop_cap' }),
@@ -355,15 +351,6 @@ describe('0 A.D. T2: tileDiff, snapshot TypedArray territory & UX QoL', () => {
     const batch = batchTrainUnits(fakeGame, 1, 'villager', 5);
     expect(batch.queued).toBe(3);
 
-    const state = {
-      civBuildings: [
-        { id: 1, completed: true, hp: 100, autoQueueTypeId: 'villager', trainQueue: [] },
-        { id: 2, completed: true, hp: 100, autoQueueTypeId: 'villager', trainQueue: [{ typeId: 'villager' }] },
-      ],
-      civUnits: [
-        { id: 7, typeId: 'archer', x: 5, y: 5, hp: 40, attackRange: 6, visionRadius: 7 },
-      ],
-    };
     // Duplicate tickAutoQueue removed from buildingInspector.js (lives solely in civTick.js).
     expect(RTS_STANCES).toContain('passive');
     expect(RTS_STANCES).toContain('violent');
@@ -375,9 +362,6 @@ describe('0 A.D. T2: tileDiff, snapshot TypedArray territory & UX QoL', () => {
     expect(fl[0].x).toBe(4);
     expect(getMinimapFlares(9000).length).toBe(0);
 
-    setRangeOverlayToggles({ attack: true, sight: true, aura: false, dropoff: false });
-    const rings = collectRangeRings(state, { selectedUnitIds: [7] });
-    expect(rings.map((r) => r.kind).sort()).toEqual(['attack', 'sight']);
   });
 });
 

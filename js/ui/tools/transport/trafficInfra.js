@@ -1,11 +1,7 @@
-import { openJunctionInspector } from '../../windows/transport/junctionInspector.js';
 /**
- * Trafficity-inspired map tools:
- *  - highway: drag along roads to upgrade them to 4-lane expressways
- *  - roundabout: click to place a 3x3 roundabout
- *  - interchange: click to place a 5x5 diamond highway interchange
- *  - trafficLights: click a 3-way/4-way junction to cycle traffic control (lights -> priority_ns -> priority_ew -> none)
+ * Road infrastructure map tools: expressway upgrades, roundabouts, interchanges and junction traffic control.
  */
+import { openJunctionInspector } from '../../windows/transport/junctionInspector.js';
 import { createLineTool } from '../lineDrag.js';
 import { lTiles } from '../geometry.js';
 import { money } from '../../core/format.js';
