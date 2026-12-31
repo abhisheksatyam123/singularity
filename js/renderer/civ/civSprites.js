@@ -1,6 +1,6 @@
 /**
  * Isometric Canvas2D renderers for civilization resource nodes and in-flight
- * projectiles. Called from civWorldLayer.js for overlay/fallback drawing.
+ * projectiles. Called from civWorldLayer.js for the 2D overlay.
  */
 
 import { drawResourceNodeModel, drawBattleProjectileModel } from '../models/civEnvironmentModels.js';

@@ -9,7 +9,6 @@
 import * as constructionVehicleCatalog from '../../config/city/constructionVehicles.js';
 import { RAIL_CONSTRUCTION_VEHICLES } from '../../config/city/railConstructionBuildings.js';
 import { isReduceMotion } from '../transport/vehicleFx.js';
-import { getLastEmissiveStrength } from '../effects/colorGradePass.js';
 import { getVehicleSprite, drawVehicleSprite } from '../transport/vehicleSprites.js';
 import { angleFromDir } from '../canvasArt/isoAngle.js';
 
@@ -623,17 +622,6 @@ export function drawConstructionVehicle(ctx, px, py, w) {
       ctx.fillRect(tipX - 2, tipY - 1, 5, 4);
       break;
     }
-  }
-
-  const emissive = getLastEmissiveStrength();
-  if (emissive !== null && emissive > 0.35) {
-    ctx.fillStyle = 'rgba(254, 240, 138, 0.24)';
-    ctx.beginPath();
-    ctx.moveTo(7, -3.5);
-    ctx.lineTo(22, -7.5);
-    ctx.lineTo(22, 1.5);
-    ctx.closePath();
-    ctx.fill();
   }
 
   drawBeacon(ctx, 3, -12.5, pose.beaconOn);

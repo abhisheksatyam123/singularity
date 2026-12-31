@@ -836,16 +836,6 @@ function applyJob(state, cargoId, res) {
   clearStranded(state, cargoId, g);
 }
 
-/**
- * Immediate monthly rebuild of one cargo's link graph (start and apply at once; tests and the default schedule).
- * @returns {number} number of graph nodes
- */
-export function rebuildGraph(state, cargoId, mode) {
-  const res = computeJob(state, cargoId, mode);
-  applyJob(state, cargoId, res);
-  return res.nodes.length;
-}
-
 /** Acceptance weight of each graph node for a freight cargo: sum of its catchment's acceptance (0 = not accepting).
  * Exported (reads state only) so demand oracles/tests can supply the same acceptance weights. */
 export function acceptanceOf(state, cargoId, nodeSet) {

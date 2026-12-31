@@ -79,7 +79,6 @@ import { vectorIndustryTile } from '../canvasArt/buildings/industryArt.js';
 import { vectorToylandIndustryTile } from '../canvasArt/buildings/toylandIndustryArt.js';
 import { vectorRailStationSprite, vectorStopSprite, vectorDepotSprite } from '../canvasArt/infrastructure/stationArt.js';
 import { drawObjectTile } from '../pack/objects2.js';
-import { getLastEmissiveStrength } from '../effects/colorGradePass.js';
 import { getLastFxFrame } from '../transport/vehicleFx.js';
 
 /** Array memos for the hottest sprites (avoid string keys per tile per frame). */
@@ -565,7 +564,7 @@ export function drawObject(ctx, tile, x, y, sx, sy, industryById, waterAt, field
           blit(ctx, airportObject(objPart, (x + y) | 0), sx, sy);
         }
         if (b.part === 'tower' || b.part === 'helipad' || b.part === 'vertipad') {
-          drawAirportAnimOverlay(ctx, sx, sy, b.part, getLastFxFrame(), getLastEmissiveStrength() ?? 0);
+          drawAirportAnimOverlay(ctx, sx, sy, b.part, getLastFxFrame(), 0);
         }
         return null;
       }
