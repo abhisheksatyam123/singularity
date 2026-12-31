@@ -1,8 +1,7 @@
 # Combat system: how units find enemies, hit, and take damage
 
 This document describes what the code does today. Every rule cites its source line.
-Numbers that depend on the unit pair are in the generated [COMBAT_DAMAGE_MATRIX.md](COMBAT_DAMAGE_MATRIX.md).
-All 3294 attacker/defender pairs are in [combat-damage-matrix.csv](combat-damage-matrix.csv).
+Unit stats live in `js/config/civ/civUnits.js`; live battle outputs are in [BATTLE_SIMULATIONS.md](BATTLE_SIMULATIONS.md).
 
 Short version for the Stone Age game:
 
@@ -318,7 +317,6 @@ Still open:
 bun tools/combat/battle-sim.mjs                # 100 v 100 Battle Lab battles -> docs/BATTLE_SIMULATIONS.md (watch live: ?battle=<id>)
 ```
 
-- The damage matrix in `docs/COMBAT_DAMAGE_MATRIX.md` / `docs/combat-damage-matrix.csv` is a snapshot measured by running the real `tickCivCombat` for each pair (attacker unkillable, 1 tile apart). Its generator script has been removed; treat the matrix as a point-in-time snapshot, not a live check.
 
 ---
 
