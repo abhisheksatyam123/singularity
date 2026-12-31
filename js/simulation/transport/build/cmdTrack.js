@@ -645,13 +645,6 @@ export function buildLine(ctx, layer, x0, y0, x1, y1, opts = {}) {
   const lanesReq = layer === 'road' && !typed && opts.lanes !== undefined && Number.isFinite(+opts.lanes)
     ? Math.min(MAX_ROAD_LANES, Math.max(MIN_ROAD_LANES, Math.round(+opts.lanes))) : 0;
   const laneSet = new Map(); // tile index -> new roadLanes (only tiles whose lane count increases)
-  let hwy = 0;
-  if (layer === 'road' && opts.highway === true) {
-    for (const p of pts) {
-      const i = p.y * map.width + p.x;
-      if (map.tiles[i].road) hwy++;
-    }
-  }
   const caller = opts.owner !== undefined ? (opts.owner ?? null) : (state.activeCompanyId ?? null);
   // optional end connections
   for (const [p, out] of loop ? [] : [[pts[0], startOut], [pts[n - 1], endOut]]) {

@@ -279,7 +279,6 @@ export function budgetMonth(state) {
   const net = incomeTotal - expenseTotal;
   // Lines already settled in cash by the existing monthly pass: remove their signed contribution from the move
   // (income was already credited, so subtract it; expense was already charged, so add it back).
-  const settled = trade + taxes + upkeep + interest;
   const cashNet = net - trade - taxes + upkeep + interest;
   // Competitive MP parity: split retail share by owned completed commercial shops when human rivals are active.
   const humanRivals = (state.rivals || []).filter((r) => r && r.isHuman && !r.bankrupt && typeof r.money === 'number');

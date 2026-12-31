@@ -253,7 +253,6 @@ export function findVehiclePath(state, v, goals) {
  */
 export function planRoute(state, v, goals) {
   const layer = layerOf(v);
-  const start = { x: v.tx, y: v.ty };
   let path = findVehiclePath(state, v, goals);
   if (!path) return false;
   const behind = v.history[1];

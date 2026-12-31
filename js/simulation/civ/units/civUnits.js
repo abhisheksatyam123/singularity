@@ -37,21 +37,6 @@ export { getGatehouseTransitEffect };
 
 export { MAX_SIM_CITIZENS, BATTLE_LAB_MAX_SIM_CITIZENS, simUnitCap, factionUnitCap, countUnitsAndQueued };
 
-export const UNIT_ACTIONS = Object.freeze([
-  'idle',
-  'walk',
-  'chop',
-  'mine',
-  'forage',
-  'build',
-  'haul',
-  'attack',
-  'wait_transit',
-  'riding',
-  'sleep',
-  'dead',
-]);
-
 export const UNIT_STANCES = Object.freeze(['aggressive', 'defensive', 'stand_ground', 'passive', 'violent']);
 
 /**

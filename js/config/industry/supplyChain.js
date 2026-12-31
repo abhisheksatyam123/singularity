@@ -72,10 +72,6 @@ export const ALL_SUPPLY_RESOURCES = [
   ...SECONDARY_SUPPLY_RESOURCES,
 ];
 
-/** Lookup map from secondary resource id to resource spec object. */
-export const SECONDARY_SUPPLY_RESOURCE_BY_ID = Object.fromEntries(
-  SECONDARY_SUPPLY_RESOURCES.map((r) => [r.id, r]),
-);
 
 /** Lookup map from any resource id (core or secondary) to resource spec object. */
 export const SUPPLY_RESOURCE_BY_ID = Object.fromEntries(

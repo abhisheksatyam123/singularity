@@ -42,10 +42,6 @@ export const RAIL_CONSTRUCTION_BUILDINGS = [
   },
 ];
 
-/** Lookup map from rail construction building id to spec object. */
-export const RAIL_CONSTRUCTION_BUILDING_BY_ID = Object.fromEntries(
-  RAIL_CONSTRUCTION_BUILDINGS.map((b) => [b.id, b]),
-);
 
 /**
  * Specialized rail-bound construction vehicles dispatched by Rail Construction Offices.

@@ -381,9 +381,7 @@ export function clearVehicleReservations(state, v) {
     for (const k in state.resv) {
       if (state.resv[k] === vid) delete state.resv[k];
     }
-    let any = false;
-    for (const _ in state.resv) { any = true; break; }
-    if (!any) delete state.resv;
+    if (Object.keys(state.resv).length === 0) delete state.resv;
   }
   if (v.resv) delete v.resv;
 }
@@ -408,9 +406,7 @@ export function releaseReservations(state, v) {
   if (left.length) v.resv = left;
   else delete v.resv;
   if (state.resv) {
-    let any = false;
-    for (const k in state.resv) { any = true; break; }
-    if (!any) delete state.resv;
+    if (Object.keys(state.resv).length === 0) delete state.resv;
   }
 }
 

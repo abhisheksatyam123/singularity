@@ -968,13 +968,6 @@ export const CITY_BUILDING_CATEGORIES = [
 /** Lookup map from building id to spec object. */
 export const CITY_BUILDING_BY_ID = Object.fromEntries(CITY_BUILDINGS.map((b) => [b.id, b]));
 
-/** Map from category id to array of matching building specs. */
-export const CITY_BUILDINGS_BY_CATEGORY = CITY_BUILDINGS.reduce((acc, b) => {
-  if (!acc[b.category]) acc[b.category] = [];
-  acc[b.category].push(b);
-  return acc;
-}, Object.fromEntries(CITY_BUILDING_CATEGORIES.map((c) => [c, []])));
-
 /**
  * Compute rotated footprint dimensions and tile coordinates anchored at `(cx, cy)`.
  * Swaps `w` and `h` when `rot % 2 === 1 && spec.rotatable`.

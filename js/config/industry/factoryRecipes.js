@@ -435,7 +435,3 @@ export const FACTORY_RECIPES = freeze([
     desc: 'Magnetically confined deuterium-tritium plasma provides virtually limitless clean planetary energy.',
   },
 ]);
-
-export const FACTORY_RECIPE_BY_ID = Object.freeze(
-  Object.fromEntries(FACTORY_RECIPES.map((r) => [r.id, r])),
-);

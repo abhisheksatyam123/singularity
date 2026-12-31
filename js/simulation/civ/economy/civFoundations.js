@@ -1,11 +1,10 @@
 /**
- * 0 A.D.-inspired foundation, gate-mode, and loot/treasure helpers.
+ * Foundation commitment/refund and gate-mode helpers.
  *
  * Pure simulation module: zero DOM, zero clock, zero Math.random, zero circular imports
  * (does not import `civ/units/civUnits.js`).
  */
 import { CIV_BUILDING_BY_ID } from '../../../config/civ/civUnits.js';
-import { isGateOpening, isGatePassage } from '../../../config/civ/palisade.js';
 import { invalidateCivPathCache } from '../units/civPathfinder.js';
 import { pow } from '../../core/detMath.js';
 
@@ -130,15 +129,6 @@ export function markFoundationUncommitted(building, cost = null) {
     building.buildCost = snapshotBuildCost(def?.cost);
   }
   return building;
-}
-
-/**
- * Return true if a building is committed (legacy buildings without `committed` count as committed).
- * @param {object|null|undefined} building
- * @returns {boolean}
- */
-export function isFoundationCommitted(building) {
-  return !!building && building.committed !== false;
 }
 
 /**
@@ -309,40 +299,6 @@ export function setGateMode(b, mode, opts = {}) {
 }
 
 /**
- * O(1) gate passage query respecting `gateMode` ('auto' | 'open' | 'locked').
- * - `'locked'`: blocks everyone (lets a player seal a breach during a siege).
- * - `'open'`: lets non-hostile units through (or everyone if `hostileFn` is omitted).
- * - `'auto'`: matches existing `isGatePassage` (owner passes) plus optional allied `hostileFn`.
- *
- * @param {object} b
- * @param {any} factionId
- * @param {number} [x]
- * @param {number} [y]
- * @param {((a: any, b: any) => boolean)|null} [hostileFn]
- * @returns {boolean}
- */
-export function shouldAllowGatePassage(b, factionId, x = b?.x, y = b?.y, hostileFn = null) {
-  if (!b || !b.completed || (Number(b.hp) || 0) <= 0) return false;
-  const isTownGate = TOWN_GATE_IDS.has(b.typeId);
-  const isPalisadeGate = b.typeId === 'palisade_gate';
-  if (!isTownGate && !isPalisadeGate) return false;
-  if (isPalisadeGate && !isGateOpening(b, x, y)) return false;
-
-  const mode = getGateMode(b);
-  if (mode === 'locked') return false;
-  if (mode === 'open') {
-    if (factionId == null) return false;
-    if (b.factionId === factionId) return true;
-    return typeof hostileFn === 'function' ? !hostileFn(b.factionId, factionId) : true;
-  }
-  if (isGatePassage(b, factionId, x, y)) return true;
-  if (factionId != null && typeof hostileFn === 'function' && !hostileFn(b.factionId, factionId)) {
-    return true;
-  }
-  return false;
-}
-
-/**
  * Command-level helper to switch a gate building's mode (`'auto' | 'open' | 'locked'`)
  * by id and immediately invalidate the pathfinder cache on success.
  *
@@ -375,115 +331,4 @@ export function setBuildingGateMode(state, buildingId, mode, opts = {}) {
   if (!res.ok) return res;
   invalidateCivPathCache(state);
   return { ok: true, buildingId, mode: res.mode };
-}
-
-/* -------------------------------------------------------------------------- */
-/* 0 A.D. Treasure / Loot Pickup Helpers                                      */
-/* -------------------------------------------------------------------------- */
-
-/**
- * Spawn a one-shot discoverable treasure pickup on `state.civTreasures` (allocated lazily).
- *
- * @param {object} state
- * @param {{ x: number, y: number, resources: Record<string, number>, label?: string, collectRadius?: number, id?: number|string }} spec
- * @returns {object|null}
- */
-export function spawnTreasure(state, spec) {
-  if (!state || typeof state !== 'object' || !spec || typeof spec !== 'object') return null;
-  if (!Array.isArray(state.civTreasures)) state.civTreasures = [];
-  const nextId = spec.id != null
-    ? spec.id
-    : (Number.isInteger(state._nextCivId) ? state._nextCivId++ : state.civTreasures.length + 1);
-  const treasure = {
-    id: nextId,
-    x: Number(spec.x) || 0,
-    y: Number(spec.y) || 0,
-    resources: snapshotBuildCost(spec.resources),
-    label: typeof spec.label === 'string' ? spec.label : 'treasure',
-    collectRadius: Number.isFinite(spec.collectRadius) && spec.collectRadius > 0 ? spec.collectRadius : 1.75,
-    taken: false,
-  };
-  state.civTreasures.push(treasure);
-  return treasure;
-}
-
-/**
- * Collect a specific treasure pickup for a unit, guarding against double-collection.
- * @param {object} state
- * @param {object} unit
- * @param {object} treasure
- * @returns {{ ok: boolean, reason?: string, awarded?: Record<string, number>, treasureId?: any }}
- */
-export function collectTreasurePickup(state, unit, treasure) {
-  if (!state || !unit || !treasure) return { ok: false, reason: 'invalid_args' };
-  if (treasure.taken) return { ok: false, reason: 'already_taken' };
-  if (unit.action === 'dead' || (Number(unit.hp) || 0) <= 0) return { ok: false, reason: 'unit_dead' };
-  const radius = Number.isFinite(treasure.collectRadius) && treasure.collectRadius > 0 ? treasure.collectRadius : 1.75;
-  const dx = (Number(unit.x) || 0) - (Number(treasure.x) || 0);
-  const dy = (Number(unit.y) || 0) - (Number(treasure.y) || 0);
-  if (dx * dx + dy * dy > radius * radius) return { ok: false, reason: 'out_of_range' };
-
-  const faction = findFaction(state, unit.factionId);
-  if (!faction) return { ok: false, reason: 'unknown_faction' };
-
-  treasure.taken = true;
-  const awarded = creditResources(faction.stockpile, treasure.resources);
-  return { ok: true, treasureId: treasure.id, awarded };
-}
-
-/**
- * Collect all uncollected treasures within `overrideRadius` (or each treasure's own `collectRadius`).
- * Early-exits with zero allocations when `state.civTreasures` is missing or empty.
- *
- * @param {object} state
- * @param {object} unit
- * @param {number|null} [overrideRadius=null]
- * @returns {{ count: number, awarded: Record<string, number> }}
- */
-export function collectNearbyLoot(state, unit, overrideRadius = null) {
-  const list = state?.civTreasures;
-  if (!Array.isArray(list) || list.length === 0 || !unit) {
-    return { count: 0, awarded: {} };
-  }
-  const faction = findFaction(state, unit.factionId);
-  if (!faction || unit.action === 'dead' || (Number(unit.hp) || 0) <= 0) {
-    return { count: 0, awarded: {} };
-  }
-  let count = 0;
-  const awarded = {};
-  const ux = Number(unit.x) || 0;
-  const uy = Number(unit.y) || 0;
-  for (let i = 0; i < list.length; i++) {
-    const tr = list[i];
-    if (!tr || tr.taken) continue;
-    const r = Number.isFinite(overrideRadius) && overrideRadius > 0
-      ? overrideRadius
-      : (Number.isFinite(tr.collectRadius) && tr.collectRadius > 0 ? tr.collectRadius : 1.75);
-    const dx = ux - (Number(tr.x) || 0);
-    const dy = uy - (Number(tr.y) || 0);
-    if (dx * dx + dy * dy > r * r) continue;
-    tr.taken = true;
-    count++;
-    const got = creditResources(faction.stockpile, tr.resources);
-    const keys = Object.keys(got);
-    for (let k = 0; k < keys.length; k++) {
-      const key = keys[k];
-      awarded[key] = (awarded[key] || 0) + got[key];
-    }
-  }
-  return { count, awarded };
-}
-
-/**
- * Award a zero-state data-driven kill bounty (0 A.D. `Loot.js` pattern) to a faction stockpile.
- * @param {object} state
- * @param {any} killerFactionId
- * @param {Record<string, number>|null|undefined} loot
- * @returns {Record<string, number>}
- */
-export function awardKillLoot(state, killerFactionId, loot) {
-  if (!loot || typeof loot !== 'object') return {};
-  const faction = findFaction(state, killerFactionId);
-  if (!faction) return {};
-  return creditResources(faction.stockpile, loot);
 }

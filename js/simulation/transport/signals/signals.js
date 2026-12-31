@@ -199,9 +199,7 @@ export function clearTileReservation(state, k) {
   const hasStateResv = !!(state.resv && Object.prototype.hasOwnProperty.call(state.resv, k));
   if (hasStateResv) {
     delete state.resv[k];
-    let any = false;
-    for (const _ in state.resv) { any = true; break; }
-    if (!any) delete state.resv;
+    if (Object.keys(state.resv).length === 0) delete state.resv;
   }
   if (!hasStateResv && !state.resv) {
     // Fast path: if state.resv doesn't exist, still guard against orphan v.resv only if any train holds one

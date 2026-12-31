@@ -18,17 +18,11 @@ import {
   combinedBuilderRate,
   snapshotBuildCost,
   markFoundationUncommitted,
-  isFoundationCommitted,
   commitFoundation,
   cancelCivBuilding,
   getGateMode,
   setGateMode,
   setBuildingGateMode,
-  shouldAllowGatePassage,
-  spawnTreasure,
-  collectTreasurePickup,
-  collectNearbyLoot,
-  awardKillLoot,
 } from '../js/simulation/civ/economy/civFoundations.js';
 import {
   multiBuilderRate as cbMultiBuilderRate,
@@ -244,7 +238,6 @@ describe('Foundations, multi-builder curve, gate modes, and treasure/loot', () =
     const b = { id: 10, factionId: 1, typeId: 'barracks', x: 5, y: 5, w: 2, h: 2, hp: 50, maxHp: 200, completed: false, buildProgress: 0, buildWork: 100 };
     markFoundationUncommitted(b, snap);
     state.civBuildings.push(b);
-    expect(isFoundationCommitted(b)).toBe(false);
 
     // Blocked while unit stands inside footprint.
     const failCommit = commitFoundation(state, b, { checkUnits: true });
@@ -278,41 +271,12 @@ describe('Foundations, multi-builder curve, gate modes, and treasure/loot', () =
 
   test('gate lock/open/auto modes and safe closing check', () => {
     const gate = { id: 7, typeId: 'palisade_gate', factionId: 1, x: 5, y: 5, w: 3, h: 1, hp: 100, completed: true };
-    const hostile = (a, b) => a !== b;
     expect(getGateMode(gate)).toBe('auto');
-    expect(shouldAllowGatePassage(gate, 1, 6, 5, hostile)).toBe(true);
-    expect(shouldAllowGatePassage(gate, 2, 6, 5, hostile)).toBe(false);
-
     expect(setGateMode(gate, 'locked', { blockingUnits: true }).reason).toBe('blocked');
     expect(setGateMode(gate, 'locked').ok).toBe(true);
-    expect(shouldAllowGatePassage(gate, 1, 6, 5, hostile)).toBe(false);
-
     expect(setGateMode(gate, 'open').ok).toBe(true);
-    expect(shouldAllowGatePassage(gate, 2, 6, 5, hostile)).toBe(false);
-    expect(shouldAllowGatePassage(gate, 2, 6, 5, () => false)).toBe(true);
-    expect(shouldAllowGatePassage(gate, 2, 6, 5)).toBe(true);
-    // Wings are never passable.
-    expect(shouldAllowGatePassage(gate, 1, 5, 5, hostile)).toBe(false);
   });
 
-  test('treasure pickups and kill loot award once cleanly', () => {
-    const state = { civFactions: [{ id: 1, stockpile: { gold: 10, food: 0 } }] };
-    const unit = { id: 1, factionId: 1, x: 5, y: 5, hp: 40, action: 'idle' };
-    const tr = spawnTreasure(state, { x: 5.5, y: 5.2, resources: { gold: 50, food: 25 } });
-    const first = collectTreasurePickup(state, unit, tr);
-    expect(first.ok).toBe(true);
-    expect(first.awarded).toEqual({ gold: 50, food: 25 });
-    expect(collectTreasurePickup(state, unit, tr).reason).toBe('already_taken');
-
-    spawnTreasure(state, { x: 6, y: 5, resources: { wood: 30 }, collectRadius: 2 });
-    const nearby = collectNearbyLoot(state, unit);
-    expect(nearby.count).toBe(1);
-    expect(nearby.awarded).toEqual({ wood: 30 });
-
-    const bounty = awardKillLoot(state, 1, { gold: 15 });
-    expect(bounty).toEqual({ gold: 15 });
-    expect(state.civFactions[0].stockpile.gold).toBe(75);
-  });
 });
 
 describe('Replay recorder, serializer & player cursor', () => {

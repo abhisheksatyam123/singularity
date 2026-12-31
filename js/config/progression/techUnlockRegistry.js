@@ -89,7 +89,6 @@ function makeEmptyBucket() {
 
 const byTech = new Map();
 const byDomainAndId = new Map();
-const starterItems = makeEmptyBucket();
 
 function ensureBucket(techId) {
   let b = byTech.get(techId);
@@ -117,8 +116,6 @@ function registerItem(domain, entry) {
   if (!byDomainAndId.has(key)) byDomainAndId.set(key, rec);
   if (rec.techReq) {
     ensureBucket(rec.techReq)[domain].push(rec);
-  } else {
-    starterItems[domain].push(rec);
   }
 }
 
@@ -291,9 +288,6 @@ for (const [tid, bucket] of byTech.entries()) {
   FROZEN_BY_TECH.set(tid, Object.freeze(frozen));
 }
 
-export const STARTER_UNLOCKS = Object.freeze(
-  Object.fromEntries(UNLOCK_DOMAINS.map((d) => [d.id, Object.freeze(starterItems[d.id])])),
-);
 
 export const ALL_REGISTERED_ITEMS = Object.freeze([...byDomainAndId.values()]);
 
