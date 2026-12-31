@@ -1,5 +1,5 @@
 /**
- * R6 Citizen consumption (Workers & Resources style, docs/SPEC_COUNTRY_MANAGEMENT.md section 4).
+ * Citizen consumption (Workers & Resources style).
  *
  * Residents eat food and use goods that shops hold. Shops are completed `commercial` city
  * buildings; they must be refilled by freight (supplyFreightBridge) or local distribution

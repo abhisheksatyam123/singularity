@@ -954,21 +954,6 @@ export const CITY_BUILDINGS = [
   ...RAIL_CONSTRUCTION_BUILDINGS,
 ];
 
-/** Canonical list of playable city building categories. */
-export const CITY_BUILDING_CATEGORIES = [
-  'residential',
-  'commercial',
-  'office',
-  'industrial',
-  'civic',
-  'agriculture',
-  'utilities',
-  'services',
-  'culture',
-  'hospitality',
-  'tech_edu',
-];
-
 /** Lookup map from building id to spec object. */
 export const CITY_BUILDING_BY_ID = Object.fromEntries(CITY_BUILDINGS.map((b) => [b.id, b]));
 

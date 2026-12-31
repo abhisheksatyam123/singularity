@@ -17,7 +17,7 @@
  *  - classicLocked: entry only offered through the campaign era gate (models the Classic tables never listed).
  * Keys are 'category:id'. Categories: road, surface, rail (0 rail, 1 electrified, 2 monorail, 3 maglev),
  * bridge, airport, vehicle, building.
- * Generated once from the gate functions by tasks/2026-12-10-progression-registry/artifacts/gen-unlocks.mjs.
+ * Generated once from the gate functions; edit it by hand.
  */
 export const UNLOCKS = {
   // road

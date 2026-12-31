@@ -17,7 +17,7 @@
  *     --dir ~/Downloads \
  *     --prefix stoneage_spearman_ \
  *     --out assets/sprites/characters/spearman \
- *     --verify tasks/2026-12-19-spearman-sprites/artifacts/spearman-verify.png
+ *     --verify scratchpad/spearman-verify.png
  */
 import fs from 'node:fs';
 import path from 'node:path';

@@ -44,7 +44,7 @@ import { toggleBottlenecks } from './renderer/overlays/bottlenecks.js';
  * Entry point: creates/loads the Game, wires renderer, minimap, UI and the game loop.
  * Globals: `window.__game` (debug handle to the current Game instance), `window.__app` / `window.__renderer`
  *   (debug handles used by tools/qa/screenshot.js) and
- * `window.__ttLog` (file logger handle; see docs/logger.md).
+ * `window.__ttLog` (file logger handle; see ui/core/logger.js).
  */
 import { HOTKEY_ACTIONS, shortcutTable, effectiveKeys, currentOverrides, onHotkeysChanged, performUndoBuild } from './ui/prefs/hotkeys.js';
 import { initialGame } from './initialGame.js';

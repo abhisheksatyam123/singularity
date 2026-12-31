@@ -16,7 +16,7 @@ const OVERRIDES = ROOT + 'js/renderer/civ/pixelOverrides.json';
 const CHANGES = HERE + 'changes.jsonl';
 const TOKEN_FILE = HERE + '.token';
 const PORT = Number(process.env.PIXEL_STUDIO_PORT || 8472);
-const PREVIEW_DIR = process.env.PIXEL_STUDIO_PREVIEW || ROOT + 'tasks/2026-12-25-living-world/artifacts/preview-site';
+const PREVIEW_DIR = process.env.PIXEL_STUDIO_PREVIEW || ROOT + 'scratchpad/pixel-studio/preview-site';
 const TOKEN = existsSync(TOKEN_FILE) ? (await readFile(TOKEN_FILE, 'utf8')).trim() : randomBytes(12).toString('hex');
 await writeFile(TOKEN_FILE, TOKEN + '\n');
 

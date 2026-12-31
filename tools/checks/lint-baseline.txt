@@ -1,10 +1,2 @@
 # Known lint findings: <count> <file> <rule> [name]
 # Shrink only. See tools/checks/ratchet.js.
-1 js/simulation/company/stateBudget.js no-unused-vars settled
-1 js/simulation/industry/resourceFlow.js no-unused-vars effectiveRichness
-1 js/simulation/transport/build/cmdTrack.js no-unused-vars hwy
-1 js/simulation/transport/routing/routing.js no-unused-vars start
-1 js/simulation/transport/signals/pathSignals.js no-unused-vars _
-1 js/simulation/transport/signals/pathSignals.js no-unused-vars k
-1 js/simulation/transport/signals/signals.js no-unused-vars _
-1 js/workers/simKernels.js no-unused-vars N

@@ -28,7 +28,7 @@ bun tools/pixel-studio/server.mjs
 - **Save & change history**:
   - `Save` writes overrides to `js/renderer/civ/pixelOverrides.json`, which `pixelRows()` and `paletteFor()` read first (unedited sprites remain untouched).
   - Every save or restore appends one line to changes.jsonl (inside `tools/pixel-studio/`, created on first save) (key, pixel count, cell diff, palette diff, timestamp). Click `Changes` to browse history and jump straight to any edited frame.
-- **Update game preview**: Runs `tools/build-web.js` and copies `dist/` to `tasks/2026-12-25-living-world/artifacts/preview-site` (or `PIXEL_STUDIO_PREVIEW`).
+- **Update game preview**: Runs `tools/build-web.js` and copies `dist/` to `scratchpad/pixel-studio/preview-site` (or `PIXEL_STUDIO_PREVIEW`).
 
 ## Notes & limits
 
