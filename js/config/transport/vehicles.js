@@ -1,3 +1,7 @@
+/**
+ * Vehicle model catalogs (engines, wagons, buses, trucks, trams, aircraft, ships, historical).
+ * Pure static config; speeds in km/h, running cost per year, reliability 0..1.
+ */
 import { AIRCRAFT_MODELS } from './aircraft.js';
 import { SHIP_MODELS } from './ships.js';
 import { HISTORICAL_PRIMITIVE_VEHICLES } from './historicalVehicles.js';

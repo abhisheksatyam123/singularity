@@ -1,14 +1,6 @@
 /**
- * Dynamic City Events Engine (Round 21 Track A + Wave 19B Era Gating).
- *
- * Pure deterministic simulation module — no DOM, no Math.random, no UI/renderer/worker imports.
- * Manages temporary city-wide events (festivals, expos, blizzards, booms, stadium nights)
- * that apply bounded multipliers to passenger demand, freight payouts, road speeds, and
- * factory output.
- *
- * Wave 19B: adds `minAgeIndex`, `maxAgeIndex`, and `republicOnly` metadata + period-authentic
- * events (`PERIOD_CITY_EVENTS`) active only when `techDrivenAges` or `republicMode` is enabled,
- * keeping Classic Mode RNG sequence and `CITY_EVENT_CATALOG.length === 5` untouched.
+ * Deterministic city-wide events (festivals, expos, blizzards, booms) with bounded economy multipliers.
+ * Period-authentic events activate only when `techDrivenAges` or `republicMode` is enabled.
  */
 import { TICKS_PER_DAY } from '../core/constants.js';
 import { pushNews } from '../core/news.js';

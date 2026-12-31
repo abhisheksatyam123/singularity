@@ -1,8 +1,6 @@
 /**
- * Trafficity-parity traffic signal simulation: custom phase timers, protected left turns,
- * green-wave corridor synchronization, keep-clear junction boxes, automatic road-hierarchy
- * priority, and deterministic junction crossing physics.
- * Pure & deterministic — no DOM, no Math.random, no UI/renderer imports.
+ * Road traffic signal timers, protected left turns, green waves, keep-clear boxes, and junction priority.
+ * Pure and deterministic (no DOM, no Math.random).
  */
 import { campaignMatch } from '../../progression/campaignMatch.js';
 import { TRAFFIC_LIGHT_COST } from './trafficInfra.js';

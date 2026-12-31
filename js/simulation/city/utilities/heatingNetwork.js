@@ -1,10 +1,6 @@
 /**
- * Wave 20 Track C1 — District Heating Network (`heating_plant`, `coal_power_plant`, `heat_exchanger`).
- * Pure and deterministic (zero DOM, zero Math.random, zero UI/renderer imports).
- *
- * `state.heatingNetwork` is lazily created only when `recomputeHeatingNetwork(state)` is invoked
- * (gated by `republicMode` in `simulation/industry/supplyChain.js` and `simulation/city/citizenNeeds.js`), keeping Classic Mode
- * world hashes byte-identical.
+ * District heating network (`heating_plant`, `coal_power_plant`, `heat_exchanger`).
+ * Pure and deterministic; `state.heatingNetwork` is created lazily only when `republicMode` is on.
  */
 import { CITY_BUILDING_BY_ID } from '../../../config/city/cityBuildings.js';
 import {

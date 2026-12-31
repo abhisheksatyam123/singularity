@@ -1,14 +1,6 @@
 /**
- * Town (local authority) rating of the company and authority actions (T8, gap #8).
- *
- * Sources: OpenLoco src/World/Town.cpp (Town::adjustCompanyRating, companyRatings -1000..1000 default 500),
- * GameCommands/Buildings/RemoveBuilding.cpp (house demolition refused when the local rating is below 0),
- * the rank titles of Ui/Windows/TownWindow.cpp (Excellent/Good/Average/Poor/Appalling); OpenTTD
- * src/town_cmd.cpp (UpdateTownRating: station steps, RATING_TREE_DOWN_STEP -35, RATING_ROAD_DOWN_STEP_EDGE -18,
- * the town actions: advertising small/medium/large, statue, fund buildings) and town_type.h constants.
- *
- * Everything here is lazy: a town without authority fields behaves as rating 500, no statue, no funding.
- * Day-0 states and random worlds therefore serialize exactly as before until a rating changes.
+ * Town local-authority company rating (-1000..1000, default 500) and authority actions.
+ * Fields are allocated lazily so untouched towns serialize identically.
  */
 import { featureOn } from '../../config/features.js';
 import { TICKS_PER_DAY } from '../core/constants.js';

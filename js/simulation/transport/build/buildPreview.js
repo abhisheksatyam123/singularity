@@ -1,11 +1,6 @@
 /**
- * Exact build/demolish preview (T1 road-hover-ghost). A dry run runs the REAL command against a shadow
- * state and reports every tile the apply would change, so the ghost shows exactly what gets built.
- *
- * Shadow state: every top-level field except `map` is structuredClone'd (cheap for the sizes here), and
- * `map.tiles` is copy-on-write: a tile is cloned the first time it is read through the shadow, so the
- * real state is never written. The plan is the diff of every touched tile (plus `coords`) against the
- * real tile. Pure: no DOM, no Math.random, no events (the shadow ctx has a no-op emit).
+ * Dry-run build/demolish preview using a copy-on-write shadow map state to diff every affected tile.
+ * Pure: no DOM, no Math.random, and a no-op emitter.
  */
 
 const NOOP = () => {};

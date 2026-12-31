@@ -1,6 +1,10 @@
 /**
- * Worker side of the sim worker (Battle Lab battles and the campaign): owns the authoritative Game and the clock. Same fixed-step rules as
- * js/ui/core/loop.js (speed, catch-up limit, per-batch time budget, dropped ticks, stats window). See simworker/mirrorProtocol.js.
+ * Worker side of the sim worker (Battle Lab and campaign): owns the authoritative Game and fixed-step clock.
+ * Follows the same speed, catch-up, and per-batch budget rules as js/ui/core/loop.js.
+ *
+ * Page -> worker messages: init, speed, cmd, save, resync, turn (LAN orders + sealed limit), ack (buffer recycle), step.
+ * Worker -> page messages: snapshots (delta-packed via snapshot.js + tileDiff.js), turn (LAN tick + checksum), saved.
+ * Large battles spawn helper threads through crowdPool.js. In LAN mode ticks never pass `lan.limit`.
  */
 import { Game } from '../simulation/core/game.js';
 import { serializeState } from '../simulation/core/save/save.js';

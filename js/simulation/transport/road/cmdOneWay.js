@@ -1,6 +1,5 @@
 /**
- * One-way road toggle (T42, OpenTTD CMD_BUILD_ONEWAY). Cycles a straight road tile:
- * two-way -> one-way +axis -> one-way -axis -> two-way. Free of charge (only road ownership matters).
+ * One-way road toggle cycling a straight tile between two-way, +axis, and -axis (free, owner-checked).
  */
 import { straightAxis } from '../build/network.js';
 import { coordsOk, ERR } from '../build/trackRules.js';

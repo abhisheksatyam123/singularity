@@ -1,3 +1,7 @@
+/**
+ * Civ+RTS villager gathering, hauling, construction, and daytime auto-gather loop.
+ * Pure deterministic simulation module (no DOM, no renderer or UI imports).
+ */
 import { depositResources, getStorageRoom } from './civStorage.js';
 import { resolveEquippedUnitStats } from '../../../config/civ/civWeapons.js';
 /**

@@ -1,9 +1,6 @@
 /**
- * Wave 18 Track 18-1 — Physical Dispatch Fleet Engine (CO & DO trucks on real road paths).
- * Pure deterministic simulation module — ZERO DOM, ZERO Math.random, ZERO circular imports.
- *
- * State lives lazily in `state.dispatchTrips = { nextTripId: 1, trips: [] }` and is only created
- * when a trip is spawned, keeping Classic Mode and inactive saves byte-identical.
+ * Physical dispatch fleet trips for construction and demolition offices routed on real road paths.
+ * Pure and deterministic; `state.dispatchTrips` is allocated lazily when the first trip spawns.
  */
 import {
   CO_DISPATCH_VEHICLES,

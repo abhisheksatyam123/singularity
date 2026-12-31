@@ -1,13 +1,6 @@
 /**
- * Wave 19A Track 2 — 3-Role Multi-Core Web Worker Pool
- * (`ROLE_ECON`, `ROLE_SPATIAL`, `ROLE_PATH`) with:
- *   - Transferable `ArrayBuffer` transport
- *   - FNV-1a dirty-signature per-worker caching (0 KB static grid resend on cache hits)
- *   - Deterministic fixed-horizon (`T -> T + K`) commit semantics
- *   - Automatic synchronous main-thread fallback when a worker is late or in headless Node
- *   - Stale reply discard guaranteeing 100% deterministic simulation regardless of CPU speed
- *
- * Pure ES module — ZERO DOM/UI/renderer imports, ZERO circular imports.
+ * 3-role Web Worker pool (`ROLE_ECON`, `ROLE_SPATIAL`, `ROLE_PATH`) with fixed-horizon deterministic commits.
+ * Discards stale replies and falls back synchronously when a worker is late or unavailable.
  */
 import {
   ROLE_ECON,

@@ -1,3 +1,6 @@
+/**
+ * Save codec: RLE, varint, station parcel packing, tile dictionary packing, and chunked JSON serialization.
+ */
 import { SAVE_REVISION } from './saveMigrate.js';
 
 /**

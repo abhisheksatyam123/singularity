@@ -1,21 +1,6 @@
 /**
- * R13 State budget (G9, docs/SPEC_COUNTRY_MANAGEMENT.md §4 Phase D): the state's monthly ledger of wages, retail
- * sales, service and utility upkeep, the trade balance and loans in both currencies. Opt-in setting `stateBudget`
- * (false by default, true in the Republic preset). Off: no state, no money moved, saves unchanged.
- *
- * The monthly money pass that already exists (`simulation/company/companyManager.js:updateMonthly1`) charges loan interest,
- * property upkeep, service upkeep and city taxes, and `simulation/industry/supplyChain.js` credits export revenue ('commerce') as goods
- * are produced. Those lines are *booked* here from the same sources but not moved twice: the record carries the full
- * ledger `net = income - expense` and `cashNet = net - settled income + settled expense`, the part this module
- * actually moves (wages, retail, utilities).
- * `ALREADY_SETTLED` names the lines the classic finances pass pays, so the window can group them.
- *
- * Bankruptcy (briefing: consequence at BANKRUPT_GRACE_MONTHS months stuck at the loan ceiling with negative cash):
- * a forced borrow up to the cap, a flag and a happiness penalty exposed through `budgetHappinessDelta()` (the
- * simulation/city/cityServices.js hook the lead wires next to `taxHappinessDelta`). Hard-currency debt lives in
- * `state.stateBudget.hardDebt` and warns at HARD_CURRENCY_DEBT_LIMIT.
- *
- * Pure/deterministic: no Math.random, no Date.now, plain-JSON state, object keys walked in sorted order.
+ * Monthly state budget ledger: wages, retail sales, service/utility upkeep, trade balance, and loans.
+ * Opt-in via `stateBudget` setting; books already-settled classic items without double-charging cash.
  */
 import { getSetting } from '../core/settings.js';
 import { hasCitizenNeeds, hasRepublicMode, hasStateBudget, hasWorkforce } from '../core/rules.js';

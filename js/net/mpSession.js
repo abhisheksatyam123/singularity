@@ -1,13 +1,10 @@
 /**
- * Headless Multiplayer Session & Lockstep State Machine.
- * Pure simulation/network coordinator: zero DOM imports.
+ * Headless multiplayer session and lockstep coordinator (no DOM imports).
+ * Wraps serializable mutating methods on `app.game` so local actions validate and submit over the network.
  *
- * - `installMultiplayerInterceptor(app)` wraps serializable mutating methods on `app.game`
- *   so committed local calls validate via dry-run (when supported) and submit over the network.
- * - `createMultiplayerSession(app, opts)` manages the NetClient lifecycle, deterministic
- *   command queue (`pendingCmds`, `onBeforeStep`), `checksumRing` drift & late-command
- *   (`execTick < localTick`) / `seq_gap` desync detection + resync requests, host tick pacing
- *   (`getMaxTick`), 250ms host `tick_sync` broadcast, snapshot push/load, and chat/activity log.
+ * Transports share one room-client contract: WebSocket relay (`netClient.js`) or direct WebRTC star (`rtcRoomClient.js`).
+ * LAN matches seal ticks through `turnGate.js`: a tick runs only after the host seals every order up to it,
+ * and every browser compares periodic `stateChecksum()` values (stopping the match on any mismatch).
  */
 import { NetClient } from './netClient.js';
 import { buildWsUrl, SERVER_MSG } from './mpProtocol.js';

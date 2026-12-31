@@ -1,21 +1,6 @@
 /**
- * Wave 19B — Multi-Rate Staggered Multi-Core Worker Scheduling & Commit Hook.
- *
- * Bridges the live simulation tick loop with the 3-role Web Worker Pool
- * (`ROLE_ECON`, `ROLE_SPATIAL`, `ROLE_PATH`):
- *   - 60 FPS visible kinematics (`simulation/transport/vehicles/movement.js`, `simulation/transport/routing/dispatchTrips.js`) stay on the main thread every tick.
- *   - `ROLE_ECON`: 24-tick staggered cycle (`tick % 24 === 0, 6, 12, 18`).
- *   - `ROLE_SPATIAL`: 20-tick cadence (`tick % 20 === 0` for `env_grid`, `tick % 20 === 10` for `diagnostics`).
- *   - `ROLE_PATH`: 10-tick batch cadence (`tick % 10 === 5` for `path_batch`).
- *   - Every tick (when `horizon > 0`): drains `pool.drainReadyCommits(state.tick)` and applies
- *     deterministic commit results onto `state._workerCommits` / `state.workerMetrics`.
- *
- * CRITICAL INVARIANT:
- *   When `state.settings?.asyncWorkerHorizon ?? 0` is `0` (Classic Mode default),
- *   `tickMultiCoreWorkers()` returns immediately with ZERO allocations, ZERO dispatches,
- *   and ZERO state mutations so `tools/world-hash.js` stays 100% byte-identical.
- *
- * Pure ES module — ZERO DOM/UI/renderer imports.
+ * Multi-rate staggered worker pool scheduling and deterministic commit hook for the simulation tick.
+ * Schedules `ROLE_ECON` (24-tick), `ROLE_SPATIAL` (20-tick), and `ROLE_PATH` (10-tick) jobs; pure module.
  */
 import { ROLE_ECON, ROLE_SPATIAL, ROLE_PATH } from '../../workers/simWorkerPool.js';
 import { fnv1a32Snapshot } from '../../workers/poolProtocol.js';

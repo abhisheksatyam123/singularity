@@ -1,3 +1,6 @@
+/**
+ * Conditional order evaluation and list editing for vehicle order schedules.
+ */
 import { COND_VARS, COND_CMPS, BOOL_VARS, MAX_VALUE, SIGNED_VARS, isCond, normaliseCond } from './condOrderSpec.js';
 export { COND_VARS, COND_CMPS, BOOL_VARS, MAX_VALUE, SIGNED_VARS, isCond, normaliseCond };
 import { vehicleModel, effectiveMaxAge } from '../vehicles/vehicles.js';

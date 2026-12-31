@@ -1,3 +1,8 @@
+/**
+ * Main-thread mirror side of the sim worker for Battle Lab and the campaign.
+ * Overwrites `game`'s civ state from worker snapshots and forwards mutating commands to host.js.
+ * `serializeAsync` requests saves from the worker; `savesElsewhere` marks synchronous savers accordingly.
+ */
 import { CIV_UNIT_BY_ID } from '../config/civ/civUnits.js';
 /**
  * Main side of the sim worker, for Battle Lab battles and the campaign (see simworker/mirrorProtocol.js). `game` becomes a mirror: its civ state is overwritten

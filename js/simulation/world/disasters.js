@@ -1,3 +1,7 @@
+/**
+ * Optional disasters (crashed zeppelin blocking a runway, UFO hunting road vehicles).
+ * Disabled by default; draws no RNG and allocates no state unless the `disasters` setting is on.
+ */
 import { airportBlockedByDisaster } from './disasterState.js';
 import { hypot } from '../core/detMath.js';
 export { airportBlockedByDisaster };

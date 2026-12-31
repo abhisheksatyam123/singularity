@@ -1,6 +1,15 @@
 /**
- * Core Civ+RTS per-tick orchestrator.
- * Pure simulation module: zero DOM, zero renderer/UI imports, zero circular imports.
+ * Advances one Civ+RTS simulation tick in a fixed deterministic order.
+ * Pure simulation module: no DOM, no renderer or UI imports, no Math.random.
+ *
+ * Tick order inside `tickCivRts(state)`:
+ *   1. ensureCivTerritory, ensureSpatialHash, one-time legacy research sync
+ *   2. tickCivUnits (orders, pathing, movement) -> advanceCampaignAges
+ *   3. tickCivTransitCommutes, tickCivArmory, tickCivCommanders, tickCivGathering, tickCivLivestock
+ *   4. applyLocalSeparationPass (uses units/crowdKernel.js from 2,000 units)
+ *   5. rebuildCivSpatialHash -> tickCivCombat -> tickCivAttackAlerts -> tickBattleLab
+ *   6. tickCivNaval, tickCivAirMissile, tickCivSupply, tickCivDiplomacy, tickCivRivalAi
+ *   7. tickCivWonders, tickBarterPrices, tickCivAutoQueue, updateCivLos, evaluateCivVictory, releaseCivPathBudget
  */
 
 import { createCivSpatialHash, rebuildCivSpatialHash } from '../units/civSpatialHash.js';

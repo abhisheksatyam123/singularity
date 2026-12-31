@@ -1,3 +1,7 @@
+/**
+ * Tile-scaled city building catalog (pure static config, zero simulation or DOM imports).
+ * Merges supply, logistics, power, water, service, fuel, customs, utility, and rail-construction specs.
+ */
 import { SUPPLY_AND_RESEARCH_BUILDINGS, LOGISTICS_BUILDINGS, POWER_BUILDINGS, WATER_BUILDINGS, AI_ROBOTICS_BUILDINGS } from '../industry/supplyBuildings.js';
 import { SERVICE_BUILDINGS } from './serviceBuildings.js';
 import { FUEL_BUILDINGS } from './fuelBuildings.js';

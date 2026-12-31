@@ -1,9 +1,5 @@
 /**
- * Pure deterministic auto-leveling bridge planner (Wave 16 Track 16A).
- *
- * Plans a straight cardinal bridge between two land heads, automatically choosing a deck height H that
- * clears every interior tile (water, valley floor, or perpendicular road/rail) by at least 1 level and
- * grading one or both abutments in a single unified shore-safe planTerraform call.
+ * Deterministic auto-leveling straight bridge planner that clears obstacles and grades abutments.
  */
 import { MAX_BRIDGE_LENGTH, ERR, objectBlocks } from './trackRules.js';
 import { AXIS_BITS } from '../../core/constants.js';

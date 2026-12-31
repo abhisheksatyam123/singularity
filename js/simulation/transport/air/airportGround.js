@@ -1,18 +1,6 @@
 /**
- * Ground movement of aircraft at airports with the OpenTTD FTA (simplified port of aircraft_cmd.cpp
- * AircraftEventHandler_* / AirportMove and the block flags of airport.h, table/airport_movement.h).
- *
- * Positions are the footprint tiles of the airport (not OTTD's 1/16 tile coordinates). Taxi runs over
- * apron, terminal and runway tiles (BFS, 4-connected); the hangar is only a start tile; the tower is never
- * crossed. Blocks (OTTD AirportBlock Term / RunwayInOut): a plane may not step onto a runway or terminal tile
- * that another aircraft occupies (taxiing in its ground phase, or loading there). A blocked plane waits;
- * after FTA_WAIT_MAX ticks it goes anyway (avoids head-on deadlocks on a one-tile taxi).
- *
- * Ground phase of an aircraft: v.ftaGroundEnd = index in v.path where the ground part ends (lift-off on the
- * last runway tile for takeoff, the terminal tile for landing taxi). Lazy: absent unless the plane is taxiing.
- *  - takeoff: hangar/terminal -> taxi to the runway -> roll along the runway row -> airborne -> flight.
- *  - landing: approach -> touch down on the runway centre -> roll out -> taxi to a free terminal -> loading.
- * Helicopters and the types outside FTA_GROUND_TYPES keep the flight model of aircraft.js (no taxi).
+ * Airport ground taxi movement and runway/terminal blocking (simplified OpenTTD airport FTA).
+ * Helicopters and unlisted aircraft types keep the direct flight model in `aircraft.js`.
  */
 import { airportTypeId, isHelicopter } from './airportTypes.js';
 import { airLine } from './aircraft.js';

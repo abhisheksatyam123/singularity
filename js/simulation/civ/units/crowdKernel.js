@@ -1,9 +1,13 @@
 /**
- * The two heaviest per-unit loops of a large battle over flat arrays: pushing crowded units apart and finding the nearest
- * enemy. Every unit reads shared input and writes only its own output, so any number of threads may share the work and the
- * result is the same bit for bit, also with none (LAN lockstep depends on that).
+ * Runs the two heaviest large-battle loops over flat typed arrays: pushing crowded units apart
+ * and finding each unit's nearest enemy.
  *
- * Pure simulation module: no workers here. js/simworker/crowdPool.js installs a runner with helper threads.
+ * Every unit reads shared input and writes only its own output slot, so any number of helper
+ * threads produces bit-identical results (including zero threads). LAN lockstep depends on this.
+ *
+ * Separation switches here from LARGE_CROWD (2,000) units up to MAX_CROWD (32,768) on maps up
+ * to 512 tiles per edge; larger worlds or radii beyond NEAREST_CAP (12) use the older loops.
+ * Pure simulation module: js/simworker/crowdPool.js installs the helper-thread runner.
  */
 import { cos, sin } from '../../core/detMath.js';
 

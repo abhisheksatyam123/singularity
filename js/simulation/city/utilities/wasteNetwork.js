@@ -1,22 +1,6 @@
 /**
- * Wave 3 Track B: Municipal Solid Waste & Recycling Loop.
- * Pure deterministic simulation module — ZERO DOM, ZERO Math.random, ZERO renderer/UI imports.
- *
- * Gated by `republicMode` or `wasteManagement` setting. When disabled, `tickWasteNetwork()` is a
- * pure no-op returning `null` and never creates `state.wasteNetwork`, keeping Classic Mode
- * world-hashes 100% unchanged.
- *
- * Mechanics per supply cycle:
- *  - Completed residential buildings generate `0.08 * (pop || capacity || 10)` waste units.
- *  - Completed industrial/commercial buildings generate `0.15 * (jobs || 0)` waste units.
- *  - Completed `recycling_center` (and `recycling_plant`) buildings process up to `120` waste
- *    units/cycle scaled by staffing & power ratio, and recover `15%` of processed waste as
- *    `steel` scrap credited into `building.storage` respecting storage capacity.
- *  - Wave 18 (Republic Mode): per-building waste accumulates in
- *    `state.technicalServices.wasteByBuilding` for garbage truck dispatch, and recycling
- *    throughput combines a 50% passive baseline with `collectedWasteCycle` delivered by
- *    dispatched garbage trucks.
- *  - Tracks `state.wasteNetwork = { generated, capacity, processed, uncollectedWaste, wasteRatio, centers, overflow }`.
+ * Municipal solid waste generation, recycling capacity, and scrap recovery per supply cycle.
+ * Pure and deterministic; gated on `republicMode` or `wasteManagement` (inert when off).
  */
 import { CITY_BUILDING_BY_ID } from '../../../config/city/cityBuildings.js';
 import { CUSTOMS_HOUSE_ID } from '../../../config/city/customsBuildings.js';

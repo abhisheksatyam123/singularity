@@ -1,3 +1,7 @@
+/**
+ * Auto-headway spacing for transit lines: groups vehicles by line and holds bunched trailing units.
+ * Pure deterministic simulation module (no DOM, no Math.random).
+ */
 import { ownerMismatch, RIVAL_OWNED } from '../../core/owner.js';
 /**
  * Metro & Bus Auto-Headway Spacing (Round 20 Track 3).

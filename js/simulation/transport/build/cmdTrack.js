@@ -1,3 +1,7 @@
+/**
+ * Track and road construction commands: straight lines, bridges, tunnels, viaducts, and land bridges.
+ * Mutates map tiles and charges the calling company; respects dryRun previews and unlock gates.
+ */
 import { buildLandBridge, landBridgeCells } from './landBridges.js';
 import { planTerraform } from '../../world/cmdTerraform.js';
 import { tropicZonesReset } from '../../world/climate.js';

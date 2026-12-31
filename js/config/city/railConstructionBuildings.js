@@ -1,9 +1,5 @@
 /**
- * Wave 20 Track C3 — Rail Construction Office & Rail Construction Vehicles catalog.
- * Pure static config (zero simulation or DOM imports).
- *
- * Kept in its own export so `CONSTRUCTION_VEHICLES` (7 keys), `ROBOTIC_CONSTRUCTION_VEHICLES` (3 keys),
- * and `CITY_BUILDINGS` stay untouched until wired by Gate C0.
+ * Rail Construction Office building and rail construction vehicle catalogs (pure static config).
  */
 
 /** Building ID for the Rail Construction Office. */

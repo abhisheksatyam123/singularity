@@ -1,11 +1,6 @@
 /**
- * Wave 20 Track C2 — Explicit Factory Conduits (bulk conveyor belts & fluid pipelines).
- * Pure deterministic simulation module — ZERO DOM, ZERO Math.random, ZERO renderer/UI imports,
- * and ZERO circular imports (leaf module imported by storage.js and distribution.js).
- *
- * State is stored lazily on `state.factoryConduits = { nextId: 1, links: [] }` and is NEVER
- * created unless `placeFactoryConduit` actually places a conduit, preserving byte-identical
- * Classic Mode determinism.
+ * Explicit factory conduits (bulk conveyor belts and fluid pipelines) between adjacent buildings.
+ * Pure leaf module; `state.factoryConduits` is created lazily on first placement.
  */
 import { CITY_BUILDING_BY_ID } from '../../config/city/cityBuildings.js';
 import { BUILDING_RECIPES } from '../../config/industry/supplyChain.js';
