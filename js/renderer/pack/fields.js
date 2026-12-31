@@ -1,5 +1,5 @@
 /**
- * OpenGFX farm fields (T-IA) and Wave 36 vector farm fields.
+ * OpenGFX and vector farm fields with deterministic edge hedge fences.
  * OpenTTD DrawClearLandFence + _clear_land_sprites_farmland (src/clear_cmd.cpp,
  * src/table/clear_land.h): a field tile is one flat farmland sprite (SPR_FARMLAND_BARE 4126, states 4145..4259 in
  * steps of 19, hay packs SPR_FARMLAND_HAYPACKS 4278) plus a hedge fence on each edge that borders a non-field tile.

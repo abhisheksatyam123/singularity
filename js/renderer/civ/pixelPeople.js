@@ -1,7 +1,11 @@
 /**
- * Native pixel-art people on the map. Units are the core of the game, so their pixels are half as big as those of the
- * rest of the world (UNIT_PIXEL_UNITS). Where the screen cannot show that (gi.fineScale 1), the figure is reduced to
- * ordinary art pixels. Frames come from people/people.js through drawRows, so edits made in Pixel Studio apply.
+ * Native pixel-art people on the map: turns unit pose keys into GPU atlas slots at half art-pixel scale (UNIT_PIXEL_UNITS).
+ * Where the screen cannot show half pixels (gi.fineScale === 1), figures are reduced to ordinary art pixels.
+ *
+ * Unit picture pipeline: unit state -> clip/pose (civUnitSprites.js) -> layered body, clothes, and gear (people/people.js
+ * + people/equipment.js) -> palette-coded rows drawn in background workers (pictureWorkers.js, up to 2 threads; 16 MB
+ * FRAME_STORE_BYTES cap) -> GPU SpritePainter uploads to ShelfAtlas slot -> WorldInstancer quad (team colours marked by
+ * alpha 254/253/252 via teamMark and tinted per instance in the shader). Offscreen units are culled in civWorldLayer.js.
  */
 import { ART_PIXEL_UNITS } from '../../gpu2d/pixelArt.js';
 import { artCodes, artPalette } from '../../gpu2d/spritePainter.js';

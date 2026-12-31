@@ -1,12 +1,12 @@
 /**
- * Baked-sprite humanoids for game units (history: baked sprite pipeline).
+ * Baked-sprite humanoids for game units (manifest-driven PNG/JSON atlas sheets).
  *
  * One registry: assets/sprites/index.json (schema sprite-atlases/1; character entries added by tools/sprites/import-*.mjs). `units[typeId]`
  * (or `units[typeId_<eraId>]` / `units[typeId@<eraId>]` for era-specific units such as villagers) lists body entries
  * (variants, picked by stable unit id) + weapon keys. Each entry folder (`dir`, relative to index.json) holds
  * atlas.png / mask.png / atlas.json and weapons/<weaponKey>/atlas.png + atlas.json. No index, unit not mapped, entry
  * missing / failed / of another era: no sprite is drawn (sprite-only; see js/config/features.js). The retired generic
- * male/female bakes are never loaded (RETIRED_ENTRY_KEYS; tasks/2026-12-19-stone-age-animation T4).
+ * male/female bakes are never loaded (RETIRED_ENTRY_KEYS).
  *
  * Era scoping: an entry with `era` (index field, or one of STONE_AGE_CHARACTERS) is used only when the unit's real
  * era is that era. Stone Age units (STONE_AGE_UNITS) resolve to their own bakes in stone_age even when the index

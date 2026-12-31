@@ -1,5 +1,5 @@
 /**
- * Runtime atlas for unit types WITHOUT a final SPRITE/raster sheet (T3b).
+ * Runtime atlas for unit types without a final SPRITE/raster sheet.
  * Never serves Stone SPRITE-covered ids in Stone era (villager/clubman/spearman/
  * stone_age_archer/oldman/shaman/chieftain) — those keep their SPRITE sheets.
  * Assets are offline sprite sheets under assets/sprites/units/ (see that folder's manifest). Team colour baked

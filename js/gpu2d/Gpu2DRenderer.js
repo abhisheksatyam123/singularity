@@ -1,18 +1,13 @@
 /**
- * 2D-Sprite WebGPU-only Isometric Renderer (`?renderer=gpu2d`).
+ * WebGPU-only 2D-sprite isometric renderer created by js/renderer/core/createRenderer.js (zero Three.js, no Canvas2D world fallback).
  *
- * Keeps 100% of Singularity's hand-crafted 2D SVG & OpenGFX isometric art while moving
- * compositing, terrain/object chunk blitting, instanced vehicle rendering, and time-of-day
- * color grading onto the GPU (native WebGPU only — no Canvas2D world fallback, zero Three.js).
- *
- * Architecture:
- * - Background `#world-gpu2d` canvas renders:
- *     1. Cached 16x16 GroundCache chunks as GPU textures (uploaded only when `_chunkVersions` changes)
- *     2. Cached 8x8 ObjectChunkCache chunks as GPU textures (houses, trees, industries, city buildings)
- *     3. All visible vehicles in 1 instanced GPU draw call via a dynamic 1024x1024 SpriteAtlas
- *     4. Time-of-day sky backdrop + fragment-shader color grading
- * - Foreground transparent 2D overlay canvas (`BaseOverlayRenderer` with `overlayOnly: true`)
- *   renders labels, ghosts, selection highlights, smoke, overlays, and aircraft lazily on demand.
+ * Frame flow in render():
+ *  1. Before beginFrame: sync GroundCache/ObjectChunkCache into _chunkTex (ChunkTextureCache), sync TerrainGpuPass
+ *     (terrain + fog-of-war LoS) and NetworkGpuPass (crisp road/rail ribbons), pack buildings into _cityAtlas (CityAtlas) and
+ *     vehicles/props into _atlas (2048x2048 SpriteAtlas, 128px cells), and let civWorldLayer.js populate _worldGpu (WorldInstancer).
+ *  2. Inside the GPU render pass: TerrainGpuPass -> NetworkGpuPass -> cached chunk textures -> instanced vehicles/cities ->
+ *     WorldInstancer shadows, sprites, and x-rays -> endFrame() and flushDestroyed().
+ *  3. Foreground transparent 2D overlay (BaseOverlayRenderer with overlayOnly: true) draws labels, ghosts, rings, bars, and aircraft.
  */
 import { BaseOverlayRenderer } from '../renderer/core/baseOverlayRenderer.js';
 import { drawBridgeVectorTile } from '../renderer/sprites/bridgeVector.js';

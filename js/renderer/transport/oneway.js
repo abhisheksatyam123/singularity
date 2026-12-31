@@ -1,5 +1,5 @@
 /**
- * One-way road arrow (T42): a small arrow over a one-way straight road tile, pointing the travel direction.
+ * One-way road arrow: a small arrow over a one-way straight road tile, pointing the travel direction.
  * oneWay 1 = +axis (east on x-straights, south on y-straights), 2 = -axis. Screen space, tile centre.
  */
 import { HALF_W, HALF_H } from '../core/iso.js';

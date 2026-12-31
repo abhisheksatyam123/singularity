@@ -1,6 +1,6 @@
 /**
- * Build / upgrade / bulldoze preview ghost (T2). A dry run may return `plan: PlanTile[]` (contract in
- * tasks/2026-12-01-road-hover-ghost/todo.md): the exact tiles a click would change. When the overlay preview
+ * Build / upgrade / bulldoze preview ghost. A dry run may return `plan: PlanTile[]` listing the exact tiles
+ * a click would change. When the overlay preview
  * carries a plan, this module draws exactly those tiles:
  *  - build / upgrade road tiles: real road art (svg/roadArt.js) at GHOST_ALPHA with a soft light-blue glow;
  *    upgrade tiles get a small up-arrow; one-way tiles get white chevrons;

@@ -1,7 +1,15 @@
 /**
- * Civ+RTS world layer. World sprites (terrain ornaments, trees, deposits, buildings, units, effects) are submitted
- * to the WebGPU WorldInstancer; there is no Canvas2D fallback for any of them. The transparent 2D overlay above the
- * GPU canvas carries only labels, selection rings, bars, projectiles, floating events and the marquee.
+ * Civ+RTS world layer: submits all world sprites to WebGPU WorldInstancer (no Canvas2D world fallback) and draws
+ * labels, selection rings, bars, projectiles, floating events, and the marquee on the transparent 2D overlay.
+ *
+ * One frame in drawCivRtsWorld():
+ *  1. Resolve viewport & visible tileBounds; cull offscreen deposits, groves, buildings, units, flora, and events.
+ *  2. Push support auras, village ground, flora, and tree groves (wind sway via treeWind.js / felling via treeFelling.js).
+ *  3. Smooth unit positions/facing (civMotion.js), compute LOD step (civSpriteCache.js civUnitLodStep), pick clip/pose
+ *     (civUnitSprites.js unitPoseFor), and submit unit/building/deposit sprites into WorldInstancer in depth order.
+ *  4. Record building occluders and push unit x-rays; draw projectiles (civSprites.js), commuters, and event cues on ctx.
+ * Add a new unit look in civ/people/ (or pixelMachines*.js / pixelMounted*.js), buildings in civBuildingModels.js or
+ * pixelBuildingStates.js, and animals in pixelFauna.js / pixelCats.js / pixelHoofed.js / pixelNewAnimals.js.
  */
 
 import {

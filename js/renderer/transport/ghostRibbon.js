@@ -1,5 +1,5 @@
 /**
- * Smooth preview ribbon for a drawn road path (T2): diagonal / curve / circle drags show the same smoothed
+ * Smooth preview ribbon for a drawn road path: diagonal / curve / circle drags show the same smoothed
  * centreline the built road gets (net/fit.js smoothPath), not a zig-zag of per-tile junction sprites.
  * ghostRibbonPoints() is pure (tile space); drawGhostRibbon() paints it in the iso world space.
  */

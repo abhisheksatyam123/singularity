@@ -1,3 +1,7 @@
+/**
+ * Shared spring-front wind sway presets and sampling for pixel-art trees (oak, bush, pine).
+ * Integrates one spring per preset along a repeating map front so newly visible groves stay in phase.
+ */
 import { WindTreeAsset } from './windTreeAsset.js';
 import { pixelCanvas, PIXEL_UNITS } from './pixelSprites.js';
 

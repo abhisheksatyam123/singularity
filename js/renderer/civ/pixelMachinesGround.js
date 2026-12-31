@@ -1,8 +1,9 @@
+/**
+ * Era 6-7 ground machines: armoured car, artillery, anti-aircraft gun, mechanized infantry carrier,
+ * merchant truck, and hover cavalry. Built on the shared bottom-anchored five-facing machine rig
+ * and mounted by pixelMachines.js beside the tank and mech.
+ */
 import { rig, spin, stampSpun } from './pixelMachinesCore.js';
-// Era 6-7 ground machines: armoured car, artillery, anti-aircraft gun,
-// mechanized infantry carrier, merchant truck and hover cavalry.
-// All use the shared machine rig (bottom-anchored, five drawn facings) so the
-// lead's pixeMachines.js table can mount them beside the tank and the mech.
 import { seatSoldier, crewClip, laySoldierCanvas } from './pixelMachinesCrew.js';
 
 // Shared vertical-view ground helper: returns floor offset + at/bar.

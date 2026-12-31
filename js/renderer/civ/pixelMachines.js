@@ -1,3 +1,7 @@
+/**
+ * Registry of Era 6-7 pixel-art machines (ground, air, sea) baked through pixelMachinesCore.js.
+ * Maps unit typeIds to their directional rig generators and shared era ink palette.
+ */
 import { INK } from './people/art.js';
 import { ERA_INK } from './people/eraPalette.js';
 import { rig } from './pixelMachinesCore.js';

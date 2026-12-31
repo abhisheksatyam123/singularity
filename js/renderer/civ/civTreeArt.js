@@ -1,4 +1,3 @@
-import { groveHash as h01, groveTrunkCount, youngGrove } from '../../simulation/civ/economy/groveTrunks.js';
 /**
  * Hand-inked painterly interactive tree grove art (render-only).
  *
@@ -7,6 +6,7 @@ import { groveHash as h01, groveTrunkCount, youngGrove } from '../../simulation/
  * NW sun: sunlit lobes upper-left, deep shade lower-right, SE cast shadow,
  * dark root AO at the trunk base so nothing floats. Deterministic, no Math.random.
  */
+import { groveHash as h01, groveTrunkCount, youngGrove } from '../../simulation/civ/economy/groveTrunks.js';
 
 import { getStaticSprite, drawSpriteTree } from '../core/staticSprites.js';
 import { onSpriteUnitsReady } from '../core/spriteAtlases.js';

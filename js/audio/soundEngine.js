@@ -1,17 +1,10 @@
 /**
- * 0 A.D.-inspired Web Audio sample engine.
+ * Web Audio sample engine with ui/action/ambient buses, limiter, density culling, voice cap (MAX_SAMPLE_VOICES=20),
+ * spatial filtering, ambient ducking, and crossfading loop beds. Safe headless no-op when AudioContext/fetch are absent.
  *
- * Features:
- *  - Three balanced sub-buses (`ui`, `action`, `ambient`) -> master GainNode -> DynamicsCompressor limiter
- *  - Lazy fetch + decodeAudioData cache with graceful permanent skip on unsupported codecs (e.g. OGG on older Safari)
- *  - Non-repeating shuffle (`RandOrder`) + per-play pitch & gain jitter (`RandPitch` / `RandGain`)
- *  - Density culling (`thresholdMs`), per-group concurrency cap (`maxConcurrent`), and priority voice stealing
- *  - Distance attenuation + zoom-aware stereo pan + air-absorption low-pass filter (far sounds sound warmer & deeper)
- *  - Smooth fade-in, optional duration trim & tail fade-out for crisp RTS pacing
- *  - Gentle ambient bus ducking on dramatic cues (era-up gong, war horn, lion roar, building complete)
- *  - Crossfading ambient loop bed manager (lazy start when > 0.004, auto-stop when faded silent)
- *
- * Safe headless no-op when AudioContext / fetch are unavailable. Never throws.
+ * Folder layout: sfx.js owns the shared AudioContext/master gain; soundGroups.js defines sample catalogs; spatial.js
+ * computes distance attenuation and zoom-aware stereo pan; music.js runs dynamic battle music; civSfx.js, nationSfx.js,
+ * wildlifeSfx.js, civAmbience.js, and localAmbience.js trigger procedural and sampled cues on top of these buses.
  */
 
 import { computeSpatial, getAudioCamera } from './spatial.js';
