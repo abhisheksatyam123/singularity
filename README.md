@@ -8,8 +8,7 @@ end at the Iron & Classical Age; **victory is by conquest**). You can play **cam
 **LAN** and **multiplayer** matches (including two-player Stone Age duels).
 
 The project began as an OpenTTD-inspired transport game (trains, buses, trucks, ships, aircraft, towns and
-industries). That transport and city-sim game still lives in the codebase — see
-[`docs/PLAYER_GUIDE.md`](docs/PLAYER_GUIDE.md) and [`docs/README.md`](docs/README.md) for the full docs index.
+industries). That transport and city-sim game still lives in the codebase.
 
 > **WebGPU only.** The game world is drawn exclusively with WebGPU — there is no Canvas2D fallback.
 > Use a current Chrome, Edge, Firefox or Safari with hardware acceleration enabled, served over
@@ -29,6 +28,18 @@ bun run build:web  # build dist/ for static hosting
 
 No runtime dependencies and no build step in dev: the browser loads native ES modules from `js/`.
 
+## Documentation
+
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — Cross-cutting rules: two games in one repo, layers, one tick, one frame, threading, determinism, saves, benchmarks and screenshots.
+- [`docs/PLAYER_GUIDE.md`](docs/PLAYER_GUIDE.md) — Player reference for the city and transport simulation modes.
+- [`docs/COMBAT_SYSTEM.md`](docs/COMBAT_SYSTEM.md) — Combat rules, damage formula, counters, auras and supply checked by `tests/combat-regression.mjs`.
+- [`docs/BATTLE_SIMULATIONS.md`](docs/BATTLE_SIMULATIONS.md) — Generated battle report with SVG charts (`bun tools/combat/battle-sim.mjs`).
+- [`docs/PIXEL_ART_STYLE.md`](docs/PIXEL_ART_STYLE.md) — Campaign pixel-art grid, palette, outline and animation rules.
+- [`docs/DEPLOY.md`](docs/DEPLOY.md) — Static hosting, atomic release deploys (`bun run deploy`), systemd services, LAN duels, HTTPS certificates and Tailscale hosting.
+- `docs/decisions/` — Why transport/economy/settings/UI/map rules are as they are (`transport.md`, `economy.md`, `settings.md`, `ui.md`, `map-and-climate.md`, plus `settings-round-ab.md` and `settings-round-ac.md` cited by `js/simulation/core/settings.js`).
+
+Code-level overviews live in file headers and folder READMEs: [`js/README.md`](js/README.md), [`js/simulation/civ/README.md`](js/simulation/civ/README.md), [`js/renderer/README.md`](js/renderer/README.md), [`js/gpu2d/README.md`](js/gpu2d/README.md), [`js/simworker/README.md`](js/simworker/README.md), [`js/net/README.md`](js/net/README.md), [`tools/README.md`](tools/README.md).
+
 ## Campaign basics
 
 - Choose **0–3 rivals** and a difficulty in New Game.
@@ -39,8 +50,8 @@ No runtime dependencies and no build step in dev: the browser loads native ES mo
 
 ```sh
 bun tools/sim/headless-match.mjs --seed 1 --rivals 1 --ticks 65000
-bun tools/combat/battle-sim.mjs                    # regenerate docs/BATTLE_SIMULATIONS.md + SVGs
-bun tools/sprites/sprite-gallery.mjs --out gallery         # requires dev server on :8466 + Playwright Chromium
+bun tools/combat/battle-sim.mjs                          # regenerate docs/BATTLE_SIMULATIONS.md + SVGs
+bun tools/sprites/sprite-gallery.mjs --out gallery       # requires dev server on :8466 + Playwright Chromium
 ```
 
 ## Deploying & hosting
@@ -64,19 +75,6 @@ For HTTPS LAN duels, systemd units, rollback and Tailscale serving, see [`docs/D
 | `steepLand` | `true` | Double-height slopes that refuse track/roads/stations/depots. |
 | `viaducts` | `true` | Straight elevated decks at a chosen height. |
 | `waterLevels` | `true` | Raise/lower enclosed lake water levels. |
-
-## Project layout
-
-| Folder | Responsibility |
-| --- | --- |
-| `js/config/` | Static data tables (`city/`, `civ/`, `industry/`, `progression/`, `transport/`) and `features.js`. |
-| `js/simulation/` | Pure, deterministic simulation (no DOM): `core/`, `world/`, `transport/`, `city/`, `industry/`, `company/`, `progression/`, `civ/`, `diagnostics/`. |
-| `js/renderer/` | Renderer helpers by subject (`terrain/`, `transport/`, `city/`, `civ/`, `effects/`, `overlays/`) and sprite art. |
-| `js/gpu2d/` | WebGPU world backend (2D canvas only for overlays, minimap and offscreen baking). |
-| `js/input/`, `js/ui/`, `js/audio/` | Controls, HUD/windows, recorded SFX (`assets/audio/sfx/`) and Web Audio. |
-| `js/net/`, `server/` | Multiplayer client, company lobby (`server.js`) and LAN duel server (`server/duelServer.js`). |
-| `js/simworker/`, `js/workers/` | Simulation, crowd-helper and save compression Web Workers. |
-| `tools/`, `tests/`, `docs/` | Checks/build/deploy scripts, tests and [`docs/README.md`](docs/README.md). |
 
 ## Contributing & license
 
