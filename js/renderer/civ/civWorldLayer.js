@@ -1179,7 +1179,7 @@ function pushWorkshopArtisan(gi, ctx, item, zoom, team) {
   const art = personSlot(gi, key, team);
   if (!art) return;
   gi.push(art.slot, x, y, art.w * scale, art.h * scale,
-    art.px, art.py, { fine: art.fine, shadow: true });
+    art.px, art.py, { fine: art.fine, team: art.team, shadow: true });
 }
 
 /** W6a: completed procedural/era buildings baked ONCE per (type, era, team colour) at 2x and instanced on the GPU. */
@@ -1268,7 +1268,7 @@ export function pushUnitXrays(gi, units, occluders) {
         }
       }
     }
-    if (cover >= XRAY_MIN_COVER && gi.pushXray(u.slot, u.sx, u.sy, u.sw, u.sh, u.px, u.py, { flip: u.flip, fine: u.fine })) n++;
+    if (cover >= XRAY_MIN_COVER && gi.pushXray(u.slot, u.sx, u.sy, u.sw, u.sh, u.px, u.py, { flip: u.flip, fine: u.fine, team: u.team })) n++;
   }
   return n;
 }
@@ -1302,7 +1302,7 @@ function pushPerson(gi, unit, sel, eraIndex, sx, sy, zoom, team, alpha = 1, xray
     return true; // nothing is drawn: a Canvas2D fallback would build the same broken frame again
   }
   if (!art) return false;
-  const flip = personFlip(sel.dir8), opts = { flip, fine: art.fine, alpha, shadow: sel.pose !== 'death' };
+  const flip = personFlip(sel.dir8), opts = { flip, fine: art.fine, team: art.team, alpha, shadow: sel.pose !== 'death' };
   lastPerson.art = art; lastPerson.key = key; lastPerson.opts = opts;
   return pushUnitFrame(gi, art.slot, sx, sy, art.w * zoom, art.h * zoom, art.px, art.py, flip, xrayOut, opts);
 }
@@ -1479,7 +1479,7 @@ function pushUnitFrame(gi, slot, sx, sy, qw, qh, px, py, flip, xrayOut, opts = n
   if (ok && xrayOut) {
     // body box: central 40% width, upper 80% height of the quad
     const r = gi.lastRect;
-    xrayOut.push({ slot, sx, sy, sw: qw, sh: qh, px, py, flip, fine: Boolean(opts?.fine), seq: xrayOut.seq, x0: r.x + r.w * 0.3, x1: r.x + r.w * 0.7, y0: r.y + r.h * 0.1, y1: r.y + r.h * 0.9 });
+    xrayOut.push({ slot, sx, sy, sw: qw, sh: qh, px, py, flip, fine: Boolean(opts?.fine), team: opts?.team || 0, seq: xrayOut.seq, x0: r.x + r.w * 0.3, x1: r.x + r.w * 0.7, y0: r.y + r.h * 0.1, y1: r.y + r.h * 0.9 });
   }
   return ok;
 }

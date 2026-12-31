@@ -9,10 +9,12 @@
 import './people/people.js';
 import { art } from './people/art.js';
 import { CHARACTERS } from './people/character.js';
+import { dressed } from './people/equipment.js';
 import { personRows } from './people/people.js';
 import { rigPose, rigRows } from './people/rig.js';
 import { seatOnRow } from './pixelMountedCore.js';
 import { lightBearer } from './people/lights.js';
+import { crewArmed, crewDress, RIG_CREW } from './mountedCrew.js';
 import { riderLight } from './mountedLights.js';
 
 export const VIEW_NAMES = ['N', 'NW', 'W', 'SW', 'S'];
@@ -358,7 +360,7 @@ export function drawVerticalWheelProfile(pic, wx, bottomY, radius, tireC, rimC, 
 }
 
 export function extractPeopleUpper(kind, clip, frame, dir, outfitSuffix = '', extraBelow = 1, bare = false) {
-  const ch = CHARACTERS.get(kind);
+  const ch = outfitSuffix ? dressed(CHARACTERS.get(kind), outfitSuffix) : CHARACTERS.get(kind);
   const key = kind + ':' + clip + frame + ':' + dir + (outfitSuffix ? '@' + outfitSuffix : '');
   const light = riderLight();
   const rows = bare ? rigRows(kind, clip, frame, dir, undefined, true, lightBearer(ch, light)) : personRows(key + (light ? '#' + light : ''));
@@ -502,7 +504,8 @@ export function drawArcherBlanket(pic, x0, y0, x1, y1, view, { border = 'y', str
 }
 
 // ---------------------------------------------------------------- Full Pilot Mounted Unit
-export function drawMountedPilotUnit(typeId, pose, f, view, rider = null) {
+export function drawMountedPilotUnit(typeId, pose, f, view, rider = null, crewGear = '') {
+  const armed = crewArmed(crewGear);
   const royal = typeId === 'paladin';
   const isKnight = typeId === 'knight' || royal;
   const dark = typeId === 'hussar' || typeId === 'dragoon';
@@ -588,7 +591,7 @@ export function drawMountedPilotUnit(typeId, pose, f, view, rider = null) {
 
     if (rider) return rider(pic, cx, backY);
     const riderKind = isKnight ? 'champion' : 'stone_age_archer';
-    const outfit = isKnight ? '' : 'iron-recurve-mail';
+    const outfit = isKnight ? '' : crewDress(typeId, crewGear);
     const upper = extractPeopleUpper(riderKind, 'hit', 0, dir, outfit, 12, isKnight);
     const rx = hCX + Math.round((frontView ? 15 : 23) + t * 13);
     const ry = Math.min(groundY - 8, backY + Math.round(t * 26));
@@ -609,7 +612,7 @@ export function drawMountedPilotUnit(typeId, pose, f, view, rider = null) {
       line(lX1, lY1, lX1 + 6, lY1, 'V', 2);
       // Dropped kite shield resting beside fallen knight
       drawKiteShield(pic, rx - 8, Math.min(groundY - 9, ry + 3), view);
-    } else {
+    } else if (armed) {
       // Full recurve bow stays visible while falling AND lies flat on ground f=3..5!
       const bx = f < 3 ? rx - 2 + f * 3 : rx + 5;
       const by = f < 3 ? ry - 12 + f * 6 : groundY - 6;
@@ -744,7 +747,7 @@ export function drawMountedPilotUnit(typeId, pose, f, view, rider = null) {
 
   if (rider) return rider(pic, cx, bTop, frontHead, bitX, bitY);
   const riderKind = isKnight ? 'champion' : 'stone_age_archer';
-  const outfit = isKnight ? '' : 'iron-recurve-mail';
+  const outfit = isKnight ? '' : crewDress(typeId, crewGear);
   const pClip = pose === 'walk' ? 'idle' : pose;
   const pFrame = pose === 'walk' ? (f % 4) : f;
   const upper = extractPeopleUpper(riderKind, pClip, pFrame, dir, outfit, 1, isKnight);
@@ -769,7 +772,7 @@ export function drawMountedPilotUnit(typeId, pose, f, view, rider = null) {
 
     if (!isKnight) {
       drawRidingLegs(pic, saddleX, saddleY, view, true, { lit: 'N', mid: 'i', shade: 'I', bootLit: 'r', bootMid: 'm', bootShade: 'h' });
-      if (pose === 'attack' && f === 3) {
+      if (armed && pose === 'attack' && f === 3) {
         const ax0 = view === 4 ? cx : ox + upper.originX - 16;
         const ay0 = oy + upper.beltRow - 14;
         const ax1 = view === 0 || view === 4 ? ax0 : ax0 - 18;
@@ -846,7 +849,7 @@ export function drawMountedPilotUnit(typeId, pose, f, view, rider = null) {
 }
 
 // ---------------------------------------------------------------- Iron Age War Chariot (fixed N/S, death spear, SW spark)
-function drawIronChariotPilot(pose, f, view) {
+function drawIronChariotPilot(pose, f, view, outfit) {
   const W = 156, H = 96;
   const cx = 78, groundY = PILOT_GROUND_ROW;
   const pic = makeGrid(W, H);
@@ -857,6 +860,9 @@ function drawIronChariotPilot(pose, f, view) {
   const death = pose === 'death';
   const t = death ? DEATH_T[f] : 0;
   const wAngle = walk ? (f / 8) * Math.PI * 2 : 0;
+  // The driver wears his own gear. His spear and the scythes on the hubs are one item; without it he uses his fists.
+  const armed = crewArmed(outfit);
+  const upper = extractPeopleUpper(RIG_CREW.war_chariot.kind, strike && !armed ? 'attack' : 'idle', strike && !armed ? f : f % 4, dir, outfit, 1, true);
 
   // True readable front (S) and rear (N) views (fix defect #4!)
   if (view === 0 || view === 4) {
@@ -883,6 +889,7 @@ function drawIronChariotPilot(pose, f, view) {
     // Readable vertical wheel profiles flanking the carriage box!
     for (const s of [-1, 1]) {
       drawVerticalWheelProfile(pic, cx + s * 20, groundY, 11, 'Q', 'N', 'I', wAngle);
+      if (!armed) continue;
       // Short iron scythe blade bolted to the hub cap
       const wy = groundY - 11;
       line(cx + s * 20, wy, cx + s * 27, wy + (front ? 2 : -1), 'I', 2);
@@ -900,7 +907,6 @@ function drawIronChariotPilot(pose, f, view) {
     });
 
     // Real approved skirmisher upper body inside cab!
-    const upper = extractPeopleUpper('skirmisher', 'idle', f % 4, dir, '', 1, true);
     if (upper) {
       const ox = Math.round(cx - upper.waistScreenX);
       const oy = Math.round(y0 + 1 - upper.beltRow);
@@ -910,11 +916,13 @@ function drawIronChariotPilot(pose, f, view) {
       } else {
         pic.stampRowsClip(ox, oy, upper.rows, upper.maxRow);
         // Visible raised spear shaft & tip in N/S!
-        const sX = cx + (front ? -7 : 7);
-        const sY0 = y0 - 3;
-        const sY1 = y0 - (strike ? [22, 24, 26, 31, 26, 23][f] : 22);
-        line(sX, sY0, sX, sY1, 'm', 2);
-        line(sX, sY1, sX, sY1 - 6, 'V', 2);
+        if (armed) {
+          const sX = cx + (front ? -7 : 7);
+          const sY0 = y0 - 3;
+          const sY1 = y0 - (strike ? [22, 24, 26, 31, 26, 23][f] : 22);
+          line(sX, sY0, sX, sY1, 'm', 2);
+          line(sX, sY1, sX, sY1 - 6, 'V', 2);
+        }
       }
     }
 
@@ -956,7 +964,7 @@ function drawIronChariotPilot(pose, f, view) {
       line(cx - 17, ykN - 1, cx + 17, ykN - 1, 'h', 1);
       line(cx, ykN + 1, cx, y0, 'm', 2);
     }
-    if (death) {
+    if (death && armed) {
       // Fallen spear lies on the ground beside the cart, in front of everything
       line(cx + 12, groundY - 2, cx + 36, groundY - 2, 'm', 2);
       line(cx + 36, groundY - 2, cx + 42, groundY - 2, 'V', 2);
@@ -1006,7 +1014,6 @@ function drawIronChariotPilot(pose, f, view) {
   line(horseBaseX + 6, horseY + 15, cabX - 12, cabY + 10, 'h', 3);
   line(horseBaseX + 6, horseY + 14, cabX - 12, cabY + 9, 's', 1);
 
-  const upper = extractPeopleUpper('skirmisher', 'idle', f % 4, dir, '', 1, true);
   const handX = cabX - 8, handY = cabY - 7;
   if (upper) {
     const ox = Math.round(cabX - upper.waistScreenX);
@@ -1019,8 +1026,10 @@ function drawIronChariotPilot(pose, f, view) {
       const sy0 = f < 3 ? cabY - 2 + f * 6 : groundY - 2;
       const sx1 = f < 3 ? cabX - 26 + f * 8 : cabX + 38;
       const sy1 = f < 3 ? cabY - 14 + f * 9 : groundY - 1;
-      line(sx0, sy0, sx1, sy1, 'm', 2);
-      line(sx1, sy1, sx1 + (f < 3 ? -7 : 7), sy1, 'V', 2);
+      if (armed) {
+        line(sx0, sy0, sx1, sy1, 'm', 2);
+        line(sx1, sy1, sx1 + (f < 3 ? -7 : 7), sy1, 'V', 2);
+      }
     } else {
       line(handX, handY, horseBaseX - 4, horseY + 5, 'h', 1);
       line(handX, handY + 1, horseBaseX + farOffX - 4, horseY + farOffY + 4, 'h', 1);
@@ -1028,7 +1037,7 @@ function drawIronChariotPilot(pose, f, view) {
     }
   }
 
-  if (!death) {
+  if (!death && armed) {
     const thrust = strike ? [0, 5, 9, -14, -8, -3][f] : 0;
     const tipY = handY - (strike ? [7, 10, 11, 2, 1, 5][f] : 9);
     const tipX = cabX - 38 + thrust;
@@ -1074,8 +1083,10 @@ function drawIronChariotPilot(pose, f, view) {
   }
   disc(wx + Math.cos(wAngle) * (wR - 1.5), wy + Math.sin(wAngle) * (wR - 1.5), 1.3, 1.3, 'y');
   disc(wx, wy, 3.2, 3.2, 'N', 'v', 'I');
-  line(wx, wy, wx - 11, wy + 2, 'N', 2);
-  line(wx - 8, wy + 1, wx - 14, wy + 4, 'V', 1);
+  if (armed) {
+    line(wx, wy, wx - 11, wy + 2, 'N', 2);
+    line(wx - 8, wy + 1, wx - 14, wy + 4, 'V', 1);
+  }
   disc(wx, wy, 1.4, 1.4, 'y');
 
   // Subtle isometric pitch matching approved Bronze chariot, then ALWAYS lock to groundY!
@@ -1097,7 +1108,7 @@ function drawIronChariotPilot(pose, f, view) {
 export const PILOT_TYPES = Object.freeze(['horse_archer', 'knight', 'war_chariot']);
 export const isPilotType = (typeId) => PILOT_TYPES.includes(typeId);
 
-export function drawPilotUnit(typeId, pose, f, view) {
-  if (typeId === 'war_chariot') return drawIronChariotPilot(pose, f, view);
-  return drawMountedPilotUnit(typeId, pose, f, view);
+export function drawPilotUnit(typeId, pose, f, view, outfit = '') {
+  if (typeId === 'war_chariot') return drawIronChariotPilot(pose, f, view, outfit);
+  return drawMountedPilotUnit(typeId, pose, f, view, null, outfit);
 }

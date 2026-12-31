@@ -12,7 +12,8 @@
  *  - work jitter: tiny separation nudges while chopping/foraging are low-pass filtered.
  */
 
-const WALK_ACTIONS = new Set(['walk', 'haul', 'move', 'attack_move', 'flee', 'patrol', 'charge']);
+import { isWalkAction, isWalking, isWorkAction } from './unitStates.js';
+
 /** Sim step per tick of a walking villager (civUnits.js speed 0.14 * mults ~ 0.055); one 20-tick walk cycle per 1.1 tiles. */
 const STRIDE_TILES_PER_TICK = 0.055;
 const SNAP_TILES = 3;
@@ -41,7 +42,6 @@ const TRANSIT_TILES = 0.12;
 /** Sim-paused detection: no tick change for this many tick intervals freezes motion and the animation clock. */
 const PAUSE_TICK_MULT = 3;
 const PAUSE_MIN_MS = 120;
-const WORK_ACTIONS_POSE = new Set(['chop', 'mine', 'forage', 'build', 'attack']);
 
 let boundState = null;
 /**
@@ -143,7 +143,7 @@ export function civMotionFrame(state, now = performance.now()) {
       disp.set(u.id, d);
       continue;
     }
-    const walking = WALK_ACTIONS.has(u.action);
+    const walking = isWalking(u.action, length(u.x - d.tx, u.y - d.ty) / ticksAdvanced);
     if (newTick) {
       d.seen = frameSerial;
       const prevAction = d.pa;
@@ -165,7 +165,7 @@ export function civMotionFrame(state, now = performance.now()) {
       d.step = moved / ticksAdvanced;
       let speed = moved / (ticksAdvanced * intervalMs);
       // Switching between walk/haul can have a single-tick no-move transition: keep cruising instead of braking.
-      if (moved <= 0 && walking && WALK_ACTIONS.has(prevAction)) speed = d.v;
+      if (moved <= 0 && walking && isWalkAction(prevAction)) speed = d.v;
       d.v = speed;
       d.tx = ux; d.ty = uy;
       if (moved > 0 && d.v > 0) d.cruise = d.v;
@@ -243,7 +243,7 @@ export function civMotionFrame(state, now = performance.now()) {
     for (let i = 0; i < units.length; i++) { // stationary units face what they work on
       const u = units[i];
       const d = u && disp.get(u.id);
-      if (d && !WALK_ACTIONS.has(u.action) && d.step < 0.01) {
+      if (d && !isWalkAction(u.action) && d.step < 0.01) {
         if (++d.idle >= IDLE_FACE_TICKS) {
           d.face = facingFromDir(u.dir); d.fx = 0;
           d.dir8 = dir8FromTileDir(u.dir); d.candDir = d.dir8; d.candAt = now; // GPU sheet uses dir8: face the work tile too
@@ -308,8 +308,8 @@ export function civDisplayView(u, d) {
   view.sheetTimeSec = animSec;
   // A unit still gliding to its work tile/target must not swing a tool: show the walk pose until it arrives.
   const inTransit = length(d.tx - d.px, d.ty - d.py) > TRANSIT_TILES; // drawn vs sim target (fresh: updated on the tick before drawing)
-  if (WORK_ACTIONS_POSE.has(u.action) && inTransit) view.action = 'walk';
-  if (WALK_ACTIONS.has(view.action)) view.animTick = d.dist / STRIDE_TILES_PER_TICK;
+  if ((isWorkAction(u.action) && inTransit) || (!isWalkAction(u.action) && isWalking(u.action, d.step))) view.action = 'walk';
+  if (isWalkAction(view.action)) view.animTick = d.dist / STRIDE_TILES_PER_TICK;
   return view;
 }
 

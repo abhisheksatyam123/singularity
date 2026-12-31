@@ -20,6 +20,12 @@ export const SHADOW_SCALE_Y = 0.36;
 export const SHADOW_ALPHA = 0.38;
 /** Largest |opts.shear| push() accepts (it is packed next to the mode in b.w, so it must stay well below 0.5). */
 export const MAX_INSTANCE_SHEAR = 0.25;
+/** Team colours the shader can tell apart; pictures of further teams are painted in their own colours. */
+export const MAX_TEAMS = 64;
+/** Colours per team: base, shade and light, marked in the atlas by alpha 254, 253 and 252 (see teamMark). */
+const TEAM_TONES = 3;
+/** Packed atlas colour that stands for tone 0..2 of whichever team the sprite is pushed with (opts.team). */
+export const teamMark = (tone) => ((254 - tone) << 24 | 0x808080) >>> 0;
 
 export const WORLD_SPRITE_WGSL = /* wgsl */ `
 struct U {
@@ -30,11 +36,12 @@ struct U {
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var tex: texture_2d_array<f32>;
 @group(0) @binding(2) var smp: sampler;
+@group(0) @binding(3) var<uniform> teams: array<vec4<f32>, ${MAX_TEAMS * TEAM_TONES}>;
 
 struct VIn {
   @builtin(vertex_index) vi: u32,
   @location(0) a: vec4<f32>,    // ax, ay (screen anchor = ground baseline point), sw, sh
-  @location(1) b: vec4<f32>,    // pivotX, pivotY (0..1), 4 * layer + 2 * fine + flipX, mode + shear (mode = round(w): 0 sprite, 1 shadow, 2 x-ray; shear = w - mode)
+  @location(1) b: vec4<f32>,    // pivotX, pivotY (0..1), 128 * team + 4 * layer + 2 * fine + flipX, mode + shear (mode = round(w): 0 sprite, 1 shadow, 2 x-ray; shear = w - mode)
   @location(2) uv: vec4<f32>,   // u0, v0, u1, v1
   @location(3) tint: vec4<f32>, // sprite: r,g,b,alpha | shadow: skewX, scaleY, -, alpha
 };
@@ -46,6 +53,7 @@ struct VOut {
   @location(3) @interpolate(flat) layer: u32,
   @location(4) quad: vec2<f32>,                  // 0..1 inside the sprite; outside on the extra border
   @location(5) @interpolate(flat) coarse: u32,   // 1 = keep this sprite on the art pixel grid
+  @location(6) @interpolate(flat) team: u32,     // 1.. = row of the team table, 0 = the picture has its own colours
 };
 
 @vertex
@@ -84,7 +92,8 @@ fn vs_main(in: VIn) -> VOut {
   o.uv = vec2<f32>(mix(in.uv.x, in.uv.z, cxu), mix(in.uv.y, in.uv.w, cn.y));
   o.tint = in.tint;
   o.shadow = mode;
-  o.layer = flags >> 2u;
+  o.layer = (flags >> 2u) & 31u;
+  o.team = flags >> 7u;
   o.quad = cn;
   o.coarse = select(0u, 1u, coarse);
   return o;
@@ -101,7 +110,11 @@ fn fs_main(in: VOut) -> @location(0) vec4<f32> {
     let q = in.quad + qx * d.x + qy * d.y;
     if (q.x < 0.0 || q.y < 0.0 || q.x >= 1.0 || q.y >= 1.0) { discard; }
   }
-  let t = textureSampleLevel(tex, smp, uv, in.layer, 0.0);
+  var t = textureSampleLevel(tex, smp, uv, in.layer, 0.0);
+  if (in.team > 0u && t.a > 0.985 && t.a < 0.998) {
+    let tone = u32(round((1.0 - t.a) * 255.0)) - 1u;
+    t = vec4<f32>(teams[(in.team - 1u) * 3u + min(tone, 2u)].rgb, 1.0);
+  }
   if (in.shadow > 1.5) {
     // W14a x-ray ghost: the unit's own pixels lifted toward a light tint, drawn over whatever occludes it
     let a = t.a * in.tint.w;
@@ -401,6 +414,12 @@ export class WorldInstancer {
     this.buffer = null; this.bufBytes = 0;
     this.pipeline = null; this.uniformBuffer = null; this.sampler = null;
     this.uniforms = new Float32Array(12);
+    this.teams = new Map(); // colour -> row + 1 of the team table
+    this.teamTable = new Float32Array(MAX_TEAMS * TEAM_TONES * 4);
+    this.teamBuffer = null;
+    this._teamsChanged = false;
+    /** Marked pixels must not be blended with their neighbours. */
+    this._marksTeams = isPixelArtEnabled();
     /** Drawn pixels per art pixel this frame: 2 = sprites pushed with opts.fine show art pixels of half the size. */
     this.fineScale = 1;
     if (device) this._initGpu();
@@ -428,8 +447,24 @@ export class WorldInstancer {
       primitive: { topology: 'triangle-list', cullMode: 'none' },
     });
     this.uniformBuffer = d.createBuffer({ size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    const f = isPixelArtEnabled() ? 'nearest' : 'linear';
+    this.teamBuffer = d.createBuffer({ size: this.teamTable.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    const f = this._marksTeams ? 'nearest' : 'linear';
     this.sampler = d.createSampler({ magFilter: f, minFilter: f, addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
+  }
+
+  /** Number to push a team's sprites with (opts.team); tones: its '#rrggbb' base, shade and light. 0: paint them in its colours. */
+  teamNumber(colour, tones) {
+    const known = this.teams.get(colour);
+    if (known !== undefined) return known;
+    const number = this._marksTeams && this.teams.size < MAX_TEAMS ? this.teams.size + 1 : 0;
+    if (!number) return 0;
+    tones.forEach((tone, i) => {
+      const v = parseInt(tone.slice(1), 16);
+      this.teamTable.set([(v >> 16) / 255, (v >> 8 & 255) / 255, (v & 255) / 255, 1], ((number - 1) * TEAM_TONES + i) * 4);
+    });
+    this.teams.set(colour, number);
+    this._teamsChanged = true;
+    return number;
   }
 
   /** Atlas lookup: packs + uploads `make()`'s drawable once per key. `make` returns {source,w,h}|null. */
@@ -481,7 +516,7 @@ export class WorldInstancer {
   record(spFrom, shFrom) {
     const F = FLOATS_PER_INSTANCE, sp = this.sp.slice(spFrom * F, this.spCount * F), sh = this.sh.slice(shFrom * F, this.shCount * F);
     const pages = new Set();
-    for (const a of [sp, sh]) for (let i = 6; i < a.length; i += F) pages.add(a[i] >> 2);
+    for (const a of [sp, sh]) for (let i = 6; i < a.length; i += F) pages.add((a[i] >> 2) & 31);
     return { sp, sh, pages: [...pages], epoch: this.atlas.epoch, rect: { ...this.lastRect } };
   }
   /** False when a picture is gone: draw it anew. */
@@ -511,7 +546,7 @@ export class WorldInstancer {
     if (!slot || !this.active) return false;
     if (slot.gen !== this.atlas.generation) { this._invalid = true; return false; }
     const flip = opts && opts.flip ? 1 : 0;
-    const flags = slot.page * 4 + (opts && opts.fine ? 2 : 0) + flip;
+    const flags = (opts && opts.team ? opts.team * 128 : 0) + slot.page * 4 + (opts && opts.fine ? 2 : 0) + flip;
     const sr = opts && opts.shear ? Number(opts.shear) : 0;
     const shear = sr > 0 ? Math.min(MAX_INSTANCE_SHEAR, sr) : sr < 0 ? Math.max(-MAX_INSTANCE_SHEAR, sr) : 0;
     const alpha = opts && opts.alpha !== undefined ? opts.alpha : 1;
@@ -551,7 +586,7 @@ export class WorldInstancer {
     const i = this.xrCount * FLOATS_PER_INSTANCE, a = this.xr;
     const t = opts && opts.tint ? opts.tint : XRAY_TINT;
     a[i] = ax; a[i + 1] = ay; a[i + 2] = sw; a[i + 3] = sh;
-    a[i + 4] = px; a[i + 5] = py; a[i + 6] = slot.page * 4 + (opts && opts.fine ? 2 : 0) + (opts && opts.flip ? 1 : 0); a[i + 7] = 2;
+    a[i + 4] = px; a[i + 5] = py; a[i + 6] = (opts && opts.team ? opts.team * 128 : 0) + slot.page * 4 + (opts && opts.fine ? 2 : 0) + (opts && opts.flip ? 1 : 0); a[i + 7] = 2;
     a[i + 8] = slot.u0; a[i + 9] = slot.v0; a[i + 10] = slot.u1; a[i + 11] = slot.v1;
     a[i + 12] = t[0]; a[i + 13] = t[1]; a[i + 14] = t[2]; a[i + 15] = opts && opts.alpha !== undefined ? opts.alpha : XRAY_ALPHA;
     this.xrCount++;
@@ -575,6 +610,7 @@ export class WorldInstancer {
     this.stats.draws = 0; // counted per submitted render; unchanged frames re-render without beginFrame()
     if (this._unloading || !this.device) return;
     this.atlas.painter?.flush(this.atlas.texture);
+    if (this._teamsChanged) { this._teamsChanged = false; this.device.queue.writeBuffer(this.teamBuffer, 0, this.teamTable); }
     const total = (this.shCount + this.spCount + this.xrCount) * BYTES_PER_INSTANCE;
     if (!total) return;
     if (!this.buffer || this.bufBytes < total) {
@@ -620,6 +656,7 @@ export class WorldInstancer {
           { binding: 0, resource: { buffer: this.uniformBuffer } },
           { binding: 1, resource: tex.createView({ dimension: '2d-array' }) },
           { binding: 2, resource: this.sampler },
+          { binding: 3, resource: { buffer: this.teamBuffer } },
         ],
       });
     }
@@ -654,6 +691,7 @@ export class WorldInstancer {
     this._deferredBuffers.length = 0;
     this.buffer = null;
     this.uniformBuffer = null;
+    this.teamBuffer = null;
     this.pipeline = null;
     this.device = null;
     this.active = false;
@@ -665,6 +703,7 @@ export class WorldInstancer {
     this.atlas.dispose();
     this.buffer?.destroy?.(); this.buffer = null;
     this.uniformBuffer?.destroy?.(); this.uniformBuffer = null;
+    this.teamBuffer?.destroy?.(); this.teamBuffer = null;
     for (const b of this._deferredBuffers) b?.destroy?.();
     this._deferredBuffers.length = 0;
     this.pipeline = null; this.device = null; this.active = false;

@@ -3,7 +3,7 @@
  * are asked for at once, so they are spread over several screen frames: until its new picture is ready a unit keeps
  * the pose it last showed. Render-only. Without requestAnimationFrame (headless, tests) nothing is ever held back.
  */
-import { acceptFrame, personFrame, personFrameKey, personKindFor } from './pixelPeople.js';
+import { acceptFrame, hasFrame, onFramesDropped, personFrame, personFrameKey, personKindFor } from './pixelPeople.js';
 import { createPictureWorkers } from './pictureWorkers.js';
 
 /** New drawing per screen frame; at least one picture is always drawn. */
@@ -16,7 +16,10 @@ export const MAX_THREAD_LAG = 20;
 /** Screen frames after which a unit that was not drawn (removed, or off screen) is forgotten. */
 const FORGET_AFTER = 120;
 
-const ready = new Set(); // keys already drawn
+const ready = new Set(); // keys already drawn and not forgotten since
+const broken = new Set(); // keys that cannot be drawn: waiting for them would not help
+onFramesDropped((keys) => { for (const key of keys) ready.delete(key); });
+const isReady = (key) => (ready.has(key) && hasFrame(key)) || broken.has(key);
 const queue = new Set(), urgent = new Set(); // keys waiting, oldest first; death pictures go first
 const units = new Map(); // unit id -> { sig, shown, pending, late, seen }
 let frame = 0, spent = 0, scheduled = false, generation = 0;
@@ -48,6 +51,7 @@ export function setFrameClock(clock) {
   env = clock === undefined ? browser() : clock;
   generation++;
   ready.clear();
+  broken.clear();
   paint = 1;
   clearHeldPoses();
 }
@@ -77,11 +81,10 @@ function dropPending(entry) {
 function draw(key) {
   queue.delete(key);
   urgent.delete(key);
-  if (ready.has(key)) return;
+  if (isReady(key)) return;
   const start = env.now();
-  try { personFrame(key); } catch { /* the draw call meets the same error and reports it */ }
+  try { personFrame(key); ready.add(key); } catch { broken.add(key); /* the draw call meets the same error and reports it */ }
   spent += env.now() - start + paint;
-  ready.add(key);
 }
 
 function schedule() {
@@ -133,14 +136,14 @@ export function heldPose(unit, sel, era, team) {
 
   // Ready, nothing to hold, a clear turn, or budget left: draw it now.
   const cleared = turn(entry.shown?.dir8 ?? sel.dir8, sel.dir8) > 1;
-  const pool = ready.has(key) ? null : pictures();
-  let now = ready.has(key) || !entry.shown || (!pool && (cleared || spent < FRAME_BUDGET_MS));
+  const drawn = isReady(key), pool = drawn ? null : pictures();
+  let now = drawn || !entry.shown || (!pool && (cleared || spent < FRAME_BUDGET_MS));
   if (!now) {
     if (entry.late === null) entry.late = frame;
     now = pool ? frame - entry.late >= MAX_THREAD_LAG && spent < FRAME_BUDGET_MS : frame - entry.late >= MAX_LAG_FRAMES;
   }
   if (!now) {
-    if (entry.pending && ready.has(entry.pending.key)) { entry.shown = entry.pending.sel; entry.pending = null; }
+    if (entry.pending && isReady(entry.pending.key)) { entry.shown = entry.pending.sel; entry.pending = null; }
     // One picture per unit waits at a time, so every unit gets its turn; a new clip replaces the old wish.
     if (!entry.pending || entry.pending.sel.pose !== sel.pose) {
       dropPending(entry);
@@ -148,7 +151,7 @@ export function heldPose(unit, sel, era, team) {
     }
     if (!pool?.request(entry.pending.key, sel.pose === 'death')) (sel.pose === 'death' ? urgent : queue).add(entry.pending.key);
     const held = personFrameKey(kind, entry.shown, unit, era);
-    if (held && ready.has(held)) return { ...sel, ...entry.shown };
+    if (held && isReady(held)) return { ...sel, ...entry.shown };
   }
   dropPending(entry);
   draw(key);

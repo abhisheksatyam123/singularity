@@ -87,7 +87,7 @@ function drawWorker(gi, ctx, p, x, y, zoom, era, team, tick) {
   try {
     if (!gi) { drawPersonCanvas(ctx, key, team, x, y, scale, sel.dir8); return; }
     const art = personSlot(gi, key, team);
-    if (art) gi.push(art.slot, x, y, art.w * scale, art.h * scale, art.px, art.py, { fine: art.fine });
+    if (art) gi.push(art.slot, x, y, art.w * scale, art.h * scale, art.px, art.py, { fine: art.fine, team: art.team });
   } catch (e) { reportBrokenSprite(key, e); }
 }
 

@@ -10,6 +10,7 @@
  * Render-only: this module never writes unit/state fields.
  */
 
+import { poseClip, poseOfAction } from './unitStates.js';
 import { flightLift } from './airAndWater.js';
 import { tileToScreen } from '../core/iso.js';
 import { CIV_UNIT_BY_ID, SHAMAN_HEALING_PULSE } from '../../config/civ/civUnits.js';
@@ -100,15 +101,12 @@ const KIND_BY_TYPE = Object.freeze({
 
 const VALID_KINDS = new Set(UNIT_SPRITE_KINDS);
 
-const WALK_ACTIONS = new Set(['walk', 'haul', 'move', 'attack_move', 'flee', 'patrol', 'charge']);
 const WORK_FRAMES = 4;
 /** Interpolated sub-frames between each pair of villager work keys (4 keys x 3 = 12 poses per cycle). */
 export const WORK_SUB = 3;
 const INTERP_WORK_POSES = new Set(['chop', 'mine', 'build', 'forage']);
 /** Villager work bob per key (was frame===1 ? -1.2 : frame===2 ? 0.4 : -0.3; frames 0/3 -0.3). */
 const WORK_BOB_KEYS = Object.freeze([-0.3, -1.2, 0.4, -0.3]);
-/** Full swing period per work/attack pose (s) on the 4-frame GPU sheets; was 4-6 fps (0.17-1 s per cycle). */
-const WORK_CYCLE_SEC = Object.freeze({ chop: 1.8, mine: 1.9, forage: 2.0, gather: 2.0, build: 1.4, attack: 1.0, farm: 0.8 });
 const IDLE_FRAMES = 4;
 const WALK_FRAMES = 8;
 export const DEATH_FRAMES = 6;
@@ -236,12 +234,7 @@ function canonicalUnitKey(unit) {
   return unit.simUnit || unit;
 }
 
-export function framesForUnitPose(pose) {
-  if (pose === 'death') return DEATH_FRAMES;
-  if (pose === 'walk' || pose === 'haul') return WALK_FRAMES;
-  if (pose === 'idle') return IDLE_FRAMES;
-  return WORK_FRAMES;
-}
+export const framesForUnitPose = (pose) => poseClip(pose).frames;
 
 export function normalizeUnitCarry(carryType) {
   const c = typeof carryType === 'string' ? carryType.toLowerCase() : '';
@@ -254,19 +247,7 @@ export function normalizeUnitCarry(carryType) {
 
 /** Canonical vector pose for (kind, raw action/pose name). */
 export function normalizeUnitPose(kind, raw) {
-  const a = typeof raw === 'string' ? raw : 'idle';
-  if (a === 'dead' || a === 'death') return 'death';
-  if (a === 'hit') return 'hit'; // flinch: set by unitPoseFor only when the SPRITE body has a 'hit' clip
-  if (WALK_ACTIONS.has(a) && a !== 'haul') return 'walk';
-  if (a === 'haul') return kind === 'villager' ? 'haul' : 'walk';
-  if (kind === 'monk' && (a === 'heal' || a === 'convert')) return 'attack';
-  if (a === 'gather' && kind === 'villager') return 'forage';
-  if ((a === 'gather' || a === 'forage') && kind === 'spearman') return 'gather';
-  if (a === 'chop' || a === 'mine' || a === 'forage' || a === 'build' || a === 'attack' || a === 'farm') {
-    if (kind === 'villager') return a;
-    return (a === 'attack' || a === 'chop' || a === 'mine' || a === 'build') ? 'attack' : 'idle';
-  }
-  return 'idle';
+  return poseOfAction(kind, typeof raw === 'string' ? raw : 'idle');
 }
 
 /** Tile-space dir (0 E, 1 SE, 2 S, 3 SW, 4 W, 5 NW, 6 N, 7 NE) -> screenDir8. */
@@ -538,6 +519,7 @@ export function unitPoseFor(unit, tick = 0, now = nowMs(), eraIndex = null, kind
   const gesture = hitPhase === null && u.typeId === 'shaman' ? shamanRecoverGesture(u, tick, basePose, eraIndex, kind) : chief;
   const pose = hitPhase === null ? (gesture?.pose || basePose) : 'hit';
   const frames = (pose === 'rally' || pose === 'command' || pose === 'ground_slam' || pose === 'recover') ? 8 : framesForUnitPose(pose);
+  const clip = poseClip(pose);
   let frame = 0;
   let sub = 0;
   // cycle position in [0,1) for SPRITE bakes (any baked frame count; see spriteFrameIndex); null for death
@@ -571,7 +553,7 @@ export function unitPoseFor(unit, tick = 0, now = nowMs(), eraIndex = null, kind
       const contact = MOUNTED_CONTACT_FRAME[u.typeId] ?? MACHINE_CONTACT_FRAME[u.typeId] ?? (bow || RELEASE_AT_THREE.has(u.typeId) ? 3 : 4);
       phase = ((Math.max(0, period - u.attackCooldown) * 6 + contact * period) % (6 * period)) / (6 * period);
       frame = Math.floor(phase * frames);
-    } else if (pose === 'walk' || pose === 'haul') {
+    } else if (clip.clock === 'distance') {
       const stride = personKindFor(u.typeId, u.id, eraIndex) ? PERSON_STRIDE_TILES : 1.1; // tiles per cycle
       let dist = Number(u.walkDist);
       if (!Number.isFinite(dist)) {
@@ -581,13 +563,13 @@ export function unitPoseFor(unit, tick = 0, now = nowMs(), eraIndex = null, kind
       if (lodQuantized) { const _ws = stride / WALK_FRAMES * lodStep; dist = Math.floor(dist / _ws) * _ws; }
       frame = Math.floor((dist / stride) * WALK_FRAMES) % WALK_FRAMES;
       phase = (((dist / stride) % 1) + 1) % 1;
-    } else if (pose === 'idle') {
+    } else if (clip.clock === 'time') {
       const _rawSec = timeSecFor(u, tick); const _sec = lodQuantized ? Math.floor(_rawSec * 40 / lodStep) * lodStep / 40 : _rawSec;
       frame = Math.floor(_sec * 2) % IDLE_FRAMES;
       phase = (((( _sec * 2) / IDLE_FRAMES) % 1) + 1) % 1;
     } else {
       // Work/attack: one full sheet cycle per action-specific period (slow, readable swings; was 4-6 fps).
-      const cycleSec = WORK_CYCLE_SEC[pose] ?? 1.2;
+      const cycleSec = clip.seconds;
       const _rawSec2 = timeSecFor(u, tick); const sec = lodQuantized ? Math.floor(_rawSec2 * 40 / lodStep) * lodStep / 40 : _rawSec2;
       phase = (((sec % cycleSec) + cycleSec) % cycleSec) / cycleSec;
       const interp = kind === 'villager' && INTERP_WORK_POSES.has(pose);

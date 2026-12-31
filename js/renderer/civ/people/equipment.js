@@ -25,6 +25,13 @@ import { guns } from './gunTable.js';
 
 const AGE_TAG = { 0: 'stone', 1: 'bronze', 2: 'iron', 3: 'medieval', 4: 'gunpowder', 5: 'industrial', 6: 'modern', 7: 'singularity' };
 
+/** Costume piece of each clothing item, for people on foot and on rigs (mountedCrew.js). */
+export const CLOTHES_VEST = Object.freeze({
+  clo_exo_underlayer: 'exo_suit', clo_tactical_fatigues: 'tactical', clo_power_loom_uniform: 'power_loom',
+  clo_tailored_regimental_coat: 'regimental', clo_legion_wool_tunic: 'legion', clo_padded_bronze_gambeson: 'padded',
+  clo_woven_linen_tunic: 'linen', clo_cured_hide_tunic: 'tunic',
+});
+
 export function outfitKey(kind, era, unit, pose) {
   const eq = unit?.equipment;
   const ageIdx = Number.isInteger(era) && era >= 0 && era <= 7 ? era : 0;
@@ -120,14 +127,7 @@ export function outfitKey(kind, era, unit, pose) {
   }
 
   if (!vest) {
-    if (eq?.clothes === 'clo_exo_underlayer') vest = 'exo_suit';
-    else if (eq?.clothes === 'clo_tactical_fatigues') vest = 'tactical';
-    else if (eq?.clothes === 'clo_power_loom_uniform') vest = 'power_loom';
-    else if (eq?.clothes === 'clo_tailored_regimental_coat') vest = 'regimental';
-    else if (eq?.clothes === 'clo_legion_wool_tunic') vest = 'legion';
-    else if (eq?.clothes === 'clo_padded_bronze_gambeson') vest = 'padded';
-    else if (eq?.clothes === 'clo_woven_linen_tunic') vest = 'linen';
-    else if (eq?.clothes === 'clo_cured_hide_tunic') vest = 'tunic';
+    if (Object.hasOwn(CLOTHES_VEST, eq?.clothes ?? '')) vest = CLOTHES_VEST[eq.clothes];
     else if (!eq && worker && iron) vest = 'legion';
     else if (!eq && worker && medieval) vest = 'regimental';
   }
@@ -393,7 +393,7 @@ export function dressed(base, outfit) {
     c.clips.walk = { cycle: 'walk' };
     c.clips.attack = punch;
     c.clips.hit = { ...CHARACTERS.get('clubman').clips.hit, tool: null };
-    if (c.kind === 'stone_age_archer') c.layers = c.layers.filter(l => !l.quiver);
+    c.layers = c.layers.filter(l => !l.quiver);
     if (c.clips.gather) c.clips.gather = CHARACTERS.get('villager').clips.forage;
   } else if (gear === 'wood' || gear === 'blade' || gear === 'gladius' || gear === 'longsword' || gear === 'mace') {
     const club = CHARACTERS.get('clubman');

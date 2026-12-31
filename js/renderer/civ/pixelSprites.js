@@ -70,6 +70,8 @@ export function pixelRows(key) {
   if (rows === undefined) drawnRows.set(key, rows = generatedRows(key));
   return rows;
 }
+/** The same rows without keeping them, for units: their pictures are too many and have their own store (pixelPeople.js). */
+export function drawRows(key) { return PIXEL_OVERRIDES[key]?.rows || generatedRows(key); }
 /** Frames already drawn: a jointed cat takes up to a millisecond, and both the key check and the canvas ask for it. */
 const drawnRows = new Map();
 
@@ -243,6 +245,38 @@ export function pixelate(data, w, h, { alphaCut = 112, outline = false } = {}) {
     }
   }
   return data;
+}
+
+const SMALL_CODES = []; // art code of each shared colour, then of the outline
+for (let c = 33; SMALL_CODES.length <= SHARED.length; c++) if (c !== 46) SMALL_CODES.push(c); // 46 is '.', empty
+const smallPalette = artPalette((ch) => {
+  const i = SMALL_CODES.indexOf(ch.charCodeAt(0));
+  return i < 0 ? null : '#' + (SHARED[i] ?? [43, 29, 22]).map((v) => v.toString(16).padStart(2, '0')).join('');
+});
+const sharedCode = new Map(SHARED.map((c, i) => [c, SMALL_CODES[i]]));
+
+/**
+ * Art codes at half size, as pixelImage(..., { outline: true }) would make it, but without a canvas: reading one back
+ * from the graphics card for every picture held up whole battles. w and h are even. Each pixel is the mean of four.
+ */
+export function halfArt({ codes, palette, w, h }) {
+  const hw = w / 2, hh = h / 2, out = new Uint8Array(hw * hh).fill(46), outline = SMALL_CODES[SHARED.length];
+  for (let y = 0; y < hh; y++) for (let x = 0; x < hw; x++) {
+    let r = 0, g = 0, b = 0, n = 0;
+    for (const at of [(y * w + x) * 2, (y * w + x) * 2 + 1, (y * w + x) * 2 + w, (y * w + x) * 2 + w + 1]) {
+      const c = palette[codes[at]];
+      if (!c) continue;
+      r += c & 255; g += c >> 8 & 255; b += c >> 16 & 255; n++;
+    }
+    if (n >= 2) out[y * hw + x] = sharedCode.get(snapColour(Math.round(r / n), Math.round(g / n), Math.round(b / n)));
+  }
+  const solid = out.slice();
+  for (let y = 0; y < hh; y++) for (let x = 0; x < hw; x++) {
+    const i = y * hw + x;
+    if (solid[i] !== 46) continue;
+    if ((x > 0 && solid[i - 1] !== 46) || (x < hw - 1 && solid[i + 1] !== 46) || (y > 0 && solid[i - hw] !== 46) || (y < hh - 1 && solid[i + hw] !== 46)) out[i] = outline;
+  }
+  return { codes: out, palette: smallPalette, w: hw, h: hh };
 }
 
 /** Existing art reduced to its real game size in art pixels: { source, w, h }, or null without a canvas. */

@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
 import { createPictureWorkers } from '../js/renderer/civ/pictureWorkers.js';
-import { acceptFrame, frameCodes, personFrame } from '../js/renderer/civ/pixelPeople.js';
+import { acceptFrame, drawFrame, personFrame } from '../js/renderer/civ/pixelPeople.js';
 import { clearHeldPoses, heldPose, MAX_THREAD_LAG, setFrameClock, setPictureWorkers } from '../js/renderer/civ/unitFrameBudget.js';
 
 afterEach(() => { setPictureWorkers(null); setFrameClock(); });
@@ -37,7 +37,7 @@ test('a real worker makes the same art as the main thread', async () => {
   for (const k of keys) {
     const f = personFrame(k), g = got.get(k);
     expect([g.w, g.h, g.px, g.py, g.lamps]).toEqual([f.w, f.h, f.px, f.py, f.lamps]);
-    expect(Buffer.from(g.codes).equals(Buffer.from(frameCodes(f)))).toBe(true);
+    expect(Buffer.from(g.codes).equals(Buffer.from(f.codes))).toBe(true);
   }
 });
 
@@ -57,8 +57,9 @@ test('a unit keeps its earlier pose until the worker answers, and never for long
 });
 
 test('an accepted frame still gives rows to a canvas', () => {
-  const k = 'villager:walk2:S', whole = 'villager:walk2:SW';
-  const f = personFrame(k); expect(f.rows.length).toBe(f.h);
-  acceptFrame(whole, { codes: new Uint8Array(1), w: 1, h: 1, px: 0, py: 0, lamps: [] });
-  expect(personFrame(whole).rows.length).toBeGreaterThan(5);
+  const k = 'villager:walk2:SW', { codes, w, h, px, py, lamps, rows } = drawFrame(k);
+  acceptFrame(k, { codes, w, h, px, py, lamps });
+  expect(personFrame(k).codes).toBe(codes);
+  expect(personFrame(k).rows).toEqual(rows);
+  expect(rows.length).toBe(h);
 });

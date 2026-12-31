@@ -179,7 +179,7 @@ defineCharacter({
   },
   legs: { thigh: { from: 0, to: 0.85, tones: 'KEb' }, shin: { from: 0.35, to: 1, tones: 'rrm' } },
   layers: [
-    { on: 'chest', after: 'start', rows: SPARE_JAVS, left: { S: -9, SW: 2, W: 2, NW: -3, N: -3 }, top: -7 },
+    { on: 'chest', after: 'start', quiver: true, rows: SPARE_JAVS, left: { S: -9, SW: 2, W: 2, NW: -3, N: -3 }, top: -7 },
   ],
   shield: 'round_iron',
   shieldOnBack: false,

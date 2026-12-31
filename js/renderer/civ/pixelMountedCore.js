@@ -3,6 +3,7 @@
 // strictly from the shared game palette (INK + ERA_INK + pixelSprites RAMPS).
 import { INK } from './people/art.js';
 import { ERA_INK } from './people/eraPalette.js';
+import { crewOutfit } from './mountedCrew.js';
 
 /**
  * Full palette for mounted/siege/wagon/fire-ship sprites.
@@ -107,7 +108,8 @@ export function mountedKey(unit, sel, eraIndex) {
   const dir8 = ((sel?.dir8 | 0) % 8 + 8) % 8;
   const view = Math.min(dir8, 8 - dir8);
   const era = Number.isFinite(eraIndex) ? (eraIndex | 0) : MOUNTED_ERA_MIN[typeId] ?? 2;
-  return ['mounted', typeId, pose, frame, view, era].join(':');
+  const outfit = crewOutfit(typeId, unit?.equipment);
+  return ['mounted', typeId, pose, frame, view, era].join(':') + (outfit ? '@' + outfit : '');
 }
 
 // ---------------------------------------------------------------- View math

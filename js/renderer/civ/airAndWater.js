@@ -38,6 +38,7 @@ export function withoutShadow(gi) {
     views.set(gi, view = {
       push: (slot, x, y, w, h, px, py, opts) => gi.push(slot, x, y, w, h, px, py, { ...opts, shadow: false }),
       getSlot: (key, make) => gi.getSlot(key, make),
+      teamNumber: (colour, tones) => gi.teamNumber(colour, tones),
       pushXray: (...args) => gi.pushXray(...args),
       get fineScale() { return gi.fineScale; },
       get lastRect() { return gi.lastRect; },

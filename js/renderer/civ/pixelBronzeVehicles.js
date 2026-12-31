@@ -1,6 +1,7 @@
 // Bronze transport and war rigs. Same fine grid, team inks and ground pivot as
 // pixelPeople. The world mirrors the three east views after packing the frame.
-import { INK, art } from './people/art.js';
+import { INK, art, recolour } from './people/art.js';
+import { crewVest } from './mountedCrew.js';
 import { mountLight } from './mountedLights.js';
 
 const types = ['war_chariot', 'bullock_cart', 'galley', 'transport_ship'];
@@ -11,10 +12,11 @@ export function vehicleKey(unit, sel) {
   const { typeId, equipment } = unit;
   const weapon = typeId === 'war_chariot' ? 'wpn_chariot_lance' : typeId === 'galley' ? 'wpn_bronze_ram' : null;
   const armed = weapon && (!equipment || equipment.weapon === weapon);
+  const vest = crewVest(typeId, equipment);
   const pose = ['walk', 'attack', 'death'].includes(sel.pose) ? sel.pose : 'idle';
   const count = pose === 'walk' ? 8 : pose === 'idle' ? 4 : 6;
   const index = Number.isFinite(sel.phase) && pose !== 'death' ? Math.floor(sel.phase * count) : sel.frame;
-  return ['vehicle', typeId, pose, Math.max(0, Math.min(count - 1, index | 0)), Math.min(sel.dir8, 8 - sel.dir8), armed ? 1 : 0].join(':');
+  return ['vehicle', typeId, pose, Math.max(0, Math.min(count - 1, index | 0)), Math.min(sel.dir8, 8 - sel.dir8), armed ? 1 : 0].join(':') + (vest ? ':' + vest : '');
 }
 
 const horse = art(`
@@ -65,6 +67,13 @@ const rider = art(`
   .jJyjJjyJjm
   .jJjJyjJjjm
   .hmmmyymhh`);
+// The driver in clothes from his inventory: the same man, with cloth where the standard dress has bronze scales.
+const dressedRider = (colours) => [...rider.slice(0, 10), ...recolour(rider.slice(10), colours)];
+const RIDERS = {
+  '': rider,
+  linen: dressedRider({ y: 'w', u: 'w', T: 'H', t: 'H', j: 'w', J: 'H', m: 'G', h: 'G' }),
+  padded: dressedRider({ y: 'w', j: 'u', J: 'T', m: 't' }),
+};
 
 // Discrete pixel primitives: one frame is generated on first use, never per draw.
 function picture() {
@@ -89,7 +98,7 @@ function picture() {
   return { dot, line, oval, stamp, grid };
 }
 
-function cart(pic, oxen, armed, pose, f) {
+function cart(pic, oxen, armed, pose, f, vest) {
   const { line, oval, stamp } = pic;
   const walk = pose === 'walk', strike = pose === 'attack', fall = pose === 'death' ? f : 0;
   const step = walk ? Math.PI * f / 4 : 0;
@@ -122,7 +131,7 @@ function cart(pic, oxen, armed, pose, f) {
     }
   } else {
     const hand = seat - (strike ? [6, 9, 12, 11, 7, 5][f] : 7);
-    stamp(65 + fall, seat - 17 + fall, rider);
+    stamp(65 + fall, seat - 17 + fall, RIDERS[vest]);
     line(67, seat - 6, 56, seat - 2, 's', 3);line(56, seat - 2, 13, y - 6, 'h');
     line(74, seat - 5, 64, hand, 'b', 4);line(74, seat - 5, 64, hand, 'l');
     if (armed) {
@@ -192,16 +201,17 @@ function boat(pic, war, armed, pose, f) {
 export function vehicleRows(key) {
   const [rig, light] = key.split('#'), rows = plainRows(rig);
   if (!rows || !light) return rows;
-  const [, type, pose, frame, view, armed] = rig.split(':');
+  const [, type, pose, frame, view, ...gear] = rig.split(':');
   // Every view shows the rig from its side.
-  return mountLight(rows, pose === 'idle' && frame === '0' ? rows : plainRows(['vehicle', type, 'idle', 0, view, armed].join(':')), 2, light, type === 'war_chariot' ? 0.93 : undefined);
+  return mountLight(rows, pose === 'idle' && frame === '0' ? rows : plainRows(['vehicle', type, 'idle', 0, view, ...gear].join(':')), 2, light, type === 'war_chariot' ? 0.93 : undefined);
 }
 
 function plainRows(key) {
-  const [, type, pose, frame, view, armed] = key.split(':');
+  const [, type, pose, frame, view, armed, vest = ''] = key.split(':');
+  if (!Object.hasOwn(RIDERS, vest)) return null;
   if (!isBronzeVehicle(type) || !/^[0-7]$/.test(frame) || !/^[0-4]$/.test(view)) return null;
   const pic = picture(), f = Number(frame);
-  if (type === 'war_chariot' || type === 'bullock_cart') cart(pic, type === 'bullock_cart', armed === '1', pose, f);
+  if (type === 'war_chariot' || type === 'bullock_cart') cart(pic, type === 'bullock_cart', armed === '1', pose, f, vest);
   else boat(pic, type === 'galley', armed === '1', pose, f);
   // Pitch the carriage or hull towards/away from camera, keeping the feet grounded.
   const slope = (2 - Number(view)) * 0.105;
