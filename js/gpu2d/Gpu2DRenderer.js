@@ -301,7 +301,6 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
     this._gpuFatalError = null;
     this._gpuRecovering = false;
     this._gpuInitInFlight = false;
-    this._gpuRecovering = false;
     this._lastCamKey = '';
     this._lastTick = -1;
     this._demandCleanups = [];
@@ -461,6 +460,7 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
         this._demandDirty = true;
       };
     }
+    this._gpuRecovering = false;
     this._demandDirty = true;
     this._scheduleChunkWarmup();
   }
@@ -509,10 +509,10 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
       window.addEventListener(ev, poke, { passive: true });
       this._demandCleanups.push(() => window.removeEventListener(ev, poke));
     }
-    const onUnload = () => {
-      // Stop ALL future WebGPU queue submissions immediately (backend + instancer + terrain/network),
-      // and cancel any pending device-lost retry timer, without calling unconfigure()/destroy() inside
-      // beforeunload/pagehide: Firefox 154 Linux (in-process wgpu) panics on PWebGPU teardown (QueueId crash).
+    const onUnload = (event) => {
+      // A cached page resumes with this same renderer; beforeunload can also be cancelled.
+      if (event.persisted) return;
+      // Stop submissions without destroying the queue during Firefox PWebGPU teardown.
       this._unloading = true;
       if (this._reinitTimer) {
         clearTimeout(this._reinitTimer);
@@ -529,9 +529,7 @@ export class Gpu2DRenderer extends BaseOverlayRenderer {
       this._gpuBackend = null;
     };
     window.addEventListener('pagehide', onUnload);
-    window.addEventListener('beforeunload', onUnload);
     this._demandCleanups.push(() => window.removeEventListener('pagehide', onUnload));
-    this._demandCleanups.push(() => window.removeEventListener('beforeunload', onUnload));
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
       const onVis = () => {
         if (!document.hidden) this._demandDirty = true;
