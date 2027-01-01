@@ -81,9 +81,6 @@ const KIND_BY_TYPE = Object.freeze({
 const VALID_KINDS = new Set(UNIT_SPRITE_KINDS);
 
 const WORK_FRAMES = 4;
-/** Interpolated sub-frames between each pair of villager work keys (4 keys x 3 = 12 poses per cycle). */
-export const WORK_SUB = 3;
-const INTERP_WORK_POSES = new Set(['chop', 'mine', 'build', 'forage']);
 const IDLE_FRAMES = 4;
 const WALK_FRAMES = 8;
 export const DEATH_FRAMES = 6;
@@ -451,7 +448,6 @@ export function unitPoseFor(unit, tick = 0, now = nowMs(), eraIndex = null, kind
   const frames = (pose === 'rally' || pose === 'command' || pose === 'ground_slam' || pose === 'recover') ? 8 : framesForUnitPose(pose);
   const clip = poseClip(pose);
   let frame = 0;
-  let sub = 0;
   // cycle position in [0,1) for SPRITE bakes (any baked frame count; see spriteFrameIndex); null for death
   let phase = null;
   let deathAlpha = 1;
@@ -502,11 +498,7 @@ export function unitPoseFor(unit, tick = 0, now = nowMs(), eraIndex = null, kind
       const cycleSec = clip.seconds;
       const _rawSec2 = timeSecFor(u, tick); const sec = lodQuantized ? Math.floor(_rawSec2 * 40 / lodStep) * lodStep / 40 : _rawSec2;
       phase = (((sec % cycleSec) + cycleSec) % cycleSec) / cycleSec;
-      const interp = kind === 'villager' && INTERP_WORK_POSES.has(pose);
-      const steps = interp ? WORK_FRAMES * WORK_SUB : WORK_FRAMES;
-      const idx = Math.floor(phase * steps) % steps;
-      frame = interp ? Math.floor(idx / WORK_SUB) : idx;
-      sub = interp ? idx % WORK_SUB : 0;
+      frame = Math.floor(phase * WORK_FRAMES) % WORK_FRAMES;
     }
     frame = ((frame % frames) + frames) % frames;
   }
@@ -515,7 +507,7 @@ export function unitPoseFor(unit, tick = 0, now = nowMs(), eraIndex = null, kind
   const carry = pose === 'hit' ? baseCarry : (kind === 'villager' ? workerResource(u, pose) : null);
   return {
     kind, pose, frame, carry, dir8,
-    mirror: personFlip(dir8, u.screenFacing), sub, phase,
+    mirror: personFlip(dir8, u.screenFacing), phase,
     deathAlpha, deathDone, firstDeadTime,
   };
 }
@@ -1152,7 +1144,7 @@ export function getFinalUnitSpriteForType(typeId, eraIndex = 0, opts = {}) {
   const era = Number.isFinite(Number(eraIndex)) ? Math.max(0, Math.trunc(Number(eraIndex))) : 0;
   const d8 = ((Math.round(Number(opts.dir8 ?? 4) || 0) % 8) + 8) % 8;
   const pose = normalizeUnitPose(unitSpriteKindForTypeId(normTypeId), action);
-  const sel = { mirror: personFlip(d8), dir8: d8, pose, frame, carry: null, sub: 0, phase: null };
+  const sel = { mirror: personFlip(d8), dir8: d8, pose, frame, carry: null, phase: null };
   const spr = getFinalUnitSprite({ id: opts.variant ?? 0, typeId: normTypeId }, sel, teamColor, era, null);
   if (!spr) return null;
   if (spr.direct) return { ...spr, flip: !sel.mirror };
