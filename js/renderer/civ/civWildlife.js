@@ -339,21 +339,38 @@ export function appendCivWildlife(state, drawList, opts) {
   appendGarden(world, view, opts.buildings, air, show, opts.nightAlpha || 0);
   for (const { a, sx, sy } of shown) {
     if (sx >= 0 && sx <= view.viewW && sy >= 0 && sy <= view.viewH) {
-      const activity = a.state === 'pounce' ? 'attack' : a.state;
-      if (playing && (activity === 'attack' || activity === 'dance' || activity === 'flee') && a.soundFrame === world.frame - 1 && a.soundActivity !== activity) {
-        soundSink({ species: a.kind, activity, id: a.id ?? a.kind, x: a.x, y: a.y });
+      const raw = String(a.clip || (a.state === 'pounce' ? 'attack' : a.state) || 'idle').toLowerCase().replace(/\d+$/, '');
+      const activity = raw === 'pounce' || raw === 'chase' ? 'attack' : raw === 'rest' ? 'sleep' : raw === 'look' ? 'alert' : raw;
+      const seenPrev = a.soundFrame === world.frame - 1;
+      const changed = seenPrev && a.soundActivity !== activity;
+      const frameNow = Number.isFinite(a.frame) ? a.frame : -1;
+      const loopHit = seenPrev && frameNow !== a.soundClipFrame && (
+        (activity === 'walk' || activity === 'run' || activity === 'fly' || activity === 'swim' || activity === 'slither' || activity === 'climb') && (frameNow === 0 || frameNow === 4) ||
+        (activity === 'graze' || activity === 'eat' || activity === 'stalk' || activity === 'play' || activity === 'pet' || activity === 'dance' || activity === 'sleep') && frameNow === 0
+      );
+      if (playing && (changed || loopHit) && activity !== 'gone' && activity !== 'hidden' && !(activity === 'dead' && !seenPrev)) {
+        const mapped = activity === 'dead' ? 'death' : activity;
+        soundSink({ species: a.kind, activity: mapped, clip: a.clip, id: a.id ?? a.kind, x: a.x, y: a.y });
       }
       a.soundFrame = world.frame;
       a.soundActivity = activity;
+      a.soundClipFrame = frameNow;
     }
     if (a.alt > HIGH_FLIGHT) air.push({ key: wildlifePixelKey(a), sx, sy: sy + (3 - a.alt) * view.zoom, pivotY: 1, flip: a.face < 0 });
     else drawList.push({ kind: 'wildlife', depth: a.x + a.y, depthX: a.x, depthY: a.y, sx, sy, animal: a, timeSec });
   }
   appendFlocks(world, air, view);
   if (playing && world.clock >= (world.nextCall ?? 4)) {
-    const bird = air.find(b => (b.key.startsWith('parrot:') || b.key.startsWith('bird:')) && b.sx >= 0 && b.sx <= view.viewW && b.sy >= 0 && b.sy <= view.viewH);
-    if (bird) soundSink({ species: bird.key.split(':')[0], activity: 'call' });
-    world.nextCall = world.clock + (bird ? 15 + hash01(world.frame, 3, world.seed) * 16 : 2);
+    const flier = air.find(b => b.sx >= 0 && b.sx <= view.viewW && b.sy >= 0 && b.sy <= view.viewH && (
+      b.key.startsWith('parrot:') || b.key.startsWith('bird:') || b.key.startsWith('vulture:') ||
+      b.key.startsWith('duck:') || b.key.startsWith('heron:') || b.key.startsWith('butterfly:') || b.key.startsWith('firefly:')
+    ));
+    if (flier) {
+      const sp = flier.key.split(':')[0];
+      const act = (sp === 'butterfly' || sp === 'firefly') ? 'fly' : (hash01(world.frame, 5, world.seed) < 0.3 ? 'fly' : 'call');
+      soundSink({ species: sp, activity: act, id: sp + ':air' });
+    }
+    world.nextCall = world.clock + (flier ? 9 + hash01(world.frame, 3, world.seed) * 12 : 2);
   }
   return air;
 }

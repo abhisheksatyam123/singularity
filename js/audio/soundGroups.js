@@ -554,7 +554,7 @@ export function animalSoundGroup(species, activity) {
   }
   if (s === 'antelope' || s === 'impala' || s === 'gazelle') return 'animal_deer_alert';
   if (s === 'moose') return 'animal_deer_call';
-  if (s === 'boar' || s === 'pig') return 'animal_boar';
+  if (s === 'boar' || s === 'pig' || s === 'piglet') return 'animal_boar';
   if (s === 'wolf') return 'animal_wolf';
   if (s === 'dog') return 'animal_dog';
   if (s === 'mammoth' || s === 'elephant') return 'animal_mammoth';

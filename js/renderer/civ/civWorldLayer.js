@@ -1395,6 +1395,10 @@ function gpuAddUnit(gi, unit, sx, sy, zoom, factionColor, tick, eraIndex, xrayOu
   }
   return true;
 }
+let unitAnimSoundSink = null;
+/** Register a render-only sink notified of each visible unit's drawn pose/frame (null silences). */
+export function setUnitAnimSoundSink(sink) { unitAnimSoundSink = sink; }
+
 function gpuPushUnit(gi, unit, sx, sy, zoom, factionColor, tick, eraIndex, xrayOut, now, lodStep, body, state, night) {
   // body: a bigger figure is sampled with more art pixels, never drawn with bigger ones.
   if (!gi || !unit || !(zoom > 0)) return false;
@@ -1410,6 +1414,18 @@ function gpuPushUnit(gi, unit, sx, sy, zoom, factionColor, tick, eraIndex, xrayO
     if (!(isDeath && (sel.deathDone || sel.deathAlpha <= 0.01))) {
       drawn = heldPose(unit, sel, realEra, factionColor);
       ({ gi, sy } = placeAboveGround(gi, null, unit, drawn, sx, sy, zoom, state, tick));
+    }
+    if (unitAnimSoundSink && !(isDeath && sel.deathDone)) {
+      unitAnimSoundSink({
+        id: unit.id,
+        typeId: unit.typeId,
+        pose: drawn.pose,
+        action: unit.action,
+        frame: drawn.frame,
+        carry: drawn.carry,
+        x: unit.x,
+        y: unit.y,
+      });
     }
     if (isDeath) {
       if (sel.deathDone) { deleteDeadUnitCorpse(unit.id); return true; }

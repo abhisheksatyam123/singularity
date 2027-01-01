@@ -66,7 +66,9 @@ import { AutosaveController } from './ui/core/save/autosaveController.js';
 import { cargoColorMap } from './ui/core/cargo.js';
 import { installAudioUnlock, isMuted, getAudioContext, play } from './audio/sfx.js';
 import { playWildlifeSound } from './audio/wildlifeSfx.js';
+import { playUnitAnimSound } from './audio/unitAnimSfx.js';
 import { setWildlifeSoundSink } from './renderer/civ/civWildlife.js';
+import { setUnitAnimSoundSink } from './renderer/civ/civWorldLayer.js';
 import { setAudioCamera } from './audio/spatial.js';
 import { initPack, togglePack } from './renderer/pack/index.js';
 import { closeTitleMenu, openTitleMenu, titleMenuOpen } from './ui/windows/system/titleMenu.js';
@@ -778,9 +780,11 @@ async function main() {
       setAudioCamera(renderer.camera);
       const tRender = performance.now();
       const paused = !renderer.gpuUsable || app.effectiveSpeed() === 0;
-      setWildlifeSoundSink(paused || document.hidden ? null : playWildlifeSound);
+      const activeSound = !paused && !document.hidden;
+      setWildlifeSoundSink(activeSound ? playWildlifeSound : null);
+      setUnitAnimSoundSink(activeSound ? playUnitAnimSound : null);
       try { renderer.render(dt, { paused }); }
-      finally { setWildlifeSoundSink(null); }
+      finally { setWildlifeSoundSink(null); setUnitAnimSoundSink(null); }
       const renderMs = performance.now() - tRender;
       recordFrame(renderer.perfFrame, renderMs); // frontend telemetry (telemetry/perf.js)
       civRtsHud?.perfOverlay?.recordFrame(renderMs, loop.stats?.simMsAvg || 0, app.game?.state, 0);
