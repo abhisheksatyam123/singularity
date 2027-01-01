@@ -36,7 +36,7 @@ the first sentence of each. Do not add `.md` files; write a clear header, clear 
 ```sh
 bun run check && bun run lint && bun run typecheck
 bun test "$PWD"/tests/<name>.test.js    # one file; *.test.mjs files run with plain bun
-bun run test                            # everything, about 5 minutes
+bun run test                            # lean suite, about 1 minute
 bun run dev                             # http://localhost:5173, needs a browser with WebGPU
 ```
 

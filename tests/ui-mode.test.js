@@ -1,6 +1,6 @@
 // The screen mode (phone, tablet, desktop; portrait or landscape; narrow or normal) comes from one module.
 // Covers js/ui/layout/uiMode.js.
-import { beforeAll, expect, test } from 'bun:test';
+import { afterAll, beforeAll, expect, test } from 'bun:test';
 
 // A stand-in for matchMedia: `matches` is live, as in a browser, so a later resize changes the answer.
 const sizes = { width: 1440, height: 900, coarse: false };
@@ -12,14 +12,22 @@ function evaluate(text) {
   return (max ? sizes.width <= Number(max[1]) : false) || (phoneByPointer && sizes.coarse && sizes.height <= 500);
 }
 const root = { dataset: {} };
-globalThis.document = { documentElement: root };
-globalThis.matchMedia = (text) => ({
-  get matches() { return evaluate(text); },
-  addEventListener: (_, fn) => listeners.set(text, fn),
-});
+const prevDocument = globalThis.document;
+const prevMatchMedia = globalThis.matchMedia;
 
 let mod;
-beforeAll(async () => { mod = await import('../js/ui/layout/uiMode.js'); });
+beforeAll(async () => {
+  globalThis.document = { documentElement: root };
+  globalThis.matchMedia = (text) => ({
+    get matches() { return evaluate(text); },
+    addEventListener: (_, fn) => listeners.set(text, fn),
+  });
+  mod = await import('../js/ui/layout/uiMode.js');
+});
+afterAll(() => {
+  if (prevDocument === undefined) delete globalThis.document; else globalThis.document = prevDocument;
+  if (prevMatchMedia === undefined) delete globalThis.matchMedia; else globalThis.matchMedia = prevMatchMedia;
+});
 
 const setSize = (width, height, coarse = false) => { Object.assign(sizes, { width, height, coarse }); };
 const fire = () => { for (const fn of listeners.values()) fn(); };
