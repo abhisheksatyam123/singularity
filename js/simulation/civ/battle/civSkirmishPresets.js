@@ -250,7 +250,7 @@ function resetFactions(state, blueCap, redCap, eraIndex = LAST_PLAYABLE_ERA) {
  */
 function seedSettlementBase(state, factionId, base, inwardSign) {
   const map = state.map;
-  placeCivBuilding(state, { factionId, typeId: 'civic_center', x: base.x, y: base.y, completed: true });
+  const civicCenter = placeCivBuilding(state, { factionId, typeId: 'civic_center', x: base.x, y: base.y, completed: true });
   const h1 = placeCivBuilding(state, {
     factionId,
     typeId: 'mud_hut',
@@ -273,6 +273,7 @@ function seedSettlementBase(state, factionId, base, inwardSign) {
       typeId: 'villager',
       x: base.x + 1.5 + cos(angle) * 2.4,
       y: base.y + 1.5 + sin(angle) * 2.4,
+      producer: civicCenter,
       homeBuildingId: i % 2 === 0 ? h1.id : h2.id,
     });
   }

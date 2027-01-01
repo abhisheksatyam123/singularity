@@ -20,7 +20,7 @@ import { canTameAnimal } from '../../simulation/civ/economy/civLivestock.js';
 import { hasAgricultureTech, techLockMessage, livestockReasonMessage, AGRICULTURE_TECH_ID } from '../hud/livestockUi.js';
 import { applicableUnitIds } from './transport/groupOrders.js';
 import { gateFootprint } from '../../config/civ/palisade.js';
-import { gatherActionForResource, inferGateOrientation } from '../../simulation/civ/units/civUnits.js';
+import { canRallyBuilding, gatherActionForResource, inferGateOrientation } from '../../simulation/civ/units/civUnits.js';
 import { campaignBuildCost } from '../../simulation/civ/progression/techGates.js';
 
 import { siteAtTile, siteOrderPayload, selectedBuilderIds, readSites, workerOrderOpts } from './city/siteOrders.js';
@@ -116,6 +116,7 @@ const UNIT_CLICK_TILE_RADIUS = 1.25;
 const DOUBLE_CLICK_MS = 360;
 const DOUBLE_CLICK_TYPE_RADIUS = 18;
 const RESOURCE_ORDER_RADIUS = 1.85;
+const PRECISE_RESOURCE_RADIUS = 0.8; // includes half-tile farm centres but not an adjacent tile
 const ENEMY_UNIT_ORDER_RADIUS = 1.65;
 const BUILDING_ORDER_PAD = 1.1;
 
@@ -277,8 +278,7 @@ export function createRtsSelectController({ game, renderer, onSelectionChange, p
     pushOrderMarker(x, y, action);
     const kind = sfxKind || action;
     // A nearby worker's ambient strike must not suppress the player's tap.
-    if (kind === 'forage' || kind === 'farm') playCivSfx(kind, { x, y, minIntervalMs: 0 });
-    else playCivSfx(kind, { x, y, minIntervalMs: 0 });
+    playCivSfx(kind, { x, y, minIntervalMs: 0 });
   };
   const getMoveMarkers = () => {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -493,14 +493,6 @@ export function createRtsSelectController({ game, renderer, onSelectionChange, p
     notify();
     return touchSelectMode;
   };
-  const orderRally = (tx, ty) => {
-    const ok = currentGame?.civSetRallyPoint?.(selectedBuildingId, tx + 0.5, ty + 0.5);
-    clearTarget();
-    if (ok) playCivSfx('order', { orderType: 'move' });
-    notify();
-    return Boolean(ok);
-  };
-
   const syncOverlayAndUnits = () => {
     const state = getState();
     const selSet = new Set(selectedUnitIds);
@@ -561,8 +553,8 @@ export function createRtsSelectController({ game, renderer, onSelectionChange, p
     if (renderer) renderer.dirty = true;
   };
 
-  /** Grove under canvas point p (clicked tile first, then 1-tile canopy tolerance toward screen-bottom tiles). */
-  const treeAtPoint = (p, tile) => {
+  /** Grove under the pointer (clicked tile first, then 1-tile canopy tolerance toward screen-bottom tiles). */
+  const treeAtPoint = (tile) => {
     const state = getState();
     if (!state || !tile) return null;
     const tx = Math.floor(tile.x), ty = Math.floor(tile.y);
@@ -933,6 +925,25 @@ export function createRtsSelectController({ game, renderer, onSelectionChange, p
     return bestProd || bestAny;
   };
 
+  const openMapTile = (p, tile) => {
+    if (!tile || tile.x < 0 || tile.y < 0) return false;
+    const state = getState();
+    if (tile.x >= state.map?.width || tile.y >= state.map?.height) return false;
+    if (renderer?.pickVehicle?.(p.x, p.y) != null || currentGame.tile?.(tile.x, tile.y)?.building) return false;
+    return !state.civBuildings?.some(b => b && b.factionId !== playerFactionId && b.hp > 0 && tileHitsBuilding(b, tile.x, tile.y)) &&
+      !state.civUnits?.some(u => u && u.factionId !== playerFactionId && u.action !== 'dead' && Math.hypot(u.x - tile.x, u.y - tile.y) < 0.8);
+  };
+
+  const deselectOnGround = (p) => {
+    if (!isActive() || targetMode || pendingBuildTypeId ||
+        (selectedBuildingId == null && selectedResourceId == null && !selectedTreeTile)) return false;
+    const tile = pickMapTile(renderer, p.x, p.y);
+    if (!openMapTile(p, tile) || pickPlayerUnit(p, tile) || pickFriendlyBuilding(tile, p) ||
+        animalAtPoint(getState(), renderer, p, tile) || gatherTarget(tile, true)) return false;
+    clearSelection();
+    return true;
+  };
+
   /**
    * Handle keyboard hotkeys for Civ+RTS mode:
    * - Ctrl+1..9: save control group
@@ -1037,7 +1048,7 @@ export function createRtsSelectController({ game, renderer, onSelectionChange, p
         if (ht) hoverTile = anchorAt(ht);
       }
       if (!isActive() || pendingBuildTypeId || (targetMode && targetMode !== 'gather')) { setHoveredTree(null); return false; }
-      setHoveredTree(treeAtPoint(p, pickMapTile(renderer, p.x, p.y)));
+      setHoveredTree(treeAtPoint(pickMapTile(renderer, p.x, p.y)));
       return false;
     }
     setHoveredTree(null);
@@ -1161,22 +1172,25 @@ export function createRtsSelectController({ game, renderer, onSelectionChange, p
       return true;
     }
 
+    if (!additive && !touchSelectMode && (selectedBuildingId != null || selectedUnitIds.length) && openMapTile(pt, tile)) {
+      if (selectedBuildingId != null) {
+        const b = state.civBuildings?.find(b => b?.id === selectedBuildingId && b.factionId === playerFactionId);
+        if (canRallyBuilding(b) && orderRally(tile)) return true;
+      } else if (issueGather(tile, false, true)) return true;
+    }
+
     if (!additive && tile) {
-      const grove = treeAtPoint(pt, tile);
-      const gx = grove ? grove.tx : 0;
-      const gy = grove ? grove.ty : 0;
-      const occupied = grove && state && (
-        renderer?.pickVehicle?.(pt.x, pt.y) != null ||
-        (typeof currentGame?.tile === 'function' && ((currentGame.tile(gx, gy) || {}).building != null))
-      );
-      if (grove && !occupied) {
+      // Inspect the same node that an order here would use, even under a nearby canopy.
+      const res = pickResourceNode(state, tile);
+      if (res && !res.isTreeGrove && Math.hypot(res.x - tile.x, res.y - tile.y) <= PRECISE_RESOURCE_RADIUS) {
+        selectResource(res.id);
+        return true;
+      }
+      const grove = treeAtPoint(tile);
+      if (grove && renderer?.pickVehicle?.(pt.x, pt.y) == null && !currentGame.tile?.(grove.tx, grove.ty)?.building) {
         selectTree(grove.tx, grove.ty);
         return true;
       }
-    }
-
-    if (!additive && tile && state) {
-      const res = pickResourceNode(state, tile);
       if (res) {
         selectResource(res.id);
         return true;
@@ -1195,44 +1209,58 @@ export function createRtsSelectController({ game, renderer, onSelectionChange, p
     return true;
   };
 
-  const issueGather = (tile, queue) => {
+  // Plain building clicks must still be able to target open ground beside a resource.
+  // Explicit gather orders keep their wider finger tolerance on a near miss.
+  const gatherTarget = (tile, precise = false) => {
     const state = getState();
-    const workers = applicableUnitIds(state, selectedUnitIds, 'gather', playerFactionId);
-    if (!workers.length) return false;
-    const { x: tx, y: ty } = tile;
-    const bestRes = pickResourceNode(state, tile, RESOURCE_ORDER_RADIUS);
-    if (!bestRes && state) {
-      let bestGrove = null;
+    const node = pickResourceNode(state, tile, precise ? PRECISE_RESOURCE_RADIUS : RESOURCE_ORDER_RADIUS);
+    if (node) {
+      const action = node.kind === 'farm' ? 'farm' : gatherActionForResource(node.type);
+      const metal = ['iron', 'gold', 'copper', 'tin', 'bronze', 'ore', 'coal'].includes(node.type);
+      return { x: node.tileX ?? node.x, y: node.tileY ?? node.y, target: { resourceId: node.id },
+        action, sfx: metal ? 'mine_metal' : action };
+    }
+    let grove = treeAtPoint(tile);
+    if (!grove && !precise) {
       let bestD = Infinity;
-      const cx = Math.floor(tx), cy = Math.floor(ty);
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {
-          const g = getTreeGrove(state, cx + dx, cy + dy);
+          const g = getTreeGrove(state, Math.floor(tile.x) + dx, Math.floor(tile.y) + dy);
           if (!g || !(g.amount > 0)) continue;
-          const d = (dx === 0 && dy === 0) ? -1 : Math.hypot(g.tx + 0.5 - tx, g.ty + 0.5 - ty);
-          if (d < bestD) { bestD = d; bestGrove = g; }
+          const d = Math.hypot(g.tx + 0.5 - tile.x, g.ty + 0.5 - tile.y);
+          if (d < bestD) { bestD = d; grove = g; }
         }
       }
-      if (bestGrove) {
-        clearTarget();
-        currentGame?.civOrder?.(workers, { type: 'gather', treeTileX: bestGrove.tx, treeTileY: bestGrove.ty, queue });
-        confirmWork(bestGrove.tx, bestGrove.ty, 'chop');
-        notify();
-        return true;
-      }
     }
-    if (bestRes) {
-      clearTarget();
-      currentGame?.civOrder?.(workers, { type: 'gather', resourceId: bestRes.id, queue });
-      const resAction = gatherActionForResource(bestRes.type);
-      const rt = String(bestRes.type || '').toLowerCase();
-      const resSfx = (rt === 'iron' || rt === 'gold' || rt === 'copper' || rt === 'tin' || rt === 'bronze' || rt === 'ore' || rt === 'coal') ? 'mine_metal' : resAction;
-      confirmWork(bestRes.x, bestRes.y, resAction, resSfx);
-      notify();
-      return true;
-    }
+    return grove && { x: grove.tx, y: grove.ty, target: { treeTileX: grove.tx, treeTileY: grove.ty }, action: 'chop' };
+  };
 
-    return false;
+  const issueGather = (tile, queue, precise = false) => {
+    const workers = applicableUnitIds(getState(), selectedUnitIds, 'gather', playerFactionId);
+    if (!workers.length) return false;
+    const work = gatherTarget(tile, precise);
+    if (!work) return false;
+    clearTarget();
+    currentGame?.civOrder?.(workers, { type: 'gather', ...work.target, queue });
+    confirmWork(work.x, work.y, work.action, work.sfx);
+    notify();
+    return true;
+  };
+
+  const orderRally = (tile) => {
+    const work = gatherTarget(tile, true);
+    const x = Math.floor(tile.x) + 0.5, y = Math.floor(tile.y) + 0.5;
+    const ok = work
+      ? currentGame?.civSetRallyPoint?.({ buildingId: selectedBuildingId, x: work.x, y: work.y, ...work.target })
+      : currentGame?.civSetRallyPoint?.(selectedBuildingId, x, y);
+    clearTarget();
+    if (ok && work) confirmWork(work.x, work.y, work.action, work.sfx);
+    else if (ok) {
+      pushOrderMarker(x, y);
+      playCivSfx('order', { orderType: 'move' });
+    }
+    notify();
+    return Boolean(ok);
   };
 
   // Explicit orders never fall through to contextual orders or change selection on a miss.
@@ -1260,7 +1288,7 @@ export function createRtsSelectController({ game, renderer, onSelectionChange, p
     const tile = pickMapTile(renderer, p.x, p.y);
     if (!tile || !targetMode) return;
     const queue = Boolean(e?.shiftKey);
-    if (targetMode === 'rally') return orderRally(Math.floor(tile.x), Math.floor(tile.y));
+    if (targetMode === 'rally') return orderRally(tile);
     if (targetMode === 'farm') {
       const tx = Math.floor(tile.x);
       const ty = Math.floor(tile.y);
@@ -1289,7 +1317,7 @@ export function createRtsSelectController({ game, renderer, onSelectionChange, p
         currentGame?.civOrder?.(farmCrew, { type: 'gather', resourceId: res.resource.id, queue });
       }
       lastFarmFeedback = { ok: true, tx, ty, message: farmCrew.length ? 'Farmland ready. Villagers are farming it.' : 'Farmland cultivated.', at: Date.now() };
-      confirmWork(tx, ty, 'forage', 'farm');
+      confirmWork(tx, ty, 'farm');
       notify();
       return;
     }
@@ -1336,7 +1364,8 @@ export function createRtsSelectController({ game, renderer, onSelectionChange, p
     // Production building rally point when a friendly building is selected and no units selected
     if (selectedUnitIds.length === 0 && selectedBuildingId != null) {
       if (typeof currentGame?.civSetRallyPoint === 'function') {
-        return orderRally(Math.floor(tx), Math.floor(ty)) || true;
+        orderRally(tile);
+        return true;
       }
       return false;
     }
@@ -1582,6 +1611,7 @@ export function createRtsSelectController({ game, renderer, onSelectionChange, p
     focusNextIdleVillager,
     issueStopOrder,
     clearSelection,
+    deselectOnGround,
     syncSelection: syncOverlayAndUnits,
     handleKeyDown,
     handlePointerDown,

@@ -1110,7 +1110,8 @@ export function migrate(state) {
           Number.isFinite(b.rallyPoint.x) &&
           Number.isFinite(b.rallyPoint.y)
         ) {
-          b.rallyPoint = { x: b.rallyPoint.x, y: b.rallyPoint.y };
+          const { x, y, resourceId } = b.rallyPoint;
+          b.rallyPoint = Number.isSafeInteger(resourceId) ? { x, y, resourceId } : { x, y };
         } else {
           delete b.rallyPoint;
         }

@@ -1299,10 +1299,10 @@ export class Game {
     return res;
   }
   civSetRally(buildingId, rx, ry) { return setBuildingRally(this.state, buildingId, rx, ry); }
-  /** Set a production building's rally point `{ x, y }` so newly trained units march there. */
+  /** Send existing and future units to a ground or resource rally point. */
   civSetRallyPoint(buildingIdOrOpts = {}, x, y) {
     if (buildingIdOrOpts && typeof buildingIdOrOpts === 'object') {
-      return setBuildingRallyPoint(this.state, buildingIdOrOpts.buildingId, buildingIdOrOpts.x, buildingIdOrOpts.y);
+      return setBuildingRallyPoint(this.state, buildingIdOrOpts.buildingId, buildingIdOrOpts.x, buildingIdOrOpts.y, buildingIdOrOpts);
     }
     return setBuildingRallyPoint(this.state, buildingIdOrOpts, x, y);
   }

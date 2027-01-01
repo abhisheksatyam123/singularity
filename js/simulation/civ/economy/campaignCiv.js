@@ -88,7 +88,7 @@ export function tickCampaignVillagerGrowth(state) {
     );
     const sx = cc ? (Number.isFinite(cc.rallyX) ? cc.rallyX : cc.x + (cc.w || 3) * 0.5) : Number(f.capitalX) || 0;
     const sy = cc ? (Number.isFinite(cc.rallyY) ? cc.rallyY : cc.y + (cc.h || 3) + 1) : Number(f.capitalY) || 0;
-    const unit = spawnCivUnit(state, { factionId: f.id, typeId: 'villager', x: sx, y: sy });
+    const unit = spawnCivUnit(state, { factionId: f.id, typeId: 'villager', x: sx, y: sy, producer: cc });
     if (unit) {
       f.stockpile.food = (Number(f.stockpile.food) || 0) - CAMPAIGN_VILLAGER_FOOD_COST;
       out.spawned = 1;
@@ -126,7 +126,7 @@ function growVillager(state, f) {
   if (!cc) return false;
   const x = Number.isFinite(cc.rallyX) ? cc.rallyX : cc.x + (cc.w || 3) * 0.5;
   const y = Number.isFinite(cc.rallyY) ? cc.rallyY : cc.y + (cc.h || 3) + 1;
-  if (!spawnCivUnit(state, { factionId: f.id, typeId: 'villager', x, y })) return false;
+  if (!spawnCivUnit(state, { factionId: f.id, typeId: 'villager', x, y, producer: cc })) return false;
   f.stockpile.food -= CAMPAIGN_VILLAGER_FOOD_COST;
   return true;
 }

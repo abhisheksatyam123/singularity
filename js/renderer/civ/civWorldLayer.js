@@ -1798,8 +1798,9 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
 
     const sp = projectTile(state, camera, heights, cx, cy);
 
-    if (isSelected && Number.isFinite(b.rallyX) && Number.isFinite(b.rallyY)) {
-      selectedBuildingsForRally.push({ b, sx: sp.x, sy: sp.y });
+    if (isSelected && b.rallyPoint) {
+      const rp = projectTile(state, camera, heights, b.rallyPoint.x, b.rallyPoint.y);
+      selectedBuildingsForRally.push({ b, sx: sp.x, sy: sp.y, rp });
     }
 
     if (
@@ -2410,8 +2411,7 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
   // Rally flags sit below floating text; flush pixelOverlay once before native-res labels/pills.
   if (pxOverlay) {
     for (let i = 0; i < selectedBuildingsForRally.length; i++) {
-      const { b, sx, sy } = selectedBuildingsForRally[i];
-      const rp = projectTile(state, camera, heights, b.rallyX, b.rallyY);
+      const { b, sx, sy, rp } = selectedBuildingsForRally[i];
       pxOverlay.rallyFlag(sx, sy, rp.x, rp.y, factionColorById.get(b.factionId) || '#34d399', zoom, tick);
     }
     pxOverlay.flush(mainCtx);
@@ -2550,8 +2550,7 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
   // -------------------------------------------------------------------------
   if (!pxOverlay) {
     for (let i = 0; i < selectedBuildingsForRally.length; i++) {
-      const { b, sx, sy } = selectedBuildingsForRally[i];
-      const rp = projectTile(state, camera, heights, b.rallyX, b.rallyY);
+      const { b, sx, sy, rp } = selectedBuildingsForRally[i];
       const factionColor = factionColorById.get(b.factionId) || '#34d399';
       drawRallyFlag(ctx, sx, sy, rp.x, rp.y, factionColor, zoom, tick);
     }

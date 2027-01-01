@@ -129,3 +129,51 @@ test('work taps mark the actual target and leave the ground move pulse distinct'
     { ...ground, action: 'move' },
   ]);
 });
+
+test('a selected producer sends orders on click and tap; selection takes priority over rally', () => {
+  const { c, state, calls } = setup();
+  Object.assign(state.civBuildings[0], { typeId: 'civic_center', hp: 100 });
+  state.map = { width: 64, height: 64, tiles: [] };
+  state.map.tiles[14 * 64 + 14] = { terrain: 'forest' };
+  state.civResources[0].type = 'stone';
+  const click = p => { c.handlePointerDown(p); c.handlePointerUp(p); };
+  c.selectBuilding(3);
+  click(ground);
+  c.handleTap(resource);
+  expect(c.selectedBuildingId).toBe(3);
+  c.handleRightClick({ x: 14, y: 14 });
+  expect(calls).toEqual([
+    [3, 50.5, 50.5], [{ buildingId: 3, ...resource, resourceId: 4 }],
+    [{ buildingId: 3, x: 14, y: 14, treeTileX: 14, treeTileY: 14 }],
+  ]);
+  expect(c.getMoveMarkers().map(m => m.action)).toEqual(['move', 'mine', 'chop']);
+  click(unit);
+  expect(c.selectedUnitIds).toEqual([1]);
+  click(resource);
+  expect(calls.at(-1)).toMatchObject({ ids: [1], type: 'gather', resourceId: 4 });
+  expect(c.getMoveMarkers().at(-1).action).toBe('mine');
+  c.selectBuilding(3);
+  state.civBuildings[0].completed = false;
+  state.map.tiles[21 * 64 + 21] = { terrain: 'forest' }; // canopy overlapping the node
+  c.handleTap(resource);
+  expect(c.selectedResourceId).toBe(4);
+  expect(calls).toHaveLength(4);
+});
+
+test('ground hold clears building, tree or resource without giving an order or cancelling unit selection', () => {
+  const { c, state, calls } = setup();
+  state.map = { width: 64, height: 64, tiles: [] };
+  state.map.tiles[14 * 64 + 14] = { terrain: 'forest' };
+  expect(c.deselectOnGround(ground)).toBe(false);
+  for (const select of [() => c.selectBuilding(3), () => c.selectTree(14, 14), () => c.selectResource(4)]) {
+    select();
+    for (const p of [resource, unit, { x: 25, y: 25 }, { x: 14, y: 14 }, { x: -1, y: 10 }]) {
+      expect(c.deselectOnGround(p)).toBe(false);
+    }
+    c.handlePointerDown(ground);
+    expect(c.deselectOnGround(ground)).toBe(true);
+    expect(c.handlePointerUp(ground)).toBe(false);
+    expect(c.getSelection()).toMatchObject({ selectedBuildingId: null, selectedTreeTile: null, selectedResourceId: null });
+  }
+  expect(calls).toEqual([]);
+});

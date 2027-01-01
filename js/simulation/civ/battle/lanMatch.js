@@ -199,7 +199,7 @@ export function createLanMatch(opts = {}) {
   for (let i = 0; i < n; i++) {
     const { seat, seatAngle, x, y } = anchors[i];
     const anchor = { x, y };
-    const { huts } = buildSettlementCore(state, seat.factionId, anchor);
+    const { civicCenter, huts } = buildSettlementCore(state, seat.factionId, anchor);
 
     // 5 villagers symmetrically around Civic Center facing inward.
     for (let vi = 0; vi < 5; vi++) {
@@ -212,6 +212,7 @@ export function createLanMatch(opts = {}) {
         typeId: 'villager',
         x: vx,
         y: vy,
+        producer: civicCenter,
         homeBuildingId: hut ? hut.id : null,
       });
       if (u && hut && u.homeBuildingId !== hut.id) {

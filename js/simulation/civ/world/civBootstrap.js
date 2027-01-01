@@ -533,6 +533,7 @@ export function bootstrapCivRtsWorld(state, opts = {}) {
       typeId: 'villager',
       x: vx,
       y: vy,
+      producer: playerCC,
       homeBuildingId: hut ? hut.id : null,
     });
     if (villager && hut && villager.homeBuildingId !== hut.id) {

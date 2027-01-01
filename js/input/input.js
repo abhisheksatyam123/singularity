@@ -53,6 +53,36 @@ export function setupInput(app, canvas, shortcuts) {
   let zoomSum = 0, zoomAt = 0, zoomStepAt = 0;
   /** One-finger box-select drag state while the HUD Select toggle is on: { id, x, y, started }. */
   let selTouch = null;
+  const HOLD_DESELECT_MS = 500;
+  let hold = null, consumedPointer = null;
+  const clearHoldTimer = () => {
+    if (hold) clearTimeout(hold.timer);
+    hold = null;
+  };
+  const cancelHold = () => { clearHoldTimer(); consumedPointer = null; };
+  const canHoldDeselect = (p) => {
+    if (saveHeld() || app.tool || app.splineBuildTool?.isArmed?.() || gestureMulti || touches.size > 1) return false;
+    const rts = app.rtsController;
+    if (!rts?.isActive?.() || typeof rts.deselectOnGround !== 'function') return false;
+    const sel = rts.getSelection?.();
+    if (!sel || sel.selectedUnitIds?.length || sel.selectedAnimalId != null) return false;
+    if (sel.selectedBuildingId == null && sel.selectedTreeTile == null && sel.selectedResourceId == null) return false;
+    if (sel.pendingBuildTypeId || sel.farmArmed || sel.attackMoveArmed || sel.moveArmed || sel.gatherArmed || sel.rallyArmed) return false;
+    const t = app.renderer?.pickTile?.(p.x, p.y);
+    return Boolean(t && inMap(t));
+  };
+  const startHold = (p, e) => {
+    if (e.isPrimary === false || e.button !== 0 || !canHoldDeselect(p)) return;
+    const id = e.pointerId, threshold = e.pointerType === 'touch' ? TAP_PX : 4;
+    const timer = setTimeout(() => {
+      hold = null;
+      if (!canHoldDeselect(p) || !app.rtsController.deselectOnGround(p)) return;
+      consumedPointer = id;
+      panning = rtsDrag = false;
+      rtsDownAt = selTouch = null;
+    }, HOLD_DESELECT_MS);
+    hold = { id, p, threshold, timer };
+  };
   /** Anchored, clamped zoom: factor > 1 zooms in. The anchor point (px,py) stays fixed under the finger / cursor. */
   const zoomBy = (factor, px, py) => {
     const cam = app.renderer.camera;
@@ -151,7 +181,7 @@ export function setupInput(app, canvas, shortcuts) {
     if (e.pointerType === 'touch') {
       try { canvas.setPointerCapture?.(e.pointerId); } catch { /* ignore */ }
       touches.set(e.pointerId, p);
-      if (touches.size >= 2) gestureMulti = true;
+      if (touches.size >= 2) { gestureMulti = true; cancelHold(); }
       if (touches.size > 2) return;
       if (touches.size === 2) {
         const [a, b] = Array.from(touches.values());
@@ -165,6 +195,7 @@ export function setupInput(app, canvas, shortcuts) {
         return;
       }
     }
+    cancelHold();
     // Alt+Click in active multiplayer sends a quick map ping without firing or cancelling active tools.
     if (e.button === 0 && e.altKey && !e.ctrlKey && !e.metaKey && app.mp?.isActiveGame?.()) {
       e.preventDefault();
@@ -192,12 +223,14 @@ export function setupInput(app, canvas, shortcuts) {
     if (e.pointerType === 'touch' && !app.tool && touches.size === 1 && app.rtsController?.isActive?.()
         && app.rtsController.touchSelectMode && !app.rtsController.getSelection?.()?.pendingBuildTypeId && !app.splineBuildTool?.isArmed?.()) {
       selTouch = { id: e.pointerId, x: p.x, y: p.y, started: false };
+      startHold(p, e);
       e.preventDefault();
       return;
     }
     const panButton = e.button === 1 || e.button === 2 || (e.pointerType === 'touch' && !app.tool);
     if (panButton) {
       panning = true; rightPan = e.button === 2; panX = p.x; panY = p.y; panMoved = 0;
+      if (e.pointerType === 'touch' && touches.size === 1) startHold(p, e);
       e.preventDefault();
       return;
     }
@@ -216,6 +249,7 @@ export function setupInput(app, canvas, shortcuts) {
         rtsDrag = true;
         // a pending build placement or armed attack-move consumes this click; never open a transit window for it
         rtsDownAt = { x: p.x, y: p.y, shift: !!e.shiftKey, consumed: !!(pre?.pendingBuildTypeId || pre?.attackMoveArmed || pre?.moveArmed || pre?.gatherArmed || pre?.rallyArmed) };
+        startHold(p, e);
         return;
       }
     }
@@ -229,6 +263,7 @@ export function setupInput(app, canvas, shortcuts) {
   canvas.addEventListener('pointermove', (e) => {
     const p = local(e);
     if (touches.size && e.pointerType !== 'touch') return;
+    if (hold && hold.id === e.pointerId && Math.hypot(p.x - hold.p.x, p.y - hold.p.y) >= hold.threshold) clearHoldTimer();
     if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
       touches.set(e.pointerId, p);
       if (touches.size > 2) return;
@@ -299,6 +334,12 @@ export function setupInput(app, canvas, shortcuts) {
     if (e.pointerType === 'touch' && !touches.has(e.pointerId)) return;
     releaseCapture(e.pointerId);
     touches.delete(e.pointerId);
+    if (hold && hold.id === e.pointerId) clearHoldTimer();
+    if (consumedPointer != null && consumedPointer === e.pointerId) {
+      consumedPointer = null;
+      if (e.pointerType === 'touch' && touches.size === 0 && app.renderer?.overlay) app.renderer.overlay.hover = null;
+      return;
+    }
     if (touches.size >= 2) {
       const [a, b] = Array.from(touches.values());
       panX = (a.x + b.x) / 2; panY = (a.y + b.y) / 2;
@@ -403,6 +444,7 @@ export function setupInput(app, canvas, shortcuts) {
     leftDown = false;
     rtsDrag = false;
     selTouch = null;
+    cancelHold();
     if (touches.size === 0) gestureMulti = false;
     downWithTool = false;
     app.rtsController?.cancel?.();
@@ -411,6 +453,7 @@ export function setupInput(app, canvas, shortcuts) {
     }
     dropStroke();
   });
+  canvas.addEventListener('lostpointercapture', (e) => { if (hold && hold.id === e.pointerId) clearHoldTimer(); });
   canvas.addEventListener('pointerleave', () => { if (!leftDown && !panning) { app.renderer.overlay.hover = null; app.rtsController?.handlePointerMove?.(null); } });
 
   const rtsSelectionEmpty = () => {
@@ -454,6 +497,7 @@ export function setupInput(app, canvas, shortcuts) {
   };
 
   canvas.addEventListener('wheel', (e) => {
+    clearHoldTimer();
     e.preventDefault();
     const p = local(e);
     // Pixel scroll streams from trackpads pan; preserve notched wheels and Ctrl/pinch.
@@ -521,7 +565,7 @@ export function setupInput(app, canvas, shortcuts) {
         app.ui?.refreshToolbar?.();
       } else if (app.tool) {
         app.setTool(null);
-      } else if (!app.wm.closeTop()) {
+      } else if (!app.wm.closeTop() && !app.singularityHud?.back?.()) {
         const rts = app.rtsController;
         if (!rts?.isActive?.() || !rts.handleKeyDown?.(e)) app.selectStation(null);
       }
@@ -576,6 +620,7 @@ export function setupInput(app, canvas, shortcuts) {
     app.rtsController?.cancel?.();
     touches.clear(); pinchDist = 0; gestureMulti = false;
     selTouch = null; rtsDownAt = null;
+    cancelHold();
     app.tool?.cancel?.();
   });
 
@@ -591,7 +636,7 @@ export function setupInput(app, canvas, shortcuts) {
         dx *= Math.SQRT1_2;
         dy *= Math.SQRT1_2;
       }
-      if (dx || dy) app.renderer.camera.pan(dx * PAN_SPEED * dt, dy * PAN_SPEED * dt);
+      if (dx || dy) { clearHoldTimer(); app.renderer.camera.pan(dx * PAN_SPEED * dt, dy * PAN_SPEED * dt); }
     },
   };
 }

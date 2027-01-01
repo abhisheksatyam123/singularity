@@ -379,6 +379,7 @@ export function tickCivWonders(state, dtSec = 0.05) {
 
         const unitType = resolveTerracottaInfantryType(f.eraIndex);
         const spawned = spawnCivUnit(state, {
+          producer: terracotta,
           factionId: f.id,
           typeId: unitType,
           x: spawnX,

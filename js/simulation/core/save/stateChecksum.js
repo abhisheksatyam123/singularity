@@ -425,6 +425,11 @@ export function stateChecksum(state) {
       h = mixInt(h, Math.round((Number(b.y) || 0) * 10));
       h = mixInt(h, Math.round((Number(b.hp) || 0) * 10));
       h = mixInt(h, b.completed ? 1 : 0);
+      if (b.rallyPoint) {
+        h = mixInt(h, Math.round(b.rallyPoint.x * 100));
+        h = mixInt(h, Math.round(b.rallyPoint.y * 100));
+        h = mixInt(h, b.rallyPoint.resourceId ?? -1);
+      }
       if (b.autoQueueTypeId) h = mixStr(h, String(b.autoQueueTypeId));
       if (Array.isArray(b.breedQueue)) {
         h = mixInt(h, b.breedQueue.length);
@@ -467,6 +472,7 @@ export function stateChecksum(state) {
       h = mixInt(h, u.targetDeerId == null ? -1 : Number(u.targetDeerId) || 0);
       h = mixInt(h, u.embarkedIn == null ? -1 : Number(u.embarkedIn) || 0);
       h = mixInt(h, u.ridingSplineVehicleId == null ? -1 : Number(u.ridingSplineVehicleId) || 0);
+      if (u.producerBuildingId != null) h = mixInt(h, u.producerBuildingId);
       h = mixInt(h, u.insideBuildingId == null ? -1 : Number(u.insideBuildingId) || 0);
       h = mixInt(h, u.tameAnimalId == null ? -1 : Number(u.tameAnimalId) || 0);
       h = mixInt(h, Number(u.tameProgress) || 0);

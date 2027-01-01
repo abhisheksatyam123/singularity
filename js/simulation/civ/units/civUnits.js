@@ -852,6 +852,7 @@ export function assignResidentToHut(state, unit, building) {
 
 /** A captured building starts empty: what its old owner had ordered must not cost the new one anything. */
 export function clearProduction(building) {
+  delete building.rallyPoint;
   if (Array.isArray(building.trainQueue)) building.trainQueue.length = 0;
   if (Array.isArray(building.craftQueue)) building.craftQueue.length = 0;
   if (building.craftJob) building.craftJob = null;
@@ -861,10 +862,10 @@ export function clearProduction(building) {
 /**
  * Spawn a new Civ+RTS unit, assigning housing automatically if civilian.
  * @param {object} state
- * @param {{ factionId: string|number, typeId: string, x: number, y: number, homeBuildingId?: number|null }} spec
+ * @param {{ factionId: string|number, typeId: string, x: number, y: number, homeBuildingId?: number|null, producer?: object }} spec
  * @returns {object|null}
  */
-export function spawnCivUnit(state, { factionId, typeId, x, y, homeBuildingId = null, unarmed = false, withEquipment = false }) {
+export function spawnCivUnit(state, { factionId, typeId, x, y, homeBuildingId = null, producer = null, unarmed = false, withEquipment = false }) {
   initCivState(state);
   if (state.civLan && getCivFaction(state, factionId)?.defeatedTick != null) return null; // out is out: its queues and wonders bring nobody back
 
@@ -949,6 +950,7 @@ export function spawnCivUnit(state, { factionId, typeId, x, y, homeBuildingId = 
     if (hut) assignResidentToHut(state, unit, hut);
   }
 
+  if (producer) finishProduction(state, producer, unit);
   return unit;
 }
 
@@ -1275,28 +1277,55 @@ export function setBuildingRally(state, buildingId, rx, ry) {
   return true;
 }
 
-/**
- * Set a completed production building's rally point `{ x, y }` clamped to map bounds.
- * Newly trained units march to this rally point upon completing production.
- * @param {object} state
- * @param {number} buildingId
- * @param {number} x
- * @param {number} y
- * @returns {boolean}
- */
-export function setBuildingRallyPoint(state, buildingId, x, y) {
-  const building = getCivBuilding(state, buildingId);
-  if (!building || (Number(building.hp) || 0) <= 0 || building.completed === false) return false;
-  const bDef = lookupById(CIV_BUILDING_BY_ID, building.typeId);
-  if (!Array.isArray(bDef?.trainsUnits) || bDef.trainsUnits.length === 0) return false;
-  if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+/** Only completed producers and buildings with occupants can send units. */
+export function canRallyBuilding(b) {
+  return !!b && b.hp > 0 && b.completed !== false &&
+    !!(trainableUnitIds(b.typeId).length || b.typeId === 'wonder_terracotta_army' || b.residentIds?.length || b.garrisonIds?.length);
+}
 
-  const maxW = Number.isFinite(state?.map?.width) && state.map.width > 0 ? state.map.width - 0.5 : Infinity;
-  const maxH = Number.isFinite(state?.map?.height) && state.map.height > 0 ? state.map.height - 0.5 : Infinity;
-  const cx = Math.max(0.5, Math.min(maxW, x));
-  const cy = Math.max(0.5, Math.min(maxH, y));
+// A resource can run out while the training queue is still working. March there instead.
+function sendToRally(state, point, units) {
+  const resource = point.resourceId != null && state.civResources?.find(r => r?.id === point.resourceId && r.amount > 0);
+  const gather = [], move = [];
+  for (const u of units) {
+    if (resource && u.typeId === 'villager') gather.push(u.id);
+    else move.push(u.id);
+  }
+  if (gather.length) issueUnitOrder(state, gather, { type: 'gather', resourceId: resource.id });
+  if (move.length) issueUnitOrder(state, move, { type: 'move', x: point.x, y: point.y });
+}
 
-  building.rallyPoint = { x: cx, y: cy };
+function finishProduction(state, building, unit) {
+  unit.producerBuildingId = building.id;
+  if (building.rallyPoint) sendToRally(state, building.rallyPoint, [unit]);
+}
+
+/** Dispatch the building's own units and remember the order for subsequent recruits, not the spawn door. */
+export function setBuildingRallyPoint(state, buildingId, x, y, target = {}) {
+  const b = getCivBuilding(state, buildingId);
+  if (!canRallyBuilding(b) || !Number.isFinite(x) || !Number.isFinite(y)) return false;
+  const maxW = state.map?.width > 0 ? state.map.width - 0.5 : Infinity;
+  const maxH = state.map?.height > 0 ? state.map.height - 0.5 : Infinity;
+  const point = { x: Math.max(0.5, Math.min(maxW, x)), y: Math.max(0.5, Math.min(maxH, y)) };
+  const resource = target.resourceId != null
+    ? state.civResources?.find(r => r?.id === target.resourceId)
+    : Number.isInteger(target.treeTileX) && Number.isInteger(target.treeTileY)
+      ? materializeTreeResource(state, target.treeTileX, target.treeTileY) : null;
+  if (resource?.amount > 0) {
+    point.resourceId = resource.id;
+    point.x = resource.tileX ?? resource.x;
+    point.y = resource.tileY ?? resource.y;
+  }
+  b.rallyPoint = point;
+  const garrison = new Set(b.garrisonIds);
+  const units = (state.civUnits || []).filter(u => {
+    if (!u || u.factionId !== b.factionId || u.hp <= 0 || u.action === 'dead' || u.enlistBuildingId != null ||
+        u.embarkedIn != null || u.action === 'riding' || u.ridingSplineVehicleId != null) return false;
+    if (u.insideBuildingId != null && u.action !== 'sleep') return u.insideBuildingId === b.id && garrison.has(u.id);
+    return u.homeBuildingId === b.id || u.producerBuildingId === b.id || u.workBuildingId === b.id;
+  });
+  if (garrison.size) ungarrisonBuilding(state, b);
+  sendToRally(state, point, units);
   return true;
 }
 
@@ -2124,13 +2153,7 @@ function advanceTrainingQueue(state, b) {
       recruit.equipment = { weapon: null, clothes: recruit.equipment?.clothes || null, armor: null, tool: null, basket: null };
       recruit.unarmed = true;
       snapLandUnitToLand(state, recruit);
-      if (b.rallyPoint && Number.isFinite(b.rallyPoint.x) && Number.isFinite(b.rallyPoint.y)) {
-        issueUnitOrder(state, [recruit.id], {
-          type: 'attack_move',
-          x: b.rallyPoint.x,
-          y: b.rallyPoint.y,
-        });
-      }
+      finishProduction(state, b, recruit);
     }
     return;
   }
@@ -2143,7 +2166,8 @@ function advanceTrainingQueue(state, b) {
     const isCampaign = campaignMatch(state);
     const uDef = lookupById(CIV_UNIT_BY_ID, head.typeId);
     const isCombatSpawn = Boolean(uDef && uDef.role !== 'civilian');
-    const spawned = spawnCivUnit(state, {
+    spawnCivUnit(state, {
+      producer: b,
       factionId: b.factionId,
       typeId: head.typeId,
       x: sx,
@@ -2151,13 +2175,6 @@ function advanceTrainingQueue(state, b) {
       unarmed: isCampaign && isCombatSpawn,
       withEquipment: isCampaign,
     });
-    if (spawned && b.rallyPoint && Number.isFinite(b.rallyPoint.x) && Number.isFinite(b.rallyPoint.y)) {
-      issueUnitOrder(state, [spawned.id], {
-        type: 'attack_move',
-        x: b.rallyPoint.x,
-        y: b.rallyPoint.y,
-      });
-    }
   }
 }
 
