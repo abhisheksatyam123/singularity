@@ -3,7 +3,7 @@
 // disconnected-pixel guard, face/skin visibility, and gun-unit height parity.
 import { describe, expect, test } from 'bun:test';
 import { PEOPLE_CLIPS, PEOPLE_KINDS } from '../js/renderer/civ/people/people.js';
-import { personFrameKey, personKindFor } from '../js/renderer/civ/pixelPeople.js';
+import { personArtKey, personKindFor } from '../js/renderer/civ/pixelPeople.js';
 import { paletteColour, pixelRows, sharedColours } from '../js/renderer/civ/pixelSprites.js';
 
 const LATE = [
@@ -93,7 +93,7 @@ describe('later foot units', () => {
           for (const clip of CLIPS) {
             const count = PEOPLE_CLIPS[id][clip];
             for (let f = 0; f < count; f++) {
-              const key = personFrameKey(id, { pose: clip, frame: f, dir8 }, { id: 2, typeId: id }, era);
+              const key = personArtKey(id, { pose: clip, frame: f, dir8 }, { id: 2, typeId: id }, era);
               expect(key, id + ' ' + clip + f + ' d' + dir8).toBeTruthy();
               const rows = pixelRows(key);
               expect(rows, key).toBeTruthy();
@@ -115,7 +115,7 @@ describe('later foot units', () => {
   test('team colour is at least 40 pixels in every facing', () => {
     for (const [id, first] of LATE) {
       for (const [dir, dir8] of Object.entries(DIR8)) {
-        const key = personFrameKey(id, { pose: 'idle', frame: 0, dir8 }, { id: 2, typeId: id }, first);
+        const key = personArtKey(id, { pose: 'idle', frame: 0, dir8 }, { id: 2, typeId: id }, first);
         const rows = pixelRows(key);
         let team = 0;
         for (const r of rows) for (const ch of r) if (TEAM.has(ch)) team++;
@@ -130,7 +130,7 @@ describe('later foot units', () => {
         for (const clip of CLIPS) {
           const count = PEOPLE_CLIPS[id][clip];
           for (let f = 0; f < count; f++) {
-            const key = personFrameKey(id, { pose: clip, frame: f, dir8 }, { id: 2, typeId: id }, first);
+            const key = personArtKey(id, { pose: clip, frame: f, dir8 }, { id: 2, typeId: id }, first);
             const rows = pixelRows(key);
             let bottom = -1;
             for (let y = rows.length - 1; y >= 0; y--) if (/[^.]/.test(rows[y])) { bottom = y; break; }
@@ -143,7 +143,7 @@ describe('later foot units', () => {
 
   test('attack contact is frame 3 and visibly differs from its neighbours', () => {
     for (const [id, first] of LATE) {
-      const at = (f, dir8 = 4) => pixelRows(personFrameKey(id, { pose: 'attack', frame: f, dir8 }, { id: 2, typeId: id }, first)).join('\n');
+      const at = (f, dir8 = 4) => pixelRows(personArtKey(id, { pose: 'attack', frame: f, dir8 }, { id: 2, typeId: id }, first)).join('\n');
       expect(at(3)).not.toBe(at(2));
       expect(at(3)).not.toBe(at(4));
     }
@@ -153,8 +153,8 @@ describe('later foot units', () => {
     const norm = (rows) => rows.map((r) => r.replace(/\.+$/, ''));
     for (const era of [4, 5, 6, 7]) {
       for (const [dir, dir8] of Object.entries(DIR8)) {
-        const man = norm(pixelRows(personFrameKey(personKindFor('villager', 2, era), { pose: 'idle', frame: 0, dir8 }, { id: 2, typeId: 'villager' }, era)));
-        const woman = norm(pixelRows(personFrameKey(personKindFor('villager', 3, era), { pose: 'idle', frame: 0, dir8 }, { id: 3, typeId: 'villager' }, era)));
+        const man = norm(pixelRows(personArtKey(personKindFor('villager', 2, era), { pose: 'idle', frame: 0, dir8 }, { id: 2, typeId: 'villager' }, era)));
+        const woman = norm(pixelRows(personArtKey(personKindFor('villager', 3, era), { pose: 'idle', frame: 0, dir8 }, { id: 3, typeId: 'villager' }, era)));
         expect(man.join('\n'), 'era' + era + ' ' + dir).not.toBe(woman.join('\n'));
       }
     }
@@ -168,7 +168,7 @@ describe('later foot units', () => {
           const kind = personKindFor(typeId, id, era);
           for (const clip of ['idle', 'walk', 'attack', 'haul']) {
             if (!PEOPLE_CLIPS[kind][clip]) continue;
-            const key = personFrameKey(kind, { pose: clip, frame: 0, dir8: 6 }, { id, typeId }, era);
+            const key = personArtKey(kind, { pose: clip, frame: 0, dir8: 6 }, { id, typeId }, era);
             if (!key) continue;
             const rows = pixelRows(key);
             expect(rows, key).toBeTruthy();
@@ -196,7 +196,7 @@ describe('later foot units', () => {
             for (const pose of ['idle', 'walk']) {
               const count = PEOPLE_CLIPS[kind][pose];
               for (let f = 0; f < count; f++) {
-                const key = personFrameKey(kind, { pose, frame: f, dir8 }, { id: uid, typeId }, era);
+                const key = personArtKey(kind, { pose, frame: f, dir8 }, { id: uid, typeId }, era);
                 const sizes = componentSizes(pixelRows(key));
                 const extras = sizes.slice(1).filter((n) => n > 6);
                 expect(extras, key + ' detached=' + extras.join(',')).toEqual([]);
@@ -220,7 +220,7 @@ describe('later foot units', () => {
         for (const uid of uids) {
           const k = personKindFor(typeId, uid, era);
           for (const [dir, dir8] of [['S', 4], ['SW', 5]]) {
-            const key = personFrameKey(k, { pose: 'idle', frame: 0, dir8 }, { id: uid, typeId }, era);
+            const key = personArtKey(k, { pose: 'idle', frame: 0, dir8 }, { id: uid, typeId }, era);
             const rows = pixelRows(key);
             const top = rows.findIndex((r) => /[^.]/.test(r));
             let skin = 0;
@@ -235,15 +235,15 @@ describe('later foot units', () => {
   });
 
   test('all nine gun units match rifleman height within 3 pixels', () => {
-    const rifleH = bodyHeight(pixelRows(personFrameKey('rifleman', { pose: 'idle', frame: 0, dir8: 4 }, { id: 2, typeId: 'rifleman' }, 5)));
+    const rifleH = bodyHeight(pixelRows(personArtKey('rifleman', { pose: 'idle', frame: 0, dir8: 4 }, { id: 2, typeId: 'rifleman' }, 5)));
     for (const [id, first] of LATE) {
-      const h = bodyHeight(pixelRows(personFrameKey(id, { pose: 'idle', frame: 0, dir8: 4 }, { id: 2, typeId: id }, first)));
+      const h = bodyHeight(pixelRows(personArtKey(id, { pose: 'idle', frame: 0, dir8: 4 }, { id: 2, typeId: id }, first)));
       expect(Math.abs(h - rifleH), id + ' h=' + h + ' rifle=' + rifleH).toBeLessThanOrEqual(3);
     }
   });
 
   test('gun units differ by at least 18% in outline in idle and attack 3', () => {
-    const get = (id, era, dir8, pose, frame) => pixelRows(personFrameKey(id, { pose, frame, dir8 }, { id: 2, typeId: id }, era));
+    const get = (id, era, dir8, pose, frame) => pixelRows(personArtKey(id, { pose, frame, dir8 }, { id: 2, typeId: id }, era));
     for (const [pose, frame] of [['idle', 0], ['attack', 3]]) {
       for (let i = 0; i < LATE.length; i++) {
         for (let j = i + 1; j < LATE.length; j++) {
@@ -258,7 +258,7 @@ describe('later foot units', () => {
   test('returning units visibly change across every late era transition (including iron_smith)', () => {
     const get = (id, uid, era, dir8) => {
       const kind = personKindFor(id, uid, era);
-      return pixelRows(personFrameKey(kind, { pose: 'idle', frame: 0, dir8 }, { id: uid, typeId: id }, era));
+      return pixelRows(personArtKey(kind, { pose: 'idle', frame: 0, dir8 }, { id: uid, typeId: id }, era));
     };
     for (const id of ['villager', 'scholar', 'general', 'spy', 'iron_smith', 'monk']) {
       for (const uid of id === 'villager' ? [2, 3] : [2]) {
@@ -275,7 +275,7 @@ describe('later foot units', () => {
       for (const typeId of ['monk', 'scholar']) {
         const kind = personKindFor(typeId, 2, era);
         for (const [dir, dir8] of [['SW', 5], ['W', 6], ['NW', 7]]) {
-          const rows = pixelRows(personFrameKey(kind, { pose: 'attack', frame: 4, dir8 }, { id: 2, typeId }, era));
+          const rows = pixelRows(personArtKey(kind, { pose: 'attack', frame: 4, dir8 }, { id: 2, typeId }, era));
           let bright = 0;
           for (const r of rows) for (const ch of r) if (ch === 'U') bright++;
           expect(bright, typeId + ' e' + era + ' ' + dir + ' U=' + bright).toBeGreaterThanOrEqual(4);
@@ -285,7 +285,7 @@ describe('later foot units', () => {
   });
 
   test('flamethrower N attack 4 flame shoots vertically away, not sideways across the hat', () => {
-    const rows = pixelRows(personFrameKey('flamethrower', { pose: 'attack', frame: 4, dir8: 0 }, { id: 2, typeId: 'flamethrower' }, 6));
+    const rows = pixelRows(personArtKey('flamethrower', { pose: 'attack', frame: 4, dir8: 0 }, { id: 2, typeId: 'flamethrower' }, 6));
     let minx = 999, maxx = -1, miny = 999, maxy = -1;
     rows.forEach((r, y) => {
       for (let x = 0; x < r.length; x++) {

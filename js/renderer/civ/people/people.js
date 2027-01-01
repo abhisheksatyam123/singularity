@@ -41,7 +41,7 @@ const all = [...CHARACTERS.values()];
 const byKind = (pick) => Object.fromEntries(all.map((character) => [character.kind, pick(character)]));
 
 export const PEOPLE_KINDS = all.map((character) => character.kind);
-// The game mirrors SW, W and NW for the three eastern directions.
+// Authoring views. Map units use SW and its mirror (pixelPeople.js).
 export const PEOPLE_DIRS = ['S', 'SW', 'W', 'NW', 'N'];
 export const PEOPLE_LOADS = LOAD_NAMES;
 export const PEOPLE_CLIPS = byKind((character) => character.counts);

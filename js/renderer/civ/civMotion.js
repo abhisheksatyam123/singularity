@@ -65,11 +65,11 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const length = (x, y) => Math.sqrt(x * x + y * y);
 
 /** Screen-space facing (+1 right / -1 left) for a tile-space direction index 0..7 (civUnits.js atan2 / 45deg). */
-function facingFromDir(dir) {
-  if (!Number.isFinite(dir)) return 1;
+function facingFromDir(dir, previous = 1) {
+  if (!Number.isFinite(dir)) return previous;
   const a = dir * (Math.PI / 4);
   const sx = Math.cos(a) - Math.sin(a);
-  return sx < -0.01 ? -1 : 1;
+  return Math.abs(sx) < 0.01 ? previous : sx < 0 ? -1 : 1;
 }
 
 /**
@@ -254,7 +254,7 @@ export function civMotionFrame(state, now = performance.now(), view = null) {
       const d = disp.get(u.id);
       if (d && !isWalkAction(u.action) && d.step < 0.01) {
         if (++d.idle >= IDLE_FACE_TICKS) {
-          d.face = facingFromDir(u.dir); d.fx = 0;
+          d.face = facingFromDir(u.dir, d.face); d.fx = 0;
           d.dir8 = dir8FromTileDir(u.dir); d.candDir = d.dir8; d.candAt = now; // GPU sheet uses dir8: face the work tile too
         }
       } else if (d) d.idle = 0;

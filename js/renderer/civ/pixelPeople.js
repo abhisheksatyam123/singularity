@@ -23,7 +23,8 @@ import { cachedGetSlot, paletteColour, paletteFor, drawRows, halfArt, pixelImage
 /** World units per pixel of a person: two pixels for every art pixel. */
 export const UNIT_PIXEL_UNITS = ART_PIXEL_UNITS / 2;
 
-/** Drawn facing for each screen direction (0 N, clockwise); eastern ones are mirrored. */
+/** Pixel Studio can still address every authored view. Gameplay mirrors one three-quarter view, like wildlife. */
+const FOOT_VIEW = 'SW';
 const FACING = ['N', 'NW', 'W', 'SW', 'S', 'SW', 'W', 'NW'];
 const LOAD = { wood: 'wood', food: 'food', stone: 'stone', ore: 'stone', gold: 'gold' };
 /** Tiles per walk cycle. The drawn step covers 0.44; 0.66 keeps the legs from racing and the feet from sliding much. */
@@ -106,7 +107,7 @@ export function personHeadHeight(typeId, id, eraIndex) {
   if (isMountedKind(kind)) return (typeId === 'war_elephant' || typeId === 'trebuchet' ? 68 : 54) * UNIT_PIXEL_UNITS;
   if (isBronzeVehicle(kind)) return 50 * UNIT_PIXEL_UNITS;
   if (!heads.has(kind)) {
-    const rows = bareRows(kind + ':idle0:S');
+    const rows = bareRows(kind + ':idle0:' + FOOT_VIEW);
     heads.set(kind, (rows.length - rows.findIndex((r) => /[^.]/.test(r))) * UNIT_PIXEL_UNITS);
   }
   return heads.get(kind);
@@ -125,7 +126,9 @@ export function personFrameKey(kind, sel, unit = null, era = 0) {
   const look = lookOf(kind, unit, era);
   let keys = look.get(sel.pose);
   if (!keys) look.set(sel.pose, keys = []);
-  const at = ((frame * 8 + sel.dir8) * LIGHTS.length + light) * LOADS.length + load;
+  // Only mounted, vehicle and machine rigs need separate cache entries for different views.
+  const picture = PEOPLE_CLIPS[kind] ? frame : frame * 5 + Math.min(sel.dir8, 8 - sel.dir8);
+  const at = (picture * LIGHTS.length + light) * LOADS.length + load;
   return (keys[at] ??= spelledKey(kind, sel, unit, era));
 }
 
@@ -138,8 +141,8 @@ function clipLength(kind, pose) {
 }
 
 /**
- * Looks: all units of one kind, age and equipment share one, which holds the keys of its pictures by pose, frame and
- * facing. Each unit's look is remembered until something it wears changes, so a key is spelled out once, not per frame.
+ * Looks: all units of one kind, age and equipment share one, holding keys by pose, frame and (for rigs) view.
+ * Each unit's look is remembered until something it wears changes, so a key is spelled out once, not per frame.
  */
 const looks = new Map(), worn = new Map(), WORN_MOST = 8192;
 function lookOf(kind, unit, era) {
@@ -154,12 +157,17 @@ function lookOf(kind, unit, era) {
   return look;
 }
 
-function spelledKey(kind, sel, unit, era) {
-  const key = plainFrameKey(kind, sel, unit, era);
+/** Uncached key for inspecting the original directional art, including outfit and light variants. */
+export function personArtKey(kind, sel, unit = null, era = 0) {
+  return spelledKey(kind, sel, unit, era, FACING[sel.dir8]);
+}
+
+function spelledKey(kind, sel, unit, era, view = FOOT_VIEW) {
+  const key = plainFrameKey(kind, sel, unit, era, view);
   return key && sel.light && !isMachineKind(kind) && !(sel.pose === 'death' && isRig(kind)) ? key + '#' + sel.light : key;
 }
 
-function plainFrameKey(kind, sel, unit, era) {
+function plainFrameKey(kind, sel, unit, era, view) {
   if (isMachineKind(kind)) return machineKey(unit || { typeId: kind.slice(MACHINE.length) }, sel, era);
   if (isMountedKind(kind)) return mountedKey(unit || { typeId: kind.slice(MOUNTED.length) }, sel, era);
   if (isBronzeVehicle(kind)) return vehicleKey(unit || { typeId: kind }, sel);
@@ -170,7 +178,7 @@ function plainFrameKey(kind, sel, unit, era) {
     : Math.min(count - 1, Math.floor(sel.phase * count));
   const load = clip === 'haul' && LOAD[sel.carry];
   const outfit = outfitKey(kind, era, unit, clip);
-  return kind + ':' + clip + frame + ':' + FACING[sel.dir8] + (load ? ':' + load : '') + (outfit ? '@' + outfit : '');
+  return kind + ':' + clip + frame + ':' + view + (load ? ':' + load : '') + (outfit ? '@' + outfit : '');
 }
 
 const hex = (c) => '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
@@ -568,13 +576,13 @@ export function personCanvas(key, team) {
   return art;
 }
 
-export function drawPersonCanvas(ctx, key, team, sx, sy, zoom, dir8, alpha = 1) {
+export function drawPersonCanvas(ctx, key, team, sx, sy, zoom, flip, alpha = 1) {
   const art = personCanvas(key, team);
   if (!art) return false;
   const k = UNIT_PIXEL_UNITS * zoom;
   ctx.save();
   ctx.translate(sx, sy);
-  ctx.scale(personFlip(dir8) ? -k : k, k);
+  ctx.scale(flip ? -k : k, k);
   ctx.globalAlpha *= alpha;
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(art.image, -art.px * art.w, -art.py * art.h);
@@ -651,5 +659,8 @@ function smallPicture(art) {
   return { source: small, w: small.w, h: small.h };
 }
 
-/** A person faces east when the drawn western facing is mirrored. */
-export const personFlip = (dir8) => dir8 >= 1 && dir8 <= 3;
+/** On vertical paths a foot unit keeps its last horizontal facing; directional rigs have actual N/S views. */
+export function personFlip(dir8, kind = null, screenFacing = 0) {
+  if ((dir8 === 0 || dir8 === 4) && screenFacing === 1 && PEOPLE_CLIPS[kind]) return true;
+  return dir8 >= 1 && dir8 <= 3;
+}

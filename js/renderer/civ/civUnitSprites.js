@@ -16,7 +16,7 @@ import { tileToScreen } from '../core/iso.js';
 import { CIV_UNIT_BY_ID, SHAMAN_HEALING_PULSE } from '../../config/civ/civUnits.js';
 import { MOUNTED_CONTACT_FRAME } from './pixelMounted.js';
 import { MACHINE_CONTACT_FRAME } from './pixelMachines.js';
-import { PERSON_STRIDE_TILES, drawPersonCanvas, personFrameKey, personHasClip, personKindFor } from './pixelPeople.js';
+import { PERSON_STRIDE_TILES, drawPersonCanvas, personFlip, personFrameKey, personHasClip, personKindFor } from './pixelPeople.js';
 import { clearHeldPoses, heldPose } from './unitFrameBudget.js';
 import { spriteStats, spriteResolve, spriteVariantKey, spriteFrameKey, spriteUnitSheetFrame, buildUnitSprite, spriteScaleFor, preloadSpriteUnits, onSpriteUnitsReady, setSpriteCacheProbe, spriteIndexReady, spritePlanBodyReady, preloadSpritePlan, resetSpriteForRetry, spriteStateEpoch, SPRITE_FETCH_TIMEOUT_MS, resolveRaw,
 } from '../core/spriteAtlases.js';
@@ -339,6 +339,7 @@ function recordUnitCorpse(unit, factionColor, eraIndex, firstDeadTime, state) {
     y: Number(unit.y),
     dir: Number.isFinite(Number(unit.dir)) ? Number(unit.dir) : 0,
     screenDir8: resolveUnitDir8(unit),
+    screenFacing: unit.screenFacing,
     factionId: unit.factionId ?? null,
     factionColor: typeof factionColor === 'string' && factionColor ? factionColor : '#3b82f6',
     eraIndex: normalizeUnitSpriteEra(eraIndex),
@@ -919,7 +920,7 @@ function renderDetachedCorpses(ctx, zoom, now, state, renderer) {
     const held = heldPose(c, sel, c.realEra, c.factionColor);
     sp.y -= flightLift(c.typeId, held.frame) * zoom;
     const key = pixel && personFrameKey(pixel, held, c, c.realEra);
-    if (key && drawPersonCanvas(ctx, key, c.factionColor, sp.x, sp.y, zoom, held.dir8, entry.alpha)) {
+    if (key && drawPersonCanvas(ctx, key, c.factionColor, sp.x, sp.y, zoom, personFlip(held.dir8, pixel, c.screenFacing), entry.alpha)) {
       drawn++;
       continue;
     }

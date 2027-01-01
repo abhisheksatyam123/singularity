@@ -3,7 +3,7 @@
  * from buildingActivity.data.js. Reads the simulation, changes nothing; all motion follows the tick.
  */
 import { BUILDING_VISUAL_SCALE, getPaintedBuilding } from '../core/paintedSprites.js';
-import { personFrameKey, personParts } from './pixelPeople.js';
+import { personFlip, personFrameKey, personParts } from './pixelPeople.js';
 import { PIXEL_UNITS, cachedGetSlot, pixelArt } from './pixelSprites.js';
 import { BUILDING_ACTIVITY } from './buildingActivity.data.js';
 import { drawFx, fxRows, reportBrokenSprite } from './fxSprites.js';
@@ -88,7 +88,7 @@ function drawWorker(gi, p, x, y, zoom, era, team, tick) {
     const parts = personParts(gi, key, team);
     if (parts) for (let i = 0; i < parts.length; i++) {
       const art = parts[i];
-      gi.push(art.slot, x, y, art.w * scale, art.h * scale, art.px, art.py, { fine: art.fine, team: art.team, shadow: i === 0 });
+      gi.push(art.slot, x, y, art.w * scale, art.h * scale, art.px, art.py, { flip: personFlip(sel.dir8), fine: art.fine, team: art.team, shadow: i === 0 });
     }
   } catch (e) { reportBrokenSprite(key, e); }
 }

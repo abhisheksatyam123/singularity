@@ -4,7 +4,8 @@ import { PEOPLE_CLIPS, PEOPLE_DIRS, PEOPLE_KINDS } from '../js/renderer/civ/peop
 import { personFlip, personFrame, personFrameKey, personHeadHeight, personKindFor, personSlot, teamRamp } from '../js/renderer/civ/pixelPeople.js';
 import { paletteColour, pixelRows, sharedColours } from '../js/renderer/civ/pixelSprites.js';
 import { STONE_AGE_UNITS } from '../js/renderer/core/spriteAtlases.js';
-import { framesForUnitPose, unitPoseFor } from '../js/renderer/civ/civUnitSprites.js';
+import { civDisplayUnit, civMotionFrame } from '../js/renderer/civ/civMotion.js';
+import { clearUnitCorpses, collectDetachedCorpses, framesForUnitPose, recordDeadUnitCorpse, unitPoseFor } from '../js/renderer/civ/civUnitSprites.js';
 
 const JOBS = { villager: ['idle', 'walk', 'haul', 'chop', 'mine', 'forage', 'build', 'attack', 'farm', 'dead'], clubman: ['idle', 'walk', 'attack', 'dead'],
   spearman: ['idle', 'walk', 'attack', 'gather', 'dead'], stone_age_archer: ['idle', 'walk', 'attack', 'dead'], oldman: ['idle', 'walk', 'attack', 'dead'],
@@ -45,10 +46,47 @@ describe('pixel people', () => {
     expect(framesForUnitPose('death')).toBe(PEOPLE_CLIPS.villager.death);
   });
 
-  test('eastern directions mirror the western drawing', () => {
-    const at = (dir8) => personFrameKey('clubman', { pose: 'idle', frame: 0, phase: 0, dir8 });
-    expect([1, 2, 3].map(at)).toEqual([7, 6, 5].map(at));
+  test('every human clip shares one picture per frame across all headings, with or without a cached look', () => {
+    for (const kind of PEOPLE_KINDS) for (const [pose, count] of Object.entries(PEOPLE_CLIPS[kind])) {
+      const unit = { id: 2, typeId: kind };
+      const keys = new Set();
+      for (let frame = 0; frame < count; frame++) for (let dir8 = 0; dir8 < 8; dir8++) {
+        const sel = { pose, frame, dir8, light: 'torch', carry: 'wood' };
+        const key = personFrameKey(kind, sel, unit);
+        expect(key).toBe(personFrameKey(kind, { ...sel, dir8: 5 }, { typeId: kind }));
+        expect(key).toContain(':SW' + (pose === 'haul' ? ':wood' : '') + '#torch');
+        keys.add(key);
+      }
+      expect(keys.size).toBe(count);
+    }
     expect([0, 1, 2, 3, 4, 5, 6, 7].map(personFlip)).toEqual([false, true, true, true, false, false, false, false]);
+  });
+
+  test('vertical turns keep the last horizontal facing through idle and death', () => {
+    for (const [dir, right] of [[0, true], [2, false]]) {
+      const u = { id: 22, typeId: 'villager', x: 3, y: 4, action: 'idle', dir };
+      const state = { tick: 0, civUnits: [u] };
+      civMotionFrame(state, 0);
+      u.dir = 5; // straight up in screen space
+      for (let i = 1; i <= 20; i++) { state.tick = i; civMotionFrame(state, i * 25); }
+      const { unit } = civDisplayUnit(u);
+      expect(unit.screenDir8).toBe(0);
+      expect(personFlip(unit.screenDir8, 'villager', unit.screenFacing)).toBe(right);
+      recordDeadUnitCorpse(unit, '#2563eb', 0, 500, state);
+      state.civUnits = [];
+      const [body] = collectDetachedCorpses(state, 600);
+      expect(personFlip(body.sel.dir8, 'villager', body.corpse.screenFacing)).toBe(right);
+      clearUnitCorpses();
+    }
+  });
+
+  test('riders, machines and vehicles still use their five directional drawings', () => {
+    for (const [typeId, era] of [['knight', 3], ['battle_tank', 6], ['war_chariot', 1]]) {
+      const kind = personKindFor(typeId, 2, era), keys = new Set();
+      for (let dir8 = 0; dir8 < 8; dir8++) keys.add(personFrameKey(kind, { pose: 'walk', frame: 2, dir8 }, { typeId, id: 2 }, era));
+      expect(keys.size).toBe(5);
+      expect(personFlip(0, kind, 1)).toBe(false);
+    }
   });
 
   test('native people cover Stone through the later ages', () => {

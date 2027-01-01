@@ -1283,8 +1283,8 @@ function pushUnitSheetFrame(gi, sheet, sx, sy, zoom, body, opts = null, xrayOut 
 const lastPerson = { art: null, arts: null, key: null, opts: null };
 function pushPerson(gi, unit, sel, eraIndex, sx, sy, zoom, team, alpha = 1, xrayOut = null) {
   let key = null, parts = null;
+  const kind = personKindFor(unit.typeId, unit.id, eraIndex);
   try {
-    const kind = personKindFor(unit.typeId, unit.id, eraIndex);
     key = kind && personFrameKey(kind, sel, unit, eraIndex);
     const start = performance.now();
     parts = key && personParts(gi, key, team);
@@ -1294,7 +1294,7 @@ function pushPerson(gi, unit, sel, eraIndex, sx, sy, zoom, team, alpha = 1, xray
     return true; // nothing is drawn; the broken frame is reported once
   }
   if (!parts || !parts.length) return false;
-  const flip = personFlip(sel.dir8);
+  const flip = personFlip(sel.dir8, kind, unit.screenFacing);
   let drawn = false;
   for (let i = 0; i < parts.length; i++) {
     const art = parts[i], opts = { flip, fine: art.fine, team: art.team, alpha, shadow: i === 0 && sel.pose !== 'death' };
@@ -1306,7 +1306,7 @@ function pushPerson(gi, unit, sel, eraIndex, sx, sy, zoom, team, alpha = 1, xray
 /** Flame and light of a unit just drawn; `drawn` is the pose on the screen. */
 function shineUnit(gi, night, unit, drawn, era, sx, sy, zoom, tick) {
   const kind = personKindFor(unit.typeId, unit.id, era), unitPx = UNIT_PIXEL_UNITS * zoom;
-  const at = { id: unit.id, x: sx, y: sy, flip: personFlip(drawn.dir8), dir8: drawn.dir8, unitPx, zoom, tick };
+  const at = { id: unit.id, x: sx, y: sy, flip: personFlip(drawn.dir8, kind, unit.screenFacing), dir8: drawn.dir8, unitPx, zoom, tick };
   if (kind.startsWith('machine:')) {
     const lamps = headlights(unit.typeId, Math.min(drawn.dir8, 8 - drawn.dir8));
     lightUnit(gi, null, night.lamps, { ...at, style: 'headlight', lamps, lift: machineLift(unit.typeId, unitPx) });

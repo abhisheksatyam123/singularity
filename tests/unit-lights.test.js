@@ -40,7 +40,7 @@ test('every unit type shows a burning light in every age, facing and action', ()
 
 test('daytime pictures are untouched, a dying man drops his torch and it goes out', () => {
   const at = (sel, id = 'villager') => personFrameKey(id, { frame: 0, dir8: 4, ...sel }, null, 0);
-  expect(at({ pose: 'idle' })).toBe('villager:idle0:S');
+  expect(at({ pose: 'idle' })).toBe('villager:idle0:SW');
   expect(personFrame(at({ pose: 'idle' })).lamps).toEqual([]);
   for (const frame of [0, 2, 3, 5]) {
     const lit = at({ pose: 'death', frame, light: 'torch' });
