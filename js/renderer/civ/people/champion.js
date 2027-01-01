@@ -2,22 +2,12 @@
 // DARK gunmetal steel plate, visored dark great helm with smooth rounded back (NO visor slit behind!),
 // MASSIVE TWO-HANDED GREATSWORD held in both hands, NO SHIELD!
 // Unmistakable silhouette vs brown-brigandine mace clubman & long-caped gilded general.
-import { art, recolour } from './art.js';
+import { art } from './art.js';
 import { WIDE, SQUAT } from './clips.js';
 import { defineCharacter } from './character.js';
 import { ERA_INK, greatswordShape } from './eraPalette.js';
 
 const HEADS = {
-  S: art(`
-    ..uuTTTTTTt.
-    .uuuTTTTTTtt
-    ..iIIINNI...
-    .IINNvvNNI..
-    IINNvNNNNIi.
-    IqQqQqQqQIi.
-    IINNNNNNIi..
-    .zIyNNNyIz..
-    ..iIIIIII...`),
   SW: art(`
     ..uuTTTTTTt.
     .uuuTTTTTTtt
@@ -28,48 +18,9 @@ const HEADS = {
     IINNNNNNIi..
     .zIyNNNyIz..
     ..iIIIIII...`),
-  W: art(`
-    .uuTTTTTTt.
-    uuuTTTTTTtt
-    .iIIINNI...
-    IINNvvNNI..
-    IqQqQqQNIi.
-    IINNNNNNIi.
-    .zIyNNNyIz.
-    ..iIIIIII..`),
-  // Smooth rounded DARK steel great helm back — NO visor slit!
-  NW: art(`
-    ..TTuuuu...
-    .ttTTTTuu..
-    ..iIIIIIi..
-    .IINNNNNI..
-    IINNNNNNIi.
-    IINNNNNNIi.
-    IIiIIIIIii.
-    .zIIIIIiIz.
-    ..iIIIIII..`),
-  N: art(`
-    ..TTuuuu...
-    .ttTTTTuu..
-    ..iIIIIIi..
-    .IINNNNNI..
-    IINNNNNNIi.
-    IINNNNNNIi.
-    IIiIIIIIii.
-    .zIIIIIiIz.
-    ..iIIIIII..`),
 };
 
 // Dark gunmetal steel cuirass with bold team surcoat center.
-const TORSO_S = art(`
-  .iIITTTTIi.
-  IiiTTTTTTiI
-  iIITTTTTTIi
-  qIITTTTTTIq
-  .IITTTTTII.
-  qIIiTTTiiiq
-  .zYyyYyyYz.
-  .uTTTTTTTt.`);
 const TORSO_SIDE = art(`
   .iIITTTIi.
   IiiTTTTTiI
@@ -79,24 +30,8 @@ const TORSO_SIDE = art(`
   qIIiTTiiiq
   .zYyyYyyz.
   .uTTTTTTt.`);
-const TORSO_N = art(`
-  .iIIvTTvIIi
-  IiiITTTTiiI
-  iIIITTTTIIi
-  qIIITTTTIIq
-  .IIITTTIII.
-  qIIiIIIIiiq
-  .zYyyYyyYz.
-  .iIIvTTvIIi`);
 
 const KILT = {
-  S: art(`
-    .uTTTTTTTtt.
-    .uTTTTTTTTt.
-    .iIITTTTIIi.
-    qIIiTTTTiIq.
-    .II..tt..I..
-    ..q..tt..q..`),
   SW: art(`
     .uTTTTTTTtt.
     .uTTTTTTTt..
@@ -104,15 +39,7 @@ const KILT = {
     qIIiTTTiIq..
     .II..tt..I..
     ..q..tt..q..`),
-  W: art(`
-    .uTTTTTTt.
-    .uTTTTTTt.
-    .iIITTTIi.
-    qIIitTTi..
-    .II.ttI...`),
 };
-KILT.NW = recolour(KILT.S, { u: 'T' });
-KILT.N = KILT.NW;
 
 // Dark gunmetal steel limbs (dramatically darker than bright steel units!)
 const darkPlate = { from: 0.08, to: 0.95, tones: 'NIi' };
@@ -144,11 +71,11 @@ defineCharacter({
   heads: HEADS,
   headTop: 10.5,
   headNeck: [5.5, 9],
-  torso: { S: TORSO_S, SW: TORSO_SIDE, W: TORSO_SIDE, NW: TORSO_N, N: TORSO_N },
-  torsoLeft: { S: -5, SW: -5, W: -4, NW: -5, N: -5 },
+  torso: { SW: TORSO_SIDE },
+  torsoLeft: { SW: -5 },
   torsoTop: 2,
   kilt: KILT,
-  kiltLeft: { S: -6, SW: -5, W: -5, NW: -6, N: -6 },
+  kiltLeft: { SW: -5 },
   arms: { left: { upper: darkPlate, fore: darkPlate }, right: { upper: darkPlate, fore: darkPlate } },
   legs: { thigh: { from: 0, to: 0.72, tones: 'uTt' }, shin: darkPlate },
   // NO SHIELD — iconic two-handed greatsword champion!

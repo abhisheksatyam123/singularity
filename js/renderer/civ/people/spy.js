@@ -2,23 +2,12 @@
 // Taller agile silhouette (~41px tall, matching peer units!), dark charcoal/navy pointed hood,
 // bold team-colour scarf, vest panels & waist sash (>= 50 team px in all facings!),
 // sleek twin curved steel daggers held clearly outward from fists (never elbow stubs!).
-import { art, recolour } from './art.js';
+import { art } from './art.js';
 import { WIDE, SQUAT } from './clips.js';
 import { defineCharacter } from './character.js';
 import { ERA_INK, daggerShape } from './eraPalette.js';
 
 const HEADS = {
-  S: art(`
-    ....qqqQ....
-    ...qQqqMQ...
-    ..qQqqMMMQ..
-    .qQqqqqqQMQ.
-    .qQqqqqqqQq.
-    qQ.e...e.Qq.
-    qQ.l...l.Qq.
-    .uTTTTTTTTt.
-    ..uTTTTTTt..
-    ...tTTTTt...`),
   SW: art(`
     ....qqqQ....
     ...qQqqMQ...
@@ -30,48 +19,9 @@ const HEADS = {
     .uTTTTTTTTt.
     ..uTTTTTTt..
     ...tTTTTt...`),
-  W: art(`
-    ...qqqQ...
-    ..qQqqMQ..
-    .qQqqMMMQ.
-    qQqqqqQMQ.
-    qQqqqqqQq.
-    qQ.e.e.q..
-    .Q.l.l.q..
-    .uTTTTTTt.
-    ..uTTTTTt.
-    ...tTTTt..`),
-  NW: art(`
-    ...Qqqq.....
-    ..QMqqqQ....
-    .QMqMMqqQ...
-    .QMQqqqqqQ..
-    .qQMMMMMMQq.
-    .qqqqQQqqq..
-    .uTTTTTTTTt.
-    ..uTTTTTTt..
-    ...tTTTTt...`),
-  N: art(`
-    ...Qqqq.....
-    ..QMqqqQ....
-    .QMqMMqqQ...
-    .QMQqqqqqQ..
-    .qQMMMMMMQq.
-    .qqqqQQqqq..
-    .uTTTTTTTTt.
-    ..uTTTTTTt..
-    ...tTTTTt...`),
 };
 
 // Dark leather/navy stealth tunic with bold team-colour scarf, vest panels & sash!
-const TORSO_S = art(`
-  .uTTTTTTTTt.
-  .qQTTTTTTQq.
-  .qQMMTTMMQq.
-  .qqMMTTMMQq.
-  .qQMMTTMMQq.
-  .qQMMTTMMQq.
-  .uTTTTTTTTt.`);
 const TORSO_SIDE = art(`
   .uTTTTTTTt.
   .qQTTTTTQq.
@@ -80,36 +30,15 @@ const TORSO_SIDE = art(`
   .qQMMTTMQq.
   .qQMMTTMQq.
   .uTTTTTTTt.`);
-const TORSO_N = art(`
-  .TTTTTTTTTt.
-  .qQTTTTTTQq.
-  .qQMMTTMMQq.
-  .qqMMTTMMQq.
-  .qQMMTTMMQq.
-  .qQMMTTMMQq.
-  .uTTTTTTTTt.`);
 
 const KILT = {
-  S: art(`
-    .uTTTTTTTTt.
-    .qQMMTTMMQq.
-    .qQQ.tT.QQq.
-    .qQ..tt..Qq.
-    ..q..q...q..`),
   SW: art(`
     .uTTTTTTTt.
     .qQMMTTMQq.
     .qQQ.tT.Qq.
     .qQ..tt..q.
     ..q..q...q.`),
-  W: art(`
-    .uTTTTTTt.
-    .uTTTTTTt.
-    .qQTTTTQq.
-    ..q.tt.q..`),
 };
-KILT.NW = recolour(KILT.S, { u: 'T' });
-KILT.N = KILT.NW;
 
 const cloakArm = { from: 0, to: 0.55, tones: 'uTt' };
 
@@ -131,10 +60,6 @@ const DAGGER_STRIKE = {
 };
 
 // Outward-angled blade views so daggers clearly project outside the body in S and N too!
-const DAGGER_VIEWS = {
-  S: { rh: [4, 12, 21.5], lh: [4, -11.5, 21.5], aim: [0.15, 0.65, 0.74] },
-  N: { rh: [2, 12, 22], lh: [2, -11.5, 22], aim: [0.1, 0.65, 0.75] },
-};
 
 defineCharacter({
   kind: 'spy',
@@ -148,11 +73,11 @@ defineCharacter({
   heads: HEADS,
   headTop: 9.5,
   headNeck: [5.5, 9],
-  torso: { S: TORSO_S, SW: TORSO_SIDE, W: TORSO_SIDE, NW: TORSO_N, N: TORSO_N },
-  torsoLeft: { S: -5, SW: -5, W: -4, NW: -5, N: -5 },
+  torso: { SW: TORSO_SIDE },
+  torsoLeft: { SW: -5 },
   torsoTop: 2,
   kilt: KILT,
-  kiltLeft: { S: -5, SW: -5, W: -4, NW: -5, N: -5 },
+  kiltLeft: { SW: -5 },
   arms: { left: { upper: cloakArm, fore: cloakArm }, right: { upper: cloakArm, fore: cloakArm } },
   legs: { thigh: { from: 0, to: 1, tones: 'Qqq' }, shin: { from: 0, to: 1, tones: 'Qqq' } },
   weapon: 'dagger',
@@ -170,21 +95,15 @@ defineCharacter({
     idle: {
       cycle: 'idle',
       also: [{ name: 'dagger', hand: 'left', aim: [0.72, -0.48, 0.5] }],
-      views: DAGGER_VIEWS,
     },
     walk: {
       cycle: 'walk',
       also: [{ name: 'dagger', hand: 'left', aim: [0.75, -0.42, 0.5] }],
-      views: DAGGER_VIEWS,
     },
-    attack: { ...DAGGER_STRIKE, views: { NW: { straight: true, rh: [8, -4, 22], aim: [0.95, 0.08, 0.16], lh: [6, -11, 19], also: [{ name: 'dagger', hand: 'left', aim: [0.62, -0.5, -0.36] }] } } },
+    attack: DAGGER_STRIKE,
     hit: {
       tool: 'dagger', recoil: true, feet: SQUAT,
       also: [{ name: 'dagger', hand: 'left', aim: [0.44, -0.78, -0.46] }],
-      views: {
-        NW: { rh: [7, -3, 21], aim: [0.95, 0.08, 0.14] },
-        N: { aim: [0.86, 0.32, 0.4] },
-      },
       frames: [
         { drop: 2, lean: -4, hip: -2, twist: 15, head: -2, rh: [4, 11, 22], lh: [4, -11, 21], aim: [0.65, 0.45, 0.6] },
         { drop: 4, lean: -2, hip: -1, twist: 5, head: 1, rh: [6, 10, 20], lh: [5, -10, 20], aim: [0.72, 0.4, 0.56] },

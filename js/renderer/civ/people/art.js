@@ -1,4 +1,4 @@
-// Hand-placed pixel art for the SW and W views, shared hands, boots and effects.
+// Hand-placed pixel art for the SW view, shared hands, boots and effects.
 // One character per pixel; '.' is empty.
 
 // The shared palette. A character may add colours of its own to it.
@@ -28,7 +28,7 @@ export function recolour(tree, swap) {
 
 export const HEADS = {
   villager: {
-    SW: art(`
+  SW: art(`
       ..mmmmhh
       .mrrmmhhh
       mmmmmhhhh
@@ -40,21 +40,9 @@ export const HEADS = {
       .slmmssb
       ..slssrs
       ..mmrbss`),
-    W: art(`
-      ..mmmmhh
-      .mrrmmhhh
-      mmmmmhhhh
-      uuTTTTTtt
-      .llslshhh
-      .mmmbhslh
-      .ewsshlbh
-      .wllsbbhh
-      ..lmrbbh
-      .llsbrss
-      ..mmrbss`),
-  },
+},
   clubman: {
-    SW: art(`
+  SW: art(`
       ...mmmmhh
       .mrrmmhhhh
       mmmmmhhhhh
@@ -66,19 +54,7 @@ export const HEADS = {
       .hmrrmhhh
       .hhmmhhh
       ..hhhhbb`),
-    W: art(`
-      ...mmmhhh
-      .mrrmmhhhh
-      mmmmmhhhhh
-      hhlllsshhh
-      .hhsssblsh
-      .ewlssslbh
-      .wwljjsbhh
-      .lljjsbhhh
-      .hmrhhhhh
-      .hhmhhhh
-      ..hhhhbb`),
-  },
+},
 };
 
 // ---------------------------------------------------------------- Costume
@@ -97,18 +73,6 @@ export const TUNIC = {
     ..kHHHHGGGggk
     ..kGGGGGgggkk
     ..kGGggggkkk`),
-  W: art(`
-    ...ssbbr
-    .llssbbkHHG
-    lllllskHwwG
-    llllskHwwHG
-    lllskHwwHGg
-    bsskHwwHGgg
-    .bkHwwHGGgk
-    .kHwwHGGggk
-    .kHHHHGGggk
-    .kGGGGGggkk
-    .kGGgggkkk`),
 };
 
 // The same tunic with the back showing, for strikes that pull the near arm away.
@@ -125,18 +89,6 @@ export const TUNIC_BACK = {
     ..kHHHHHGGGgggk
     ..kGGGGGGgggkk
     ..kGGGggggkkk`),
-  W: art(`
-    ...ssbbrkgg
-    .llssbbkHHGg
-    lllllskHwwHGg
-    llllskHwwHGGgg
-    lllskHwwHGGGgg
-    bsskHwwHHGGggk
-    .bkHwwHHGGgggk
-    .kHwwHHGGgggk
-    .kHHHHGGGgggk
-    .kGGGGGgggkk
-    .kGGGgggkkk`),
 };
 
 // Clubman torso below the mantle: chest, ribs and a dark lower edge.
@@ -161,15 +113,6 @@ export const MANTLE = {
     kgggkkkkkgkkkkkkkkdd
     kkkkkddkkkkkddkkkddd
     .kkdd..dkkdd..dddd.`),
-  W: art(`
-    ..ggggggkkkk
-    ggggggggggkkkk
-    gggggggggkkkkkk
-    ggggkggggkkkkkkk
-    gggkkkggkkkkkkkk
-    kgkkkkkkkkkkkkdd
-    kkkddkkkkddkkddd
-    .kdd..dkdd..ddd`),
 };
 
 // Mantle flap that covers the near shoulder.

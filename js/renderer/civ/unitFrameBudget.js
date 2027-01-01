@@ -111,13 +111,10 @@ function nextScreenFrame() {
   if (units.size > 0 || queue.size > 0 || urgent.size > 0) schedule();
 }
 
-const snapshot = (sel) => ({ pose: sel.pose, frame: sel.frame, phase: sel.phase, dir8: sel.dir8, srcDir: sel.srcDir, mirror: sel.mirror, carry: sel.carry, light: sel.light });
-/** Steps of 45 degrees between two facings. */
-const turn = (a, b) => Math.min((a - b) & 7, (b - a) & 7);
-
+const snapshot = (sel) => ({ pose: sel.pose, frame: sel.frame, phase: sel.phase, carry: sel.carry, light: sel.light });
 /**
  * The pose to draw for `unit` in this screen frame: `sel` itself, or, while its picture waits for its turn, the
- * pose the unit showed before (with its own facing). Never a picture of another kind, age or team colour, and never
+ * pose the unit showed before. Never a picture of another kind, age or team colour, and never
  * older than MAX_LAG_FRAMES: after that the new picture is drawn at once.
  */
 export function heldPose(unit, sel, era, team) {
@@ -134,10 +131,9 @@ export function heldPose(unit, sel, era, team) {
   }
   entry.seen = frame;
 
-  // Ready, nothing to hold, a clear turn, or budget left: draw it now.
-  const cleared = turn(entry.shown?.dir8 ?? sel.dir8, sel.dir8) > 1;
+  // Only hold the animation frame. A turn always takes effect immediately.
   const drawn = isReady(key), pool = drawn ? null : pictures();
-  let now = drawn || !entry.shown || (!pool && (cleared || spent < FRAME_BUDGET_MS));
+  let now = drawn || !entry.shown || (!pool && spent < FRAME_BUDGET_MS);
   if (!now) {
     if (entry.late === null) entry.late = frame;
     now = pool ? frame - entry.late >= MAX_THREAD_LAG && spent < FRAME_BUDGET_MS : frame - entry.late >= MAX_LAG_FRAMES;

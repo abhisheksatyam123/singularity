@@ -3,7 +3,7 @@
 // All contact frames are frame 3 (matching RELEASE_AT_THREE in civUnitSprites.js).
 // Zero fixed bright red (f/F/c). All custom palette colours come verbatim from sharedColours().
 import { art } from './art.js';
-import { allViews, defineGunSoldier, gunFire, gunReady } from './firearms.js';
+import { allViews, defineGunSoldier, gunFire } from './firearms.js';
 
 // Local cyan/plasma ramp strictly from sharedColours() (scoped to Era 7 unit palette only!).
 const CYAN_PALETTE = {
@@ -55,9 +55,9 @@ defineGunSoldier('sniper', 'telescopic_rifle', `
   },
   legs: { thigh: { from: 0, to: 1, tones: 'EEM' }, shin: { from: 0, to: 1, tones: 'qQm' } },
   layers: [
-    { on: 'chest', after: 'start', name: 'pack', rows: { S: sniperPack.S, SW: sniperPack.SW, W: sniperPack.W }, left: { S: -3, SW: 2, W: 3 }, top: 1 },
-    { on: 'chest', after: 'torso', name: 'torso', rows: allViews(sniperMantle.S), left: { S: -9, SW: -9, W: -8, NW: -9, N: -9 }, top: 0, over: ['torso'] },
-    { on: 'waist', after: 'kilt', name: 'torso', rows: allViews(sniperFringe.S), left: { S: -7, SW: -7, W: -7, NW: -7, N: -7 }, top: -3 },
+    { on: 'chest', after: 'start', name: 'pack', rows: { SW: sniperPack.SW }, left: { SW: 2 }, top: 1 },
+    { on: 'chest', after: 'torso', name: 'torso', rows: allViews(sniperMantle.SW), left: { SW: -9 }, top: 0, over: ['torso'] },
+    { on: 'waist', after: 'kilt', name: 'torso', rows: allViews(sniperFringe.SW), left: { SW: -7 }, top: -3 },
   ],
   rest: { rh: [4, 7, 22], lh: 8, aim: [0.9, 0.04, 0.42], sway: 0.18, drop: 1.2 },
   attack: {
@@ -117,8 +117,8 @@ defineGunSoldier('machine_gunner', 'heavy_mg', `
   kilt: allViews(mgSkirt),
   legs: { thigh: { from: 0, to: 1, tones: 'KEb' }, shin: { from: 0, to: 1, tones: 'qQm' } },
   layers: [
-    { on: 'chest', after: 'torso', name: 'torso', rows: allViews(mgPad), left: { S: -8, SW: -8, W: -8, NW: -8, N: -8 }, top: 0, over: ['torso'] },
-    { on: 'waist', after: 'kilt', name: 'torso', rows: { S: mgDrum, SW: mgDrum, W: mgDrum }, left: { S: -11, SW: -10, W: -10 }, top: -3 },
+    { on: 'chest', after: 'torso', name: 'torso', rows: allViews(mgPad), left: { SW: -8 }, top: 0, over: ['torso'] },
+    { on: 'waist', after: 'kilt', name: 'torso', rows: { SW: mgDrum }, left: { SW: -10 }, top: -3 },
   ],
   rest: { rh: [4, 8.5, 20], lh: 7, aim: [0.92, 0.08, 0.28], sway: 0.2 },
   attack: {
@@ -145,14 +145,6 @@ const atTorso = art(`
   uTTkTTTkTTt
   ukkkYYYkkkt
   uTTTTTTTTtt`);
-const atPackBack = art(`
-  .iiiiii.
-  iEEiEEi.
-  iEtytEi.
-  iEEiEEi.
-  iEEiEEi.
-  iEqQqEi.
-  .iiiii..`);
 const atPackSide = art(`
   .iEEEi.
   iEtyEi.
@@ -174,16 +166,10 @@ defineGunSoldier('anti_tank_squad', 'at_launcher', `
   kilt: allViews(mgSkirt),
   legs: { thigh: { from: 0, to: 1, tones: 'KEb' }, shin: { from: 0, to: 1, tones: 'qQm' } },
   layers: [
-    { on: 'chest', after: 'start', name: 'spare', rows: { S: atPackBack, SW: atPackSide, W: atPackSide }, left: { S: -4, SW: 3, W: 3 }, top: 1 },
-    { on: 'chest', after: 'torso', name: 'spare', rows: { NW: atPackBack, N: atPackBack }, left: { NW: -4, N: -4 }, top: 1, over: ['torso'] },
+    { on: 'chest', after: 'start', name: 'spare', rows: { SW: atPackSide }, left: { SW: 3 }, top: 1 },
   ],
   // Carried high right on the shoulder, both hands on the tube.
   rest: { rh: [4, 8, 22], lh: 7, aim: [0.92, 0.05, 0.3], sway: 0.2 },
-  ready: {
-    S: { ...gunReady.S, rh: [4, 8, 23], lh: 7 },
-    NW: { rh: [-3, 5, 23], lh: 8, aim: [0.94, 0.22, 0.12] },
-    N: { rh: [-3, 5, 23], lh: 8, aim: [0.9, 0.32, 0.16] },
-  },
   attack: {
     ...gunFire,
     frames: [
@@ -213,16 +199,6 @@ const cmdSkirt = art(`
   qQQtTTTtQQq
   qQQ.tTt.QQq
   qQ..qqq..Qq`);
-const cmdPackFront = art(`
-  ......I..
-  ......i..
-  .iiiiiii.
-  iEEEEEEEi
-  iEtttttEi
-  iEtTTTtEi
-  iEEEEEEEi
-  ikYYYkEi.
-  .iEEEEEi.`);
 const cmdPackSide = art(`
   ...I...
   ...i...
@@ -251,23 +227,19 @@ defineGunSoldier('commando', 'carbine', `
   },
   legs: { thigh: { from: 0, to: 1, tones: 'Mqq' }, shin: { from: 0, to: 1, tones: 'qQm' } },
   layers: [
-    { on: 'chest', after: 'start', name: 'torso', rows: { S: cmdPackFront, SW: cmdPackSide, W: cmdPackSide }, left: { S: -5, SW: 2, W: 3 }, top: -2 },
-    { on: 'chest', after: 'torso', name: 'torso', rows: { NW: cmdPackFront, N: cmdPackFront }, left: { NW: -5, N: -5 }, top: -2, over: ['torso'] },
+    { on: 'chest', after: 'start', name: 'torso', rows: { SW: cmdPackSide }, left: { SW: 2 }, top: -2 },
+    { on: 'chest', after: 'torso', name: 'torso', rows: {}, left: {}, top: -2, over: ['torso'] },
   ],
   rest: { rh: [7, 6, 21.5], lh: 7, aim: [0.95, 0.08, 0.28], sway: 0.2 },
-  ready: {
-    S: { rh: [6, 7, 21], lh: 7, aim: [0.46, 0.78, 0.42] },
-    NW: { rh: [4, 6.5, 22], lh: 7, aim: [0.94, 0.22, 0.14] },
-    N: { rh: [4, 8.5, 21], lh: 7, aim: [0.9, 0.3, 0.24] },
-  },
+  ready: {},
   attack: {
     ...gunFire,
     frames: [
       { lean: 2, drop: 3, rh: [6, 6, 20], lh: 7, aim: [1, 0, 0.36] },
       { lean: 3, drop: 3, rh: [7, 5, 21], lh: 7, aim: [1, 0, 0.14] },
       { lean: 4, drop: 4, rh: [8, 5, 22], lh: 8, aim: [1, 0, 0.02] },
-      { lean: 0, drop: 4, rh: [5, 5, 22], lh: 8, aim: [1, 0, 0.08], fire: 3, views: { N: { rh: [1, 9, 21], lh: 8, aim: [0.8, 0.35, 0.34] } } },
-      { lean: 0, drop: 4, rh: [5, 5, 21], lh: 8, aim: [1, 0, 0.16], fire: 4, views: { N: { rh: [1, 9, 21], lh: 8, aim: [0.8, 0.35, 0.34] } } },
+      { lean: 0, drop: 4, rh: [5, 5, 22], lh: 8, aim: [1, 0, 0.08], fire: 3 },
+      { lean: 0, drop: 4, rh: [5, 5, 21], lh: 8, aim: [1, 0, 0.16], fire: 4 },
       { lean: 1, drop: 3, rh: [6, 6, 20], lh: 7, aim: [1, 0, 0.28], fire: 5 },
     ],
   },
@@ -277,13 +249,6 @@ defineGunSoldier('commando', 'carbine', `
 // ---------------------------------------------------------------- Era 6: Flamethrower
 // Round gas-mask hood, bulky twin fuel tanks on the back, insulated coat, nozzle lance + hose.
 const flameTanks = {
-  S: art(`
-    .yY.........Yy.
-    .Yz.........zY.
-    .Yz...yyy...zY.
-    .Yz..yYYYy..zY.
-    .yY.........Yy.
-    .II.........II.`),
   SW: art(`
     ..yY.....Yy..
     ..Yz.....zY..
@@ -291,29 +256,6 @@ const flameTanks = {
     ..YzyYYYyzY..
     ..yY.....Yy..
     ..II.....II..`),
-  W: art(`
-    ..yY.....Yy..
-    ..Yz.....zY..
-    ..Yz.yyy.zY..
-    ..YzyYYYyzY..
-    ..yY.....Yy..
-    ..II.....II..`),
-  NW: art(`
-    .yYY.YYYY.YYy.
-    .Yzz.Yzyz.zYY.
-    .Yzz.Yzyz.zYY.
-    .III.TTTT.III.
-    .yYY.YYYY.YYy.
-    .Yzz.Yzyz.zYY.
-    .III.IIII.III.`),
-  N: art(`
-    .yYY.YYYY.YYy.
-    .Yzz.Yzyz.zYY.
-    .Yzz.Yzyz.zYY.
-    .III.IIII.III.
-    .yYY.YYYY.YYy.
-    .Yzz.Yzyz.zYY.
-    .III.IIII.III.`),
 };
 const flameTorso = art(`
   uTTqTTTqTTt
@@ -338,18 +280,16 @@ defineGunSoldier('flamethrower', 'flame_lance', `
   kilt: allViews(mgSkirt),
   legs: { thigh: { from: 0, to: 1, tones: 'Iin' }, shin: { from: 0, to: 1, tones: 'qQm' } },
   layers: [
-    { on: 'chest', after: 'start', name: 'tanks', rows: { S: flameTanks.S, SW: flameTanks.SW, W: flameTanks.W }, left: { S: -8, SW: 3, W: 4 }, top: 1 },
-    { on: 'chest', after: 'torso', name: 'tanks', rows: { NW: flameTanks.NW, N: flameTanks.N }, left: { NW: -8, N: -8 }, top: 0, over: ['torso'] },
+    { on: 'chest', after: 'start', name: 'tanks', rows: { SW: flameTanks.SW }, left: { SW: 3 }, top: 1 },
   ],
   rest: { rh: [4, 7, 20], lh: 8, aim: [0.95, 0.06, 0.28], sway: 0.2 },
   extra: {
     draw: {
-      afterArms({ canvas, pose, dir, character }) {
+      afterArms({ canvas, pose, character }) {
         const item = pose.held[0];
         if (!item?.at) return;
         const [gx, gy] = item.at.grip;
-        const tankX = [9, 9, 10, -7, -7][ ['S', 'SW', 'W', 'NW', 'N'].indexOf(dir) ];
-        const tx = pose.chest[0] + tankX, ty = pose.chest[1] + 2;
+        const tx = pose.chest[0] + 9, ty = pose.chest[1] + 2;
         const cells = [];
         const steps = Math.max(10, Math.round(Math.hypot(gx - tx, gy - ty) * 2));
         for (let k = 0; k <= steps; k++) {
@@ -390,16 +330,6 @@ const railHeadFront = art(`
   .MMNNNNNNNNNNMM.
   ..MMiNNNNNNiMM..
   ...MMiiiiiiMM...`);
-const railHeadBack = art(`
-  ....yyMMMMyy....
-  ...yyMMNNMMyy...
-  ..MMNNNNNNNNMM..
-  .MMNNNNNNNNNNMM.
-  .MMNNNNNNNNNNMM.
-  .MMNNNNNNNNNNMM.
-  .MMNNNNNNNNNNMM.
-  ..MMiNNNNNNiMM..
-  ...MMiiiiiiMM...`);
 const railTorso = art(`
   uTTvVxxVvTt
   uTTvVXXVvTt
@@ -418,13 +348,6 @@ const railPad = art(`
   NNM...............MNN
   MNN...............NNM
   .TT...............TT.`);
-const railFin = art(`
-  MM.............MM
-  MM.............MM
-  MMv...........vMM
-  MMv...........vMM
-  .TT...........TT.
-  .tt...........tt.`);
 const railFinSide = art(`
   MM.
   MMv
@@ -433,30 +356,10 @@ const railFinSide = art(`
   .TT
   .tt`);
 const spineCore = {
-  S: art(`
-    .AxA.
-    .XWX.
-    .AxA.`),
   SW: art(`
     .AxA.
     .XWX.
     .AxA.`),
-  W: art(`
-    .AxA.
-    .XWX.
-    .AxA.`),
-  NW: art(`
-    .uTTu.
-    .AXWA.
-    .ZxxZ.
-    .AXWA.
-    .tTTt.`),
-  N: art(`
-    .uTTu.
-    .AXWA.
-    .ZxxZ.
-    .AXWA.
-    .tTTt.`),
 };
 
 defineGunSoldier('rail_sniper', 'railgun', `
@@ -466,20 +369,14 @@ defineGunSoldier('rail_sniper', 'railgun', `
   extra: {
     palette: CYAN_PALETTE,
     heads: {
-      S: railHeadFront,
-      SW: railHeadFront,
-      W: railHeadFront,
-      NW: railHeadBack,
-      N: railHeadBack,
-    },
+  SW: railHeadFront,
+},
     headTop: 8.5,
     headNeck: [6.0, 8.0],
     layers: [
-      { on: 'chest', after: 'start', name: 'core', rows: { S: spineCore.S, SW: spineCore.SW, W: spineCore.W }, left: { S: -2, SW: 3, W: 3 }, top: 1 },
-      { on: 'chest', after: 'start', name: 'torso', rows: { S: railFin, SW: railFinSide, W: railFinSide }, left: { S: -7, SW: 3, W: 2 }, top: -3 },
-      { on: 'chest', after: 'torso', name: 'torso', rows: { NW: railFin, N: railFin }, left: { NW: -7, N: -7 }, top: -3, over: ['torso'] },
-      { on: 'chest', after: 'torso', name: 'core', rows: { NW: spineCore.NW, N: spineCore.N }, left: { NW: -3, N: -3 }, top: 0, over: ['torso'] },
-      { on: 'chest', after: 'torso', name: 'torso', rows: allViews(railPad), left: { S: -9, SW: -9, W: -8, NW: -9, N: -9 }, top: -1, over: ['torso'] },
+      { on: 'chest', after: 'start', name: 'core', rows: { SW: spineCore.SW }, left: { SW: 3 }, top: 1 },
+      { on: 'chest', after: 'start', name: 'torso', rows: { SW: railFinSide }, left: { SW: 3 }, top: -3 },
+      { on: 'chest', after: 'torso', name: 'torso', rows: allViews(railPad), left: { SW: -9 }, top: -1, over: ['torso'] },
     ],
   },
   torso: allViews(railTorso),

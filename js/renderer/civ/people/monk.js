@@ -2,21 +2,12 @@
 // Long hooded brown monastic habit down to the ankles with a WIDE BOLD TEAM-COLOUR SCAPULAR
 // draped down BOTH the front AND the back, plus team cowl collar & gold-trimmed sash!
 // Gleaming gold cross staff held forward. Casts healing/conversion pulse on attack/recover.
-import { art, recolour } from './art.js';
+import { art } from './art.js';
 import { STANCE, SQUAT } from './clips.js';
 import { defineCharacter } from './character.js';
 import { ERA_INK, crossStaffShape } from './eraPalette.js';
 
 const HEADS = {
-  S: art(`
-    ..llsssb..
-    .mllsssbm.
-    mrmllllsmm
-    mmhlwwlhmm
-    mhewllewhm
-    mmllllssmm
-    .uTTTTTTt.
-    .tTTuuTTt.`),
   SW: art(`
     ..llsssb..
     .mllsssbm.
@@ -26,42 +17,9 @@ const HEADS = {
     mmllslssm.
     .uTTTTTTt.
     .tTTuuTTt.`),
-  W: art(`
-    ..llsssb..
-    .mllsssbm.
-    mmlllsbm..
-    mmhlssbm..
-    mhewlssm..
-    mwllssbm..
-    .uTTTTTt..
-    .tTTuuTt..`),
-  NW: art(`
-    ..llsssb..
-    .mllsssbm.
-    mrmmmmrmm.
-    mmrmmmrmm.
-    mrmmmrmmm.
-    .uTTTTTTt.
-    .tTTTTTTt.`),
-  N: art(`
-    ..llsssb..
-    .mllsssbm.
-    mrmmmmrmm.
-    mmrmmmrmm.
-    mrmmmrmmm.
-    .uTTTTTTt.
-    .tTTTTTTt.`),
 };
 
 // Wide team-colour monastic scapular front & back!
-const TORSO_S = art(`
-  .mruTTTbrm.
-  .mmTTTTTmm.
-  mrmTTTTTmrm
-  mrmTTTTTmrm
-  mmrTTTTTrmm
-  .mrTTTTTmm.
-  .wHHyyHHHw.`);
 const TORSO_SIDE = art(`
   .muTTTbrm.
   .mTTTTTmm.
@@ -70,27 +28,9 @@ const TORSO_SIDE = art(`
   mmrTTTTmm.
   .mTTTTTmm.
   .wHHyHHw.`);
-const TORSO_N = art(`
-  .mruTTTbrm.
-  .mmTTTTTmm.
-  mrmTTTTTmrm
-  mrmTTTTTmrm
-  mmrTTTTTrmm
-  .mrTTTTTmm.
-  .wHHHHHHHw.`);
 
 // Long ankle-length robe skirt with bold central team scapular strip front AND back!
 const KILT = {
-  S: art(`
-    .wHHyyHHHw.
-    .mrTTTTTmm.
-    mrmTTTTTmrm
-    mrmTTTTTmrm
-    mrmTTTTTmrm
-    mrmTTyTTmrm
-    mmrTTTTTrmm
-    .mmtTTtmmm.
-    .hhh...hhh.`),
   SW: art(`
     .wHHyHHw.
     .mrTTTTm.
@@ -100,17 +40,7 @@ const KILT = {
     mmrTTTTm.
     .mmtTTmm.
     .hhh..hh.`),
-  W: art(`
-    .wHHyHHw.
-    .uTTTTTt.
-    mTTTTTTm.
-    mTTTyTTm.
-    mTTTTTTm.
-    .mtTTTTm.
-    .hhh.hh..`),
 };
-KILT.NW = recolour(KILT.S, { y: 'H' });
-KILT.N = KILT.NW;
 
 const BLESS_PULSE = art(`
   ..U..U..
@@ -146,11 +76,11 @@ defineCharacter({
   heads: HEADS,
   headTop: 8.5,
   headNeck: [4.5, 7],
-  torso: { S: TORSO_S, SW: TORSO_SIDE, W: TORSO_SIDE, NW: TORSO_N, N: TORSO_N },
-  torsoLeft: { S: -5, SW: -4, W: -4, NW: -5, N: -5 },
+  torso: { SW: TORSO_SIDE },
+  torsoLeft: { SW: -4 },
   torsoTop: 2,
   kilt: KILT,
-  kiltLeft: { S: -5, SW: -4, W: -4, NW: -5, N: -5 },
+  kiltLeft: { SW: -4 },
   arms: {
     left: { upper: { from: 0, to: 0.95, tones: 'brm' }, fore: { from: 0, to: 0.88, tones: 'brm' } },
     right: { upper: { from: 0, to: 0.95, tones: 'brm' }, fore: { from: 0, to: 0.88, tones: 'brm' } },

@@ -26,7 +26,7 @@ test('plants and animals are painted pixel for pixel from their rows', () => {
 });
 
 test('a unit gets its team colours without a canvas', () => {
-  const key = 'villager:idle0:S', team = '#2563eb', frame = personFrame(key), ramp = teamRamp(team);
+  const key = 'villager:idle0:SW', team = '#2563eb', frame = personFrame(key), ramp = teamRamp(team);
   let source;
   personSlot({ fineScale: 2, getSlot: (k, make) => { source = make().source; return { k }; } }, key, team);
   expect(source.codes.length).toBe(frame.w * frame.h);

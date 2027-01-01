@@ -85,12 +85,15 @@ function fillPockets(buf, width, x0, x1, y0, y1) {
   for (let y = y0; y <= y1; y++) for (let i = y * width + x0, end = y * width + x1; i <= end; i++) if (buf[i] === EMPTY && !seen[i]) buf[i] = OUTLINE;
 }
 
+// Three-quarter projection, also used by the headlight anchors.
+export const MACHINE_DX = -0.77, MACHINE_DY = 0.33;
+
 // Screen-space, one fine pixel per sample. Local origin at the axle / hip line.
-export function rig(width, height, pose, f, view) {
+export function rig(width, height, pose, f) {
   // One byte (the ASCII code of the colour character) per art pixel, row after row.
   const buf = new Uint8Array(width * height).fill(EMPTY);
   const originX = width / 2, originY = height - 2;
-  const dx = [0, -.77, -1, -.77, 0][view], dy = [-.48, -.33, 0, .33, .48][view];
+  const dx = MACHINE_DX, dy = MACHINE_DY;
   function point(a, b, z) {
     return [Math.round(a * dx + b * dy * 2), Math.round(a * dy - b * dx / 2 - z)];
   }
@@ -170,7 +173,7 @@ export function rig(width, height, pose, f, view) {
     buf.fill(EMPTY, 0, shift * width);
   }
   function rows() { return finishRows(buf, width, height); }
-  return { point, dot, line, oval, stamp, rows, buf, lowest, put, settle, walk, shot, death, f, view, dx, dy, flash, burn, pose, w: width, h: height };
+  return { point, dot, line, oval, stamp, rows, buf, lowest, put, settle, walk, shot, death, f, dx, dy, flash, burn, pose, w: width, h: height };
 }
 
 // Rotate the drawing of rig `source` about (px, py) into a buffer `pad` pixels wider on every side

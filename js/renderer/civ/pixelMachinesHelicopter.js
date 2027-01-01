@@ -3,7 +3,7 @@
 // On destruction the blades stop and snap, the tail droops and the machine
 // falls onto its skids while the engine burns.
 export function helicopter(p) {
-  const { point, line, oval, stamp, dot, walk, death, f, view, dx, dy } = p;
+  const { point, line, oval, stamp, dot, walk, death, f, dx, dy } = p;
   const floor = Math.round(Math.abs(dy) * 20 - dx * 4);
   const bob = death ? 0 : [0, 1, 0, -1, 0, 1, 1, 0][f];
   const drop = Math.round((floor + 5) * [0, .1, .32, .6, .85, 1][death]);
@@ -52,26 +52,21 @@ export function helicopter(p) {
   function pod(b) {
     const [x, v] = at(2, b, -2);
     line(0, y, x, v, 'S', 5); line(0, y, x, v, 'H', 2);
-    const aFrom = dy < 0 ? 11 : -6, aTo = dy < 0 ? -6 : 11, aStep = dy < 0 ? -1 : 1;
+    const aFrom = -6, aTo = 11, aStep = 1;
     for (let a = aFrom; aStep > 0 ? a <= aTo : a >= aTo; a += aStep) {
       const [u, j] = at(a, b, -5);
       oval(u, j, 5, 5, 'o'); oval(u, j, 4, 4, a < -2 ? 't' : 'I');
       oval(u, j - 2, 3, 1, a < -2 ? 'T' : 'G'); dot(u, j - 3, 'H');
     }
     const [u, j] = at(11, b, -5);
-    if (dy >= 0) {
+    {
       stamp(u - 3, j - 3, '.HHHHG./GqqGqqI/GqqGqqI/IGGGGII/IqqGqqS/IqqIqqS/.SSSSS.');
-    } else {
-      // Closed rear cap of the pod (drawn last in N/NW so it seals the tube cleanly!)
-      const [ru, rj] = at(-6, b, -5);
-      oval(ru, rj, 5, 5, 'o'); oval(ru, rj, 4, 4, 'S'); oval(ru - 1, rj - 1, 3, 3, 'I');
-      oval(ru, rj + 1, 2, 2, 't'); dot(ru, rj - 2, 'G'); dot(ru - 1, rj - 3, 'H');
     }
-    if (b > 0) p.flash(u, j - (dy >= 0 ? 1 : 0), false, dy >= 0 ? 0.78 : 0.9); // flash sits on the rocket-pod muzzle face
+    if (b > 0) p.flash(u, j - (1), false, 0.78); // flash sits on the rocket-pod muzzle face
   }
-  if (dy >= 0) tail();
+  tail();
   pod(-23);
-  const w = [12, 21, 27, 21, 12][view];
+  const w = 21;
   oval(0, y, w, 13, 'd'); oval(0, y - 1, w, 12, 'I'); oval(-1, y - 3, w - 2, 10, 'G');
   for (let j = 0; j < 6; j++) {
     const r = w - Math.floor(j * j / 7);
@@ -79,15 +74,15 @@ export function helicopter(p) {
   }
   for (let i = -w + 6; i < w - 3; i += 6) dot(i, y + 7, 'H');
   const [cx, cy] = at(16, 0, 3);
-  if (dy >= 0) {
+  {
     oval(cx, cy, 12, 10, 'd'); oval(cx, cy - 1, 11, 9, 'M');
     stamp(cx - 10, cy - 9, '......vvvvHHHH/....vVvHHHGGGII/...VvvHHGGGIIIIIS/..vvHHGGGIIIIISSSS/.vHHGGGIIIIISSSSSSS/.HGGGGIIIISSSSSSSSS/GGGGIIIISSSSSSSSSSS/GGGIIISSSSSSSSSSSSS/IIIISSSSSSSSSSSSSSS');
-    line(cx + (dx ? 3 : 0), cy - 9, cx + (dx ? -1 : 0), cy + 6, 'd', 2);
+    line(cx + (3), cy - 9, cx + (-1), cy + 6, 'd', 2);
     line(cx - 9, cy + 4, cx + 9, cy + 4, 'G', 2);
     stamp(cx - 5, cy + 6, '.HHHHHHH./GIIIyUIIS/GSSSyOISS/.SSSSSSS.');
   }
-  stamp(1 - (dx ? 0 : 8), y - 10, '.HHHHHHHHHHHH./HGGGGGGGGGGGGI/GGdGdGdGdGGGIS/GIdIdIdIdIIISS/ISdSdSdSdSSSSd/SSSSSSSSSSSSdd');
-  if (dy < 0) tail();
+  stamp(1, y - 10, '.HHHHHHHHHHHH./HGGGGGGGGGGGGI/GGdGdGdGdGGGIS/GIdIdIdIdIIISS/ISdSdSdSdSSSSd/SSSSSSSSSSSSdd');
+
   pod(23);
   const top = y - 19;
   stamp(-3, top, 'GGGGGGG/SSSSSSS/.dGGGd./.dGGGd./.dGGGd./.dGGGd./.dGGGd./.dGGGd./.dGGGd.');
@@ -105,7 +100,7 @@ export function helicopter(p) {
   if (p.shot === 2) dot(0, top, 'U');
   if (death >= 3) {
     // A snapped blade tip and dust on the ground beside the wreck
-    const bx = view <= 2 ? 28 : -26;
+    const bx = -26;
     line(bx - 8, -3, bx + 5, -2, 'S', 2); line(bx - 8, -4, bx - 3, -4, 'Y', 2); dot(bx - 8, -6, 'y');
     for (const [ox, r] of [[-24, 5], [20, 6], [8, 4]]) { oval(ox, -1, r, 2, 'n'); oval(ox - 1, -2, r - 2, 1, 'H'); }
   }

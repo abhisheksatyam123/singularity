@@ -1236,7 +1236,7 @@ export function openCivModelViewer(game = null) {
       const def = CIV_UNIT_BY_ID[id];
       const era = uiState.eraIndex || 0;
       const action = uiState.unitAction || 'idle';
-      const dir8 = Math.floor((timeSec * 0.45) % 8);
+      const dir8 = Math.floor(timeSec / 4) % 2 ? 3 : 5;
       const frame = action === 'walk' || action === 'haul' ? Math.floor(timeSec * 4) % 4
         : action === 'attack' || action === 'chop' || action === 'mine' || action === 'build' || action === 'forage' ? Math.floor(timeSec * 3) % 2
         : action === 'dead' ? Math.min(2, Math.floor(timeSec * 2))

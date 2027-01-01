@@ -6,39 +6,35 @@
 import { rig, spin, stampSpun } from './pixelMachinesCore.js';
 import { seatSoldier, crewClip, laySoldierCanvas } from './pixelMachinesCrew.js';
 
-// Shared vertical-view ground helper: returns floor offset + at/bar.
-function groundKit(p, L, B, depth0 = 0.62, axle = L) {
+// Project local ground coordinates with room below the wheels.
+function groundKit(p) {
   const { point, line } = p;
-  const vertical = p.view === 0 || p.view === 4;
-  const depth = vertical ? depth0 : 1;
   // Draw with generous headroom above the ground plane, then settle() puts the
   // lowest contact on the bottom row, so nothing is ever cut off by the canvas.
   const floor = 40;
-  const at = (a, b, z) => point(a * depth, b, z + floor);
+  const at = (a, b, z) => point(a, b, z + floor);
   const bar = (a, b, z, u, v, h, c, w) => line(...at(a, b, z), ...at(u, v, h), c, w);
-  return { vertical, depth, floor, at, bar };
+  return { at, bar };
 }
 
 // Reusable muzzle: straight screen-space barrel with recoil, droop on death and a flash at the tip.
 function drawBarrel(p, bx, by, len, opts = {}) {
-  const { oval, dot, dx, dy, view, shot, death, vertical } = p;
-  const { thick = 2, kickBase = [0, 2, 1, 6, 4, 2], muzzle = true, energy = false, headOn = false, reach = 9 } = opts;
-  const kick = Math.round(kickBase[shot] * (vertical ? 1.9 : 1));
+  const { oval, dot, dx, dy, shot, death } = p;
+  const { thick = 2, kickBase = [0, 2, 1, 6, 4, 2], muzzle = true, energy = false } = opts;
+  const kick = Math.round(kickBase[shot]);
   const n = Math.max(6, len - kick);
   const sag = death * (opts.sag ?? 1.4);
-  const mx = bx + dx * n + (view === 0 ? sag : view === 4 ? -sag * .4 : 0);
-  const my = view === 4 ? by + n * .48 + reach + sag : by + dy * n - n * .09 + (view === 0 ? 0 : sag);
+  const mx = bx + dx * n;
+  const my = (by + dy * n - n * .09 + sag);
   const draw = () => {
-    const thick2 = thick + (headOn && vertical ? 1 : 0); // head-on barrels are drawn thicker so the muzzle reads
     for (let i = 0; i <= n; i += .8) {
       const u = bx + (mx - bx) * i / n, v = by + (my - by) * i / n;
-      const ring = i > n - 5 || i < 6 || (opts.ring && i % 14 === 0), r = thick2 + (ring ? 1 : 0);
+      const ring = i > n - 5 || i < 6 || (opts.ring && i % 14 === 0), r = thick + (ring ? 1 : 0);
       oval(u, v, r, r, 'o'); oval(u, v - 1, r - 1, r - 1, ring ? 'I' : 'G'); dot(u, v - r + 1, 'H');
       if (opts.team && i > n - 9) dot(u, v + 1, 'T');
     }
-    if (headOn && vertical) { oval(mx, my, 4, 4, 'o'); oval(mx, my, 3, 3, 'I'); oval(mx, my, 2, 2, 'q'); dot(mx, my, 'd'); }
-    else if (muzzle && dy >= 0) oval(mx, my, dx === -1 ? 1 : 2, 2, 'q');
-    p.flash(mx, my, energy, view === 4 ? .82 : 1);
+    if (muzzle) oval(mx, my, 2, 2, 'q');
+    p.flash(mx, my, energy, 1);
   };
   return { draw, mx, my };
 }
@@ -47,9 +43,9 @@ function drawBarrel(p, bx, by, len, opts = {}) {
 // Four-wheeled scout car: sloped armoured nose, vision slits, small hand-stamped
 // turret with an autocannon, team band down both flanks and a spare wheel.
 export function armoredCar(p) {
-  const { line, oval, dot, walk, death, f, dx, dy } = p;
+  const { line, oval, dot, walk, death, f } = p;
   const L = 30, B = 13;
-  const { at, bar } = groundKit(p, L, B, .62, 18);
+  const { at, bar } = groundKit(p);
   const roll = walk ? f : 0;
   // wheels
   for (const b of [-B, B]) for (const a of [-18, 18]) {
@@ -60,13 +56,10 @@ export function armoredCar(p) {
       continue;
     }
     const [wx, wy] = at(a, b, 7);
-    if (dx) {
+    {
       oval(wx, wy, 7, 7, 'o'); oval(wx, wy, 6, 6, 'd'); oval(wx, wy, 4, 4, 'I'); oval(wx, wy, 2, 2, 'G'); dot(wx, wy, 'k');
       const an = roll * Math.PI / 4 + (a > 0 ? 0 : 1);
       dot(wx + Math.round(4 * Math.cos(an)), wy + Math.round(4 * Math.sin(an)), 'w');
-    } else {
-      oval(wx, wy, 3, 6, 'o'); oval(wx, wy, 2, 5, 'd');
-      for (let j = -4; j <= 4; j += 2) dot(wx, wy + ((j + roll) % 9) - 4, 'I');
     }
   }
   for (const a of [-18, 18]) bar(a, -B + 2, 5, a, B - 2, 5, 'q', 4);
@@ -102,7 +95,7 @@ export function armoredCar(p) {
     bar(10, b, deck - 3, 18, b, deck - 3, 'M'); // vision slit
     if (death >= 3 && b < 0) { bar(-L + 1, b, deck - 3, -L + 8, b, deck - 3, 'q', 5); } // scorched hole
   }
-  // team bands across the nose and the rear deck, so S and N carry the colour
+  // team bands across the nose and the rear deck
   for (const [a0, a1] of [[25, 29], [-29, -25]]) for (let a = a0; a <= a1; a++) {
     const z = noseZ(a);
     bar(a, -B + 2, z + 1, a, B - 2, z + 1, a < 0 ? 't' : 'T', 2);
@@ -115,8 +108,7 @@ export function armoredCar(p) {
   oval(hx, hy, 2, 2, 'o'); dot(hx, hy, 'y');
   const [h2x, h2y] = at(29, 9, deck - 8);
   oval(h2x, h2y, 2, 2, 'o'); dot(h2x, h2y, 'y');
-  if (!dx) for (let j = -8; j <= 8; j += 4) bar(29, j, deck - 10, 29, j, deck - 6, 'd');
-  else bar(28, -B + 2, deck - 6, 28, B - 2, deck - 6, 'd', 2);
+  bar(28, -B + 2, deck - 6, 28, B - 2, deck - 6, 'd', 2);
   // turret
   const [tx, ty] = at(2, 0, deck + 4);
   const tilt = death >= 3 ? 1 : 0;
@@ -126,9 +118,9 @@ export function armoredCar(p) {
   line(tx - 7 + tilt, ty + 1, tx + 7 + tilt, ty + 1, 'T', 2); line(tx - 4 + tilt, ty - 1, tx + 4 + tilt, ty - 1, 'u');
   oval(tx + 3 + tilt, ty - 3, 3, 2, 'o'); oval(tx + 3 + tilt, ty - 3, 2, 1, 'H');
   line(tx - 8, ty - 7, tx - 10 + death, ty - 16 + death, 'd'); // whip aerial
-  const gun = drawBarrel(p, tx + tilt, ty - 1, 30, { thick: 2, sag: 1.4, headOn: true, reach: 4 });
-  if (dy < 0) gun.draw();
-  if (dy >= 0) gun.draw();
+  const gun = drawBarrel(p, tx + tilt, ty - 1, 30, { thick: 2, sag: 1.4 });
+
+  gun.draw();
   if (death >= 3) {
     // loose wheel lying on the ground behind
     const [lx, ly] = at(-16, 11, 2);
@@ -148,9 +140,9 @@ export function armoredCar(p) {
 // foot figures. Recoil and muzzle flash on attack; on death the crew falls,
 // the barrel keeps its length and sags, and the breech burns.
 export function artillery(p) {
-  const { line, oval, dot, walk, shot, death, f, view, dx, dy, pose } = p;
-  const L = 36, B = 14;
-  const { vertical, at, bar } = groundKit(p, L, B, .62, 8);
+  const { line, oval, dot, walk, shot, death, f, dx, dy, pose } = p;
+  const B = 14;
+  const { at, bar } = groundKit(p);
   const roll = walk ? f : 0;
   const bob = walk ? [0, 1, 1, 0, 0, 1, 0, -1][f] : f === 2 ? 1 : 0;
   // split trails (two legs splayed to the rear, spade plates on the ground)
@@ -164,7 +156,7 @@ export function artillery(p) {
   // wheels (r = 9, spoked)
   for (const b of [-B, B]) {
     const [wx, wy] = at(6, b, 9);
-    if (dx) {
+    {
       oval(wx, wy, 9, 9, 'o'); oval(wx, wy, 8, 8, 'S'); oval(wx, wy, 6, 6, 'd'); oval(wx, wy, 4, 4, 'I'); oval(wx, wy, 2, 2, 'G');
       dot(wx, wy, 'k');
       const an = roll * Math.PI / 4;
@@ -173,17 +165,14 @@ export function artillery(p) {
         line(wx, wy, wx + Math.round(6 * Math.cos(a2)), wy + Math.round(6 * Math.sin(a2)), 'G');
       }
       dot(wx + Math.round(4 * Math.cos(an + .8)), wy + Math.round(4 * Math.sin(an + .8)), 'w');
-    } else {
-      oval(wx, wy, 4, 9, 'o'); oval(wx, wy, 3, 8, 'S');
-      for (let j = -5; j <= 5; j += 2) line(wx - 1, wy + j, wx + 1, wy + j, 'I');
     }
   }
-  // crew behind the shield (bare=true so their rifles don't create stray smoke over the shield in NW attack 4)
+  // crew behind the shield (bare=true so their rifles don't create stray smoke over the shield during attack)
   const [clip, cf] = crewClip(pose, f, { death: 'hit' });
   if (death < 2) {
     for (const [ca, b] of [[-14, -9], [-19, 7]]) {
       const [sx, sy] = at(ca, b, 19 + (shot >= 2 ? -1 : 0));
-      seatSoldier(p, 'commando', clip, cf, view, sx, sy, 2, true);
+      seatSoldier(p, 'commando', clip, cf, sx, sy, 2, true);
     }
   }
   // gun shield (tilted back), shield stripe in team colour
@@ -202,12 +191,11 @@ export function artillery(p) {
   oval(...at(1, 0, 22), 5, 4, 'o'); oval(...at(1, 0, 22), 4, 3, 'I');
   // barrel (44 long, elevated), recoil cylinders beneath
   const [px, py] = at(1, 0, 23 + bob);
-  const kick = Math.round([0, 2, 1, 8, 5, 2][shot] * (vertical ? 1.8 : 1));
+  const kick = Math.round([0, 2, 1, 8, 5, 2][shot]);
   const n = 44 - kick;
   const sag = death * 1.5;
   let ux, uy;
-  if (view === 4) { ux = -2; uy = -(n * .5) + sag; }
-  else { ux = dx * n + (view === 0 ? sag : 0); uy = dy * n * .85 - n * .52 + (view === 0 ? 0 : sag); }
+  { ux = dx * n; uy = dy * n * .85 - n * .52 + sag; }
   const drawGun = () => {
     for (let i = 0; i <= n; i += .8) {
       const t = i / n, u = px + ux * t, v = py + uy * t;
@@ -216,12 +204,12 @@ export function artillery(p) {
       if (t < .6) line(u, v + 3, u + ux * .03, v + 3 + uy * .03, 'S', 2);
     }
     const mx = px + ux, my = py + uy;
-    if (dy >= 0) oval(mx, my, dx === -1 ? 2 : 3, 3, 'q');
+    oval(mx, my, 3, 3, 'q');
     if (shot === 4) { oval(mx + dx * 2, my - 2, 4, 3, 'n'); oval(mx + dx, my - 3, 3, 2, 'H'); }
-    else p.flash(mx, my, false, view === 4 ? .9 : 1);
+    else p.flash(mx, my, false, 1);
   };
-  if (dy < 0) drawGun();
-  if (dy >= 0) drawGun();
+
+  drawGun();
   // recoil recuperator above the breech and the crew's ready rounds
   bar(-2, -2, 29, 8, -2, 26, 'I', 2); bar(-2, 2, 29, 8, 2, 26, 'I', 2);
   for (const a of [[-22, 12], [-25, 13]]) {
@@ -233,8 +221,8 @@ export function artillery(p) {
   p.settle();
   // Then draw fallen crew cleanly beside the trails on the same ground row.
   if (death >= 2) {
-    laySoldierCanvas(p, 'commando', view, p.w / 2 - 54, p.h - 2, 0);
-    laySoldierCanvas(p, 'commando', view, p.w / 2 + 54, p.h - 2, 0);
+    laySoldierCanvas(p, 'commando', p.w / 2 - 54, p.h - 2, 0);
+    laySoldierCanvas(p, 'commando', p.w / 2 + 54, p.h - 2, 0);
   }
 }
 
@@ -242,13 +230,12 @@ export function artillery(p) {
 // Twin-barrel anti-aircraft gun on a four-wheel carriage: sloped armoured base
 // with rivets, hatches, ammo boxes and outrigger jacks; a rotating mount with
 // two long barrels built in the shared 3D projection so they keep pointing the
-// way the crew face in every view. Carriage draws back-to-front so NW and N
-// have a solid shaded deck and rear armour wall (never black belly showing).
+// way the crew face.
 // On death the barrels sag, the dish tips, and the two crew lie beside the gun.
 export function aaGun(p) {
-  const { line, oval, dot, walk, shot, death, f, view, dx, dy, pose } = p;
-  const L = 24, B = 14;
-  const { at, bar } = groundKit(p, L, B, .62, 12);
+  const { line, oval, dot, walk, shot, death, f, pose } = p;
+  const B = 14;
+  const { at, bar } = groundKit(p);
   const roll = walk ? f : 0;
   const bob = walk ? [0, 1, 1, 0, 0, 1, 0, -1][f] : f === 2 ? 1 : 0;
   const deck = 16 + bob;
@@ -260,14 +247,11 @@ export function aaGun(p) {
       continue;
     }
     const [wx, wy] = at(a, b, 7);
-    if (dx) {
+    {
       oval(wx, wy, 7, 7, 'o'); oval(wx, wy, 6, 6, 'd'); oval(wx, wy, 4, 4, 'I'); oval(wx, wy, 2, 2, 'G'); dot(wx, wy, 'k');
       const an = roll * Math.PI / 4 + (a > 0 ? 0 : 1);
       dot(wx + Math.round(4 * Math.cos(an)), wy + Math.round(4 * Math.sin(an)), 'w');
       for (let k = -6; k <= 6; k++) dot(wx + k, wy - 6 - Math.round(2 * Math.sqrt(Math.max(0, 1 - (k / 7) ** 2))), k % 3 ? 'S' : 'G');
-    } else {
-      oval(wx, wy, 3, 6, 'o'); oval(wx, wy, 2, 5, 'd');
-      for (let j = -4; j <= 4; j += 2) dot(wx, wy + ((j + roll) % 9) - 4, 'I');
     }
   }
   for (const a of [-12, 12]) bar(a, -B + 2, 6, a, B - 2, 6, 'q', 4);
@@ -278,8 +262,8 @@ export function aaGun(p) {
     const [fx, fy] = at(a * 1.08, b * 1.12, 1);
     oval(fx, fy + 1, 3, 2, 'o'); dot(fx, fy + 1, 'S'); dot(fx - 1, fy + 1, 'H');
   }
-  // ---- carriage base: sorted back-to-front so NW/N never overwrite deck with dark belly!
-  const aFrom = dy < 0 ? 22 : -22, aTo = dy < 0 ? -22 : 22, aStep = dy < 0 ? -0.5 : 0.5;
+  // Carriage, back to front.
+  const aFrom = -22, aTo = 22, aStep = 0.5;
   for (let a = aFrom; aStep > 0 ? a <= aTo : a >= aTo; a += aStep) {
     const zTop = deck - Math.max(0, Math.abs(a) - 14) * .35;
     bar(a, -B + 1, 8, a, B - 1, 8, 'd', 2);       // dark underside only at z=8
@@ -300,22 +284,7 @@ export function aaGun(p) {
     for (let a = -13; a <= -3; a++) { bar(a, b, 12, a, b, 12, 'T', 2); bar(a, b, 11, a, b, 11, 't', 1); dot(...at(a, b, 12), a % 3 === 0 ? 'u' : 'T'); }
     if (death >= 3 && b > 0) { const [hx, hy] = at(-8, b, 12); oval(hx, hy, 5, 3, 'q'); oval(hx, hy, 3, 2, 'd'); }
   }
-  // Front glacis (S/SW/W) and shaded rear armour plate (NW/N) — both detailed!
-  if (!dx) {
-    const faceA = view === 0 ? -22 : 22;
-    for (let z = 9; z <= deck; z++) {
-      bar(faceA, -B + 1, z, faceA, B - 1, z, z >= deck - 1 ? 'H' : z >= deck - 4 ? 'G' : z > 11 ? 'I' : 'S', 1);
-    }
-    for (let j = -10; j <= 10; j += 5) { dot(...at(faceA, j, 11), 'H'); dot(...at(faceA, j, deck - 2), 'S'); }
-    bar(faceA, -8, 12, faceA, 8, 12, 'T', 2); bar(faceA, -6, 11, faceA, 6, 11, 't', 1); bar(faceA, -3, 12, faceA, 3, 12, 'u', 1);
-    if (view === 4) {
-      const [lx, ly] = at(faceA, -8, 14); oval(lx, ly, 2, 2, 'o'); dot(lx, ly, 'y');
-      const [hx2, hy2] = at(faceA, 8, 14); oval(hx2, hy2, 2, 2, 'o'); dot(hx2, hy2, 'y');
-    } else {
-      // Rear tool box / hatch in N
-      bar(faceA, -5, 14, faceA, 5, 14, 'G', 2); dot(...at(faceA, 0, 14), 'H');
-    }
-  }
+
   // Hatch, ammo locker and step
   const [hx, hy] = at(-16, 0, deck + 2);
   oval(hx, hy, 5, 3, 'o'); oval(hx, hy, 4, 2, 'I'); oval(hx - 1, hy - 1, 2, 1, 'H'); dot(hx + 2, hy, 'S');
@@ -343,11 +312,11 @@ export function aaGun(p) {
   if (death < 2) {
     for (const b of [-11, 11]) {
       const [cx, cy] = at(-1, b, deck + 3);
-      seatSoldier(p, 'commando', clip, cf, view, cx, cy, 1, true);
+      seatSoldier(p, 'commando', clip, cf, cx, cy, 1, true);
     }
   }
   // ---- twin barrels in shared projection
-  const kick = Math.round([0, 2, 1, 8, 5, 2][shot] * (view === 0 || view === 4 ? 1.7 : 1));
+  const kick = Math.round([0, 2, 1, 8, 5, 2][shot]);
   const n = 34 - kick;
   const el = .72, fw = Math.sqrt(1 - el * el);
   const droop = death * .11;
@@ -363,38 +332,38 @@ export function aaGun(p) {
         oval(gx2, gy2, r, r, 'o'); oval(gx2, gy2 - 1, r - 1, r - 1, ring ? 'I' : 'G'); dot(gx2, gy2 - r + 1, 'H');
       }
       const [gx2, gy2] = at(a1, b, z1);
-      if (dy >= 0) oval(gx2, gy2, 3, 3, 'q');
+      oval(gx2, gy2, 3, 3, 'q');
       if (shot >= 2) dot(gx2, gy2, 'V');
-      p.flash(gx2, gy2, false, view === 4 ? .8 : .9);
+      p.flash(gx2, gy2, false, .9);
       if (shot > 3) { const [sx2, sy2] = at(a1 + 2, b, z1 + 2); oval(sx2, sy2 - (shot - 3) * 3, 4, 3, 'G'); oval(sx2 - 1, sy2 - (shot - 3) * 3 - 1, 3, 2, 'H'); }
     }
   };
-  if (dy < 0) drawGuns();
-  if (dy >= 0) drawGuns();
+
+  drawGuns();
   const [fx, fy] = at(-12, 0, deck + 4);
   p.burn(fx - 4, fy);
   // Settle the carriage FIRST so the wheels/jacks rest on the ground row!
   p.settle();
   // Then draw fallen crew cleanly beside the gun on the same ground row.
   if (death >= 2) {
-    laySoldierCanvas(p, 'commando', view, p.w / 2 - 52, p.h - 2, 0);
-    laySoldierCanvas(p, 'commando', view, p.w / 2 + 52, p.h - 2, 0);
+    laySoldierCanvas(p, 'commando', p.w / 2 - 52, p.h - 2, 0);
+    laySoldierCanvas(p, 'commando', p.w / 2 + 52, p.h - 2, 0);
   }
 }
 
 // ---------------------------------------------------------------- merchant_truck
 // Covered supply lorry: tall cab with an unarmed civilian driver (commando bare
 // figure — no rifle!), wooden cargo boards with a loaded rear, solid arched
-// canvas tarp drawn back-to-front so NW stays covered, three axles. Unarmed:
+// canvas tarp drawn back-to-front, three axles. Unarmed:
 // attack equals idle. On death the cab burns, the tarp tears and the full
 // blown-off front tyre lies visibly flat beside the axle.
 export function merchantTruck(p) {
-  const { line, oval, dot, walk, death, f, view, dx, dy, pose } = p;
+  const { line, oval, dot, walk, death, f, pose } = p;
   const idleLike = pose === 'attack';
   const pose0 = idleLike ? 'idle' : pose;
   const f0 = idleLike ? f % 4 : f;
-  const L = 42, B = 14, cabB = B - 1;
-  const { at, bar } = groundKit(p, L, B, .6, 28);
+  const B = 14, cabB = B - 1;
+  const { at, bar } = groundKit(p);
   const roll = walk ? f0 : 0;
   const bob = walk ? [0, 1, 1, 0, 0, 1, 0, -1][f0] : 0;
 
@@ -407,29 +376,26 @@ export function merchantTruck(p) {
       return;
     }
     const [wx, wy] = at(a, b, 8);
-    if (dx) {
+    {
       oval(wx, wy, 8, 8, 'o'); oval(wx, wy, 7, 7, 'd'); oval(wx, wy, 5, 5, 'I'); oval(wx, wy, 2, 2, 'G'); dot(wx, wy, 'k');
       const an = roll * Math.PI / 4 + (a > 0 ? 0 : 1);
       dot(wx + Math.round(4 * Math.cos(an)), wy + Math.round(4 * Math.sin(an)), 'w');
       for (let k = 0; k < 3; k++) { const a2 = roll * Math.PI / 4 + k * Math.PI / 3 + (a > 0 ? 0 : .5); line(wx, wy, wx + Math.round(5 * Math.cos(a2)), wy + Math.round(5 * Math.sin(a2)), 'S'); }
-    } else {
-      oval(wx, wy, 3, 7, 'o'); oval(wx, wy, 2, 6, 'd');
-      for (let j = -5; j <= 5; j += 2) dot(wx, wy + ((j + roll) % 11) - 5, 'I');
     }
   };
 
   // Axles & far wheels first
   for (const a of [-34, -22, 28]) bar(a, -B + 2, 8, a, B - 2, 8, 'q', 3);
-  if (!dx) for (const a of [-34, -22, 28]) drawWheel(a, -B);
+
   const [sx0, sy0] = at(-10, 0, 13);
   oval(sx0, sy0, 12, 3, 'q'); oval(sx0, sy0, 10, 2, 'd');
 
   const bed = 18 + bob;
   const arch = a => Math.round(5 * Math.sqrt(Math.max(0, 1 - ((a + 17.5) / 23) ** 2)));
 
-  // ---- Draw cargo bed & cab back-to-front along a so NW never hollows out the tarp!
+  // ---- Draw cargo bed & cab back-to-front.
   const drawCargo = () => {
-    const aFrom = dy < 0 ? 5 : -40, aTo = dy < 0 ? -40 : 5, aStep = dy < 0 ? -0.5 : 0.5;
+    const aFrom = -40, aTo = 5, aStep = 0.5;
     for (let a = aFrom; aStep > 0 ? a <= aTo : a >= aTo; a += aStep) {
       bar(a, -B, 14, a, B, 14, 'q', 3);
       bar(a, -B, 17, a, B, 17, 'S', 2);
@@ -452,27 +418,14 @@ export function merchantTruck(p) {
       }
       bar(a, -B, zt + 1, a, B, zt + 1, 'H', 1);
     }
-    // Rear flap / crates + tail lights (and strong team stripe in N/NW!)
-    if (view <= 2) {
-      const ztRear = bed + 9 + arch(-40);
-      for (let z = 18; z <= ztRear; z++) {
-        let c = z <= 25 ? 'K' : (z >= ztRear - 2 ? 'H' : 'n');
-        if (z >= 29 && z <= 32) c = z === 29 ? 't' : (z === 32 ? 'u' : 'T');
-        if (z >= 21 && z <= 23) c = 'T';
-        bar(-40, -B + 1, z, -40, B - 1, z, c, 1);
-      }
-      // Small wooden crate peeking at the lower rear + warm amber tail lights (NOT white headlights!)
-      const [cx2, cy2] = at(-40, -5, bed + 2);
-      oval(cx2, cy2, 4, 3, 'o'); oval(cx2, cy2, 3, 2, 'J'); line(cx2 - 2, cy2, cx2 + 2, cy2, 'K');
-      for (const b2 of [-11, 11]) { const [lx, ly] = at(-40, b2, bed + 1); dot(lx, ly, 'O'); dot(lx, ly + 1, 'R'); }
-    }
+
     // Tie-down studs on roof
     for (const a of [-34, -22, -8]) { const zt = bed + 9 + arch(a); const [tx2, ty2] = at(a, B, zt); dot(tx2, ty2, 'H'); dot(tx2, ty2 - 1, 'S'); }
   };
 
   const drawCab = () => {
     const cabTop = 41 + bob;
-    const aFrom = dy < 0 ? 38 : 8, aTo = dy < 0 ? 8 : 38, aStep = dy < 0 ? -0.5 : 0.5;
+    const aFrom = 8, aTo = 38, aStep = 0.5;
     for (let a = aFrom; aStep > 0 ? a <= aTo : a >= aTo; a += aStep) {
       const zt = a > 31 ? Math.round(cabTop - (a - 31) * 1.2) : cabTop;
       for (let z = 17; z <= zt; z++) {
@@ -480,10 +433,10 @@ export function merchantTruck(p) {
         bar(a, -cabB, z, a, cabB, z, c, 1);
       }
     }
-    // Team stripe across upper cab brow (reads clearly from S and N!)
+    // Team stripe across upper cab brow
     bar(31, -cabB + 1, cabTop - 2, 31, cabB - 1, cabTop - 2, 'T', 3);
     bar(31, -cabB + 2, cabTop - 1, 31, cabB - 2, cabTop - 1, 'u', 1);
-    for (const b of dx ? [cabB] : [-cabB, cabB]) {
+    for (const b of [cabB]) {
       bar(9, b, 17, 38, b, 17, 'S', 2);
       bar(30, b, 17, 30, b, cabTop - 6, 'S', 1);
       bar(12, b, 17, 12, b, cabTop - 4, 'S', 1);
@@ -496,29 +449,19 @@ export function merchantTruck(p) {
     }
     // Window bay + civilian bare commando driver (NO rifle!)
     const [clip, cf] = crewClip(pose0, f0, { death: 'hit' });
-    if (dx) {
+    {
       for (let a = 19; a <= 32; a++) for (let z = 28; z <= 37; z++) dot(...at(a, cabB, z), z > 35 ? 'q' : 'M');
       const [wx, wy] = at(23, cabB, 18);
-      seatSoldier(p, 'commando', clip, cf, view, wx, wy, 0, true);
+      seatSoldier(p, 'commando', clip, cf, wx, wy, 0, true);
       for (let a = 19; a <= 32; a++) { dot(...at(a, cabB, 37), 'S'); dot(...at(a, cabB, 28), 'S'); }
       bar(19, cabB, 28, 32, cabB, 28, 'G', 2);
       bar(25, cabB, 28, 25, cabB, 37, 'S');
-    } else if (view === 4) {
-      // S view: dark windshield first, then driver, then LOWER grille strictly BELOW z=28 (never over the face!)
-      for (let z = 29; z <= 37; z++) { const a = 38 - (z - 29) * 0.5; bar(a, -10, z, a, 10, z, z > 35 ? 'q' : 'M', 2); }
-      const [wx, wy] = at(35, 0, 17);
-      seatSoldier(p, 'commando', clip, cf, view, wx, wy, 0, true);
-      for (const z of [29, 37]) { const a = 38 - (z - 29) * 0.5; bar(a, -10, z, a, 10, z, 'S', 2); }
-      // Team badge strip below windshield in S
-      bar(38.5, -10, 27, 38.5, 10, 27, 'T', 2);
-      bar(38.5, -6, 27, 38.5, 6, 27, 'u', 1);
     }
-    // Front grille & bumper & steady headlights ONLY when facing forward (NEVER on the back wall in N!)
-    if (view !== 0) {
-      if (!dx) for (let j = -9; j <= 9; j += 3) bar(38.5, j, 19, 38.5, j, 25, 'd', 2);
-      else bar(38, -cabB, 19, 38, cabB, 19, 'I', 2);
+    // Front grille & bumper & steady headlights
+    {
+      bar(38, -cabB, 19, 38, cabB, 19, 'I', 2);
       // Short nose bumper clear of the front wheel tyres
-      const bW = dx ? cabB - 1 : 9;
+      const bW = (cabB - 1);
       bar(40, -bW, 18, 40, bW, 18, 'I', 2); bar(40, -bW, 19, 40, bW, 19, 'H');
       for (const b of [-9, 9]) {
         const [lx, ly] = at(40, b, 22 + bob);
@@ -531,8 +474,7 @@ export function merchantTruck(p) {
   };
 
   // Correct back-to-front ordering between cargo bed and cab!
-  if (dy < 0) { drawCab(); drawCargo(); }
-  else { drawCargo(); drawCab(); }
+  { drawCargo(); drawCab(); }
 
   // Near wheels drawn LAST so the bumper bar NEVER crosses a front wheel!
   for (const a of [-34, -22, 28]) drawWheel(a, B);
@@ -549,13 +491,13 @@ export function merchantTruck(p) {
 // ---------------------------------------------------------------- mechanized_infantry
 // Tracked armoured carrier with an open roof hatch: two commandos stand in it
 // and a third mans the pintle gun. All three use the real bare people figure
-// (no sideways rifle in S; the vehicle's pintle gun is the weapon). On death
+// (the vehicle's pintle gun is the weapon). On death
 // the carrier burns and breaks, and the three fallen soldiers lie cleanly on
 // the ground beside the wreck — never smeared over the tracks.
 export function mechanizedInfantry(p) {
-  const { line, oval, dot, walk, shot, death, f, view, dx, dy, pose } = p;
+  const { line, oval, dot, walk, death, f, pose } = p;
   const L = 34, B = 15;
-  const { at, bar } = groundKit(p, L, B, .62, 32);
+  const { at, bar } = groundKit(p);
   const roll = walk ? f : 0;
   // Tracks
   for (const b of [-14, 14]) {
@@ -564,16 +506,16 @@ export function mechanizedInfantry(p) {
       bar(a, b - 4, 11, a, b + 4, 11, 'd', 13 - rise);
     }
     for (let a = -L + 3; a <= L - 3; a += 4) { const pos = a + roll % 4; bar(pos, b - 4, 1, pos, b + 4, 1, 'I'); }
-    if (dx) for (let a = -24; a <= 24; a += 12) {
+    for (let a = -24; a <= 24; a += 12) {
       const [x, y] = at(a, b + 3, 6);
       oval(x, y, 4, 4, 'o'); oval(x, y, 3, 3, 'I'); oval(x, y, 2, 2, 'S'); dot(x, y, 'G');
     }
-    for (let z = 3; z <= 11; z++) { const a = (view < 2 ? -1 : 1) * Math.min(L, L - 4 + z); bar(a, b - 4, z, a, b + 4, z, 'SIod'[(z + roll) % 4]); }
+    for (let z = 3; z <= 11; z++) { const a = Math.min(L, L - 4 + z); bar(a, b - 4, z, a, b + 4, z, 'SIod'[(z + roll) % 4]); }
     if (death >= 3 && b > 0) bar(-6, b - 4, 11, 4, b + 4, 11, 'q', 4);
   }
   // Hull (sorted back-to-front along a)
   const deck = 20 + (walk ? [0, 1, 1, 0, 0, 1, 0, -1][f] : f === 2 ? 1 : 0);
-  const aFrom = dy < 0 ? L : -L, aTo = dy < 0 ? -L : L, aStep = dy < 0 ? -1 : 1;
+  const aFrom = -L, aTo = L, aStep = 1;
   for (let a = aFrom; aStep > 0 ? a <= aTo : a >= aTo; a += aStep) {
     const z = deck - Math.max(0, a - 18) * .7 - Math.max(0, -a - 28) * .5;
     bar(a, -B, z, a, B, z, 'S', 7);
@@ -593,11 +535,9 @@ export function mechanizedInfantry(p) {
   // Sloped glacis, driver hatch, lights & rear team band
   bar(24, -12, deck - 2, 34, -12, deck - 8, 'I', 2); bar(24, 12, deck - 2, 34, 12, deck - 8, 'I', 2);
   for (let a = 26; a <= 32; a += 3) bar(a, -11, deck - 3 - (a - 26) * .5, a, 11, deck - 3 - (a - 26) * .5, 'S');
-  if (view !== 0) {
+  {
     const [hx, hy] = at(32, -9, deck - 12); oval(hx, hy, 2, 2, 'o'); dot(hx, hy, 'y');
     const [h2x, h2y] = at(32, 9, deck - 12); oval(h2x, h2y, 2, 2, 'o'); dot(h2x, h2y, 'y');
-  } else {
-    bar(-L, -10, deck - 3, -L, 10, deck - 3, 'T', 3); bar(-L, -6, deck - 2, -L, 6, deck - 2, 'u', 1);
   }
   // Roof hatch opening
   const [ox, oy] = at(-7, 0, deck + 1);
@@ -606,7 +546,7 @@ export function mechanizedInfantry(p) {
   const [gx, gy] = at(15, 0, deck + 2);
   oval(gx, gy + 3, 7, 4, 'd'); oval(gx, gy + 2, 6, 3, 'I');
 
-  // Crew: sorted back-to-front by screen Y so no soldier ever overwrites/squashes another in NW or N!
+  // Crew: sorted back-to-front by screen Y
   const [clip, cf] = crewClip(pose, f, { death: 'hit' });
   if (death < 2) {
     const crew = [
@@ -614,15 +554,14 @@ export function mechanizedInfantry(p) {
       { kind: 'commando', pos: at(-4, 9, deck + 2) },
       { kind: 'commando', pos: at(14, 0, deck + 4) },
     ].sort((u, v) => u.pos[1] - v.pos[1]);
-    for (const c of crew) seatSoldier(p, c.kind, clip, cf, view, c.pos[0], c.pos[1], 1, true);
+    for (const c of crew) seatSoldier(p, c.kind, clip, cf, c.pos[0], c.pos[1], 1, true);
   }
 
   // Pintle machine gun aimed along facing
-  const gun = drawBarrel(p, gx + 2, gy - 7, 26, { thick: 2, sag: 1.6, headOn: true, reach: 8 });
+  const gun = drawBarrel(p, gx + 2, gy - 7, 26, { thick: 2, sag: 1.6 });
   gun.draw();
-  if (shot === 4 && dy < 0) { oval(gun.mx, gun.my - 2, 3, 2, 'n'); oval(gun.mx - 1, gun.my - 3, 2, 1, 'H'); }
   // Antenna & stowage on rear deck
-  line(ox + (view < 2 ? -6 : 6), oy - 3, ox + (view < 2 ? -8 : 8) + death * 2, oy - 22 + death * 3, 'd');
+  line(ox + (6), oy - 3, ox + (8) + death * 2, oy - 22 + death * 3, 'd');
   for (const a of [-28, -25]) { const [sx, sy] = at(a, 5, deck + 2); oval(sx, sy, 4, 3, 'o'); oval(sx, sy - 1, 3, 2, 'S'); }
   if (death >= 2) {
     for (const [da, db] of [[-12, 14], [12, 14]]) { const [ex, ey] = at(da, db, 2); oval(ex, ey, 4, 2, 'n'); oval(ex - 1, ey - 1, 2, 1, 'H'); }
@@ -636,21 +575,21 @@ export function mechanizedInfantry(p) {
     // Three fallen soldiers side by side on the ground beside the carrier, clear of each other.
     const mid = p.w / 2;
     const spots = [mid - 74, mid + 62, mid + 120];
-    for (let i = 0; i < 3; i++) laySoldierCanvas(p, 'commando', view, spots[i], p.h - 2, 0);
+    for (let i = 0; i < 3; i++) laySoldierCanvas(p, 'commando', spots[i], p.h - 2, 0);
   }
 }
 
 // ---------------------------------------------------------------- hover_cavalry
 // Repulsor skiff: pointed armoured hull resting flush on a solid ribbed rubber
 // skirt with a glowing ground-effect rim. A real era-7 commando rides the
-// saddle (unarmed pose so there is no sideways rifle in S) and aims the nose
+// saddle and aims the nose
 // lance straight forward along the facing. On death the hull tilts as one
 // piece, the skirt tears into jagged remnants, the rider falls beside it, and
 // the engine burns.
 function drawHoverHull(p, drop, torn) {
-  const { line, oval, dot, walk, shot, death, f, view, dy, pose } = p;
+  const { line, oval, dot, walk, shot, death, f, pose } = p;
   const L = 26, B = 13;
-  const { at } = groundKit(p, L, B, .62, 26);
+  const { at } = groundKit(p);
   const bob = death ? 0 : (walk ? [0, 1, 1, 0, 0, 1, 0, -1][f] : f === 2 ? 1 : 0);
   const lift = 6 - drop + bob;
   const up = (a, b, z) => at(a, b, z + 6 + lift);
@@ -679,13 +618,13 @@ function drawHoverHull(p, drop, torn) {
     for (const b of [-w, w]) dot(...up(a, b, zBot), glow(Math.round(a) + 2));
     // Soft glow wash clinging tightly to the skirt bottom (never detached discs below!)
     if (!torn && (Math.round(a * 2) % 6 === 0)) {
-      const [gx, gy] = up(a, (view === 2 ? 0 : (view <= 1 ? -w : w)), zBot + 0.5);
+      const [gx, gy] = up(a, ((w)), zBot + 0.5);
       dot(gx, gy, (f + Math.round(a)) % 3 ? 'n' : 'u');
       dot(gx + (f % 2), gy + 1, 'H');
     }
   }
 
-  // ---- hull: dense sampling (a += 0.5) eliminates any checker pattern in SW / NW!
+  // ---- hull: dense sampling (a += 0.5) eliminates any checker pattern
   const hullZ = a => 14 - (a > 18 ? (a - 18) * .4 : 0);
   // First pass: dark underside & solid side walls
   for (let a = -L; a <= L; a += 0.5) {
@@ -703,8 +642,8 @@ function drawHoverHull(p, drop, torn) {
     if (w < 1) continue;
     const z = hullZ(a);
     let deckC = a > 19 ? 'I' : 'G';
-    if (a >= 13 && a <= 19) deckC = a < 16 ? 't' : 'T'; // nose team band (reads from S and N)
-    if (a >= -20 && a <= -15) deckC = a < -17.5 ? 't' : 'T'; // rear deck team band (reads from N)
+    if (a >= 13 && a <= 19) deckC = a < 16 ? 't' : 'T'; // nose team band
+    if (a >= -20 && a <= -15) deckC = a < -17.5 ? 't' : 'T'; // rear deck team band
     uline(a, -w, z, a, w, z, deckC, 2);
     if (w >= 3) uline(a, -w + 1, z, a, -1, z, (deckC === 'T' || deckC === 't') ? 'u' : 'H', 1);
     // Crisp side trim & flank team panel
@@ -733,40 +672,34 @@ function drawHoverHull(p, drop, torn) {
   if (!torn || death <= 1) {
     const [clip, cf] = crewClip(pose, f, { death: 'hit' });
     const [rx, ry] = up(-5, 0, 22);
-    seatSoldier(p, 'commando', clip, cf, view, rx, ry, 1, true);
+    seatSoldier(p, 'commando', clip, cf, rx, ry, 1, true);
   }
 
   // ---- nose lance turret pointing along the facing
   const [bx, by] = up(9, 0, 18);
   oval(bx, by + 2, 6, 4, 'd'); oval(bx, by + 1, 5, 3, 'I'); oval(bx - 1, by, 3, 2, 'G');
   oval(bx, by + 3, 5, 2, 'T');
-  const vertical = view === 0 || view === 4;
-  const kick = Math.round([0, 2, 1, 7, 4, 2][shot] * (vertical ? 1.5 : 1));
+  const kick = Math.round([0, 2, 1, 7, 4, 2][shot]);
   const n = 23 - kick;
   let [mx, my] = at(9 + n, 0, 17 + n * .05 + 6 + lift);
-  if (view === 4) {
-    const [, ty0] = at(L - 1, 0, 9 + 6 + lift);
-    mx = bx; my = ty0 - 2; // stays above the bow & hull rim, beam fires forward
-  }
+
   const drawLance = () => {
     for (let i = 0; i <= n; i += .7) {
       const t = i / n, u = bx + (mx - bx) * t, v = by - 1 + (my - by + 1) * t;
       const ring = t > .86 || t < .16, r = ring ? 3 : 2;
       oval(u, v, r, r, 'o'); oval(u, v - 1, r - 1, r - 1, ring ? 'I' : 'G'); dot(u, v - r + 1, 'H');
     }
-    if (dy >= 0) oval(mx, my, 2, 2, 'q');
+    oval(mx, my, 2, 2, 'q');
     if (shot >= 2) dot(mx, my, 'V');
-    p.flash(mx, my, true, view === 4 ? .75 : .9);
+    p.flash(mx, my, true, .9);
   };
-  if (dy < 0) drawLance();
-  if (dy >= 0) drawLance();
+
+  drawLance();
   // Short forward energy beam along the lance (never dipping into the ground!)
   if (shot === 3 && !torn) {
     let ux, uy;
-    if (view === 4) { ux = 0; uy = 0.25; } // forward toward viewer, level
-    else if (view === 0) { ux = 0; uy = -1; }
-    else { const ddx = mx - bx, ddy = my - by + 1, d = Math.hypot(ddx, ddy) || 1; ux = ddx / d; uy = ddy / d; }
-    const bl = view === 4 ? 5 : 13;
+    { const ddx = mx - bx, ddy = my - by + 1, d = Math.hypot(ddx, ddy) || 1; ux = ddx / d; uy = ddy / d; }
+    const bl = 13;
     for (let i = 2; i <= bl; i++) {
       dot(mx + ux * i, my + uy * i - 1, i > bl - 3 ? 'V' : 'u');
       dot(mx + ux * i, my + uy * i, 'V');
@@ -774,8 +707,8 @@ function drawHoverHull(p, drop, torn) {
     }
     oval(mx + ux * 3, my + uy * 3, 2, 2, 'u'); oval(mx + ux * 3, my + uy * 3, 1, 1, 'V');
   } else if (shot === 4 && !torn) {
-    oval(mx + (p.dx ? p.dx * 2 : 0), my - 1, 3, 2, 'n');
-    oval(mx + (p.dx ? p.dx * 2 : 1), my - 2, 2, 1, 'H');
+    oval(mx + (p.dx * 2), my - 1, 3, 2, 'n');
+    oval(mx + (p.dx * 2), my - 2, 2, 1, 'H');
   }
   return up(-10, 0, 16);
 }
@@ -786,21 +719,21 @@ export function hoverCavalry(p) {
     p.settle();
     return;
   }
-  const { w, h, f, view, dx } = p;
+  const { w, h, f } = p;
   if (f === 0) {
     // The hit frame: rider and bike stay in their idle place and only start to tilt.
-    const hit = rig(w, h, 'idle', 0, view);
+    const hit = rig(w, h, 'idle', 0);
     drawHoverHull(hit, 0, false);
     hit.settle();
-    stampSpun(p, spin(hit, dx < 0 ? -0.05 : 0.05, w / 2, h - 2, 0, 2), 0, 0);
+    stampSpun(p, spin(hit, -0.05, w / 2, h - 2, 0, 2), 0, 0);
     p.settle();
     return;
   }
   const drop = [0, 1, 3, 5, 6, 6][f];
-  const tilt = [0, 0.07, 0.16, 0.23, 0.27, 0.30][f] * (dx < 0 ? -1 : 1);
+  const tilt = [0, 0.07, 0.16, 0.23, 0.27, 0.30][f] * (-1);
   // Draw the hull into a scratch rig and tilt it as one solid piece (no clipping).
   // Death 1 still carries the rider and an (almost) whole skirt, so nothing jumps.
-  const t = rig(w, h, 'death', f, view);
+  const t = rig(w, h, 'death', f);
   drawHoverHull(t, drop, f >= 2);
   t.settle();
   const px = w / 2, py = Math.round(h * 0.72);
@@ -808,7 +741,7 @@ export function hoverCavalry(p) {
   const turned = spin(t, tilt, px, py, pad);
   const { minX, maxX, minY, maxY } = turned;
   const room = f >= 2 ? 22 : 0;
-  let sx = -pad + (dx < 0 ? room : -room);
+  let sx = -pad + (room);
   if (maxX + sx > w - 6) sx = w - 6 - maxX;
   if (minX + sx < 5) sx = 5 - minX;
   let sy = (h - 2) - maxY;
@@ -820,19 +753,19 @@ export function hoverCavalry(p) {
   const hullBotY = maxY + sy;
   // Torn skirt rubber flap crumpled on the ground beside the wreck
   if (f >= 2) {
-    const side = dx < 0 ? -1 : 1;
+    const side = -1;
     const fx = Math.round(hullMidX - w / 2 + side * 12);
     p.oval(fx, -2, 5, 2, 'd'); p.line(fx - 4, -3, fx + 3, -2, 'q', 2); p.dot(fx + 1, -3, 'S');
   }
   // Fallen rider lies beside the wreck from frame 2 on; frame 1 still carries him on the bike.
   if (f >= 2) {
-    const side = dx < 0 ? -1 : 1;
-    const offset = dx ? 46 : 36;
+    const side = -1;
+    const offset = 46;
     const rx = Math.max(24, Math.min(w - 25, hullMidX + side * offset));
-    laySoldierCanvas(p, 'commando', view, rx, h - 2, 0);
+    laySoldierCanvas(p, 'commando', rx, h - 2, 0);
   }
   // Fire and smoke sit directly on the tilted hull top (never floating in mid-air!)
-  const fx0 = Math.round(hullMidX - w / 2 - (dx ? 6 : 0));
+  const fx0 = Math.round(hullMidX - w / 2 - (6));
   const fy0 = Math.round(((hullTopY + hullBotY) * 0.5 - 3) - (h - 2));
   p.burn(fx0, fy0);
   p.settle();

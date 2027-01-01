@@ -23,9 +23,6 @@ import { cachedGetSlot, paletteColour, paletteFor, drawRows, halfArt, pixelImage
 /** World units per pixel of a person: two pixels for every art pixel. */
 export const UNIT_PIXEL_UNITS = ART_PIXEL_UNITS / 2;
 
-/** Pixel Studio can still address every authored view. Gameplay mirrors one three-quarter view, like wildlife. */
-const FOOT_VIEW = 'SW';
-const FACING = ['N', 'NW', 'W', 'SW', 'S', 'SW', 'W', 'NW'];
 const LOAD = { wood: 'wood', food: 'food', stone: 'stone', ore: 'stone', gold: 'gold' };
 /** Tiles per walk cycle. The drawn step covers 0.44; 0.66 keeps the legs from racing and the feet from sliding much. */
 export const PERSON_STRIDE_TILES = 0.66;
@@ -56,9 +53,9 @@ export const MACHINES_READY = new Set([
 const MACHINE = 'machine:';
 /** Tallest idle frame in art pixels; the health bar sits above it. */
 const MACHINE_HEAD = {
-  battle_tank: 79, attack_helicopter: 80, singularity_mech: 82, armored_car: 56, artillery: 84,
-  aa_gun: 80, merchant_truck: 75, mechanized_infantry: 72, hover_cavalry: 57,
-  fighter_jet: 57, stealth_bomber: 58, autonomous_drone: 49, battleship: 111, aircraft_carrier: 110,
+  battle_tank: 67, attack_helicopter: 72, singularity_mech: 82, armored_car: 54, artillery: 59,
+  aa_gun: 63, merchant_truck: 66, mechanized_infantry: 72, hover_cavalry: 57,
+  fighter_jet: 50, stealth_bomber: 47, autonomous_drone: 49, battleship: 104, aircraft_carrier: 108,
 };
 const isMachineKind = (kind) => typeof kind === 'string' && kind.startsWith(MACHINE);
 const MOUNTED = 'mounted:';
@@ -107,7 +104,7 @@ export function personHeadHeight(typeId, id, eraIndex) {
   if (isMountedKind(kind)) return (typeId === 'war_elephant' || typeId === 'trebuchet' ? 68 : 54) * UNIT_PIXEL_UNITS;
   if (isBronzeVehicle(kind)) return 50 * UNIT_PIXEL_UNITS;
   if (!heads.has(kind)) {
-    const rows = bareRows(kind + ':idle0:' + FOOT_VIEW);
+    const rows = bareRows(kind + ':idle0:SW');
     heads.set(kind, (rows.length - rows.findIndex((r) => /[^.]/.test(r))) * UNIT_PIXEL_UNITS);
   }
   return heads.get(kind);
@@ -122,13 +119,11 @@ export function personFrameKey(kind, sel, unit = null, era = 0) {
   const count = clipLength(kind, sel.pose), timed = Number.isFinite(sel.phase) && sel.pose !== 'death';
   const frame = timed ? Math.min(count - 1, Math.floor(sel.phase * count)) : Math.min(count - 1, Math.max(0, sel.frame | 0));
   const light = sel.light ? LIGHTS.indexOf(sel.light) : 0, load = sel.pose === 'haul' && sel.carry ? LOADS.indexOf(sel.carry) : 0;
-  if (!(count > 0 && frame >= 0 && light >= 0 && load >= 0 && sel.dir8 >= 0 && sel.dir8 < 8)) return spelledKey(kind, sel, unit, era);
+  if (!(count > 0 && frame >= 0 && light >= 0 && load >= 0)) return spelledKey(kind, sel, unit, era);
   const look = lookOf(kind, unit, era);
   let keys = look.get(sel.pose);
   if (!keys) look.set(sel.pose, keys = []);
-  // Only mounted, vehicle and machine rigs need separate cache entries for different views.
-  const picture = PEOPLE_CLIPS[kind] ? frame : frame * 5 + Math.min(sel.dir8, 8 - sel.dir8);
-  const at = (picture * LIGHTS.length + light) * LOADS.length + load;
+  const at = (frame * LIGHTS.length + light) * LOADS.length + load;
   return (keys[at] ??= spelledKey(kind, sel, unit, era));
 }
 
@@ -141,7 +136,7 @@ function clipLength(kind, pose) {
 }
 
 /**
- * Looks: all units of one kind, age and equipment share one, holding keys by pose, frame and (for rigs) view.
+ * Looks: all units of one kind, age and equipment share one, holding keys by pose, frame, light and load.
  * Each unit's look is remembered until something it wears changes, so a key is spelled out once, not per frame.
  */
 const looks = new Map(), worn = new Map(), WORN_MOST = 8192;
@@ -157,19 +152,14 @@ function lookOf(kind, unit, era) {
   return look;
 }
 
-/** Uncached key for inspecting the original directional art, including outfit and light variants. */
-export function personArtKey(kind, sel, unit = null, era = 0) {
-  return spelledKey(kind, sel, unit, era, FACING[sel.dir8]);
-}
-
-function spelledKey(kind, sel, unit, era, view = FOOT_VIEW) {
-  const key = plainFrameKey(kind, sel, unit, era, view);
+function spelledKey(kind, sel, unit, era) {
+  const key = plainFrameKey(kind, sel, unit, era);
   return key && sel.light && !isMachineKind(kind) && !(sel.pose === 'death' && isRig(kind)) ? key + '#' + sel.light : key;
 }
 
-function plainFrameKey(kind, sel, unit, era, view) {
+function plainFrameKey(kind, sel, unit, era) {
   if (isMachineKind(kind)) return machineKey(unit || { typeId: kind.slice(MACHINE.length) }, sel, era);
-  if (isMountedKind(kind)) return mountedKey(unit || { typeId: kind.slice(MOUNTED.length) }, sel, era);
+  if (isMountedKind(kind)) return mountedKey(unit || { typeId: kind.slice(MOUNTED.length) }, sel);
   if (isBronzeVehicle(kind)) return vehicleKey(unit || { typeId: kind }, sel);
   const clip = sel.pose, count = PEOPLE_CLIPS[kind]?.[clip];
   if (!count) return null;
@@ -178,7 +168,7 @@ function plainFrameKey(kind, sel, unit, era, view) {
     : Math.min(count - 1, Math.floor(sel.phase * count));
   const load = clip === 'haul' && LOAD[sel.carry];
   const outfit = outfitKey(kind, era, unit, clip);
-  return kind + ':' + clip + frame + ':' + view + (load ? ':' + load : '') + (outfit ? '@' + outfit : '');
+  return kind + ':' + clip + frame + ':SW' + (load ? ':' + load : '') + (outfit ? '@' + outfit : '');
 }
 
 const hex = (c) => '#' + c.map((v) => v.toString(16).padStart(2, '0')).join('');
@@ -659,8 +649,8 @@ function smallPicture(art) {
   return { source: small, w: small.w, h: small.h };
 }
 
-/** On vertical paths a foot unit keeps its last horizontal facing; directional rigs have actual N/S views. */
-export function personFlip(dir8, kind = null, screenFacing = 0) {
-  if ((dir8 === 0 || dir8 === 4) && screenFacing === 1 && PEOPLE_CLIPS[kind]) return true;
+/** All units mirror the same frame. A vertical path keeps the last horizontal facing. */
+export function personFlip(dir8, screenFacing = 0) {
+  if (dir8 === 0 || dir8 === 4) return screenFacing === 1;
   return dir8 >= 1 && dir8 <= 3;
 }

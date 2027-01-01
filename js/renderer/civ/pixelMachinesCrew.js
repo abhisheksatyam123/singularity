@@ -2,21 +2,20 @@
 // soldier on a carrier is the same 42 px man as on foot.
 import { extractPeopleUpper } from './pixelMountedPilot.js';
 import { personAnchor, personRows } from './people/people.js';
-const DIRS = ['N', 'NW', 'W', 'SW', 'S'];
 
 const upperCache = new Map();
-function upperOf(kind, clip, frame, dir, extra, bare) {
-  const k = [kind, clip, frame, dir, extra, bare].join(':');
+function upperOf(kind, clip, frame, extra, bare) {
+  const k = [kind, clip, frame, extra, bare].join(':');
   if (!upperCache.has(k)) {
     if (upperCache.size > 512) upperCache.clear();
-    upperCache.set(k, extractPeopleUpper(kind, clip, frame, dir, '', extra, bare));
+    upperCache.set(k, extractPeopleUpper(kind, clip, frame, '', extra, bare));
   }
   return upperCache.get(k);
 }
 
 /** Blit the upper body of a real person with the waist at local rig point (lx, ly). */
-export function seatSoldier(p, kind, clip, frame, view, lx, ly, extra = 1, bare = false) {
-  const upper = upperOf(kind, clip, frame, DIRS[view] ?? 'S', extra, bare);
+export function seatSoldier(p, kind, clip, frame, lx, ly, extra = 1, bare = false) {
+  const upper = upperOf(kind, clip, frame, extra, bare);
   if (!upper) return;
   const top = Math.max(0, upper.beltRow - 27);
   const ox = Math.round(p.w / 2 + lx - upper.waistScreenX);
@@ -38,8 +37,8 @@ export function crewClip(pose, f, { idle = 'idle', attack = 'attack', death = 'h
 const deadCache = new Map();
 
 /** Draw a real standing figure's fallen pose directly in canvas coords (bottom-anchored). */
-export function laySoldierCanvas(p, kind, view, cx, bottomY, frame = 0) {
-  const dir = DIRS[view] ?? 'S', key = kind + ':dead' + frame + ':' + dir;
+export function laySoldierCanvas(p, kind, cx, bottomY, frame = 0) {
+  const key = kind + ':dead' + frame + ':SW';
   if (!deadCache.has(key)) {
     if (deadCache.size > 128) deadCache.clear();
     const rows = personRows(key);

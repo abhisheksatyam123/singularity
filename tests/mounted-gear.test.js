@@ -1,4 +1,4 @@
-// Protects mounted crew gear eligibility, default fallback rendering and distinct visuals per loadout across poses/views.
+// Protects mounted crew gear eligibility, default fallback rendering and distinct visuals per loadout in the single SW view.
 // Covers civWeapons.js, civArmory.js, mountedCrew.js, pixelMounted.js and pixelBronzeVehicles.js.
 import { expect, test } from 'bun:test';
 import { CIV_WEAPON_BY_ID } from '../js/config/civ/civWeapons.js';
@@ -11,7 +11,7 @@ import { personFrameKey, personKindFor } from '../js/renderer/civ/pixelPeople.js
 const RIGS = Object.keys(RIG_CREW);
 const gear = (weapon, clothes) => ({ weapon, clothes, armor: null, tool: null, basket: null });
 const loadouts = (typeId) => [...Object.keys(RIG_CREW[typeId].weapons), null].flatMap((w) => [null, ...RIG_CREW[typeId].clothes].map((c) => gear(w, c)));
-const key = (typeId, equipment, pose = 'idle', frame = 0, dir8 = 6) => mountedKey({ typeId, equipment }, { pose, frame, dir8 }, 2);
+const key = (typeId, equipment, pose = 'idle', frame = 0, dir8 = 5) => mountedKey({ typeId, equipment }, { pose, frame, dir8 }, 2);
 const picture = (...args) => mountedRows(key(...args)).join('\n');
 const standardGear = (typeId) => gear(Object.keys(RIG_CREW[typeId].weapons)[0], null);
 
@@ -25,18 +25,19 @@ test('a crew lists exactly the gear its unit may equip', () => {
 
 test('a rig without an inventory, or with only its own weapon, keeps the standard picture', () => {
   for (const typeId of RIGS) {
-    const standard = 'mounted:' + typeId + ':idle:0:2:2';
+    const standard = 'mounted:' + typeId + ':idle:0';
     for (const eq of [undefined, null, standardGear(typeId)]) expect(key(typeId, eq)).toBe(standard);
   }
 });
 
-test('every loadout looks different in each living pose and view', () => {
-  for (const typeId of RIGS) for (const pose of ['idle', 'walk', 'attack']) for (let dir8 = 4; dir8 <= 8; dir8++) {
-    // Punching towards the camera, a man leans down behind his mount's head: his clothes may be hidden, never his weapon.
-    const hidden = pose === 'attack' && dir8 === 4;
-    const shown = loadouts(typeId).filter((eq) => !(hidden && !eq.weapon && eq.clothes));
-    const clips = shown.map((eq) => Array.from({ length: MOUNTED_CLIP_COUNTS[pose] }, (_, f) => picture(typeId, eq, pose, f, dir8)).join('|'));
-    expect(new Set(clips).size, typeId + ' ' + pose + ' dir ' + dir8).toBe(clips.length);
+test('every loadout looks different in each living pose (SW view reused across headings)', () => {
+  for (const typeId of RIGS) for (const pose of ['idle', 'walk', 'attack']) {
+    const shown = loadouts(typeId);
+    const clips = shown.map((eq) => {
+      for (let dir8 = 0; dir8 < 8; dir8++) expect(key(typeId, eq, pose, 0, dir8)).toBe(key(typeId, eq, pose, 0, 5));
+      return Array.from({ length: MOUNTED_CLIP_COUNTS[pose] }, (_, f) => picture(typeId, eq, pose, f, 5)).join('|');
+    });
+    expect(new Set(clips).size, typeId + ' ' + pose + ' SW').toBe(clips.length);
   }
 });
 
@@ -44,8 +45,8 @@ test('every loadout stays on the ground, inside its canvas and in the palette', 
   for (const typeId of RIGS) {
     const ground = new Set();
     for (const eq of loadouts(typeId)) for (const [pose, count] of Object.entries(MOUNTED_CLIP_COUNTS)) {
-      for (let f = 0; f < count; f++) for (let dir8 = 4; dir8 <= 8; dir8++) {
-        const k = key(typeId, eq, pose, f, dir8), rows = mountedRows(k), used = rows.map((r) => /[^.]/.test(r));
+      for (let f = 0; f < count; f++) {
+        const k = key(typeId, eq, pose, f, 5), rows = mountedRows(k), used = rows.map((r) => /[^.]/.test(r));
         expect(used[0] || used.at(-1) || rows.some((r) => r[0] !== '.' || r.at(-1) !== '.'), k + ' clipped').toBe(false);
         ground.add(used.lastIndexOf(true));
         for (const ch of new Set(rows.join(''))) if (ch !== '.') expect(mountedPalette[ch], k + ' ' + ch).toBeTruthy();
@@ -79,28 +80,31 @@ test('picking gear up from the armory changes the picture on the map', () => {
     expect(unit.equipment.weapon, typeId).toBe(weapon);
     expect(unit.equipment.clothes, typeId).toBe(clothes);
     expect(at(), typeId).not.toBe(before);
-    expect(at()).toBe('mounted:' + typeId + ':idle:0:2:2' + (outfit && '@' + outfit));
+    expect(at()).toBe('mounted:' + typeId + ':idle:0' + (outfit && '@' + outfit));
   }
 });
 
 test('lights work with gear, and gear a rig cannot carry is refused', () => {
   for (const typeId of RIGS) for (const outfit of crewOutfits(typeId).filter(Boolean)) for (const light of ['torch', 'lantern']) {
-    expect(mountedRows('mounted:' + typeId + ':walk:3:2:2@' + outfit + '#' + light)?.join(''), typeId + outfit).toContain('!');
+    expect(mountedRows('mounted:' + typeId + ':walk:3@' + outfit + '#' + light)?.join(''), typeId + outfit).toContain('!');
   }
-  expect(mountedRows('mounted:war_chariot:idle:0:2:2@iron-rail-')).toBeNull();
-  expect(mountedRows('mounted:knight:idle:0:2:3@iron-fists-')).toBeNull();
+  expect(mountedRows('mounted:war_chariot:idle:0@iron-rail-')).toBeNull();
+  expect(mountedRows('mounted:knight:idle:0@iron-fists-')).toBeNull();
+  expect(mountedRows('mounted:knight:idle:0:2:3')).toBeNull();
   expect(crewOutfit('war_elephant', gear('wpn_desert_lance', 'clo_legion_wool_tunic'))).toBe('');
 });
 
 test('the Bronze Age chariot shows the same six loadouts', () => {
-  const bronze = (eq, pose, frame, dir8) => vehicleKey({ typeId: 'war_chariot', equipment: eq }, { pose, frame, dir8 });
-  expect(bronze(null, 'idle', 0, 6)).toBe('vehicle:war_chariot:idle:0:2:1');
-  for (const [pose, count] of [['idle', 4], ['walk', 8], ['attack', 6], ['death', 6]]) for (let f = 0; f < count; f++) for (let dir8 = 4; dir8 <= 8; dir8++) {
-    const pictures = loadouts('war_chariot').map((eq) => vehicleRows(bronze(eq, pose, f, dir8)).join('\n'));
-    expect(new Set(pictures).size, pose + f + ' dir ' + dir8).toBe(6);
+  const bronze = (eq, pose, frame, dir8 = 5) => vehicleKey({ typeId: 'war_chariot', equipment: eq }, { pose, frame, dir8 });
+  expect(bronze(null, 'idle', 0, 5)).toBe('vehicle:war_chariot:idle:0:1');
+  for (let dir8 = 0; dir8 < 8; dir8++) expect(bronze(null, 'idle', 0, dir8)).toBe('vehicle:war_chariot:idle:0:1');
+  for (const [pose, count] of [['idle', 4], ['walk', 8], ['attack', 6], ['death', 6]]) for (let f = 0; f < count; f++) {
+    const pictures = loadouts('war_chariot').map((eq) => vehicleRows(bronze(eq, pose, f, 5)).join('\n'));
+    expect(new Set(pictures).size, pose + f + ' SW').toBe(6);
     for (const ch of new Set(pictures.join(''))) if (!'.\n'.includes(ch)) expect(vehiclePalette[ch], ch).toBeTruthy();
   }
-  const lit = bronze(gear(null, 'clo_woven_linen_tunic'), 'walk', 3, 6) + '#torch';
+  const lit = bronze(gear(null, 'clo_woven_linen_tunic'), 'walk', 3, 5) + '#torch';
   expect(vehicleRows(lit).join('')).toContain('!');
-  expect(vehicleRows('vehicle:war_chariot:idle:0:2:1:plate')).toBeNull();
+  expect(vehicleRows('vehicle:war_chariot:idle:0:1:plate')).toBeNull();
+  expect(vehicleRows('vehicle:war_chariot:idle:0:2:1')).toBeNull();
 });

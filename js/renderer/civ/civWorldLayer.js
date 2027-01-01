@@ -30,10 +30,10 @@ import { BUILDING_VISUAL_SCALE, getPaintedBuilding } from '../core/paintedSprite
 import { getStaticSprite, statics as spriteStaticStats } from '../core/staticSprites.js';
 import { personFlip, personFrameKey, personHeadHeight, personKindFor, personLamps, personParts, UNIT_PIXEL_UNITS } from './pixelPeople.js';
 import { heldPose, notePaintTime } from './unitFrameBudget.js';
-import { spriteVariantKey, spriteFrameKey, spriteUnitSheetFrame } from '../core/spriteAtlases.js';
+import { spriteUnitSheetFrame } from '../core/spriteAtlases.js';
 import {
   unitSpriteKindForTypeId, unitPoseFor, unitSpriteLayout, normalizeUnitSpriteEra,
-  SPRITE_CELL_W, SPRITE_CELL_H, UNIT_SPRITE_SCALE, getUnitDrawSprite, realUnitEra, noteSpriteTypeDraw, framesForUnitPose,
+  SPRITE_CELL_W, SPRITE_CELL_H, UNIT_SPRITE_SCALE, getFinalUnitSprite, realUnitEra, noteSpriteTypeDraw, framesForUnitPose,
   DEATH_FRAMES, recordDeadUnitCorpse, deleteDeadUnitCorpse, collectDetachedCorpses, resolveUnitDir8, setGpuCorpseFlushActive,
 } from './civUnitSprites.js';
 import {
@@ -1268,12 +1268,11 @@ const XRAY_CELL = 64;
 // Shared push options: worldInstancer.push reads opts synchronously (flip only) and never stores it.
 const PUSH_FLIP_OPTS = Object.freeze({ flip: true });
 const worldPixelOverlay = createPixelOverlay();
-function pushUnitSheetFrame(gi, sheet, sx, sy, zoom, body, opts = null, xrayOut = null) {
+function pushUnitSheetFrame(gi, sheet, sx, sy, zoom, body, flip, opts = null, xrayOut = null) {
   const uw = sheet.width * UNIT_SPRITE_SCALE * body, uh = sheet.height * UNIT_SPRITE_SCALE * body * SPRITE_CELL_H / sheet.cellH;
   const frame = pixelSlot(gi, sheet.key + ':' + sheet.frame.x + ',' + sheet.frame.y, sheet.source, sheet.frame, uw, uh, { outline: true });
   if (!frame) return false;
   const k = PIXEL_UNITS * zoom;
-  const flip = Boolean(sheet.flip);
   if (xrayOut) return pushUnitFrame(gi, frame, sx, sy, frame.w * k, frame.h * k, sheet.px, sheet.py, flip, xrayOut);
   const pushOpts = opts ? { ...opts, flip } : (flip ? PUSH_FLIP_OPTS : null);
   return gi.push(frame, sx, sy, frame.w * k, frame.h * k, sheet.px, sheet.py, pushOpts);
@@ -1294,7 +1293,7 @@ function pushPerson(gi, unit, sel, eraIndex, sx, sy, zoom, team, alpha = 1, xray
     return true; // nothing is drawn; the broken frame is reported once
   }
   if (!parts || !parts.length) return false;
-  const flip = personFlip(sel.dir8, kind, unit.screenFacing);
+  const flip = personFlip(sel.dir8, unit.screenFacing);
   let drawn = false;
   for (let i = 0; i < parts.length; i++) {
     const art = parts[i], opts = { flip, fine: art.fine, team: art.team, alpha, shadow: i === 0 && sel.pose !== 'death' };
@@ -1306,20 +1305,19 @@ function pushPerson(gi, unit, sel, eraIndex, sx, sy, zoom, team, alpha = 1, xray
 /** Flame and light of a unit just drawn; `drawn` is the pose on the screen. */
 function shineUnit(gi, night, unit, drawn, era, sx, sy, zoom, tick) {
   const kind = personKindFor(unit.typeId, unit.id, era), unitPx = UNIT_PIXEL_UNITS * zoom;
-  const at = { id: unit.id, x: sx, y: sy, flip: personFlip(drawn.dir8, kind, unit.screenFacing), dir8: drawn.dir8, unitPx, zoom, tick };
+  const at = { id: unit.id, x: sx, y: sy, flip: personFlip(drawn.dir8, unit.screenFacing), dir8: drawn.dir8, unitPx, zoom, tick };
   if (kind.startsWith('machine:')) {
-    const lamps = headlights(unit.typeId, Math.min(drawn.dir8, 8 - drawn.dir8));
+    const lamps = headlights(unit.typeId);
     lightUnit(gi, null, night.lamps, { ...at, style: 'headlight', lamps, lift: machineLift(unit.typeId, unitPx) });
   } else if (drawn.light) lightUnit(gi, null, night.lamps, { ...at, style: drawn.light, lamps: personLamps(personFrameKey(kind, drawn, unit, era)) });
 }
 /** A dead unit that has only a painted sheet: its death frame if the sheet has one, else its figure tipped over. */
 function pushPaintedCorpse(gi, unit, sel, realEra, sx, sy, zoom, team, alpha, body, extraAngle = 0) {
-  const spr = getUnitDrawSprite(unit, sel, team, realEra, zoom * body);
+  const spr = getFinalUnitSprite(unit, sel, team, realEra, zoom * body);
   if (!spr?.direct || !spr.canvas || !(spr.worldW > 0)) return false;
-  const key = ['us:corpse', unit.typeId, spr.action, sel.dir8, sel.frame, realEra, team].join(':');
-  const slot = pixelSlot(gi, key, spr.canvas, { x: spr.sx, y: spr.sy, w: spr.sw, h: spr.sh }, spr.worldW * body, spr.worldH * body, { outline: true });
+  const slot = pixelSlot(gi, spr.frameKey, spr.canvas, { x: spr.sx, y: spr.sy, w: spr.sw, h: spr.sh }, spr.worldW * body, spr.worldH * body, { outline: true });
   if (!slot) return false;
-  const flip = Boolean(spr.flip);
+  const flip = !sel.mirror; // Offline sheets face right.
   // Ships and machines only list; people and riders fall.
   const def = CIV_UNIT_BY_ID[unit.typeId], steady = def?.domain !== 'land' || def.role === 'siege' || def.role === 'armor';
   const angle = (spr.action === 'death' ? 0 : (sel.frame / (DEATH_FRAMES - 1)) * (steady ? 0.3 : 1.45) * (flip ? -1 : 1)) + extraAngle;
@@ -1391,7 +1389,7 @@ function gpuAddUnit(gi, unit, sx, sy, zoom, factionColor, tick, eraIndex, xrayOu
   if (night && !plainDrawing() && night.lamps.length === before && unit.action !== 'dead' && !(unit.hp <= 0) && carriesLight(unit.id, night.strength)) {
     const dir8 = resolveUnitDir8(unit), unitPx = UNIT_PIXEL_UNITS * zoom;
     lightBeside(gi, night.lamps, { id: unit.id, style: lightStyleFor(realUnitEra(unit, eraIndex)), x: sx, y: sy - flightLift(unit.typeId) * zoom,
-      flip: personFlip(dir8), dir8, unitPx, zoom, tick, lift: flightLift(unit.typeId) * zoom });
+      flip: personFlip(dir8, unit.screenFacing), dir8, unitPx, zoom, tick, lift: flightLift(unit.typeId) * zoom });
   }
   return true;
 }
@@ -1434,7 +1432,7 @@ function gpuPushUnit(gi, unit, sx, sy, zoom, factionColor, tick, eraIndex, xrayO
       if (sel.deathAlpha <= 0.01) return true;
       if (pushPerson(gi, unit, drawn, realEra, sx, sy, zoom, factionColor, sel.deathAlpha)) return true;
       const sheet = kind && spriteUnitSheetFrame(unit, sel, realEra, DEATH_FRAMES);
-      if (sheet) return pushUnitSheetFrame(gi, sheet, sx, sy, zoom, body, { alpha: sel.deathAlpha, shadow: false }, null);
+      if (sheet) return pushUnitSheetFrame(gi, sheet, sx, sy, zoom, body, sel.mirror, { alpha: sel.deathAlpha, shadow: false }, null);
       return pushPaintedCorpse(gi, unit, sel, realEra, sx, sy, zoom, factionColor, sel.deathAlpha, body); // false: picture not ready
     }
     if (pushPerson(gi, unit, drawn, realEra, sx, sy, zoom, factionColor, 1, xrayOut)) {
@@ -1446,27 +1444,23 @@ function gpuPushUnit(gi, unit, sx, sy, zoom, factionColor, tick, eraIndex, xrayO
     const poseFrames = framesForUnitPose(sel.pose);
     const sheet = kind && spriteUnitSheetFrame(unit, sel, realEra, poseFrames);
     if (sheet) {
-      return pushUnitSheetFrame(gi, sheet, sx, sy, zoom, body, null, xrayOut);
+      return pushUnitSheetFrame(gi, sheet, sx, sy, zoom, body, sel.mirror, null, xrayOut);
     }
-    const era = normalizeUnitSpriteEra(realEra ?? 0);
-    const key = 'u:' + (kind || unit.typeId) + ':' + sel.srcDir + ':' + sel.dir8 + ':' + sel.pose + ':' + sel.frame + ':' + (sel.sub || 0) + ':' + factionColor + ':' + (sel.carry || '') + ':' + era + ':e' + (realEra ?? '-') + ':' + spriteVariantKey(kind, unit.id, unit.typeId, realEra, sel.pose, sel.carry)
-      // baked frame of a SPRITE body: bakes may hold more frames than the vector cycle, so the game frame alone is not unique
-      + ':' + (spriteFrameKey({ kind, typeId: unit.typeId, variant: unit.id, eraIndex: realEra, pose: sel.pose, carry: sel.carry, frame: sel.frame, gameFrames: poseFrames, phase: sel.phase }) || '');
-    const spr0 = getUnitDrawSprite(unit, sel, factionColor, realEra, zoom * body);
+    const spr0 = getFinalUnitSprite(unit, sel, factionColor, realEra, zoom * body);
     if (!spr0 || !spr0.canvas) return false;
     if (spr0.direct) {
       // Offline PNG atlas sprite (T3b): upload the packed cell once and push its source-rect UV frame.
-      const frame = pixelSlot(gi, 'us:' + key, spr0.canvas, { x: spr0.sx, y: spr0.sy, w: spr0.sw, h: spr0.sh }, spr0.worldW * body, spr0.worldH * body, { outline: true });
+      const frame = pixelSlot(gi, spr0.frameKey, spr0.canvas, { x: spr0.sx, y: spr0.sy, w: spr0.sw, h: spr0.sh }, spr0.worldW * body, spr0.worldH * body, { outline: true });
       if (!frame) return false;
       const w = spr0.worldW * body * zoom, h = spr0.worldH * body * zoom;
       const px = spr0.worldW > 0 ? spr0.pivotX / spr0.worldW : 0.5;
       const py = spr0.worldH > 0 ? spr0.pivotY / spr0.worldH : 1;
-      const ok = pushUnitFrame(gi, frame, sx, sy, w, h, px, py, !!spr0.flip, xrayOut);
+      const ok = pushUnitFrame(gi, frame, sx, sy, w, h, px, py, !sel.mirror, xrayOut);
       if (ok && !kind) noteSpriteTypeDraw('gpu:' + unit.typeId + ':atlas');
       return ok;
     }
     let lay = null;
-    const slot = gi.getSlot(key, () => {
+    const slot = gi.getSlot(spr0.key, () => {
       lay = unitSpriteLayout(spr0);
       lay.static = !!spr0.static;
       return pixelImage(spr0.canvas, SPRITE_CELL_W * UNIT_SPRITE_SCALE * body * lay.w / lay.full, SPRITE_CELL_H * UNIT_SPRITE_SCALE * body * lay.h / lay.fullH, { outline: true });
@@ -2071,14 +2065,15 @@ export function drawCivRtsWorld(ctx, state, camera, viewport = null, overlayStat
       const sheet = spriteUnitSheetFrame(c, entry.sel, c.realEra, DEATH_FRAMES);
       if (sheet) {
         const sheetOpts = sinkTilt ? { alpha: entry.alpha, shadow: false, angle: sinkTilt } : { alpha: entry.alpha, shadow: false };
-        pushUnitSheetFrame(gi, sheet, sp.x, sp.y, zoom, unitBodyScale(c.typeId), sheetOpts, null);
+        pushUnitSheetFrame(gi, sheet, sp.x, sp.y, zoom, unitBodyScale(c.typeId), entry.sel.mirror, sheetOpts, null);
       } else {
-        const spr = getUnitDrawSprite({ id: c.id, typeId: c.typeId }, entry.sel, c.factionColor, c.realEra ?? null, zoom);
+        const spr = getFinalUnitSprite({ id: c.id, typeId: c.typeId }, entry.sel, c.factionColor, c.realEra ?? null, zoom);
         if (spr?.canvas) {
           ctx.save();
           ctx.globalAlpha *= entry.alpha;
           ctx.translate(sp.x, sp.y);
           if (sinkTilt) ctx.rotate(sinkTilt);
+          if (spr.direct ? !entry.sel.mirror : entry.sel.mirror && !spr.static) ctx.scale(-1, 1);
           const s = zoom * UNIT_SPRITE_SCALE * unitBodyScale(c.typeId);
           ctx.drawImage(spr.canvas, -spr.pivotX * (spr.direct ? zoom : s), -spr.pivotY * (spr.direct ? zoom : s), (spr.worldW || spr.canvas.width) * (spr.direct ? zoom : s), (spr.worldH || spr.canvas.height) * (spr.direct ? zoom : s));
           ctx.restore();

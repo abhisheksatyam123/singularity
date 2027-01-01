@@ -12,20 +12,6 @@ const PALETTE = { A: '#a5622f', B: '#74411f', C: '#4a1a18', P: '#b8443a', p: '#5
 // ---------------------------------------------------------------- Heads
 
 const HEADS = {
-  S: art(`
-    .....A.BB..
-    ..AAAABBBC.
-    .AAAABBBBC.
-    .AABBBBBBCC
-    AABBABBBCCC
-    ABBlABlBBCC
-    BBllllllsBC
-    BBhhllhhsCC
-    BBewllewsCC
-    .BllllssbC.
-    .BslllssbC.
-    .B.smmsb.C.
-    ...bssb....`),
   SW: art(`
     ......A.BB.
     ...AAABBBBC
@@ -40,66 +26,12 @@ const HEADS = {
     .slllssbCC.
     ..smmsb..C.
     ...sssb....`),
-  W: art(`
-    ......A.BB.
-    ...AAABBBBC
-    ..AAABBBBBC
-    .AAABBBBBCC
-    .ABABBBBCCC
-    .lABBBBBBCC
-    .lllsBBBBCC
-    .hhlsBBBCCC
-    .ewlsbsBBCC
-    wllssbbBBC.
-    .lllssbBCC.
-    .smmssb..C.
-    ..ssssb....`),
-  NW: art(`
-    ....BB.A...
-    ..AABBBBC..
-    .AAABBBBCC.
-    AAABBBBBBCC
-    AABBBBBBBCC
-    ABBBBBCBBCC
-    ABBABBCBCCC
-    BBBABBBBCCC
-    sBBABBBBCCC
-    lsBBBBCBCCC
-    .sBBBBCCCC.
-    .B.BBCCC.C.
-    ....ssb....`),
-  N: art(`
-    ....BB.A...
-    ..AAABBBC..
-    .AAABBBBBC.
-    AAABBBBBBCC
-    AABBBBBBBCC
-    ABBBBCBBBCC
-    ABBABCBBCCC
-    ABBABBBBCCC
-    BBBABBBBCCC
-    BBBBBBCBCCC
-    .BBBBCCBCC.
-    .B.BBCC.CC.
-    ....ssb....`),
 };
 
 // ---------------------------------------------------------------- Vest
 
 // Open at the neck. The dark strap of the quiver runs from his right shoulder to his left hip.
 const VEST = {
-  S: art(`
-    ....ssbb.....
-    ..brsssbrmm..
-    .brrhsssrrmm.
-    .brrhhsbrrmm.
-    .brrrhhrrrmm.
-    ..brrrhhrrm..
-    ..brrrrhhrm..
-    ..brrrrrhhm..
-    ..brrrrrrhh..
-    ..brrrrrmmh..
-    ..rrrrrmmmm..`),
   SW: art(`
     ....ssbb....
     ..brssbrmm..
@@ -112,54 +44,10 @@ const VEST = {
     ..brrrrrhh..
     ..brrrrmmh..
     ..rrrrmmmm..`),
-  W: art(`
-    ...ssbb...
-    .brssrmm..
-    brsssrrmm.
-    brhsbrrmm.
-    brhhrrrmm.
-    brrhhrrmm.
-    .brrhhrmm.
-    .brrrhhmm.
-    .brrrrhhm.
-    .brrrrmhh.
-    .rrrrmmmm.`),
-  NW: art(`
-    ....ssbb....
-    ..brrrrrmm..
-    .brrrrrrrmm.
-    .brrrrrrrmm.
-    .brrrrrrrmm.
-    .brrrrrrmmm.
-    ..brrrrrmm..
-    ..brrrrrmm..
-    ..brrrrrmm..
-    ..brrrrmmm..
-    ..rrrrmmmm..`),
-  N: art(`
-    ....sssbb....
-    ..brrrrrrmm..
-    .brrrrrrrrmm.
-    .brrrrrrrrmm.
-    .brrrrrrrrmm.
-    .brrrrrrrmmm.
-    ..brrrrrrmm..
-    ..brrrrrrmm..
-    ..brrrrrrmm..
-    ..brrrrrmmm..
-    ..rrrrrmmmm..`),
 };
 
 // Scarf: one turn around the neck, an end on his chest, or the knot behind.
 const SCARF = {
-  S: art(`
-    ..uuTTTTt..
-    .uTTTTTTtt.
-    ..tTTTTtt..
-    ....ttuTt..
-    ......uTt..
-    ......TTt..
-    .......t...`),
   SW: art(`
     ..uuTTTt..
     .uTTTTTTtt
@@ -168,44 +56,11 @@ const SCARF = {
     .....uTt..
     .....TTt..
     ......t...`),
-  W: art(`
-    .uuTTTTt.
-    uTTTTTTtt
-    .tTTTttt.
-    ...tuTt..
-    ....uTt..
-    ....TTt..
-    .....t...`),
-  NW: art(`
-    ..uTTTTt...
-    .uTTTTTTtt.
-    ..tuTttt...
-    ..uTt......
-    .uTTt......
-    .uTt.......
-    .Tt........`),
-  N: art(`
-    ..uTTTTTt..
-    .uTTTTTTtt.
-    ..tuTtttt..
-    ..uTt......
-    .uTTt......
-    .uTt.......
-    .Tt........`),
 };
 
 // ---------------------------------------------------------------- Kilt
 
 const KILT = {
-  S: art(`
-    ..hmmmmmhhh..
-    ..wHHHHGGgg..
-    .wHHHgHHGGgg.
-    .wHHHgHHGGgg.
-    .uTTTTTTTTtt.
-    .TTTTTTTTttt.
-    .wHgHHHgGGgg.
-    ..H..HH..Gg..`),
   SW: art(`
     ..hmmmmmhhh..
     ..wHHHHGGgg..
@@ -215,32 +70,12 @@ const KILT = {
     .TTTTTTTTttt.
     .wHgHHHgGGgg.
     ..H..HH..Gg..`),
-  W: art(`
-    ..hmmmmhhh..
-    ..wHHHGGgg..
-    .wHHgHHGGgg.
-    .wHHgHHGGgg.
-    .uTTTTTTTtt.
-    .TTTTTTTttt.
-    .wHgHHgGGgg.
-    ..H..HH..g..`),
 };
-KILT.NW = recolour(KILT.S, {});
-KILT.N = KILT.S;
 
 // ---------------------------------------------------------------- Quiver
 
 // Seen from the front only its mouth and the feathers show, over the shoulder.
 const QUIVER = {
-  S: art(`
-    ..l.....
-    .Tlt..l.
-    .Tlt.Tlt
-    .Tlt.Tlt
-    ..b..Tlt
-    ..b...b.
-    .kmmmmhh
-    ..wHHGGg`),
   SW: art(`
     ......l..
     ..l..Tlt.
@@ -250,44 +85,7 @@ const QUIVER = {
     ..b...b..
     .kmmmhh..
     .wHGGg...`),
-  W: art(`
-    ......l..
-    ..l..Tlt.
-    .Tlt.Tlt.
-    .Tlt.Tlt.
-    .Tlt..b..
-    ..b...b..
-    .kmmmmhh.
-    .wHHGGg..
-    .wHHGGg..
-    .wHHGGg..
-    .kkkkkk..
-    .wHGGg...
-    .wHGGg...
-    .wHGg....
-    .wHGg....
-    ..Gg.....`),
 };
-const QUIVER_BEHIND = {
-  NW: art(`
-    ..........l.
-    ......l..Tlt
-    .....Tlt.Tlt
-    .....Tlt.Tlt
-    .....Tlt..b.
-    ......b...b.
-    ....kmmmmhh.
-    ....wHHGGg..
-    ...wHHGGg...
-    ...wHHGGg...
-    ...kkkkk....
-    ..wHGGg.....
-    .wHHGGg.....
-    .wHGGg......
-    .wHGg.......
-    ..Gg........`),
-};
-QUIVER_BEHIND.N = QUIVER_BEHIND.NW;
 
 // ---------------------------------------------------------------- Soft boots
 
@@ -319,55 +117,9 @@ const NEAR_FEET = {
     ..h..`),
 };
 const FAR_FEET = recolour(NEAR_FEET, { r: 'm', m: 'h' });
-const VIEW_FEET = {
-  flat: art(`
-    ..rmh
-    ..rmh
-    ..rmh
-    .rrmmh
-    .khhhh`),
-  lift: art(`
-    ..rmh
-    ..rmh
-    ..rmh
-    ..rmmh
-    ..rmh.
-    ..hh..`),
-};
 const FEET = {
   side: Object.fromEntries(Object.keys(NEAR_FEET).map((boot) => [boot, { near: NEAR_FEET[boot], far: FAR_FEET[boot] }])),
-  view: {
-    S: VIEW_FEET,
-    NW: {
-      flat: art(`
-        ..rmh
-        ..rmh
-        ..rmh
-        .rrmh
-        .hhhh`),
-      lift: art(`
-        ...rmh
-        ...rmh
-        ..rrmh
-        ..rmh.
-        ..hh..`),
-    },
-    N: {
-      flat: art(`
-        ..rmh
-        ..rmh
-        ..rmh
-        ..rmh
-        ..hhh`),
-      lift: art(`
-        ..rmh
-        ..rmh
-        ..rmh
-        ..kkh
-        ..kkh
-        ...h.`),
-    },
-  },
+  view: {},
   lying: art(`
     .rr....
     .rmm...
@@ -391,7 +143,7 @@ const FREE = art(`
 const HALF = 11.5; // half the length of the strung bow
 const BRACE = 5; // from the grip to the string
 // Which way on the screen the string faces while he only carries the bow.
-const STRING_SIDE = { S: 1, SW: 1, W: -1, NW: -1, N: -1 };
+const STRING_SIDE = { SW: 1 };
 
 function line([x, y], [X, Y]) {
   const steps = Math.max(1, Math.round(Math.max(Math.abs(X - x), Math.abs(Y - y))));
@@ -416,12 +168,12 @@ function drawString(canvas, cells, head, colour) {
 }
 const BOW_CANVAS = { originX: 40, originY: 21 };
 
-function drawBow({ canvas, pose, item, dir }) {
+function drawBow({ canvas, pose, item }) {
   const { sin, cos } = item.at;
   const grip = item.at.grip.map(Math.round);
   const drawn = item.hand === 'left' ? pose.plan.drawn : undefined; // 0..1, with an arrow on the string
   const hand = drawn === undefined ? null : pose.right.wrist.map(Math.round);
-  let side = item.string ?? (item.hand === 'ground' ? Math.sign(-sin) || 1 : STRING_SIDE[dir]);
+  let side = item.string ?? (item.hand === 'ground' ? Math.sign(-sin) || 1 : STRING_SIDE.SW);
   if (pose.plan?.aiming) side = Math.sign(pose.right.shoulder[0] - grip[0]) || 1;
   const half = HALF - (drawn ?? 0) * 1.5;
   const bend = BRACE + (drawn ?? 0);
@@ -460,11 +212,10 @@ const POUCH = art(`
   gGGgggk
   gGggkkk
   .gkkkk.`);
-function drawPouch({ canvas, item, dir }) {
+function drawPouch({ canvas, item }) {
   const [x, y] = item.at.grip;
   // He holds it by the rim, so his hand does not cover the berries.
-  const inward = dir === 'NW' || dir === 'N' ? 1 : -1;
-  canvas.paint('weapon', canvas.cellsOf(x - 3 + 3 * inward, y - 2, POUCH), { over: ['torso', 'farArm', 'nearArm', 'leg', 'kilt', 'head'] });
+  canvas.paint('weapon', canvas.cellsOf(x - 6, y - 2, POUCH), { over: ['torso', 'farArm', 'nearArm', 'leg', 'kilt', 'head'] });
 }
 function drawBerries({ canvas, item }) {
   const [x, y] = item.at.grip;
@@ -477,38 +228,25 @@ function drawBerries({ canvas, item }) {
 
 const UP = [0, 0, 1];
 const BOW_HAND = [1, -9.6, 17];
-// From the side the bow is carried ahead of him, so quiver and vest stay in sight.
-const BOW_AHEAD = [11, -7, 19.5];
 const walkFrame = (swing, i) => {
   const bob = [1, 1, 0, 0][i % 4];
   const carry = ([f, r, z]) => [f - 1.5 * swing, r, z - bob];
   return {
     rh: [1 + 5 * swing, 8, 16.6 - bob + Math.abs(swing)], lh: carry(BOW_HAND),
-    views: { W: { lh: carry(BOW_AHEAD) } },
   };
 };
 
 const SIDEWAYS = [[-7, 5], [7, -5]];
 const BOW_ACTION = { hand: 'left', aiming: true, aim: UP };
-// Seen from behind, the drawing hand is in front of his chin and only the elbow stands out.
-const ELBOW_OUT = { right: [0.3, 1, 0.3] };
-const HALF_FROM_BEHIND = { NW: { rh: [6, 3, 26.5], elbows: ELBOW_OUT }, N: { rh: [4.5, 3, 26.5], elbows: ELBOW_OUT } };
-const FULL_FROM_BEHIND = { NW: { rh: [2.5, 3, 26.5], elbows: ELBOW_OUT }, N: { rh: [1, 3, 26.5], elbows: ELBOW_OUT } };
 // Slung over the left shoulder, its belly outwards, so the curve shows beside his back.
-const SLUNG = { name: 'bow', hand: 'back', at: [-4, -8.5, -3], aim: [0.1, -0.15, 1], string: -1 };
-const SLUNG_BEHIND = { ...SLUNG, at: [-4, -9, -8], string: 1 };
 const SLUNG_SIDE = { name: 'bow', hand: 'back', at: [-11, 0, -5], aim: [0.4, 0, 0.92], string: -1 };
-const gathering = (berries, bow = SLUNG) => [
-  bow,
+const gathering = (berries) => [
+  SLUNG_SIDE,
   { name: 'pouch', hand: 'left', aim: UP },
   ...(berries ? [{ name: 'berries', hand: 'right', aim: UP }] : []),
 ];
 
-const picking = (berries, { views, ...pose }) => {
-  const side = { also: gathering(berries, SLUNG_SIDE) };
-  const behind = { also: gathering(berries, SLUNG_BEHIND) };
-  return { also: gathering(berries), ...pose, views: { ...views, SW: side, W: side, NW: behind, N: behind } };
-};
+const picking = (berries, pose) => ({ also: gathering(berries), ...pose });
 
 defineCharacter({
   kind: 'stone_age_archer',
@@ -516,17 +254,17 @@ defineCharacter({
   bones: { thigh: 8.9, shin: 8.8, upper: 6.8, fore: 6.4 },
   build: {
     half: 5.6, shoulders: 26.6, belt: 21.2, hip: 18.9, idleHip: 19.5, spine: 11, idleFeet: 3.5, hips: 2.6, lyingHalf: 5,
-    walkWider: { S: -1, SW: 0, NW: 0, N: -1 },
+    walkWider: { SW: 0 },
     thigh: [2.2, 1.55], shin: [1.6, 1.25], upper: [2, 1.45], fore: [1.6, 1.25],
   },
   heads: HEADS,
   headTop: 13.5,
   headNeck: [5, 12],
-  headLeft: { S: -5, SW: -6, W: -7, NW: -5, N: -5 },
+  headLeft: { SW: -6 },
   torso: VEST,
-  torsoLeft: { S: -6, SW: -6, W: -5, NW: -6, N: -6 },
+  torsoLeft: { SW: -6 },
   kilt: KILT,
-  kiltLeft: { S: -6, SW: -6, W: -6, NW: -6, N: -6 },
+  kiltLeft: { SW: -6 },
   boots: FEET,
   fists: { hold: HOLD, holdAt: [1.5, 1.5], free: FREE },
   legs: { shin: { from: 0.14, to: 9, tones: 'rmh' } },
@@ -535,9 +273,8 @@ defineCharacter({
     right: { fore: { from: 0.42, to: 0.8, tones: 'rmh' } },
   },
   layers: [
-    { on: 'chest', after: 'start', quiver: true, rows: QUIVER, left: { S: -11, SW: 3, W: 2 }, top: -7 },
-    { on: 'chest', after: 'torso', quiver: true, rows: QUIVER_BEHIND, left: { NW: -2, N: -1 }, top: -7, over: ['torso'], contour: 'o' },
-    { on: 'chest', after: 'head', rows: SCARF, left: { S: -5, SW: -5, W: -5, NW: -5, N: -5 }, top: 2 },
+    { on: 'chest', after: 'start', quiver: true, rows: QUIVER, left: { SW: 3 }, top: -7 },
+    { on: 'chest', after: 'head', rows: SCARF, left: { SW: -5 }, top: 2 },
   ],
   weapon: 'bow',
   tools: {
@@ -555,18 +292,17 @@ defineCharacter({
   ],
   clips: {
     idle: {
-      cycle: 'idle', views: { W: { lh: BOW_AHEAD } },
+      cycle: 'idle',
       frames: [{}, {}, { rh: [1.8, 8.6, 15.9] }, {}],
     },
     walk: { cycle: 'walk', frames: WALK_SWING.map(walkFrame) },
     attack: {
       tool: 'bow', smear: false, feet: SIDEWAYS, ms: [170, 130, 260, 90, 150, 170],
-      turn: { S: -52, SW: 14, W: 0, NW: -20, N: -52 },
-      views: { S: { feet: [[-2, 7.5], [3, -8]] }, N: { feet: [[-2, 7.5], [3, -8]] } },
+      turn: { SW: 14 },
       frames: [
         { ...BOW_ACTION, drawn: 0, drop: 1, lean: 2, twist: -20, lh: [13.5, -3, 20], aim: [0.3, 0, 0.95], rh: [6, 0, 23.5] }, // nock
-        { ...BOW_ACTION, drawn: 0.4, drop: 1, lean: 1, twist: -40, lh: [15, -2, 24.5], rh: [7, 0, 26.5], views: HALF_FROM_BEHIND }, // draw
-        { ...BOW_ACTION, drawn: 1, drop: 2, lean: -2, hip: -1, twist: -65, lh: [15, -2, 24.5], rh: [2.5, 0, 26.5], views: FULL_FROM_BEHIND }, // full draw
+        { ...BOW_ACTION, drawn: 0.4, drop: 1, lean: 1, twist: -40, lh: [15, -2, 24.5], rh: [7, 0, 26.5] }, // draw
+        { ...BOW_ACTION, drawn: 1, drop: 2, lean: -2, hip: -1, twist: -65, lh: [15, -2, 24.5], rh: [2.5, 0, 26.5] }, // full draw
         { ...BOW_ACTION, drop: 1, lean: 1, twist: -55, lh: [15, -2, 24.5], rh: [-6, 4, 27] }, // release
         { ...BOW_ACTION, drop: 2, lean: 3, hip: 1, twist: -30, lh: [15, -3, 21], aim: [0.45, 0, 0.9], rh: [-5, 7, 19] }, // follow-through
         { ...BOW_ACTION, drop: 0, lean: 0, twist: -20, lh: [12.5, -6, 17], aim: [0.25, 0, 0.97], rh: [-4, 7, 32] }, // next arrow
@@ -574,11 +310,10 @@ defineCharacter({
     },
     gather: {
       feet: SQUAT, reach: PICKING_REACH,
-      views: { S: { feet: [[2, 8.5], [-2, -8.5]] } },
       frames: [
-        picking(false, { drop: 10, lean: 6, hip: -1, rh: [13, 5, 8], lh: [8, -5, 13], views: { S: { rh: [12, 6, 11] } } }),
-        picking(false, { drop: 11, lean: 7, hip: -1, twist: 15, rh: [16, 4, 5], lh: [8, -5, 12], views: { S: { rh: [13, 5.5, 9] } } }),
-        picking(true, { drop: 10, lean: 6, hip: -1, twist: 5, rh: [14, 3, 10], lh: [8, -5, 13], views: { S: { rh: [12, 4.5, 13] } } }),
+        picking(false, { drop: 10, lean: 6, hip: -1, rh: [13, 5, 8], lh: [8, -5, 13] }),
+        picking(false, { drop: 11, lean: 7, hip: -1, twist: 15, rh: [16, 4, 5], lh: [8, -5, 12] }),
+        picking(true, { drop: 10, lean: 6, hip: -1, twist: 5, rh: [14, 3, 10], lh: [8, -5, 13] }),
         picking(true, { drop: 9, lean: 5, hip: -1, twist: 5, rh: [10, 1, 17], lh: [8, -5, 13] }),
         picking(false, { drop: 9, lean: 5, hip: -1, rh: [9, -2, 15], lh: [8, -5, 12] }),
         picking(false, { drop: 10, lean: 6, hip: -1, twist: 5, rh: [11, 6, 13], lh: [8, -5, 13] }),

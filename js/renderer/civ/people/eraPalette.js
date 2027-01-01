@@ -33,7 +33,7 @@ export const ERA_INK = {
   L: '#9a72c0', // lit purple trim
 };
 
-export const ERA_DIRS = ['S', 'SW', 'W', 'NW', 'N'];
+export const ERA_DIRS = ['SW'];
 
 // ---------------------------------------------------------------- Weapon Shapes
 
@@ -244,13 +244,12 @@ export function pixelLine([x, y], [X, Y]) {
 }
 
 // Composite Recurve Bow: distinctive double-curved horn & wood limbs, steel-tipped arrows.
-export function drawRecurveBow({ canvas, pose, item, dir, character }) {
-  const STRING_SIDE = { S: 1, SW: 1, W: -1, NW: -1, N: -1 };
+export function drawRecurveBow({ canvas, pose, item, character }) {
   const { sin, cos } = item.at;
   const grip = item.at.grip.map(Math.round);
   const drawn = item.hand === 'left' ? pose.plan.drawn : undefined;
   const hand = drawn === undefined ? null : pose.right.wrist.map(Math.round);
-  let side = item.string ?? (item.hand === 'ground' ? Math.sign(-sin) || 1 : STRING_SIDE[dir]);
+  let side = item.string ?? (item.hand === 'ground' ? Math.sign(-sin) || 1 : 1);
   if (pose.plan?.aiming) side = Math.sign(pose.right.shoulder[0] - grip[0]) || 1;
   const half = 12 - (drawn ?? 0) * 1.4;
   const brace = 5.5 + (drawn ?? 0) * 1.2;
@@ -293,13 +292,12 @@ export function drawRecurveBow({ canvas, pose, item, dir, character }) {
 }
 
 // Heavy Medieval Steel-Tipped Warbow (used when archer equips wpn_steel_crossbow_warbow).
-export function drawWarbow({ canvas, pose, item, dir, character }) {
-  const STRING_SIDE = { S: 1, SW: 1, W: -1, NW: -1, N: -1 };
+export function drawWarbow({ canvas, pose, item, character }) {
   const { sin, cos } = item.at;
   const grip = item.at.grip.map(Math.round);
   const drawn = item.hand === 'left' ? pose.plan.drawn : undefined;
   const hand = drawn === undefined ? null : pose.right.wrist.map(Math.round);
-  let side = item.string ?? (item.hand === 'ground' ? Math.sign(-sin) || 1 : STRING_SIDE[dir]);
+  let side = item.string ?? (item.hand === 'ground' ? Math.sign(-sin) || 1 : 1);
   if (pose.plan?.aiming) side = Math.sign(pose.right.shoulder[0] - grip[0]) || 1;
   const half = 14.0 - (drawn ?? 0) * 1.4;
   const brace = 6.0 + (drawn ?? 0) * 1.3;
@@ -461,7 +459,7 @@ export function drawHandgonne({ canvas, pose, item }) {
 // NO fixed bright red anywhere! All crests/plumes/tabards use team colour (T, t, u) or gold/brass (y, Y, z).
 // NW and N ALWAYS show solid rounded backs with NO visor slits or face bars!
 
-const helmDir = (front, back) => ({ S: front, SW: front, W: front, NW: back, N: back });
+const helmDir = (front, back) => ({ SW: front });
 
 export const HELMETS = {
   // Roman Galea / Iron legionary helmet with TEAM-COLOUR crest (zero fixed red).
@@ -551,7 +549,7 @@ export const HELMETS = {
       IINNNNNNNNIi
       .qIIINNNIIq.`),
   ),
-  // Visored DARK steel great helm (Medieval Champion) — smooth rounded back in NW/N!
+  // Visored dark steel great helm (Medieval Champion)
   great_helm: helmDir(
     art(`
       ...uTTTTTT..
@@ -572,7 +570,7 @@ export const HELMETS = {
       IIiIIIIIii..
       .zIIIIIiIz..`),
   ),
-  // Tall-plumed gilded knight helm (Medieval General) — smooth rounded back in NW/N!
+  // Tall-plumed gilded knight helm (Medieval General)
   knight_helm: helmDir(
     art(`
       ..uuTTTTyy..
@@ -639,7 +637,7 @@ export const HELMETS = {
   ),
 };
 
-// Armour chest plates / vests — directional so back (NW/N) shows clean back armor/tabard!
+// Armour chest plates / vests (SW view)
 export const ARMOR_CHEST = {
   // Riveted iron chainmail with bold team tabard strip front & back.
   mail: helmDir(

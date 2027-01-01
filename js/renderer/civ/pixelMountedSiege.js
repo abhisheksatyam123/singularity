@@ -551,20 +551,20 @@ function drawFireShip(sc, pose, f) {
 }
 
 // ---------------------------------------------------------------- Public dispatcher
-export function drawSiegeOrWagon(typeId, pose, f, view) {
+export function drawSiegeOrWagon(typeId, pose, f) {
   if (typeId === 'trebuchet') {
-    const sc = makeScene(132, 116, view, { cx: 66, groundY: 96, isoY: 0.42 });
+    const sc = makeScene(132, 116, { cx: 66, groundY: 96, isoY: 0.42 });
     drawTrebuchet(sc, pose, f);
     return seatOnRow(sc.finish(), 104);
   }
   if (typeId === 'battering_ram' || typeId === 'mangonel') {
-    // Generous canvas & groundY=88 guarantee zero wheel clipping in SW/SE across ALL poses!
-    const sc = makeScene(120, 104, view, { cx: 60, groundY: 88, isoY: 0.42 });
+    // Generous canvas & groundY=88 guarantee zero wheel clipping across ALL poses!
+    const sc = makeScene(120, 104, { cx: 60, groundY: 88, isoY: 0.42 });
     if (typeId === 'battering_ram') drawBatteringRam(sc, pose, f);
     else drawMangonel(sc, pose, f);
     return seatOnRow(sc.finish(), 95);
   }
-  const sc = makeScene(120, 100, view, { cx: 60, groundY: 86, isoY: 0.42 });
+  const sc = makeScene(120, 100, { cx: 60, groundY: 86, isoY: 0.42 });
   if (typeId === 'bullock_cart') drawIronBullockCart(sc, pose, f);
   else if (typeId === 'trade_cart') drawTradeCart(sc, pose, f);
   else if (typeId === 'supply_wagon') drawSupplyWagon(sc, pose, f);

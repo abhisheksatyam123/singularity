@@ -2,7 +2,7 @@
 // Follows the exact contract of pixelBronzeVehicles.js:
 //   isMountedArt(typeId), mountedKey(unit, sel), mountedRows(key), mountedPalette.
 // Key prefix: 'mounted:'; '@<outfit>' at the end names the crew's gear (mountedCrew.js).
-// Views 0..4 correspond to N, NW, W, SW, S; NE/E/SE are mirrored by personFlip(dir8).
+// Single SW view; east/west mirroring is applied externally.
 import {
   MOUNTED_CLIP_COUNTS,
   MOUNTED_CONTACT_FRAME,
@@ -43,24 +43,24 @@ export function mountedRows(key) {
   const rows = withRiderLight('m' + light, () => rigRows(rig));
   if (!rows || hasLamp(rows)) return rows;
   const [body, outfit] = rig.split('@');
-  const [, typeId, pose, frame, view] = body.split(':');
-  return mountLight(rows, pose === 'idle' && frame === '0' ? rows : rigRows(['mounted', typeId, 'idle', 0, view].join(':') + (outfit ? '@' + outfit : '')), Number(view), light);
+  const [, typeId, pose, frame] = body.split(':');
+  const still = pose === 'idle' && frame === '0' ? rows : rigRows(['mounted', typeId, 'idle', 0].join(':') + (outfit ? '@' + outfit : ''));
+  return mountLight(rows, still, light);
 }
 
 function rigRows(key) {
   const [body, outfit = ''] = key.split('@');
   const parts = body.split(':');
-  if (parts[0] !== 'mounted') return null;
-  const [, typeId, pose, frameStr, viewStr] = parts;
+  if (parts.length !== 4 || parts[0] !== 'mounted') return null;
+  const [, typeId, pose, frameStr] = parts;
   if (!isMountedArt(typeId) || !crewOutfits(typeId).includes(outfit)) return null;
   if (!Object.hasOwn(MOUNTED_CLIP_COUNTS, pose)) return null;
-  if (!/^[0-7]$/.test(frameStr) || !/^[0-4]$/.test(viewStr)) return null;
+  if (!/^[0-7]$/.test(frameStr)) return null;
   const f = Number(frameStr);
   if (f >= MOUNTED_CLIP_COUNTS[pose]) return null;
-  const view = Number(viewStr);
-  if (isPilotType(typeId)) return drawPilotUnit(typeId, pose, f, view, outfit);
-  if (isRiderType(typeId)) return drawMountedUnit(typeId, pose, f, view, outfit);
-  if (isCartType(typeId)) return drawCartOrArtillery(typeId, pose, f, view);
-  if (isShipType(typeId)) return drawShipUnit(typeId, pose, f, view);
-  return drawSiegeOrWagon(typeId, pose, f, view);
+  if (isPilotType(typeId)) return drawPilotUnit(typeId, pose, f, outfit);
+  if (isRiderType(typeId)) return drawMountedUnit(typeId, pose, f, outfit);
+  if (isCartType(typeId)) return drawCartOrArtillery(typeId, pose, f);
+  if (isShipType(typeId)) return drawShipUnit(typeId, pose, f);
+  return drawSiegeOrWagon(typeId, pose, f);
 }

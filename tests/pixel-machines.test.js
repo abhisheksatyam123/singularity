@@ -1,4 +1,4 @@
-// Protects era 6/7 machine roster, machine: key contract, mirroring and full non-clipped rendering across clips and views.
+// Protects era 6/7 machine roster, single-view machine: key contract and full non-clipped SW rendering across clips.
 // Covers pixelMachines.js, pixelPeople.js and civUnits.js.
 import { expect, test } from 'bun:test';
 import { personHeadHeight, UNIT_PIXEL_UNITS } from '../js/renderer/civ/pixelPeople.js';
@@ -19,7 +19,6 @@ const ALL = [...ERA6, ...ERA7];
 const TEAM = ['T', 't', 'u'];
 const FLASH = new Set(['y', 'O', 'U', 'V', 'u', 'Y']);
 const AIR = ['attack_helicopter', 'fighter_jet', 'stealth_bomber', 'autonomous_drone'];
-const VIEWS = 5;
 const UNARMED = 'merchant_truck';
 const firstEra = id => (ERA7.includes(id) ? 7 : 6);
 
@@ -40,7 +39,7 @@ const cached = key => {
   if (!cache.has(key)) cache.set(key, machineRows(key));
   return cache.get(key);
 };
-const rowsAt = (id, pose, f, view) => cached(['machine', id, pose, f, view].join(':'));
+const rowsAt = (id, pose, f) => cached(['machine', id, pose, f].join(':'));
 const rowsDir = (id, pose, f, dir8) => cached(machineKey({ typeId: id }, { pose, frame: f, dir8 }, firstEra(id)));
 const flashCount = rows => rows.join('').split('').filter(c => FLASH.has(c)).length;
 const hasTeam = rows => rows.join('').split('').some(c => TEAM.includes(c));
@@ -76,55 +75,52 @@ test('key contract: machine: prefix, clip counts, mirroring, phase and contact f
     expect(MACHINE_CONTACT_FRAME[id], id).toBe(3);
     expect(MACHINE_CONTACT_FRAME[id]).toBeLessThan(MACHINE_CLIP_COUNTS.attack);
   }
-  expect(machineKey({ typeId: 'battle_tank' }, { pose: 'walk', phase: 0.5, dir8: 5 }, 6)).toBe('machine:battle_tank:walk:4:3');
-  expect(machineKey({ typeId: 'armored_car' }, { pose: 'idle', frame: 0, dir8: 1 }, 6))
-    .toBe(machineKey({ typeId: 'armored_car' }, { pose: 'idle', frame: 0, dir8: 7 }, 6));
-  expect(machineKey({ typeId: 'armored_car' }, { pose: 'idle', frame: 0, dir8: 2 }, 6))
-    .toBe(machineKey({ typeId: 'armored_car' }, { pose: 'idle', frame: 0, dir8: 6 }, 6));
+  expect(machineKey({ typeId: 'battle_tank' }, { pose: 'walk', phase: 0.5, dir8: 5 }, 6)).toBe('machine:battle_tank:walk:4');
+  for (let dir8 = 0; dir8 < 8; dir8++) {
+    expect(machineKey({ typeId: 'armored_car' }, { pose: 'idle', frame: 0, dir8 }, 6)).toBe('machine:armored_car:idle:0');
+  }
   expect(machineKey({ typeId: 'battle_tank' }, { pose: 'idle', frame: 0, dir8: 0 }, 5)).toBeNull();
   expect(machineKey({ typeId: 'singularity_mech' }, { pose: 'idle', frame: 0, dir8: 0 }, 6)).toBeNull();
-  expect(machineKey({ typeId: 'singularity_mech' }, { pose: 'idle', frame: 0, dir8: 0 }, 7)).toBe('machine:singularity_mech:idle:0:0');
-  expect(machineRows('mounted:battle_tank:idle:0:0')).toBeNull();
-  expect(machineRows('machine:unknown:idle:0:0')).toBeNull();
-  expect(machineRows('machine:battle_tank:dance:0:0')).toBeNull();
-  expect(machineRows('machine:battle_tank:idle:9:0')).toBeNull();
-  expect(machineRows('machine:battle_tank:idle:0:5')).toBeNull();
-  expect(machineRows('machine:hover_cavalry:idle:0:0:extra')).toBeNull();
-  expect(machineRows('machine:hover_cavalry:idle:0:0')).toBeTruthy();
+  expect(machineKey({ typeId: 'singularity_mech' }, { pose: 'idle', frame: 0, dir8: 0 }, 7)).toBe('machine:singularity_mech:idle:0');
+  expect(machineRows('mounted:battle_tank:idle:0')).toBeNull();
+  expect(machineRows('machine:unknown:idle:0')).toBeNull();
+  expect(machineRows('machine:battle_tank:dance:0')).toBeNull();
+  expect(machineRows('machine:battle_tank:idle:9')).toBeNull();
+  expect(machineRows('machine:battle_tank:idle:0:0')).toBeNull();
+  expect(machineRows('machine:hover_cavalry:idle:0:extra')).toBeNull();
+  expect(machineRows('machine:hover_cavalry:idle:0')).toBeTruthy();
 });
 
-test('every machine: all clips, all frames, five drawn views render full-size sprites, palette only, no clipping', () => {
+test('every machine: all clips and frames render full-size SW sprites, palette only, no clipping', () => {
   const sizes = new Map();
   const problems = [];
   for (const id of ALL) {
     for (const [pose, count] of Object.entries(MACHINE_CLIP_COUNTS)) {
-      for (let view = 0; view < VIEWS; view++) {
-        for (let f = 0; f < count; f++) {
-          const tag = id + ' ' + pose + f + ' v' + view;
-          const rows = rowsAt(id, pose, f, view);
-          if (!rows) { problems.push('missing ' + tag); continue; }
-          const w = rows[0].length, h = rows.length;
-          if (!sizes.has(id)) sizes.set(id, [w, h]);
-          if (w !== sizes.get(id)[0] || h !== sizes.get(id)[1]) problems.push('size ' + tag);
-          if (Math.max(w, h) >= 2048) problems.push('atlas ' + tag);
-          let top = -1, bottom = -1, left = w, right = -1;
-          for (let y = 0; y < h; y++) {
-            if (rows[y].length !== w) { problems.push('row width ' + tag); break; }
-            for (let x = 0; x < w; x++) {
-              const c = rows[y][x];
-              if (c === '.') continue;
-              if (c !== 'o' && !machinePalette[c]) problems.push('palette ' + tag + ' ' + c);
-              if (y < top || top < 0) top = y;
-              bottom = y;
-              if (x < left) left = x;
-              if (x > right) right = x;
-            }
+      for (let f = 0; f < count; f++) {
+        const tag = id + ' ' + pose + f;
+        const rows = rowsAt(id, pose, f);
+        if (!rows) { problems.push('missing ' + tag); continue; }
+        const w = rows[0].length, h = rows.length;
+        if (!sizes.has(id)) sizes.set(id, [w, h]);
+        if (w !== sizes.get(id)[0] || h !== sizes.get(id)[1]) problems.push('size ' + tag);
+        if (Math.max(w, h) >= 2048) problems.push('atlas ' + tag);
+        let top = -1, bottom = -1, left = w, right = -1;
+        for (let y = 0; y < h; y++) {
+          if (rows[y].length !== w) { problems.push('row width ' + tag); break; }
+          for (let x = 0; x < w; x++) {
+            const c = rows[y][x];
+            if (c === '.') continue;
+            if (c !== 'o' && !machinePalette[c]) problems.push('palette ' + tag + ' ' + c);
+            if (y < top || top < 0) top = y;
+            bottom = y;
+            if (x < left) left = x;
+            if (x > right) right = x;
           }
-          if (top <= 0) problems.push('clip top ' + tag);
-          if (left <= 0) problems.push('clip left ' + tag);
-          if (right >= w - 1) problems.push('clip right ' + tag);
-          if (bottom !== h - 1) problems.push('ground row ' + tag + ' ' + bottom + '/' + (h - 1));
         }
+        if (top <= 0) problems.push('clip top ' + tag);
+        if (left <= 0) problems.push('clip left ' + tag);
+        if (right >= w - 1) problems.push('clip right ' + tag);
+        if (bottom !== h - 1) problems.push('ground row ' + tag + ' ' + bottom + '/' + (h - 1));
       }
     }
   }
@@ -135,62 +131,58 @@ test('every machine: all clips, all frames, five drawn views render full-size sp
   expect(machinePalette.u).toBeTruthy();
 }, 30000);
 
-test('machine health bars clear the tallest idle picture in every facing', () => {
+test('machine health bars clear the tallest idle picture (SW)', () => {
   for (const id of ALL) {
     let height = 0;
-    for (let view = 0; view < VIEWS; view++) {
-      for (let f = 0; f < MACHINE_CLIP_COUNTS.idle; f++) {
-        const { h, minY } = boundsOf(rowsAt(id, 'idle', f, view));
-        height = Math.max(height, h - minY);
-      }
+    for (let f = 0; f < MACHINE_CLIP_COUNTS.idle; f++) {
+      const { h, minY } = boundsOf(rowsAt(id, 'idle', f));
+      height = Math.max(height, h - minY);
     }
     expect(personHeadHeight(id, 2, firstEra(id)), id).toBe(height * UNIT_PIXEL_UNITS);
   }
 });
 
-test('one ground row for every machine and view across all clips', () => {
+test('one ground row for every machine across all clips (SW)', () => {
   const bad = [];
   for (const id of ALL) {
-    const h = rowsAt(id, 'idle', 0, 0).length;
-    for (let view = 0; view < VIEWS; view++) {
-      const bottoms = new Set();
-      for (const [pose, count] of Object.entries(MACHINE_CLIP_COUNTS)) {
-        for (let f = 0; f < count; f++) bottoms.add(boundsOf(rowsAt(id, pose, f, view)).maxY);
+    const h = rowsAt(id, 'idle', 0).length;
+    const bottoms = new Set();
+    for (const [pose, count] of Object.entries(MACHINE_CLIP_COUNTS)) {
+      for (let f = 0; f < count; f++) bottoms.add(boundsOf(rowsAt(id, pose, f)).maxY);
+    }
+    if (bottoms.size !== 1 || !bottoms.has(h - 1)) bad.push(id + ' ' + [...bottoms].join(','));
+  }
+  expect(bad).toEqual([]);
+}, 30000);
+
+test('team colour is visible in SW view (reused across all 8 headings) for every machine', () => {
+  const bad = [];
+  for (const id of ALL) {
+    for (const [pose, f] of [['idle', 0], ['walk', 2], ['attack', 3], ['death', 3]]) {
+      const sw = machineKey({ typeId: id }, { pose, frame: f, dir8: 5 }, firstEra(id));
+      for (let dir8 = 0; dir8 < 8; dir8++) {
+        if (machineKey({ typeId: id }, { pose, frame: f, dir8 }, firstEra(id)) !== sw) bad.push(id + ' key dir' + dir8 + ' ' + pose + f);
       }
-      if (bottoms.size !== 1 || !bottoms.has(h - 1)) bad.push(id + ' v' + view + ' ' + [...bottoms].join(','));
+      if (!hasTeam(rowsDir(id, pose, f, 5))) bad.push(id + ' team ' + pose + f);
     }
   }
   expect(bad).toEqual([]);
 }, 30000);
 
-test('team colour is visible in all 8 directions for every machine', () => {
+test('walk and attack animate; the contact frame flashes at the muzzle (SW)', () => {
   const bad = [];
   for (const id of ALL) {
-    for (let dir8 = 0; dir8 < 8; dir8++) {
-      for (const [pose, f] of [['idle', 0], ['walk', 2], ['attack', 3], ['death', 3]]) {
-        if (!hasTeam(rowsDir(id, pose, f, dir8))) bad.push(id + ' dir' + dir8 + ' ' + pose + f);
-      }
-    }
-  }
-  expect(bad).toEqual([]);
-}, 30000);
-
-test('walk and attack animate; the contact frame flashes at the muzzle in all 8 directions', () => {
-  const bad = [];
-  for (const id of ALL) {
-    for (const view of [0, 1, 2, 3, 4]) {
-      const walk = new Set(), atk = new Set(), death = new Set();
-      for (let f = 0; f < MACHINE_CLIP_COUNTS.walk; f++) walk.add(rowsAt(id, 'walk', f, view).join('\n'));
-      for (let f = 0; f < MACHINE_CLIP_COUNTS.attack; f++) atk.add(rowsAt(id, 'attack', f, view).join('\n'));
-      for (let f = 0; f < MACHINE_CLIP_COUNTS.death; f++) death.add(rowsAt(id, 'death', f, view).join('\n'));
-      if (walk.size < 4) bad.push(id + ' walk v' + view + ' ' + walk.size);
-      if (id !== UNARMED && atk.size < 4) bad.push(id + ' attack v' + view + ' ' + atk.size);
-      if (death.size < 5) bad.push(id + ' death v' + view + ' ' + death.size);
-    }
-    for (let dir8 = 0; dir8 < 8 && id !== UNARMED; dir8++) {
-      const contact = rowsDir(id, 'attack', MACHINE_CONTACT_FRAME[id], dir8);
-      const before = rowsDir(id, 'attack', MACHINE_CONTACT_FRAME[id] - 1, dir8);
-      if (!(flashCount(contact) > flashCount(before))) bad.push(id + ' dir' + dir8 + ' flash ' + flashCount(before) + '<' + flashCount(contact));
+    const walk = new Set(), atk = new Set(), death = new Set();
+    for (let f = 0; f < MACHINE_CLIP_COUNTS.walk; f++) walk.add(rowsAt(id, 'walk', f).join('\n'));
+    for (let f = 0; f < MACHINE_CLIP_COUNTS.attack; f++) atk.add(rowsAt(id, 'attack', f).join('\n'));
+    for (let f = 0; f < MACHINE_CLIP_COUNTS.death; f++) death.add(rowsAt(id, 'death', f).join('\n'));
+    if (walk.size < 4) bad.push(id + ' walk ' + walk.size);
+    if (id !== UNARMED && atk.size < 4) bad.push(id + ' attack ' + atk.size);
+    if (death.size < 5) bad.push(id + ' death ' + death.size);
+    if (id !== UNARMED) {
+      const contact = rowsDir(id, 'attack', MACHINE_CONTACT_FRAME[id], 5);
+      const before = rowsDir(id, 'attack', MACHINE_CONTACT_FRAME[id] - 1, 5);
+      if (!(flashCount(contact) > flashCount(before))) bad.push(id + ' flash ' + flashCount(before) + '<' + flashCount(contact));
     }
   }
   expect(bad).toEqual([]);
@@ -198,10 +190,8 @@ test('walk and attack animate; the contact frame flashes at the muzzle in all 8 
 }, 30000);
 
 test('the unarmed merchant truck plays its idle frames as attack, without a flash', () => {
-  for (let view = 0; view < VIEWS; view++) {
-    for (let f = 0; f < MACHINE_CLIP_COUNTS.attack; f++) {
-      expect(rowsAt(UNARMED, 'attack', f, view)).toEqual(rowsAt(UNARMED, 'idle', f % MACHINE_CLIP_COUNTS.idle, view));
-    }
+  for (let f = 0; f < MACHINE_CLIP_COUNTS.attack; f++) {
+    expect(rowsAt(UNARMED, 'attack', f)).toEqual(rowsAt(UNARMED, 'idle', f % MACHINE_CLIP_COUNTS.idle));
   }
 });
 
@@ -214,11 +204,9 @@ function massOf(rows) {
 test('death starts where the machine stands: frame 0 keeps the idle place and size', () => {
   const bad = [];
   for (const id of ALL) {
-    for (let view = 0; view < VIEWS; view++) {
-      const idle = massOf(rowsAt(id, 'idle', 0, view)), hit = massOf(rowsAt(id, 'death', 0, view));
-      const moved = Math.hypot(hit.x - idle.x, hit.y - idle.y), size = hit.n / idle.n;
-      if (moved > 4 || Math.abs(size - 1) > 0.25) bad.push(id + ' v' + view + ' moved ' + moved.toFixed(1) + ' size ' + size.toFixed(2));
-    }
+    const idle = massOf(rowsAt(id, 'idle', 0)), hit = massOf(rowsAt(id, 'death', 0));
+    const moved = Math.hypot(hit.x - idle.x, hit.y - idle.y), size = hit.n / idle.n;
+    if (moved > 4 || Math.abs(size - 1) > 0.25) bad.push(id + ' moved ' + moved.toFixed(1) + ' size ' + size.toFixed(2));
   }
   expect(bad).toEqual([]);
 }, 30000);
@@ -249,16 +237,14 @@ function longestRun(row) {
   return best;
 }
 
-test('no transparent hole inside a hull or upper structure in S, NW and N idle for both ships', () => {
+test('no transparent hole inside a hull or upper structure in SW alive frames for both ships', () => {
   const bad = [];
   for (const id of ['battleship', 'aircraft_carrier']) {
-    for (const view of [4, 1, 0, 2, 3]) { // S, NW, N, W, SW
-      for (const pose of ['idle', 'walk', 'attack']) {
-        const n = MACHINE_CLIP_COUNTS[pose];
-        for (let f = 0; f < n; f++) {
-          const h = enclosedHoles(rowsAt(id, pose, f, view));
-          if (h.length) bad.push(id + ' v' + view + ' ' + pose + f + ' holes ' + h.length + ' @' + h[0].join(','));
-        }
+    for (const pose of ['idle', 'walk', 'attack']) {
+      const n = MACHINE_CLIP_COUNTS[pose];
+      for (let f = 0; f < n; f++) {
+        const h = enclosedHoles(rowsAt(id, pose, f));
+        if (h.length) bad.push(id + ' ' + pose + f + ' holes ' + h.length + ' @' + h[0].join(','));
       }
     }
   }
@@ -271,27 +257,25 @@ test('alive and dead frames are not cut flat at the ground row', () => {
   // canvas bottom would leave a flat slab there.
   const bad = [];
   for (const id of ALL) {
-    for (let view = 0; view < VIEWS; view++) {
-      const idle = rowsAt(id, 'idle', 0, view);
-      const H = idle.length;
-      const idleWidest = Math.max(...idle.map(longestRun));
-      const cap = Math.max(idleWidest, longestRun(idle[H - 2]) + 24);
-      for (const [pose, count] of Object.entries(MACHINE_CLIP_COUNTS)) {
-        for (let f = 0; f < count; f++) {
-          const r = rowsAt(id, pose, f, view);
-          const run = longestRun(r[H - 2]);
-          if (run > cap) bad.push(id + ' v' + view + ' ' + pose + f + ' run ' + run + ' > ' + cap);
-        }
+    const idle = rowsAt(id, 'idle', 0);
+    const H = idle.length;
+    const idleWidest = Math.max(...idle.map(longestRun));
+    const cap = Math.max(idleWidest, longestRun(idle[H - 2]) + 24);
+    for (const [pose, count] of Object.entries(MACHINE_CLIP_COUNTS)) {
+      for (let f = 0; f < count; f++) {
+        const r = rowsAt(id, pose, f);
+        const run = longestRun(r[H - 2]);
+        if (run > cap) bad.push(id + ' ' + pose + f + ' run ' + run + ' > ' + cap);
       }
     }
   }
   expect(bad).toEqual([]);
 }, 30000);
 
-test('rows are cheap to build: a whole unit (24 frames x 5 views) is generated in under a second', () => {
+test('rows are cheap to build: a whole unit (24 SW frames) is generated in under a second', () => {
   for (const id of ALL) {
     const t0 = performance.now();
-    for (let view = 0; view < VIEWS; view++) for (const [pose, count] of Object.entries(MACHINE_CLIP_COUNTS)) for (let f = 0; f < count; f++) machineRows(['machine', id, pose, f, view].join(':'));
+    for (const [pose, count] of Object.entries(MACHINE_CLIP_COUNTS)) for (let f = 0; f < count; f++) machineRows(['machine', id, pose, f].join(':'));
     const ms = performance.now() - t0;
     expect(ms, id + ' ms ' + Math.round(ms)).toBeLessThan(1000);
   }

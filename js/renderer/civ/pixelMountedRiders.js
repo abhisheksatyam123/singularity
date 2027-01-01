@@ -10,7 +10,7 @@ import { crewArmed, crewDress, RIG_CREW } from './mountedCrew.js';
 import { gaitState, seatOnRow } from './pixelMountedCore.js';
 import {
   makeGrid, drawMountedPilotUnit, drawHorseLeg, drawRidingLegs, drawArcherBlanket,
-  drawKiteShield, extractPeopleUpper, VIEW_NAMES, DEATH_T, PILOT_GROUND_ROW,
+  drawKiteShield, extractPeopleUpper, DEATH_T, PILOT_GROUND_ROW,
 } from './pixelMountedPilot.js';
 
 const GROUND = PILOT_GROUND_ROW;
@@ -39,40 +39,23 @@ function stampUpper(pic, ox, oy, upper, remap = null) {
 }
 
 // Draw a curved desert spear (kept visible across attack & death!)
-function drawSpear(pic, hx, hy, view, pose, f, { gold = false, long = false } = {}) {
+function drawSpear(pic, hx, hy, pose, f, { gold = false, long = false } = {}) {
   const { line, poly, addFx } = pic;
   const lenF = long ? 30 : 25;
   const lenB = long ? 18 : 14;
   const thrust = pose === 'attack' ? [0, 4, 7, -5, -13, -4][f] : 0;
   const tilt = pose === 'attack' ? [-4, -1, 2, 1, 0, -3][f] : (pose === 'walk' ? -5 : -10);
-  let bx = hx + lenB, by = hy - tilt * 0.35;
-  let tx = hx - lenF + thrust, ty = hy + tilt;
-  if (view === 4) {
-    // S: spear held upright, tip above the rider; on the thrust it drives down at the enemy in front
-    bx = hx; by = hy + 10;
-    tx = hx; ty = pose === 'attack' ? hy - 20 + [0, -4, -6, 2, 16, -2][f] : hy - 24;
-  } else if (view === 0) {
-    bx = hx; by = hy + 9;
-    tx = hx; ty = hy - 22 + thrust * 0.3;
-  } else if (view === 1) {
-    tx = hx - (lenF - 5) + thrust; ty = hy + tilt - 6;
-  } else if (view === 3) {
-    tx = hx - (lenF - 3) + thrust; ty = hy + tilt + 6;
-  }
+  const bx = hx + lenB, by = hy - tilt * 0.35;
+  const tx = hx - (lenF - 3) + thrust, ty = hy + tilt + 6;
   line(bx, by, tx, ty, 'm', 2);
   line(bx, by - 1, tx, ty - 1, 'b', 1);
   const dx = tx - bx, dy = ty - by;
   const d = Math.hypot(dx, dy) || 1;
   const px = tx + (dx / d) * 6, py = ty + (dy / d) * 6;
   line(tx, ty, px, py, 'V', 2);
-  if (gold && view !== 0 && view !== 4) {
+  if (gold) {
     const fx = bx + dx * 0.78, fy = by + dy * 0.78;
     poly([[fx, fy], [fx + 8, fy + 2], [fx + 6, fy + 4], [fx + 9, fy + 6], [fx + 1, fy + 4]], 'T', 'y');
-  } else if (gold) {
-    // N/S: team pennant hanging from the shaft just below the head
-    const fx = tx + (view === 0 ? 2 : -2), fy = ty + 4;
-    poly([[fx, fy], [fx + 9, fy + 1], [fx + 7, fy + 4], [fx + 10, fy + 7], [fx, fy + 8]], 'T', 'u');
-    line(fx + 1, fy + 2, fx + 7, fy + 2, 't', 1);
   }
   if (pose === 'attack' && f === 4) {
     addFx((fx) => {
@@ -84,7 +67,7 @@ function drawSpear(pic, hx, hy, view, pose, f, { gold = false, long = false } = 
 }
 
 // Draw a curved cavalry sabre (hussar) or heavy broadsword (paladin)
-function drawBlade(pic, hx, hy, view, pose, f, { broad = false } = {}) {
+function drawBlade(pic, hx, hy, pose, f, { broad = false } = {}) {
   const { line, disc, addFx } = pic;
   const swing = pose === 'attack'
     ? [
@@ -96,14 +79,7 @@ function drawBlade(pic, hx, hy, view, pose, f, { broad = false } = {}) {
       { dx: -13, dy: -6 },
     ][f]
     : { dx: -8, dy: -16 };
-  let tx = hx + swing.dx, ty = hy + swing.dy;
-  if (view === 4) {
-    tx = hx - (pose === 'attack' && f === 4 ? 10 : 4);
-    ty = hy + (pose === 'attack' && f === 4 ? 12 : -18);
-  } else if (view === 0) {
-    tx = hx + 5;
-    ty = hy - (pose === 'attack' && f === 4 ? 8 : 19);
-  }
+  const tx = hx + swing.dx, ty = hy + swing.dy;
   const mx = (hx + tx) / 2 - (broad ? 0 : 2);
   const my = (hy + ty) / 2 - (broad ? 0 : 2);
   disc(hx, hy, 2.2, 2.2, 'y', 'U', 'z');
@@ -115,9 +91,9 @@ function drawBlade(pic, hx, hy, view, pose, f, { broad = false } = {}) {
     line(hx, hy, mx, my, 'N', 2);
     line(mx, my, tx, ty, 'V', 2);
   }
-  if (pose === 'attack' && (f === 3 || f === 4) && view !== 0) {
+  if (pose === 'attack' && (f === 3 || f === 4)) {
     addFx((fx) => {
-      const cx0 = view === 4 ? hx - 2 : hx - 12;
+      const cx0 = hx - 12;
       fx.line(cx0 + 6, hy - 20, tx - 3, ty + 2, 'V');
       fx.line(cx0 + 4, hy - 16, tx - 2, ty + 4, 'U');
     });
@@ -125,7 +101,7 @@ function drawBlade(pic, hx, hy, view, pose, f, { broad = false } = {}) {
 }
 
 // Draw hussar sweeping white feathered wings mounted cleanly behind the saddle!
-function drawHussarWings(pic, cx, seatY, view, pose, f, fall = 0) {
+function drawHussarWings(pic, cx, seatY, pose, f, fall = 0) {
   const { poly, line, bone } = pic;
   const bob = pose === 'walk' ? Math.round(Math.sin((f / 8) * Math.PI * 2)) : 0;
   const baseY = seatY - 3;
@@ -141,67 +117,47 @@ function drawHussarWings(pic, cx, seatY, view, pose, f, fall = 0) {
     for (let k = 0; k < 4; k++) line(x0 + 6 + k * 3, y0 - 2 - k * 2, x0 + 12 + k * 3, y0 - 8 - k, 'G', 1);
     return;
   }
-  const sides = view === 0 || view === 4 ? [-1, 1] : [1];
-  for (const s of sides) {
-    const xOff = view === 0 || view === 4 ? s * 6 : 6;
-    const bx = cx + xOff;
-    const spread = view === 0 || view === 4 ? s * 5 : 10;
-    const topX = bx + spread;
-    const topY = baseY - 34 + bob;
-    // Wooden curved wing frame
-    bone(bx, baseY, topX, topY, 2.0, 1.2, 'r', 'm', 'h');
-    // Feather fan (crisp white ivory + slate quill ribs!)
-    const pts = [
-      [bx + (s > 0 ? 1 : -1), baseY - 1],
-      [bx + spread * 0.45, baseY - 16 + bob],
-      [topX + (s > 0 ? 2 : -2), topY],
-      [topX + (s > 0 ? 7 : -7), topY + 6],
-      [bx + spread * 0.8 + (s > 0 ? 5 : -5), baseY - 14 + bob],
-      [bx + (s > 0 ? 6 : -6), baseY - 2],
-    ];
-    poly(pts, (x, y) => ((x + y) % 4 === 0 ? 'N' : 'W'), 'G');
-    // Team pennant rib near wing top
-    line(bx + spread * 0.55, baseY - 18 + bob, topX + (s > 0 ? 3 : -3), topY + 5, 'T', 1);
-  }
+  const bx = cx + 6;
+  const spread = 10;
+  const topX = bx + spread;
+  const topY = baseY - 34 + bob;
+  // Wooden curved wing frame
+  bone(bx, baseY, topX, topY, 2.0, 1.2, 'r', 'm', 'h');
+  // Feather fan (crisp white ivory + slate quill ribs!)
+  const pts = [
+    [bx + 1, baseY - 1],
+    [bx + spread * 0.45, baseY - 16 + bob],
+    [topX + 2, topY],
+    [topX + 7, topY + 6],
+    [bx + spread * 0.8 + 5, baseY - 14 + bob],
+    [bx + 6, baseY - 2],
+  ];
+  poly(pts, (x, y) => ((x + y) % 4 === 0 ? 'N' : 'W'), 'G');
+  // Team pennant rib near wing top
+  line(bx + spread * 0.55, baseY - 18 + bob, topX + 3, topY + 5, 'T', 1);
 }
 
 // Draw turban wrap over rider's head (camel units)
-function drawTurban(pic, hx, hy, view) {
+function drawTurban(pic, hx, hy) {
   const { disc, line } = pic;
   disc(hx, hy - 2, 5.2, 3.6, 'T', 'u', 't');
   disc(hx, hy - 4, 3.6, 2.2, 'w', 'W', 'H');
   line(hx - 4, hy - 2, hx + 4, hy - 2, 'y', 1);
-  if (view !== 4) {
-    line(hx + 3, hy - 1, hx + 8, hy + 4, 'T', 2);
-    line(hx + 4, hy, hx + 8, hy + 5, 'u', 1);
-  }
+  line(hx + 3, hy - 1, hx + 8, hy + 4, 'T', 2);
+  line(hx + 4, hy, hx + 8, hy + 5, 'u', 1);
 }
 
 // Draw a muzzle-loaded carbine (dragoon) or long rifle with bayonet (mounted_rifleman)
 // plus muzzle-anchored flash, smoke and recoil. Contact frame = 3.
-function drawMountedGun(pic, hx, hy, view, pose, f, { rifle = false } = {}) {
+function drawMountedGun(pic, hx, hy, pose, f, { rifle = false } = {}) {
   const { line, disc, addFx } = pic;
   const barrelLen = rifle ? 27 : 18;
   const fire = pose === 'attack';
   const recoil = fire && f === 3 ? 3 : fire && f === 4 ? 2 : fire && f === 5 ? 1 : 0;
   const aimUp = fire ? [5, 2, 0, -2, 1, 4][f] : 2;
   const gx = hx - 2, gy = hy; // grip
-  let bx = hx + 8, by = hy + 5;
-  let mx = hx - barrelLen, my = hy - aimUp;
-  if (view === 4) {
-    bx = hx + 1; by = hy + 3;
-    mx = hx + 1; my = hy + (fire ? 15 : 12);
-  } else if (view === 0) {
-    // Rear view: gun held up over the right shoulder, angled forward toward the centre
-    bx = hx + 6; by = hy + 7;
-    mx = hx + 1; my = hy - (rifle ? 20 : 16) + aimUp;
-  } else if (view === 1) {
-    bx = hx + 8; by = hy + 6;
-    mx = hx - barrelLen + 4; my = hy - aimUp - 6;
-  } else if (view === 3) {
-    bx = hx + 8; by = hy + 4;
-    mx = hx - barrelLen + 3; my = hy - aimUp + 5;
-  }
+  const bx = hx + 8, by = hy + 4;
+  let mx = hx - barrelLen + 3, my = hy - aimUp + 5;
   // recoil pulls the muzzle back toward the grip
   mx += Math.sign(gx - mx) * recoil;
   my += Math.sign(gy - my) * recoil * 0.8;
@@ -209,7 +165,7 @@ function drawMountedGun(pic, hx, hy, view, pose, f, { rifle = false } = {}) {
   // Wooden stock + butt plate
   line(bx, by, gx, gy, 'm', 3);
   line(bx, by - 1, gx, gy - 1, 'r', 1);
-  line(bx - (view === 4 || view === 0 ? 0 : 1), by - 1, bx - (view === 4 || view === 0 ? 0 : 1), by + 2, 'Q', 2);
+  line(bx - 1, by - 1, bx - 1, by + 2, 'Q', 2);
   // Steel barrel + brass band
   line(gx, gy, mx, my, 'i', 2);
   line(gx, gy - 1, mx, my - 1, 'N', 1);
@@ -258,7 +214,7 @@ function drawMountedGun(pic, hx, hy, view, pose, f, { rifle = false } = {}) {
 }
 
 // ---------------------------------------------------------------- Camel & Elephant Rig
-function drawDesertMount(typeId, pose, f, view, outfit) {
+function drawDesertMount(typeId, pose, f, outfit) {
   const armed = crewArmed(outfit);
   const { kind: rKind } = RIG_CREW[typeId];
   const rOutfit = crewDress(typeId, outfit);
@@ -270,10 +226,9 @@ function drawDesertMount(typeId, pose, f, view, outfit) {
   const groundY = elephant ? ELEPHANT_GROUND : GROUND;
   const pic = makeGrid(W, H);
   const { line, disc, bone, put, poly, stampRot, addFx } = pic;
-  const dir = VIEW_NAMES[view];
   const fall = pose === 'death' ? DEATH_T[f] : 0;
   const g = groundClampedGait(elephant ? 'elephant' : 'camel', pose, f);
-  const scale = [0, 0.75, 1.0, 0.80, 0][view];
+  const scale = 0.80;
   const w = Math.round((elephant ? 22 : 16) * scale);
   const bodyY = Math.round(groundY - (elephant ? 36 : 30) + g.bob * (1 - fall) + fall * (elephant ? 20 : 17));
   const seatY = bodyY - (elephant ? 18 : 13);
@@ -281,9 +236,9 @@ function drawDesertMount(typeId, pose, f, view, outfit) {
   const reach = pose === 'attack' ? [0, -2, -4, 1, 8, 3][f] : 0;
 
   // Tail
-  if (view !== 4 || fall > 0.2) {
-    const rumpX = cx + (scale ? w : 0);
-    const tailX = rumpX + (scale ? (elephant ? 9 : 7) : 0) + Math.round(g.roll * 2.5);
+  {
+    const rumpX = cx + w;
+    const tailX = rumpX + (elephant ? 9 : 7) + Math.round(g.roll * 2.5);
     const tailY = Math.min(groundY - 4, bodyY + (elephant ? 16 : 12));
     bone(rumpX, bodyY, tailX, tailY, elephant ? 1.8 : 1.9, 1.2, ...col);
     disc(tailX, tailY + 1, elephant ? 2.0 : 2.2, 2.5, 'm', 'r', 'h');
@@ -293,8 +248,8 @@ function drawDesertMount(typeId, pose, f, view, outfit) {
   const drawLeg = (i, far) => {
     const front = i < 2;
     const leg = g.legs[i];
-    const hipX = cx + (scale ? (front ? -1 : 1) * (w - (elephant ? 4 : 3)) : (far ? -1 : 1) * (elephant ? 10 : 6));
-    const footX = hipX + Math.round(leg.fwd * (1 - fall) * (scale || 0.28) + (front ? -8 : 8) * fall);
+    const hipX = cx + (front ? -1 : 1) * (w - (elephant ? 4 : 3));
+    const footX = hipX + Math.round(leg.fwd * (1 - fall) * scale + (front ? -8 : 8) * fall);
     const footY = groundY - (fall > 0.5 ? 0 : Math.round(leg.lift * (1 - fall)));
     if (elephant) {
       const kneeX = hipX + (footX - hipX) * 0.35;
@@ -313,8 +268,8 @@ function drawDesertMount(typeId, pose, f, view, outfit) {
   // Barrel & camel hump!
   disc(cx, bodyY, w + (elephant ? 9 : 6), elephant ? 16 : 9, col[1], col[0], col[2]);
   if (!elephant) {
-    disc(cx + (scale ? 3 : 0), bodyY - 7, scale ? 9 : 7, 8, 's', 'l', 'b');
-    disc(cx + (scale ? 3 : 0), bodyY - 12, scale ? 5 : 4, 3, 'r', 'b', 'm'); // fuzzy hump crest
+    disc(cx + 3, bodyY - 7, 9, 8, 's', 'l', 'b');
+    disc(cx + 3, bodyY - 12, 5, 3, 'r', 'b', 'm'); // fuzzy hump crest
   }
 
   // Head + trunk/tusks (elephant) or S-curved camel neck & muzzle
@@ -325,7 +280,7 @@ function drawDesertMount(typeId, pose, f, view, outfit) {
       disc(hx, hy, 13, 14, 'n', 'N', 'I');
       // Broad flapping ears
       const flap = pose === 'walk' ? Math.round(Math.sin((f / 8) * Math.PI * 2) * 2) : 0;
-      for (const s of scale ? [1] : [-1, 1]) {
+      for (const s of [1]) {
         const ear = hx + (11 + flap) * s;
         disc(ear, hy + 1, 9, 13, 'I', 'n', 'S');
         disc(ear - s, hy, 7, 10, 'n', 'N', 'I');
@@ -344,15 +299,14 @@ function drawDesertMount(typeId, pose, f, view, outfit) {
       bone(curl, ty, curl - 3, ty - 5 - reach * 0.5, 2.4, 1.8, ...col);
       for (let j = 7; j < Math.max(8, ty - hy - 4); j += 4) line(tx - 3, hy + j, tx, hy + j + 1, 'I');
       // Twin curved ivory tusks with gold bands
-      for (const s of scale ? [-1, 0.3] : [-1, 1]) {
+      for (const s of [-1, 0.3]) {
         const root = hx + Math.round(s * 5);
-        const tip = root + Math.round((scale ? -1 : s) * (13 + reach));
+        const tip = root + Math.round(-1 * (13 + reach));
         bone(root, hy + 6, tip, hy + 11, 3.0, 1.6, 'V', 'w', 'H');
-        line(tip, hy + 11, tip + (scale ? -6 : s * 6), hy + 5, 'w', 2);
+        line(tip, hy + 11, tip - 6, hy + 5, 'w', 2);
         if (armed) disc(root + Math.round((tip - root) * 0.45), hy + 8, 1.6, 2.0, 'y', 'U', 'z');
       }
       put(hx - Math.round(scale * 4), hy - 1, 'e');
-      if (!scale) put(hx + 4, hy - 1, 'e');
     } else {
       // Distinctive S-curved camel neck
       bone(cx - w, bodyY, hx + 4, bodyY - 5, 6.0, 4.2, ...col);
@@ -363,20 +317,19 @@ function drawDesertMount(typeId, pose, f, view, outfit) {
       disc(lip, hy + 2, 5.0, 3.0, 's', 'l', 'r');
       line(lip - 3, hy + 3, lip + 1, hy + 3, 'm');
       put(hx - 2, hy - 1, 'e');
-      if (!scale) put(hx + 2, hy - 1, 'e');
       // Rein line connecting camel nose halter to saddle
       line(lip + 1, hy + 3, cx - 2, seatY + 1, 'h', 1);
     }
   };
-  if (view !== 4 || fall > 0.1) drawHead();
+  drawHead();
 
   // Draw NEAR legs in front of belly
   for (let i = 0; i < 4; i++) if (i % 2 === 1) drawLeg(i, false);
 
   // Rich patterned team-colour blanket over hump / elephant flanks!
-  const a = elephant ? (scale ? 17 : 12) : (scale ? 11 : 8);
+  const a = elephant ? 17 : 11;
   const blankDrop = fall > 0 ? Math.round(fall * (elephant ? 6 : 11)) : 0;
-  drawArcherBlanket(pic, cx - a, seatY + 3 + blankDrop, cx + a, bodyY + (elephant ? 10 : 5), view, { border: 'y', stripe: 'u' });
+  drawArcherBlanket(pic, cx - a, seatY + 3 + blankDrop, cx + a, bodyY + (elephant ? 10 : 5), { border: 'y', stripe: 'u' });
   for (let i = -a + 2; i < a; i += 5) line(cx + i, bodyY + (elephant ? 12 : 7), cx + i, bodyY + (elephant ? 15 : 9), 'Y', 2);
 
   // ---------------- WAR ELEPHANT howdah + real spearman + mahout + banner!
@@ -399,7 +352,7 @@ function drawDesertMount(typeId, pose, f, view, outfit) {
         [bx + Math.round(14 + fall * 16), by - Math.round(16 - fall * 16)],
       ], 'T', 'y');
       // Crewman tumbles off onto ground beside elephant
-      const upper = extractPeopleUpper(rKind, 'hit', 0, dir, rOutfit, 10, true);
+      const upper = extractPeopleUpper(rKind, 'hit', 0, rOutfit, 10, true);
       const rx = cx + Math.round(fall * 28);
       const ry = Math.min(groundY - 9, hY + Math.round(fall * 28));
       if (upper) {
@@ -425,7 +378,7 @@ function drawDesertMount(typeId, pose, f, view, outfit) {
     ], (x, y) => (y === seatY - 7 ? 'l' : (x - cx) % 6 === 0 ? 'y' : 'r'), 'm');
     // Waving team war banner mounted on rear corner
     const wave = pose === 'walk' ? Math.round(Math.sin((f / 8) * Math.PI * 2) * 2) : (f % 2 ? 1 : -1);
-    const poleX = cx + (scale ? 13 : 9);
+    const poleX = cx + 13;
     line(poleX, seatY - 6, poleX, seatY - 36, 'm', 2);
     poly([
       [poleX, seatY - 35], [poleX + 14, seatY - 33 + wave],
@@ -433,30 +386,29 @@ function drawDesertMount(typeId, pose, f, view, outfit) {
     ], 'T', 'y');
     line(poleX - 3, seatY - 30, poleX + 4, seatY - 30, 'u', 2); // visible in N/S too!
     // Real approved spearman crew inside howdah!
-    const crew = extractPeopleUpper(rKind, pose === 'attack' ? 'attack' : 'idle', pose === 'attack' ? f : f % 4, dir, rOutfit, 1, true);
+    const crew = extractPeopleUpper(rKind, pose === 'attack' ? 'attack' : 'idle', pose === 'attack' ? f : f % 4, rOutfit, 1, true);
     if (crew) {
       const ox = Math.round(cx - crew.waistScreenX);
       const oy = Math.round(seatY - 5 - crew.beltRow);
       stampUpper(pic, ox, oy, crew);
       const hx = ox + crew.originX + crew.pose.right.wrist[0];
       const hy = oy + crew.ch.size.originY + crew.pose.right.wrist[1];
-      if (armed) drawSpear(pic, hx, hy, view, pose, f, { gold: true, long: true });
+      if (armed) drawSpear(pic, hx, hy, pose, f, { gold: true, long: true });
     }
     // Small mahout driver seated forward behind elephant's ears
-    if (view !== 0) {
+    {
       const mx = cx - Math.round(scale * 16), my = seatY + 2;
       disc(mx, my - 3, 4, 5, 'T', 'u', 't');
       disc(mx, my - 9, 3.2, 3.2, 's', 'l', 'b');
       disc(mx, my - 11, 3.8, 2.2, 'w', 'W', 'H');
     }
-    if (view === 4) drawHead();
     return seatOnRow(pic.finish(), groundY);
   }
 
   // ---------------- CAMEL RIDER & CAMEL ARCHER (real people upper bodies!)
   const rBare = !archer;
   if (pose === 'death') {
-    const upper = extractPeopleUpper(rKind, 'hit', 0, dir, rOutfit, 12, rBare);
+    const upper = extractPeopleUpper(rKind, 'hit', 0, rOutfit, 12, rBare);
     const rx = cx + Math.round(fall * 22);
     const ry = Math.min(groundY - 8, seatY + Math.round(fall * 24));
     if (upper) {
@@ -485,23 +437,22 @@ function drawDesertMount(typeId, pose, f, view, outfit) {
 
   const pClip = pose === 'walk' ? 'idle' : pose;
   const pFrame = pose === 'walk' ? (f % 4) : f;
-  const upper = extractPeopleUpper(rKind, pClip, pFrame, dir, rOutfit, 1, rBare);
+  const upper = extractPeopleUpper(rKind, pClip, pFrame, rOutfit, 1, rBare);
   if (upper) {
     const ox = Math.round(cx - upper.waistScreenX);
     const oy = Math.round(seatY + 1 - upper.beltRow);
-    if (view === 0 || view === 4) drawRidingLegs(pic, cx, seatY, view, false, LEG_DESERT);
     stampUpper(pic, ox, oy, upper);
     // Team turban atop rider's head for unmistakable desert silhouette
     const headX = ox + upper.originX + upper.pose.skull[0];
     const headY = oy + upper.ch.size.originY + upper.pose.skull[1] - 3;
-    drawTurban(pic, headX, headY, view);
-    drawRidingLegs(pic, cx, seatY, view, true, LEG_DESERT);
+    drawTurban(pic, headX, headY);
+    drawRidingLegs(pic, cx, seatY, true, LEG_DESERT);
     if (archer) {
       if (armed && pose === 'attack' && f === 3) {
-        const ax0 = view === 4 ? cx : ox + upper.originX - 16;
+        const ax0 = ox + upper.originX - 16;
         const ay0 = oy + upper.beltRow - 14;
-        const ax1 = view === 0 || view === 4 ? ax0 : ax0 - 18;
-        const ay1 = view === 4 ? ay0 + 8 : view === 0 ? ay0 - 8 : ay0;
+        const ax1 = ax0 - 18;
+        const ay1 = ay0;
         addFx((fx) => {
           fx.line(ax0, ay0, ax1, ay1, 'U');
           fx.line(ax0, ay0 + 1, ax1, ay1 + 1, 'y');
@@ -509,31 +460,27 @@ function drawDesertMount(typeId, pose, f, view, outfit) {
         });
       }
     } else if (armed) {
-      const shX = ox + upper.originX + upper.pose.left.wrist[0] + (view === 2 ? 3 : 0);
+      const shX = ox + upper.originX + upper.pose.left.wrist[0];
       const shY = oy + upper.ch.size.originY + upper.pose.left.wrist[1] + 2;
-      if (view !== 0) {
-        disc(shX, shY, 5.2, 5.2, 'T', 'u', 't');
-        disc(shX, shY, 1.8, 1.8, 'y', 'U', 'z');
-      }
+      disc(shX, shY, 5.2, 5.2, 'T', 'u', 't');
+      disc(shX, shY, 1.8, 1.8, 'y', 'U', 'z');
       const hx = ox + upper.originX + upper.pose.right.wrist[0];
       const hy = oy + upper.ch.size.originY + upper.pose.right.wrist[1] + 2;
-      drawSpear(pic, hx, hy, view, pose, f, { gold: true });
+      drawSpear(pic, hx, hy, pose, f, { gold: true });
     }
   }
-  if (view === 4) drawHead();
   return seatOnRow(pic.finish(), groundY);
 }
 
 // ---------------------------------------------------------------- Horse-mounted riders via drawMountedPilotUnit!
-function makeHorseRider(typeId, pose, f, view) {
-  const dir = VIEW_NAMES[view];
+function makeHorseRider(typeId, pose, f) {
   const fall = pose === 'death' ? DEATH_T[f] : 0;
 
   if (typeId === 'cavalry') {
-    return (pic, cx, seatY, frontHead, bitX, bitY) => {
-      const upper = extractPeopleUpper('spearman', pose === 'death' ? 'hit' : pose === 'walk' ? 'idle' : pose, pose === 'walk' ? f % 4 : pose === 'death' ? 0 : f, dir, '', pose === 'death' ? 12 : 1, true);
+    return (pic, cx, seatY, bitX, bitY) => {
+      const upper = extractPeopleUpper('spearman', pose === 'death' ? 'hit' : pose === 'walk' ? 'idle' : pose, pose === 'walk' ? f % 4 : pose === 'death' ? 0 : f, '', pose === 'death' ? 12 : 1, true);
       if (pose === 'death') {
-        const rx = cx + Math.round((view === 0 || view === 4 ? 15 : 23) + fall * 13);
+        const rx = cx + Math.round(23 + fall * 13);
         const ry = Math.min(GROUND - 8, seatY + Math.round(fall * 26));
         if (upper) {
           const slice = upper.rows.slice(Math.max(0, upper.beltRow - 28), upper.maxRow);
@@ -548,8 +495,7 @@ function makeHorseRider(typeId, pose, f, view) {
       if (upper) {
         const ox = Math.round(cx - upper.waistScreenX);
         const oy = Math.round(seatY + 1 - upper.beltRow);
-        if (view === 0 || view === 4) drawRidingLegs(pic, cx, seatY, view, false, LEG_MAIL);
-        if (view !== 0) pic.line(bitX, bitY, ox + upper.originX + upper.pose.left.wrist[0], oy + upper.ch.size.originY + upper.pose.left.wrist[1], 'h', 1);
+        pic.line(bitX, bitY, ox + upper.originX + upper.pose.left.wrist[0], oy + upper.ch.size.originY + upper.pose.left.wrist[1], 'h', 1);
         stampUpper(pic, ox, oy, upper, { b: 'i', s: 'N', r: 'I', l: 'v' }); // steel hauberk look!
         // Conical iron helm + nasal guard + team brow band
         const hx = ox + upper.originX + upper.pose.skull[0];
@@ -557,12 +503,11 @@ function makeHorseRider(typeId, pose, f, view) {
         pic.disc(hx, hy - 1, 4.6, 3.6, 'N', 'v', 'I');
         pic.bone(hx, hy - 3, hx, hy - 7, 2.2, 0.8, 'v', 'N', 'I');
         pic.line(hx - 4, hy, hx + 4, hy, 'T', 1);
-        frontHead?.();
-        if (view !== 0) drawKiteShield(pic, ox + upper.originX + upper.pose.left.wrist[0] + (view === 2 ? 3 : 0), oy + upper.ch.size.originY + upper.pose.left.wrist[1] + 2, view);
-        drawRidingLegs(pic, cx, seatY, view, true, LEG_MAIL);
+        drawKiteShield(pic, ox + upper.originX + upper.pose.left.wrist[0], oy + upper.ch.size.originY + upper.pose.left.wrist[1] + 2);
+        drawRidingLegs(pic, cx, seatY, true, LEG_MAIL);
         const whx = ox + upper.originX + upper.pose.right.wrist[0];
         const why = Math.max(seatY - 8, oy + upper.ch.size.originY + upper.pose.right.wrist[1] + 2);
-        drawSpear(pic, whx, why, view, pose, f, { gold: false, long: true });
+        drawSpear(pic, whx, why, pose, f, { gold: false, long: true });
       }
       return seatOnRow(pic.finish(), GROUND);
     };
@@ -570,17 +515,17 @@ function makeHorseRider(typeId, pose, f, view) {
 
   if (typeId === 'hussar') {
     // Winged Hussar: dark steed, team-coloured tunic (NO fixed red!), tall white feathered wings, curved sabre!
-    return (pic, cx, seatY, frontHead, bitX, bitY) => {
-      const upper = extractPeopleUpper('general', pose === 'death' ? 'hit' : pose === 'walk' ? 'idle' : pose, pose === 'walk' ? f % 4 : pose === 'death' ? 0 : f, dir, '', pose === 'death' ? 12 : 1, true);
+    return (pic, cx, seatY, bitX, bitY) => {
+      const upper = extractPeopleUpper('general', pose === 'death' ? 'hit' : pose === 'walk' ? 'idle' : pose, pose === 'walk' ? f % 4 : pose === 'death' ? 0 : f, '', pose === 'death' ? 12 : 1, true);
       if (pose === 'death') {
-        const rx = cx + Math.round((view === 0 || view === 4 ? 15 : 23) + fall * 13);
+        const rx = cx + Math.round(23 + fall * 13);
         const ry = Math.min(GROUND - 8, seatY + Math.round(fall * 26));
         if (upper) {
           const slice = upper.rows.slice(Math.max(0, upper.beltRow - 28), upper.maxRow);
           pic.stampRot(rx, ry, slice, upper.waistScreenX, slice.length - 12, fall * 1.48);
         }
         // Feathered wings stay on the fallen rider, drawn on top so they never vanish
-        drawHussarWings(pic, rx - 8 - fall * 18, ry + 2, view, pose, f, fall);
+        drawHussarWings(pic, rx - 8 - fall * 18, ry + 2, pose, f, fall);
         // Fallen curved sabre always visible beside the rider!
         const sx0 = f < 3 ? rx - 8 : rx - 2, sy0 = f < 3 ? ry - 4 + f * 5 : GROUND - 2;
         pic.line(sx0, sy0, sx0 + 18, sy0 - (f < 3 ? 2 : 0), 'V', 2);
@@ -589,18 +534,16 @@ function makeHorseRider(typeId, pose, f, view) {
         return seatOnRow(pic.finish(), GROUND);
       }
       // Draw sweeping white wings behind torso!
-      drawHussarWings(pic, cx, seatY, view, pose, f, 0);
+      drawHussarWings(pic, cx, seatY, pose, f, 0);
       if (upper) {
         const ox = Math.round(cx - upper.waistScreenX);
         const oy = Math.round(seatY + 1 - upper.beltRow);
-        if (view === 0 || view === 4) drawRidingLegs(pic, cx, seatY, view, false, LEG_COAT);
-        if (view !== 0) pic.line(bitX, bitY, ox + upper.originX + upper.pose.left.wrist[0], oy + upper.ch.size.originY + upper.pose.left.wrist[1], 'h', 1);
+        pic.line(bitX, bitY, ox + upper.originX + upper.pose.left.wrist[0], oy + upper.ch.size.originY + upper.pose.left.wrist[1], 'h', 1);
         stampUpper(pic, ox, oy, upper, { Y: 'v', y: 'W' }); // silver-laced team hussar dolman!
-        frontHead?.();
-        drawRidingLegs(pic, cx, seatY, view, true, LEG_COAT);
+        drawRidingLegs(pic, cx, seatY, true, LEG_COAT);
         const whx = ox + upper.originX + upper.pose.right.wrist[0];
         const why = oy + upper.ch.size.originY + upper.pose.right.wrist[1] + 2;
-        drawBlade(pic, whx, why, view, pose, f, { broad: false });
+        drawBlade(pic, whx, why, pose, f, { broad: false });
       }
       return seatOnRow(pic.finish(), GROUND);
     };
@@ -608,10 +551,10 @@ function makeHorseRider(typeId, pose, f, view) {
 
   if (typeId === 'paladin') {
     // Paladin: white destrier + gold/silver barding, royal crowned champion, gold-cross shield, broadsword cleave!
-    return (pic, cx, seatY, frontHead, bitX, bitY) => {
-      const upper = extractPeopleUpper('champion', pose === 'death' ? 'hit' : pose === 'walk' ? 'idle' : pose, pose === 'walk' ? f % 4 : pose === 'death' ? 0 : f, dir, '', pose === 'death' ? 12 : 1, true);
+    return (pic, cx, seatY, bitX, bitY) => {
+      const upper = extractPeopleUpper('champion', pose === 'death' ? 'hit' : pose === 'walk' ? 'idle' : pose, pose === 'walk' ? f % 4 : pose === 'death' ? 0 : f, '', pose === 'death' ? 12 : 1, true);
       if (pose === 'death') {
-        const rx = cx + Math.round((view === 0 || view === 4 ? 15 : 23) + fall * 13);
+        const rx = cx + Math.round(23 + fall * 13);
         const ry = Math.min(GROUND - 8, seatY + Math.round(fall * 26));
         if (upper) {
           const slice = upper.rows.slice(Math.max(0, upper.beltRow - 28), upper.maxRow);
@@ -621,15 +564,14 @@ function makeHorseRider(typeId, pose, f, view) {
         const sx0 = f < 3 ? rx - 6 : rx - 2, sy0 = f < 3 ? ry - 2 + f * 5 : GROUND - 2;
         pic.line(sx0, sy0, sx0 + 22, sy0, 'V', 3);
         pic.line(sx0 - 1, sy0 - 3, sx0 - 1, sy0 + 2, 'y', 2);
-        drawKiteShield(pic, rx - 8, Math.min(GROUND - 9, ry + 3), view, { goldTrim: true });
+        drawKiteShield(pic, rx - 8, Math.min(GROUND - 9, ry + 3), { goldTrim: true });
         if (f >= 4) pic.disc(cx + 4, GROUND - 1, 9, 1, 'R', 'R', 'R');
         return seatOnRow(pic.finish(), GROUND);
       }
       if (upper) {
         const ox = Math.round(cx - upper.waistScreenX);
         const oy = Math.round(seatY + 1 - upper.beltRow);
-        if (view === 0 || view === 4) drawRidingLegs(pic, cx, seatY, view, false, LEG_PLATE);
-        if (view !== 0) pic.line(bitX, bitY, ox + upper.originX + upper.pose.left.wrist[0], oy + upper.ch.size.originY + upper.pose.left.wrist[1], 'h', 1);
+        pic.line(bitX, bitY, ox + upper.originX + upper.pose.left.wrist[0], oy + upper.ch.size.originY + upper.pose.left.wrist[1], 'h', 1);
         stampUpper(pic, ox, oy, upper);
         // Golden royal crown band + white/gold flowing plume!
         const hx = ox + upper.originX + upper.pose.skull[0];
@@ -638,15 +580,14 @@ function makeHorseRider(typeId, pose, f, view) {
         pic.line(hx - 4, hy + 1, hx + 4, hy + 1, 'y', 2);
         pic.bone(hx, hy, hx + 4, hy - 6 + pWave, 2.5, 2.0, 'V', 'w', 'H');
         pic.bone(hx + 4, hy - 6 + pWave, hx + 11, hy - 3 + pWave, 2.0, 1.3, 'y', 'U', 'Y');
-        frontHead?.();
-        if (view !== 0) {
+        {
           const atkDrop = pose === 'attack' ? 5 : 0;
-          drawKiteShield(pic, ox + upper.originX + upper.pose.left.wrist[0] + (view === 2 ? 4 : 0) - 2, Math.max(seatY - 4, oy + upper.ch.size.originY + upper.pose.left.wrist[1] + atkDrop), view, { goldTrim: true });
+          drawKiteShield(pic, ox + upper.originX + upper.pose.left.wrist[0] - 2, Math.max(seatY - 4, oy + upper.ch.size.originY + upper.pose.left.wrist[1] + atkDrop), { goldTrim: true });
         }
-        drawRidingLegs(pic, cx, seatY, view, true, LEG_PLATE);
+        drawRidingLegs(pic, cx, seatY, true, LEG_PLATE);
         const whx = ox + upper.originX + upper.pose.right.wrist[0];
         const why = Math.max(seatY - 8, oy + upper.ch.size.originY + upper.pose.right.wrist[1] + 2);
-        drawBlade(pic, whx, why, view, pose, f, { broad: true });
+        drawBlade(pic, whx, why, pose, f, { broad: true });
       }
       return seatOnRow(pic.finish(), GROUND);
     };
@@ -657,10 +598,10 @@ function makeHorseRider(typeId, pose, f, view) {
   const legs = isRifle ? { lit: 'G', mid: 'E', shade: 'K', bootLit: 'r', bootMid: 'm', bootShade: 'Q' } : LEG_COAT;
   // Dragoon: blue coat with team facings. Mounted rifleman: green coat, team cross-belts.
   const remap = isRifle ? { T: 'E', t: 'K', u: 'G', w: 'T', v: 'u' } : null;
-  return (pic, cx, seatY, frontHead, bitX, bitY) => {
-    const upper = extractPeopleUpper('musketeer', pose === 'death' ? 'hit' : pose === 'walk' ? 'idle' : pose, pose === 'walk' ? f % 4 : pose === 'death' ? 0 : f, dir, '', pose === 'death' ? 12 : 1, true);
+  return (pic, cx, seatY, bitX, bitY) => {
+    const upper = extractPeopleUpper('musketeer', pose === 'death' ? 'hit' : pose === 'walk' ? 'idle' : pose, pose === 'walk' ? f % 4 : pose === 'death' ? 0 : f, '', pose === 'death' ? 12 : 1, true);
     if (pose === 'death') {
-      const rx = cx + Math.round((view === 0 || view === 4 ? 15 : 23) + fall * 13);
+      const rx = cx + Math.round(23 + fall * 13);
       const ry = Math.min(GROUND - 8, seatY + Math.round(fall * 26));
       if (upper) {
         const slice = upper.rows.slice(Math.max(0, upper.beltRow - 28), upper.maxRow);
@@ -680,8 +621,7 @@ function makeHorseRider(typeId, pose, f, view) {
     if (upper) {
       const ox = Math.round(cx - upper.waistScreenX);
       const oy = Math.round(seatY + 1 - upper.beltRow);
-      if (view === 0 || view === 4) drawRidingLegs(pic, cx, seatY, view, false, legs);
-      if (view !== 0) pic.line(bitX, bitY, ox + upper.originX + upper.pose.left.wrist[0], oy + upper.ch.size.originY + upper.pose.left.wrist[1], 'h', 1);
+      pic.line(bitX, bitY, ox + upper.originX + upper.pose.left.wrist[0], oy + upper.ch.size.originY + upper.pose.left.wrist[1], 'h', 1);
       stampUpper(pic, ox, oy, upper, remap);
       // Wide-brimmed campaign slouch hat with team band and tall feather (Era 5 rifleman)
       if (isRifle) {
@@ -696,11 +636,10 @@ function makeHorseRider(typeId, pose, f, view) {
         pic.line(hx - 8, hy - 1, hx - 12, hy - 6, 'T', 1);
         pic.put(hx - 12, hy - 8, 'u');
       }
-      frontHead?.();
-      drawRidingLegs(pic, cx, seatY, view, true, legs);
+      drawRidingLegs(pic, cx, seatY, true, legs);
       const whx = ox + upper.originX + upper.pose.right.wrist[0];
       const why = Math.max(seatY - 8, oy + upper.ch.size.originY + upper.pose.right.wrist[1] + 2);
-      drawMountedGun(pic, whx, why, view, pose, f, { rifle: isRifle });
+      drawMountedGun(pic, whx, why, pose, f, { rifle: isRifle });
     }
     return seatOnRow(pic.finish(), GROUND);
   };
@@ -713,9 +652,9 @@ export const RIDER_TYPES = Object.freeze([
 ]);
 export const isRiderType = (typeId) => RIDER_TYPES.includes(typeId);
 
-export function drawMountedUnit(typeId, pose, f, view, outfit = '') {
+export function drawMountedUnit(typeId, pose, f, outfit = '') {
   if (typeId === 'camel_rider' || typeId === 'camel_archer' || typeId === 'war_elephant') {
-    return drawDesertMount(typeId, pose, f, view, outfit);
+    return drawDesertMount(typeId, pose, f, outfit);
   }
-  return drawMountedPilotUnit(typeId, pose, f, view, makeHorseRider(typeId, pose, f, view));
+  return drawMountedPilotUnit(typeId, pose, f, makeHorseRider(typeId, pose, f));
 }

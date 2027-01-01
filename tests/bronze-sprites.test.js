@@ -1,4 +1,4 @@
-// Protects early weapon visuals and equipment isolation, directional sprite rendering for early gear/vehicles and attack cooldown alignment.
+// Protects early weapon visuals and equipment isolation, single-view SW rendering for early gear/vehicles and attack cooldown alignment.
 // Covers civUnits.js, civWeapons.js, civArmory.js, pixelPeople.js and pixelSprites.js.
 import { expect, test } from 'bun:test';
 import { CIV_UNIT_BY_ID } from '../js/config/civ/civUnits.js';
@@ -33,7 +33,7 @@ test('equipping each early weapon visibly changes the same actor, but never equi
   expect(key({ typeId: 'clubman', equipment: {} }, 'idle', 0, 5, 0)).toContain('fists');
 });
 
-test('all early weapon variants, bare hands, armour and vehicles render in all directions', () => {
+test('all early weapon variants, bare hands, armour and vehicles render in one shared SW view', () => {
   const seen = new Set();
   for (const [typeId, gear] of Object.entries({
     clubman: [null, 'wooden_club', 'flint_club', 'bronze_khopesh'], spearman: [null, 'wooden_club', 'wooden_spear', 'bronze_spear'],
@@ -44,9 +44,10 @@ test('all early weapon variants, bare hands, armour and vehicles render in all d
     expect(personKindFor(typeId, 2, 2), 'the Iron Age keeps pixel art').toBeTruthy();
     for (const [pose, n] of [['idle', 4], ['walk', 8], ['attack', 6], ['death', 6]]) {
       const views = new Set();
-      for (let dir = 0; dir < 8; dir++) for (let f = 0; f < n; f++) {
-        const k = key(unit, pose, f, dir);
+      for (let f = 0; f < n; f++) {
+        const k = key(unit, pose, f, 5);
         expect(k).toBeTruthy();
+        for (let dir = 0; dir < 8; dir++) expect(key(unit, pose, f, dir), typeId + ' ' + pose + f).toBe(k);
         if (!seen.has(k)) {
           const frame = personFrame(k);
           expect(frame?.w, k).toBeGreaterThan(6);
@@ -54,7 +55,7 @@ test('all early weapon variants, bare hands, armour and vehicles render in all d
           for (const ch of new Set(frame.rows.join(''))) if (ch !== '.') expect(paletteColour(ch, k), k + ch).toBeTruthy();
           seen.add(k);
         }
-        if (dir === 5) views.add(personFrame(k).rows.join(''));
+        views.add(personFrame(k).rows.join(''));
       }
       if (pose === 'walk') expect(views.size, typeId).toBeGreaterThanOrEqual(6);
     }

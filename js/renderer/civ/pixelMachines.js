@@ -1,6 +1,6 @@
 /**
  * Registry of Era 6-7 pixel-art machines (ground, air, sea) baked through pixelMachinesCore.js.
- * Maps unit typeIds to their directional rig generators and shared era ink palette.
+ * Maps unit typeIds to their rig generators and shared era ink palette.
  */
 import { INK } from './people/art.js';
 import { ERA_INK } from './people/eraPalette.js';
@@ -44,17 +44,16 @@ export function machineKey(unit, sel, era) {
   const pose = Object.hasOwn(MACHINE_CLIP_COUNTS, sel.pose) ? sel.pose : 'idle';
   const count = MACHINE_CLIP_COUNTS[pose];
   const f = Number.isFinite(sel.phase) && pose !== 'death' ? Math.floor(sel.phase * count) : sel.frame;
-  const dir = sel.dir8 & 7;
-  return ['machine', type, pose, Math.max(0, Math.min(count - 1, f | 0)), Math.min(dir, 8 - dir)].join(':');
+  return ['machine', type, pose, Math.max(0, Math.min(count - 1, f | 0))].join(':');
 }
 
 export function machineRows(key) {
   if (typeof key !== 'string') return null;
-  const [prefix, type, pose, frame, view, extra] = key.split(':');
+  const [prefix, type, pose, frame, extra] = key.split(':');
   if (prefix !== 'machine' || !isMachineArt(type) || extra !== undefined || !Object.hasOwn(MACHINE_CLIP_COUNTS, pose) ||
-      !/^[0-7]$/.test(frame) || +frame >= MACHINE_CLIP_COUNTS[pose] || !/^[0-4]$/.test(view)) return null;
+      !/^[0-7]$/.test(frame) || +frame >= MACHINE_CLIP_COUNTS[pose]) return null;
   const [, width, height, draw] = rigs[type];
-  const p = rig(width, height, pose, +frame, +view);
+  const p = rig(width, height, pose, +frame);
   draw(p);
   return p.rows();
 }

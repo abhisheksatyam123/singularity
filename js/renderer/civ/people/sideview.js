@@ -1,8 +1,5 @@
-// The approved SW and W frames of idle, walk, chop and attack.
-// check.js compares them with locked.json, so change nothing here lightly.
-//
-// Both views face left, so "forward" is -x. "far" is the weapon side
-// (screen left), "near" is the side towards the viewer.
+// The approved SW frames of idle, walk, chop and attack.
+// Faces left, so "forward" is -x. "far" is the weapon side (screen left), "near" is towards the viewer.
 import {
   HEADS, TUNIC, TUNIC_BACK, BRAWN, MANTLE, FLAP, KILT, FIST, SMALL_FIST, BOOTS, ANKLES, CHIPS, DUST,
 } from './art.js';
@@ -14,10 +11,7 @@ import { drawTool } from './tools.js';
 
 // Sole offset along the walking direction for the eight phases of one leg.
 // Phases 0-4 are planted and step evenly; 5-7 swing the leg forward.
-const STRIDE = {
-  W: { x: [-8, -4, 0, 4, 8, 11, 8, -6], y: [0, 0, 0, 0, 0, 0, 0, 0] },
-  SW: { x: [-4, -2, 0, 2, 4, 5, 2, -1], y: [0, 0, 0, 0, -1, -1, -1, 0] },
-};
+const STRIDE_SW = { x: [-4, -2, 0, 2, 4, 5, 2, -1], y: [0, 0, 0, 0, -1, -1, -1, 0] };
 export const LIFT = [0, 0, 0, 0, 0, 2, 2, 3];
 const BOOT_PHASE = ['heel', 'flat', 'flat', 'flat', 'toe', 'toe', 'hang', 'heel'];
 export const WALK_SWING = [1, 0.7, 0, -0.7, -1, -0.7, 0, 0.7];
@@ -53,10 +47,12 @@ const STRIKES = {
 
 // Turns a frame into joint positions. No drawing happens here.
 export function sidePose(key) {
-  const [, kind, clip, number, dir] = key.match(/^(\w+):(\D+)(\d+):(SW|W)$/);
+  const match = key.match(/^(\w+):(\D+)(\d+):SW$/);
+  if (!match) return null;
+  const [, kind, clip, number] = match;
+  const dir = 'SW';
   const frame = Number(number);
   const big = kind === 'clubman';
-  const side = dir === 'W';
   const walk = clip === 'walk';
   const strike = !walk && clip !== 'idle';
   const plan = strike ? STRIKES[kind][frame] : null;
@@ -64,7 +60,7 @@ export function sidePose(key) {
   const bob = walk ? WALK_BOB[kind][frame % 4] : strike ? plan.drop : IDLE_BOB[frame];
   const lean = strike ? plan.lean : walk ? -1 : 0;
   const hip = strike ? plan.hip : 0;
-  const pose = { kind, clip, frame, dir, big, side, walk, strike, bob, lean, hip, hands: plan?.hands ?? 'front' };
+  const pose = { kind, clip, frame, dir, big, side: false, walk, strike, bob, lean, hip, hands: plan?.hands ?? 'front' };
 
   // Legs.
   pose.legs = ['far', 'near'].map((name) => {
@@ -72,30 +68,24 @@ export function sidePose(key) {
     const sign = far ? -1 : 1;
     const phase = (frame + (far ? 4 : 0)) % 8;
     // The far foot stands further up the picture, and its hip with it.
-    // In a W walk both soles share one ground line.
-    const depth = !far || (walk && side) ? 0 : side || walk ? 1 : 3;
+    const depth = !far ? 0 : walk ? 1 : 3;
     let boot = 'flat';
     let foot;
-    if (walk && side) {
-      boot = BOOT_PHASE[phase];
-      foot = [sign + STRIDE.W.x[phase], GROUND - depth - LIFT[phase]];
-    } else if (walk) {
+    if (walk) {
       boot = phase === 0 ? 'flat' : BOOT_PHASE[phase];
       const base = (far ? -1 : 1) * (big ? 8 : 7);
       // A swinging far foot keeps clear of the leg that carries the weight.
       const clear = far && phase > 4 ? 2 : 0;
-      foot = [base + STRIDE.SW.x[phase] - clear, GROUND - depth + STRIDE.SW.y[phase] - LIFT[phase]];
+      foot = [base + STRIDE_SW.x[phase] - clear, GROUND - depth + STRIDE_SW.y[phase] - LIFT[phase]];
     } else {
-      const spread = strike ? (big ? 9 : 8) : side ? 4 : big ? 6 : 5;
+      const spread = strike ? (big ? 9 : 8) : big ? 6 : 5;
       foot = [far ? -spread : spread + 1, GROUND - depth];
     }
-    // The pelvis turns a little with the stride.
-    const turn = walk && side ? Math.sign(STRIDE.W.x[phase]) * (Math.abs(STRIDE.W.x[phase]) > 6 ? 1 : 0) : 0;
-    const root = [sign * (side ? (walk ? 1 : 2) : 3) + hip + turn, (walk || strike ? 22.3 + bob : 21.8) - depth];
+    const root = [sign * 3 + hip, (walk || strike ? 22.3 + bob : 21.8) - depth];
     // In a long lunge the rear foot rolls onto its toes.
     if (strike && Math.hypot(foot[0] - root[0], foot[1] - 2 - root[1]) > THIGH + SHIN) boot = 'toe';
     const ankle = [foot[0] + ANKLES[boot][0], foot[1] + ANKLES[boot][1]];
-    const outward = !far && !side && !walk;
+    const outward = !far && !walk;
     const { joint, end } = bend(root, ankle, THIGH, SHIN, outward ? -1 : 1);
     return { far, phase, boot, foot, root, knee: joint, ankle: end };
   });
@@ -126,8 +116,8 @@ export function sidePose(key) {
   pose.farArm = { shoulder: farShoulder, elbow: farArm.joint, wrist: farArm.end };
 
   // Near arm: on the axe haft during a chop, otherwise free.
-  const rest = side ? 4 : big ? 7 : 6;
-  const nearX = strike ? plan.near - (side && big ? 1 : 0) : rest + lean + Math.min(0, Math.round(swing));
+  const rest = big ? 7 : 6;
+  const nearX = strike ? plan.near : rest + lean + Math.min(0, Math.round(swing));
   const nearShoulder = [nearX, 13 + bob];
   if (strike && !big) {
     const hold = bend(nearShoulder, pose.haft(HAND_GAP), UPPER_ARM, FOREARM, -1);
@@ -144,7 +134,8 @@ export function sidePose(key) {
 
 export function sideRows(key) {
   const pose = sidePose(key);
-  const { kind, dir, big, side, strike, bob, lean, hip, frame } = pose;
+  if (!pose) return null;
+  const { kind, dir, big, strike, bob, lean, hip, frame } = pose;
   const canvas = createCanvas(strike ? 'o' : 'm');
   const { paint, cellsOf, bone, join } = canvas;
 
@@ -193,16 +184,15 @@ export function sideRows(key) {
   function drawTorso() {
     const slide = (row) => Math.round(lean + ((hip - lean) * row) / 10);
     if (big) {
-      const x = side ? -8 : -9;
-      paint('torso', cellsOf(x, 12 + bob, BRAWN, (row) => slide(row + 3)), {
+      paint('torso', cellsOf(-9, 12 + bob, BRAWN, (row) => slide(row + 3)), {
         over: ['farArm'],
         contour: strike ? 'o' : 'r',
         keep: awayFrom(pose.farArm.shoulder, 3.6),
       });
-      paint('torso', cellsOf((side ? -9 : -11) + lean, 9 + bob, MANTLE[dir]));
+      paint('torso', cellsOf(-11 + lean, 9 + bob, MANTLE[dir]));
     } else {
       const tunic = strike ? TUNIC_BACK : TUNIC;
-      paint('torso', cellsOf(side ? -6 : -7, 9 + bob, tunic[dir], slide), {
+      paint('torso', cellsOf(-7, 9 + bob, tunic[dir], slide), {
         over: ['farArm'],
         contour: strike ? 'o' : 'r',
         keep: awayFrom(pose.farArm.shoulder, 3.6),
@@ -211,7 +201,7 @@ export function sideRows(key) {
   }
 
   function drawHead() {
-    paint('head', cellsOf((side ? -8 : -6) + lean, (big ? 0 : 1) + bob, HEADS[kind][dir]));
+    paint('head', cellsOf(-6 + lean, (big ? 0 : 1) + bob, HEADS[kind][dir]));
   }
 
   const drawWeapon = () => drawTool(canvas, big ? 'club' : 'axe', pose);

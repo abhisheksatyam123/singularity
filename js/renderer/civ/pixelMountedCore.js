@@ -99,37 +99,28 @@ export function isMountedArtForEra(typeId, eraIndex = 0) {
   return (eraIndex | 0) >= MOUNTED_ERA_MIN[typeId];
 }
 
-export function mountedKey(unit, sel, eraIndex) {
+export function mountedKey(unit, sel) {
   const typeId = unit?.typeId;
   const pose = ['walk', 'attack', 'death'].includes(sel?.pose) ? sel.pose : 'idle';
   const count = MOUNTED_CLIP_COUNTS[pose];
   const raw = Number.isFinite(sel?.phase) && pose !== 'death' ? Math.floor(sel.phase * count) : sel?.frame;
   const frame = Math.max(0, Math.min(count - 1, raw | 0));
-  const dir8 = ((sel?.dir8 | 0) % 8 + 8) % 8;
-  const view = Math.min(dir8, 8 - dir8);
-  const era = Number.isFinite(eraIndex) ? (eraIndex | 0) : MOUNTED_ERA_MIN[typeId] ?? 2;
   const outfit = crewOutfit(typeId, unit?.equipment);
-  return ['mounted', typeId, pose, frame, view, era].join(':') + (outfit ? '@' + outfit : '');
+  return ['mounted', typeId, pose, frame].join(':') + (outfit ? '@' + outfit : '');
 }
 
 // ---------------------------------------------------------------- View math
-// Screen heading vectors for drawn views 0..4 (eastern 1,2,3 are mirrored from NW,W,SW).
-// view 0=N (away), 1=NW, 2=W (left profile), 3=SW, 4=S (toward camera).
-const HEADINGS = [
-  [0, -1],
-  [-0.80, -0.60],
-  [-1, 0],
-  [-0.80, 0.60],
-  [0, 1],
-];
+// SW screen heading vector (east/west mirroring is applied externally).
+const SW_HX = -0.80;
+const SW_HY = 0.60;
 
 /**
- * Create a 2.5D isometric painter targeting a discrete character grid.
- * Local coords: lx forward (+front, -back), ly left/right (+right when facing W = away,
- * -ly = near camera on W/NW/SW!), lz up (+height, 0 = ground plane).
+ * Create a 2.5D isometric painter targeting a discrete character grid (SW view).
+ * Local coords: lx forward (+front, -back), ly left/right (-ly = near camera),
+ * lz up (+height, 0 = ground plane).
  */
-export function makeScene(width, height, view, { cx = width / 2, groundY = height - 4, isoY = 0.44 } = {}) {
-  const [hx, hy] = HEADINGS[view] || HEADINGS[2];
+export function makeScene(width, height, { cx = width / 2, groundY = height - 4, isoY = 0.44 } = {}) {
+  const hx = SW_HX, hy = SW_HY;
   // Perpendicular vector pointing to the unit's RIGHT side on screen.
   const rx = -hy;
   const ry = hx;
@@ -319,17 +310,12 @@ export function makeScene(width, height, view, { cx = width / 2, groundY = heigh
     }
     add(cd, (g) => {
       // Dark interior hub cavity for crisp spoke contrast
-      if (Math.abs(hx) > 0.25) {
-        disc2d(g, cx0, cy0, Math.max(1.2, rIn * Math.abs(hx)), rIn, 'd');
-      }
-      // Back rim thickness when wheel is angled
-      if (Math.abs(hy) > 0.2) {
-        const off = hy > 0 ? -1.4 : 1.4;
-        for (let i = 0; i < nSteps; i++) {
-          const [x1, y1] = outerPts[i];
-          const [x2, y2] = outerPts[(i + 1) % nSteps];
-          line2d(g, x1 + off, y1, x2 + off, y2, tireC, rimW);
-        }
+      disc2d(g, cx0, cy0, Math.max(1.2, rIn * Math.abs(hx)), rIn, 'd');
+      // Back rim thickness for the angled SW wheel
+      for (let i = 0; i < nSteps; i++) {
+        const [x1, y1] = outerPts[i];
+        const [x2, y2] = outerPts[(i + 1) % nSteps];
+        line2d(g, x1 - 1.4, y1, x2 - 1.4, y2, tireC, rimW);
       }
       // Alternating light/dark spokes so spin is super clear!
       for (let s = 0; s < spokes; s++) {
@@ -401,7 +387,7 @@ export function makeScene(width, height, view, { cx = width / 2, groundY = heigh
   }
 
   return {
-    view, hx, hy, rx, ry, proj, add, addFx, seg, ball, loft, face, rod, pt, wheel, box, finish,
+    hx, hy, rx, ry, proj, add, addFx, seg, ball, loft, face, rod, pt, wheel, box, finish,
   };
 }
 

@@ -79,7 +79,7 @@ function drawWaterLine(pic, cx, groundY, halfW, f, active, sink) {
 
 // Draw the ship hull, masts, sails, oars, ram and deck cargo as ONE rigid body.
 // Returns metrics used to place attack FX and death fire.
-function drawShipBody(pic, typeId, view, wave, f, walk, layer = 'all') {
+function drawShipBody(pic, typeId, wave, f, walk, layer = 'all') {
   const isFire = typeId === 'fire_ship';
   const isFrig = typeId === 'frigate';
   const isGall = typeId === 'cannon_galleon';
@@ -89,52 +89,13 @@ function drawShipBody(pic, typeId, view, wave, f, walk, layer = 'all') {
   const cx = SHIP_CX, groundY = SHIP_GROUND_ROW;
   const { line, disc, poly, put, addFx } = pic;
   const hullW = isGall ? 40 : isFrig ? 42 : 36;
-  const viewScale = view === 0 || view === 4 ? 0.42 : (view === 1 || view === 3 ? 0.85 : 1.0);
+  const viewScale = 0.85;
   const halfLen = Math.round(hullW * viewScale);
   const deckY = groundY - (isGall ? 20 : isFrig ? 16 : 13) + wave;
   const withMast = layer !== 'hull';
   const withHull = layer !== 'mast';
 
-  if (view === 0 || view === 4) {
-    const front = view === 4;
-    const w = isGall ? 15 : isFrig ? 14 : 12;
-    const topY = deckY - (isGall ? 10 : isFrig ? 7 : 4);
-    const waterY = groundY; // hull reaches down into the water strip
-    const mastTop = Math.max(8, deckY - (isGall ? 58 : isFrig ? 52 : 44));
-    if (withMast) {
-      drawMastFlag(pic, cx, deckY, mastTop, wave);
-      if (isGall || isFrig) {
-        drawSail(pic, cx, mastTop + 6, w * 2 + 10, 16, front ? 3 : 2, wave);
-        drawSail(pic, cx, mastTop + 25, w * 2 + 14, 15, front ? 4 : 3, wave);
-      } else {
-        drawSail(pic, cx, mastTop + 10, w * 2 + 8, 22, front ? 3 : 2, wave);
-      }
-    }
-    if (withHull) {
-    poly([[cx - w, topY], [cx + w, topY], [cx + w - 2, waterY], [cx - w + 2, waterY]], (x, y) => {
-      const idx = Math.max(0, Math.min(HULL_BAND.length - 1, y - topY));
-      if (isFire && front && Math.abs(x - cx) <= 4 && y >= topY + 2 && y <= topY + 8) return 'Y';
-      if (Math.abs(x - cx) <= 5 && y >= topY + 2 && y <= topY + 6) return 'T';
-      return HULL_BAND[idx] || 'm';
-    }, 'h');
-    if (isTrans) disc(cx, topY - 2, 7, 4, 'r', 's', 'm');
-    if (isFrig) {
-      poly([[cx - 3, topY - 14], [cx + 3, topY - 14], [cx + 3, topY], [cx - 3, topY]], 'Q', 'I');
-      disc(cx, topY - 17, 4, 3, 'H', 'V', 'G');
-    }
-    }
-    // Oar tips poking out both sides, attached at hull gunwale
-    if (withHull && (isFire || isGalley || isTrans)) {
-      for (const s of [-1, 1]) {
-        const oy = walk ? wave : 0;
-        line(cx + s * w, waterY - 5, cx + s * (w + 8), Math.min(groundY - 2, waterY + 2 + oy), 'l', 2);
-        line(cx + s * w, waterY - 6, cx + s * (w + 8), Math.min(groundY - 2, waterY + 1 + oy), 'm', 1);
-      }
-    }
-    return { halfLen, deckY, topY, waterY, mastTop, w, front, prowX: cx - w, mastX: cx };
-  }
-
-  // Profile / 3/4 views (W, SW, NW): prow aims LEFT (-x)
+  // SW view: prow aims LEFT (-x)
   const mastMain = cx - Math.round(4 * viewScale);
   const mastTop = Math.max(6, deckY - (isGall ? 58 : isFrig ? 52 : 44));
   if (withMast) {
@@ -243,14 +204,13 @@ function drawShipBody(pic, typeId, view, wave, f, walk, layer = 'all') {
 }
 
 // Attack FX layer, drawn after recoil shift. Contact frame = 3.
-function drawShipAttackFx(put, line, disc, typeId, view, f, m) {
-  const cx = SHIP_CX, groundY = SHIP_GROUND_ROW;
+function drawShipAttackFx(put, line, disc, typeId, f, m) {
+  const cx = SHIP_CX;
   const isFire = typeId === 'fire_ship';
   const isFrig = typeId === 'frigate';
   const isGall = typeId === 'cannon_galleon';
   const isGalley = typeId === 'galley';
-  if (view === 2 || view === 1 || view === 3) {
-    const { deckY, prowX, viewScale } = m;
+  const { deckY, prowX, viewScale } = m;
     if (isFire) {
       const len = [6, 15, 22, 34, 24, 10][f];
       line(prowX - 14, deckY - 8, prowX - 14 - len, deckY - 7, 'f');
@@ -293,98 +253,6 @@ function drawShipAttackFx(put, line, disc, typeId, view, f, m) {
         }
       }
     }
-  } else {
-    // Front (S) and rear (N): symmetric, readable flashes at 1x with smoke and recoil.
-    const { topY, waterY, w, mastTop } = m;
-    const midY = Math.round((topY + waterY) / 2) - 2;
-    if (isFire) {
-      if (view === 4) {
-        // Front: Greek-fire siphon flash right at the bow
-        if (f === 3) {
-          for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) {
-            const d = i * i + j * j;
-            if (d <= 22) put(cx + i, midY + j, d < 7 ? 'V' : d < 14 ? 'U' : 'O');
-          }
-          line(cx - 8, midY, cx - 17, midY, 'f');
-          line(cx + 8, midY, cx + 17, midY, 'f');
-          line(cx - 8, midY - 1, cx - 15, midY - 2, 'O');
-          line(cx + 8, midY - 1, cx + 15, midY - 2, 'O');
-        } else if (f === 4 || f === 5) {
-          const r = f === 4 ? 6 : 4;
-          for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
-            if (i * i + j * j <= r * r) put(cx + i, midY - 6 - (f - 4) * 5 + j, j < 0 ? 'V' : 'n');
-          }
-        }
-      } else {
-        // Rear: flame plume climbs above the sail so the attack reads from behind
-        const len = [4, 10, 15, 24, 16, 7][f];
-        for (let j = 0; j < len; j++) {
-          put(cx + Math.round(Math.sin(j * 0.5) * 2), mastTop - 3 - j, j < 3 ? 'V' : j < 8 ? 'U' : j < 15 ? 'O' : 'f');
-          put(cx + 1 + Math.round(Math.sin(j * 0.5) * 2), mastTop - 2 - j, j < 6 ? 'U' : 'O');
-          put(cx - 1 + Math.round(Math.sin(j * 0.5) * 2), mastTop - 2 - j, 'f');
-        }
-        if (f === 4 || f === 5) {
-          const r = f === 4 ? 5 : 3;
-          for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
-            if (i * i + j * j <= r * r) put(cx - 10 + i, mastTop + j - 2, j < 0 ? 'V' : 'n');
-          }
-        }
-      }
-    } else if (isFrig || isGall) {
-      for (const s of [-1, 1]) {
-        const px = cx + s * (w + 4);
-        const py = midY;
-        if (f === 3) {
-          for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) {
-            const d = i * i + j * j;
-            if (d <= 22) put(px + i, py + j, d < 7 ? 'V' : d < 14 ? 'U' : 'O');
-          }
-          line(px, py, px + s * 11, py - 2, 'U');
-          line(px, py + 1, px + s * 10, py + 3, 'O');
-        } else if (f === 4 || f === 5) {
-          const r = f === 4 ? 6 : 4;
-          for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
-            if (i * i + j * j <= r * r) put(px + s * 2 + i, py - 4 - (f - 4) * 5 + j, j < 0 ? 'V' : 'n');
-          }
-        }
-      }
-    } else if (isGalley) {
-      if (view === 4) {
-        // Front: swivel bolt fires at the viewer from the bow
-        if (f === 3) {
-          for (let j = -5; j <= 5; j++) for (let i = -5; i <= 5; i++) {
-            const d = i * i + j * j;
-            if (d <= 22) put(cx + i, midY + j, d < 7 ? 'V' : d < 14 ? 'U' : 'O');
-          }
-          line(cx - 2, midY + 6, cx - 2, groundY - 4, 'U');
-          line(cx + 2, midY + 6, cx + 2, groundY - 4, 'U');
-          line(cx, midY + 6, cx, groundY - 3, 'V');
-        } else if (f === 4 || f === 5) {
-          const r = f === 4 ? 5 : 3;
-          for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
-            if (i * i + j * j <= r * r) put(cx + i, midY - 6 - (f - 4) * 5 + j, j < 0 ? 'V' : 'n');
-          }
-        }
-      } else {
-        // Rear: bolt streak rises above the sail
-        const len = [6, 11, 16, 26, 18, 9][f];
-        line(cx, mastTop - 2, cx, mastTop - 2 - len, 'U', 3);
-        line(cx, mastTop - 4, cx, mastTop - 2 - Math.round(len * 0.8), 'y', 1);
-        if (f === 3) {
-          for (let j = -3; j <= 3; j++) for (let i = -3; i <= 3; i++) {
-            if (i * i + j * j <= 9) put(cx + i, mastTop - 1 + j, i * i + j * j < 4 ? 'V' : 'U');
-          }
-          put(cx, mastTop - 3 - len, 'V'); put(cx, mastTop - 4 - len, 'O');
-        }
-        if (f === 4 || f === 5) {
-          const r = f === 4 ? 5 : 3;
-          for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
-            if (i * i + j * j <= r * r) put(cx - 9 + i, mastTop + j - 3, j < 0 ? 'V' : 'n');
-          }
-        }
-      }
-    }
-  }
 }
 
 function shiftRows(rows, dx, dy) {
@@ -417,7 +285,7 @@ function overlayRows(base, extra) {
   return out;
 }
 
-function drawShip(typeId, pose, f, view) {
+function drawShip(typeId, pose, f) {
   const isFrig = typeId === 'frigate';
   const isGall = typeId === 'cannon_galleon';
   const walk = pose === 'walk';
@@ -429,7 +297,7 @@ function drawShip(typeId, pose, f, view) {
     const t = DEATH_T[f];
     // 1. Hull is a rigid body: modest list + sink at the water line (never squashed).
     const hullPic = makeGrid(SHIP_W, SHIP_H);
-    const m = drawShipBody(hullPic, typeId, view, 0, f, false, 'hull');
+    const m = drawShipBody(hullPic, typeId, 0, f, false, 'hull');
     const hullSrc = hullPic.finish();
     const hullAngle = t * 0.24;
     const cosH = Math.cos(hullAngle), sinH = Math.sin(hullAngle);
@@ -448,7 +316,7 @@ function drawShip(typeId, pose, f, view) {
     }
     // 2. Masts, sails and flags topple over, still attached at their base on the hull.
     const mastPic = makeGrid(SHIP_W, SHIP_H);
-    drawShipBody(mastPic, typeId, view, 0, f, false, 'mast');
+    drawShipBody(mastPic, typeId, 0, f, false, 'mast');
     const mastSrc = mastPic.finish();
     const mx = m.mastX, my = m.deckY;
     const baseX = pivX + (mx - pivX) * cosH - (my - pivY) * sinH;
@@ -468,7 +336,7 @@ function drawShip(typeId, pose, f, view) {
     }
     const rows = out.map((r) => r.join(''));
     // 3. Burning wreck FX in screen space: flames on the listing deck, then smoke.
-    const deckSrcX = SHIP_CX + (view === 2 || view === 1 || view === 3 ? -6 : 0);
+    const deckSrcX = SHIP_CX - 6;
     const deckSrcY = m.deckY;
     const burnX = Math.round(pivX + (deckSrcX - pivX) * cosH - (deckSrcY - pivY) * sinH);
     const burnY = Math.round(pivY + (deckSrcX - pivX) * sinH + (deckSrcY - pivY) * cosH + sink);
@@ -508,24 +376,17 @@ function drawShip(typeId, pose, f, view) {
 
   // Alive: idle / walk / attack
   const pic = makeGrid(SHIP_W, SHIP_H);
-  const m = drawShipBody(pic, typeId, view, wave, f, walk);
+  const m = drawShipBody(pic, typeId, wave, f, walk);
   let rows = pic.finish();
 
   // Recoil shift on firing frames
-  let dx = 0, dy = 0;
-  if (fire) {
-    if (view === 0 || view === 1 || view === 2 || view === 3) {
-      dx = f === 3 ? 4 : f === 4 ? 2 : f === 5 ? 1 : 0;
-    } else {
-      dy = f === 3 ? -2 : f === 4 ? -1 : 0;
-    }
-    if (view === 0) dy = f === 3 ? 2 : f === 4 ? 1 : 0;
-  }
+  const dx = fire ? (f === 3 ? 4 : f === 4 ? 2 : f === 5 ? 1 : 0) : 0;
+  const dy = 0;
   rows = shiftRows(rows, dx, dy);
 
   if (fire) {
     const fxPic = makeGrid(SHIP_W, SHIP_H);
-    fxPic.addFx((fx) => drawShipAttackFx(fx.put, fx.line, null, typeId, view, f, m));
+    fxPic.addFx((fx) => drawShipAttackFx(fx.put, fx.line, null, typeId, f, m));
     rows = overlayRows(rows, fxPic.finish());
   }
   // Water line foam always exactly on SHIP_GROUND_ROW
@@ -541,6 +402,6 @@ export const SHIP_TYPES = Object.freeze([
 ]);
 export const isShipType = (typeId) => SHIP_TYPES.includes(typeId);
 
-export function drawShipUnit(typeId, pose, f, view) {
-  return drawShip(typeId, pose, f, view);
+export function drawShipUnit(typeId, pose, f) {
+  return drawShip(typeId, pose, f);
 }

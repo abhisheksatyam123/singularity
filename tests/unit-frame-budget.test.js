@@ -1,7 +1,7 @@
 // Protects frame-budgeted animation drawing so crowds always show frames, attack on time and finish death poses promptly.
 // Covers unitFrameBudget.js.
 import { afterAll, beforeEach, expect, test } from 'bun:test';
-import { MAX_DEATH_LAG, MAX_LAG_FRAMES, clearHeldPoses, forgetHeldPose, heldPose, heldPoseStats, setFrameClock } from '../js/renderer/civ/unitFrameBudget.js';
+import { MAX_DEATH_LAG, clearHeldPoses, forgetHeldPose, heldPose, heldPoseStats, setFrameClock } from '../js/renderer/civ/unitFrameBudget.js';
 
 // Each picture "costs" 1.5 ms to generate and 1 ms to paint, so only a few fit into the 4 ms of one screen frame.
 let time = 0, pending = [];
@@ -12,7 +12,7 @@ afterAll(() => setFrameClock());
 
 const TYPES = ['battle_tank', 'armored_car', 'attack_helicopter', 'artillery', 'singularity_mech', 'autonomous_drone', 'fighter_jet', 'stealth_bomber',
   'musketeer', 'grenadier', 'rifleman', 'sniper', 'machine_gunner', 'anti_tank_squad', 'commando', 'flamethrower', 'rail_sniper'];
-// 40 units, no two sharing a picture: type and facing differ.
+// 40 units across all 17 types; single SW view means facing does not create extra pictures.
 const units = Array.from({ length: 40 }, (_, i) => ({ id: i + 1, typeId: TYPES[i % TYPES.length], dir8: [4, 5, 6][Math.floor(i / TYPES.length)] }));
 const sel = (unit, pose, frame) => ({ pose, frame, dir8: unit.dir8, phase: null });
 const BOUND = 40;
@@ -75,26 +75,17 @@ test('a screen frame scheduled before a reset never runs afterwards', () => {
   expect(heldPoseStats().units).toBe(1);
 });
 
-test('a turn holds the old facing for at most a few frames, and never more than one step', () => {
+test('a turn never waits and held poses always keep the current dir8', () => {
   const u = { id: 1, typeId: 'battle_tank', dir8: 4 };
   heldPose(u, sel(u, 'idle', 0), 7, '#3a6bb4');
   nextFrame();
   for (let i = 0; i < 6; i++) heldPose({ id: 200 + i, typeId: TYPES[i] }, { pose: 'attack', frame: 3, dir8: 4, phase: null }, 7, '#3a6bb4'); // budget used up
-  const turned = { ...u, dir8: 5 };
-  let shown = null;
-  for (let f = 0; f <= MAX_LAG_FRAMES; f++) {
-    nextFrame();
-    for (let i = 0; i < 6; i++) heldPose({ id: 200 + i, typeId: TYPES[i] }, { pose: 'attack', frame: 4, dir8: 4, phase: null }, 7, '#3a6bb4');
-    shown = heldPose(turned, { pose: 'idle', frame: 0, dir8: 5, phase: null }, 7, '#3a6bb4');
-    expect([4, 5]).toContain(shown.dir8);
-    if (shown.dir8 === 5) break;
+  for (const dir8 of [5, 7, 1]) {
+    const shown = heldPose({ ...u, dir8 }, { pose: 'idle', frame: 0, dir8, phase: null }, 7, '#3a6bb4');
+    expect(shown.dir8).toBe(dir8);
   }
-  expect(shown.dir8).toBe(5); // the new facing is drawn after at most MAX_LAG_FRAMES
-  // a two-step turn is drawn at once even when the budget is used up
-  nextFrame();
-  for (let i = 0; i < 6; i++) heldPose({ id: 200 + i, typeId: TYPES[i] }, { pose: 'attack', frame: 5, dir8: 4, phase: null }, 7, '#3a6bb4');
-  const away = heldPose({ ...u, dir8: 7 }, { pose: 'idle', frame: 0, dir8: 7, phase: null }, 7, '#3a6bb4');
-  expect(away.dir8).toBe(7); // 90 degrees away from the shown facing: drawn at once
+  const held = heldPose({ ...u, dir8: 2 }, { pose: 'attack', frame: 3, dir8: 2, phase: null }, 7, '#3a6bb4');
+  expect(held.dir8).toBe(2);
 });
 
 test('a removed unit leaves the map and its waiting picture leaves the queue', () => {

@@ -1,6 +1,5 @@
 // Era 6 steel warships: battleship and aircraft carrier. 3D-projected solid
-// hull (closed bow, stern and flanks so there are never transparent gaps in any
-// facing), hand-drawn superstructures, and tiny scale deck crew on the carrier.
+// hull, hand-drawn superstructures, and tiny scale deck crew on the carrier.
 // Attack fires the turrets / AA guns and launches a fighter; death lists in an
 // unclipped buffer (never cutting off the bow), topples the mast, and burns
 // squarely on the deck with rising smoke.
@@ -8,18 +7,16 @@ import { rig, spin, stampSpun } from './pixelMachinesCore.js';
 
 const SPIN = [0.025, 0.055, 0.095, 0.135, 0.17, 0.20];
 
-function shipKit(p, L, B, depth, beamAt) {
+function shipKit(p, L, B, beamAt) {
   const { point, line } = p;
-  const vertical = p.view === 0 || p.view === 4;
-  const d = vertical ? depth : 1;
   let maxY = -Infinity;
   for (let a = -L; a <= L; a++) {
-    maxY = Math.max(maxY, a * d * p.dy + (beamAt ? beamAt(a) : B) * Math.abs(p.dx) / 2);
+    maxY = Math.max(maxY, a * p.dy + (beamAt ? beamAt(a) : B) * Math.abs(p.dx) / 2);
   }
   const floor = Math.round(maxY) - 1;
-  const at = (a, b, z) => point(a * d, b, z + floor);
+  const at = (a, b, z) => point(a, b, z + floor);
   const bar = (a, b, z, u, v, h, c, w) => line(...at(a, b, z), ...at(u, v, h), c, w);
-  return { vertical, d, floor, at, bar };
+  return { floor, at, bar };
 }
 
 const hullBeam = (L, B) => a => {
@@ -29,12 +26,12 @@ const hullBeam = (L, B) => a => {
 
 // Solid steel hull from keel to main deck: fills both flanks, the full deck,
 // and closes the bow/stern curved transoms so no background pixel can ever
-// show through the hull in S, SW, W, NW or N.
+// show through the hull.
 function steelHull(p, kit, L, B, H, { deckC = 'I', deckHi = 'H', band = true } = {}) {
   const { at, bar } = kit;
   const { dot } = p;
   const wOf = hullBeam(L, B);
-  // First pass: close the entire solid hull core (prevents vertical bow/stern gaps in EVERY view).
+  // First pass: close the entire solid hull core (prevents vertical bow/stern gaps).
   for (let a = -L; a <= L; a += 1) {
     const w = Math.max(1, Math.round(wOf(a)));
     if (a !== -L && a !== L && wOf(a) < 0.25) continue;
@@ -50,9 +47,9 @@ function steelHull(p, kit, L, B, H, { deckC = 'I', deckHi = 'H', band = true } =
   }
   // Second pass: continuous deck + shaded flanks with team belt + breach on death
   // Draw back-to-front along a so near faces cleanly overlap far ones.
-  const aStart = p.dy < 0 ? L : -L;
-  const aEnd = p.dy < 0 ? -L : L;
-  const aStep = p.dy < 0 ? -0.5 : 0.5;
+  const aStart = -L;
+  const aEnd = L;
+  const aStep = 0.5;
   for (let a = aStart; aStep > 0 ? a <= aEnd : a >= aEnd; a += aStep) {
     const w = Math.round(wOf(a));
     if (w < 1) continue;
@@ -69,7 +66,7 @@ function steelHull(p, kit, L, B, H, { deckC = 'I', deckHi = 'H', band = true } =
     bar(a, -w, H + 1, a, w, H + 1, deckHi, 1);
     dot(...at(a, -w, H), 'H');
     dot(...at(a, w, H), 'H');
-    // Team bands across bow and stern deck so S, N, NW all show team colour strongly
+    // Team bands across bow and stern deck
     if (band && ((a > L - 16 && a < L - 6) || (a < -L + 16 && a > -L + 6))) {
       bar(a, -w, H + 1, a, w, H + 1, Math.abs(a) < L - 11 ? 'T' : 't', 1);
       if (w > 4) bar(a, -w + 2, H + 1, a, w - 2, H + 1, 'u', 1);
@@ -91,7 +88,7 @@ function steelHull(p, kit, L, B, H, { deckC = 'I', deckHi = 'H', band = true } =
 // canvas position of a deck spot for fire & smoke placement.
 function spinShip(p, drawFn, angle, spot) {
   const { w, h } = p;
-  const t = rig(w, h, 'death', p.f, p.view);
+  const t = rig(w, h, 'death', p.f);
   t.inShipSpin = true;
   drawFn(t);
   const low = t.lowest();
@@ -140,13 +137,12 @@ function tinyCrew(p, x, y, vest = 'T') {
   dot(x - 1, y, 'q'); dot(x + 1, y, 'q');         // boots
 }
 
-
 // ---------------------------------------------------------------- battleship
 const BB = { L: 116, B: 21, H: 15 };
 function drawBattleship(p) {
-  const { line, oval, dot, walk, shot, death, f, view } = p;
-  const kit = shipKit(p, BB.L, BB.B, .34, hullBeam(BB.L, BB.B));
-  const { at, bar, vertical } = kit;
+  const { line, oval, dot, walk, shot, death, f } = p;
+  const kit = shipKit(p, BB.L, BB.B, hullBeam(BB.L, BB.B));
+  const { at, bar } = kit;
   const roll = walk ? f : 0;
   const wOf = steelHull(p, kit, BB.L, BB.B, BB.H);
   // Bow wake and waterline foam
@@ -163,7 +159,7 @@ function drawBattleship(p) {
     const w = Math.round(wOf(a));
     for (let j = -4; j <= 4; j += 2) dot(...at(a, w * j / 5, 0), (j + roll) % 4 === 0 ? 'V' : 'H');
   }
-  // Extra painted double deck band near the bow (team colour reads head-on)
+  // Extra painted double deck band near the bow
   for (let a = 54; a <= 72; a++) {
     const w = Math.round(wOf(a));
     if ((a >= 56 && a <= 60) || (a >= 65 && a <= 69)) {
@@ -178,7 +174,6 @@ function drawBattleship(p) {
     oval(ox, oy, 4, 2, 'o'); oval(ox, oy, 3, 1, 'w'); dot(ox - 1, oy, 'H');
   }
   // Three main battery turrets (twin 14-inch guns).
-  // In N view (view === 0), fire the visible stern turret so flash & smoke are clear!
   const kick = [0, 2, 1, 8, 5, 2][shot];
   const turret = (a, facing, fire, len = 36) => {
     const [tx, ty] = at(a, 0, BB.H + 2);
@@ -189,19 +184,7 @@ function drawBattleship(p) {
     oval(tx + facing * 3, ty - 3, 3, 2, 'o'); oval(tx + facing * 3, ty - 3, 2, 1, 'H');
     const n = len - (fire ? kick : 0);
     for (const s of [-5, 5]) {
-      if (vertical) {
-        // Recoil: the foreshortened barrel needs a longer throw to show head-on.
-        const aEnd = fire ? facing * (BB.L + 6 - kick * 3) : a + facing * (6 + n * 0.5);
-        const zEnd = fire ? 7 : BB.H + 1;
-        bar(a, s, BB.H + 3, aEnd, s, zEnd, 'o', 4);
-        bar(a, s, BB.H + 3, aEnd, s, zEnd, 'I', 2);
-        dot(...at(aEnd, s, zEnd), 'H');
-        const [mx, my] = at(aEnd, s, zEnd);
-        if (fire && !p.inShipSpin) {
-          if (shot === 3) p.flash(mx, my, false, 0.72);
-          else if (shot === 4) { oval(mx, my - 3, 4, 3, 'n'); oval(mx - 1, my - 4, 3, 2, 'H'); }
-        }
-      } else {
+      {
         bar(a + facing * 6, s, BB.H + 5, a + facing * (6 + n), s, BB.H + 4.2, 'o', 4);
         bar(a + facing * 6, s, BB.H + 5, a + facing * (6 + n), s, BB.H + 4.2, 'I', 2);
         dot(...at(a + facing * (6 + n), s, BB.H + 5), 'H');
@@ -210,16 +193,14 @@ function drawBattleship(p) {
       }
     }
   };
-  const fireBow = view !== 0;
-  const fireStern = view === 0;
-  turret(84, 1, fireBow);
+  turret(84, 1, true);
   turret(56, 1, false);
-  turret(-80, -1, fireStern, 30);
+  turret(-80, -1, false, 30);
   // Secondary battery
   for (const [a, s] of [[34, -1], [34, 1], [-8, -1], [-8, 1], [-40, 1]]) {
     const [sx, sy] = at(a, s * 12, BB.H + 2);
     oval(sx, sy, 4, 3, 'o'); oval(sx, sy - 1, 3, 2, 'S'); oval(sx - 1, sy - 2, 2, 1, 'G');
-    const dir = view === 0 ? -1 : 1;
+    const dir = 1;
     line(...at(a, s * 11, BB.H + 3), ...at(a + dir * 10, s * 11, BB.H + 4), 'I', 2);
     if (!p.inShipSpin && shot === 3) p.flash(...at(a + dir * 11, s * 11, BB.H + 4), false, 0.55);
     if (!p.inShipSpin && shot === 4) { const [ux, uy] = at(a + dir * 12, s * 11, BB.H + 7); oval(ux, uy, 3, 2, 'G'); oval(ux, uy - 1, 2, 1, 'H'); }
@@ -240,7 +221,7 @@ function drawBattleship(p) {
   line(bx - 6, by - 8, bx - 6, by - 5, 'T', 2);
   oval(bx, by - 34, 4, 3, 'o'); oval(bx, by - 34, 3, 2, 'I');
   // Falling mast on death!
-  drawMast(p, bx - 1, by - 28, 20, death, view === 2 || view === 1 ? -1 : 1);
+  drawMast(p, bx - 1, by - 28, 20, death, 1);
   if (death >= 2) {
     const [hx, hy] = at(18, 0, BB.H + 1);
     oval(hx, hy, 9, 4, 'q'); oval(hx - 1, hy, 6, 2, 'd');
@@ -250,8 +231,8 @@ function drawBattleship(p) {
 
 export function battleship(p) {
   if (p.pose !== 'death') { drawBattleship(p); return; }
-  const ang = (p.view === 2 || p.view === 1 ? -1 : 1) * SPIN[p.f];
-  const kit = shipKit(p, BB.L, BB.B, 0.34, hullBeam(BB.L, BB.B));
+  const ang = SPIN[p.f];
+  const kit = shipKit(p, BB.L, BB.B, hullBeam(BB.L, BB.B));
   const [deckX, deckY] = kit.at(12, 0, BB.H + 4);
   const [fx, fy] = spinShip(p, drawBattleship, ang, [deckX, deckY]);
   p.burn(Math.round(fx - p.w / 2), Math.round(fy - (p.h - 2) - 4));
@@ -266,8 +247,8 @@ const deckBeam = a => {
 const carrierBeam = a => Math.max(hullBeam(CV.L, CV.B)(a), deckBeam(a));
 
 function drawCarrier(p) {
-  const { line, oval, dot, walk, shot, death, f, view, dx, dy } = p;
-  const kit = shipKit(p, CV.L, CV.B, 0.30, carrierBeam);
+  const { line, oval, dot, walk, shot, death, f, dx, dy } = p;
+  const kit = shipKit(p, CV.L, CV.B, carrierBeam);
   const { at, bar } = kit;
   const hullHalf = hullBeam(CV.L, CV.B);
   const roll = walk ? f : 0;
@@ -298,7 +279,7 @@ function drawCarrier(p) {
     if (a % 10 < 5) bar(a, 0, D + 1, a, 0, D + 1, 'H', 1);
     if (((a + 1000) % 12) === 0) { dot(...at(a, -w + 2, D + 1), 'H'); dot(...at(a, w - 2, D + 1), 'H'); }
   }
-  // White launch lines & bold team chevrons at bow AND stern (S & N readability)
+  // White launch lines & bold team chevrons at bow AND stern
   for (let a = 46; a <= 86; a += 2) for (const s of [-1, 1]) bar(a, s * 4, D + 1, a, s * 8, D + 1, 'w', 1);
   for (const bandA of [[68, 74], [78, 84], [-96, -90]]) {
     for (let a = bandA[0]; a <= bandA[1]; a++) {
@@ -329,14 +310,14 @@ function drawCarrier(p) {
   oval(ix + 2, iy - 11, 6, 5, 'o'); oval(ix + 2, iy - 11, 5, 4, 'I'); oval(ix, iy - 12, 3, 2, 'H');
   line(ix - 4, iy - 3, ix + 4, iy - 3, 'T', 2); line(ix - 2, iy - 5, ix + 2, iy - 5, 'u');
   oval(ix + 9, iy - 8, 4, 7, 'o'); oval(ix + 9, iy - 8, 3, 6, 'S'); line(ix + 6, iy - 6, ix + 12, iy - 6, 'T', 2);
-  drawMast(p, ix + 2, iy - 14, 18, death, view === 2 || view === 1 ? -1 : 1);
+  drawMast(p, ix + 2, iy - 14, 18, death, 1);
   // Deck-edge AA mounts: flash and smoke ONLY at the actual drawn gun muzzles!
   const mounts = [[40, 1], [40, -1], [-44, 1], [-44, -1], [-90, -1]];
   for (const [a, s] of mounts) {
     const [sx, sy] = at(a, s * (dW(a) - 3), D + 3);
     oval(sx, sy, 3, 2, 'o'); oval(sx, sy - 1, 2, 1, 'S');
     for (const off of [-2, 2]) {
-      const ex = sx + (dx ? dx * 10 : off), ey = sy - 2 + (dx ? dy * 10 : (view === 4 ? -9 : -10));
+      const ex = sx + (dx * 10), ey = sy - 2 + (dy * 10);
       line(sx + off * 0.6, sy - 2, ex, ey, 'o', 3);
       line(sx + off * 0.6, sy - 2, ex, ey, 'I', 2);
       dot(ex, ey, 'H');
@@ -367,8 +348,8 @@ function drawCarrier(p) {
 
 export function aircraftCarrier(p) {
   if (p.pose !== 'death') { drawCarrier(p); return; }
-  const ang = (p.view === 2 || p.view === 1 ? -1 : 1) * SPIN[p.f] * 0.85;
-  const kit = shipKit(p, CV.L, CV.B, 0.30, carrierBeam);
+  const ang = SPIN[p.f] * 0.85;
+  const kit = shipKit(p, CV.L, CV.B, carrierBeam);
   const [deckX, deckY] = kit.at(-18, 2, CV.deck + 4);
   const [fx, fy] = spinShip(p, drawCarrier, ang, [deckX, deckY]);
   p.burn(Math.round(fx - p.w / 2), Math.round(fy - (p.h - 2) - 4));

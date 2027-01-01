@@ -13,7 +13,7 @@
  * units table lacks them. Stone Age character bakes carry their gear in the mesh: no weapon sprite is ever drawn on them.
  *
  * Draw rules (same as assets/characters/bodies.js):
- *   - feet pivot = atlas cell (32, 53.76) of a 64 px cell; SE / E / NE = flip of SW / W / NW;
+ *   - feet pivot = atlas cell (32, 53.76) of a 64 px cell; all animated poses use SW or its mirror;
  *   - weapon sprite at its own frame offset, above the body when the frame's `front` flag is set, else below;
  *   - team colour: body * (1 - w) + (luminance * 1.8 * team) * w, w = mask / 255.
  *
@@ -114,14 +114,6 @@ const CLIP_FOR_POSE = Object.freeze({
   // Shaman-only visual gesture (render-only; heal/support strike in civUnitSprites).
   recover: 'recover',
 });
-/** Game source dir (screenDir8: 0 N, 1 NE, 2 E, 3 SE, 4 S) -> baked dir + flip. SE/E/NE are flips of SW/W/NW. */
-const DIR_FOR_SRC = Object.freeze({
-  4: Object.freeze({ dir: 'S', flip: false }),
-  0: Object.freeze({ dir: 'N', flip: false }),
-  3: Object.freeze({ dir: 'SW', flip: true }),
-  2: Object.freeze({ dir: 'W', flip: true }),
-  1: Object.freeze({ dir: 'NW', flip: true }),
-});
 const DEFAULT_TEAM = '#3b82f6';
 
 /** Sprite-cache probe, installed by renderer/civ/civUnitSprites.js (spriteUnits never imports it). Returns {count, bytes}. */
@@ -201,11 +193,6 @@ export function spriteClipForPoseIn(pose, clips) {
   for (const c of list) if (clips[c]) return c;
   const any = Object.keys(clips).find((k) => clips[k]);
   return any || direct;
-}
-
-/** Baked dir + flip for a game source dir (0..4), or null for anything else. */
-export function spriteDirForSource(srcDir) {
-  return typeof srcDir === 'number' && hasOwn(DIR_FOR_SRC, srcDir) ? DIR_FOR_SRC[srcDir] : null;
 }
 
 /** Baked frame index for game frame `frame` of `gameFrames` (vector frame count) when the clip has `bakedFrames`. */
@@ -579,12 +566,12 @@ async function decodeBody(key, { atlasUrl, maskUrl, jsonUrl, parts, optionalMask
     frames.set(f.clip + '|' + f.dir + '|' + f.frame, f);
     // dir-only alias: static atlases number their frames by dir index, so static lookups use clip|dir
     if (!frames.has(f.clip + '|' + f.dir)) frames.set(f.clip + '|' + f.dir, f);
-    if (f.dir === 'S') counts[f.clip] = (counts[f.clip] || 0) + 1;
+    if (f.dir === 'SW' || f.clip === 'static' && f.dir === 'S') counts[f.clip] = (counts[f.clip] || 0) + 1;
   }
-  const idle0 = frames.get('idle|S|0') || frames.get('static|S|0') || frames.get('run|S|0') || frames.get('walk|S|0');
-  if (!idle0) throw new Error(key + ' has no idle S frame 0');
+  const idle0 = frames.get('idle|SW|0') || frames.get('static|S|0') || frames.get('run|SW|0') || frames.get('walk|SW|0');
+  if (!idle0) throw new Error(key + ' has no standing frame 0');
   const alphaH = alphaHeight(atlas, idle0);
-  if (!(alphaH > 0)) throw new Error(key + ' idle S frame 0 is empty');
+  if (!(alphaH > 0)) throw new Error(key + ' standing frame 0 is empty');
   // weapon sheets: per-frame items keyed clip|dir|frame, ordered by part.props (unit weapon order)
   const weaponFrames = new Map(), partCanvases = [];
   let order = [];
@@ -878,7 +865,7 @@ export function resolveRaw(typeId, variant, eraIndex, pose, carry) {
 }
 
 /** Shared immutable sheet geometry per decoded body (WeakMap keyed by body: dies with eviction/reset).
- * Geometry depends only on body + clip/dir/frame/flip + role scales; units of the same role/dir/frame share one object. */
+ * Geometry depends only on body + clip/frame + role scales; units of the same role/frame share one object. */
 const sheetGeomCache = new WeakMap();
 
 /** Maskless character sheets need only one GPU upload. Pose, size and mirroring are instance data.
@@ -889,38 +876,33 @@ export function spriteUnitSheetFrame(unit, sel, eraIndex, gameFrames) {
   if (!r || r.static || r.weapons || !STONE_AGE_CHAR_SET.has(r.entryKey)) return null;
   const body = bodyFor(r);
   if (!body || body.maskR) return null;
-  const clip = r.clip || spriteClipForPose(sel.pose), dir = spriteDirForSource(sel.srcDir);
-  if (!clip || !dir) return null;
+  const clip = r.clip || spriteClipForPose(sel.pose);
+  if (!clip) return null;
   const fi = spriteFrameIndex(clip, body.counts[clip], sel.frame, gameFrames, sel.phase);
-  const flip = dir.flip !== !!sel.mirror;
   const mul = r.mul, widthMul = r.widthMul ?? r.mul;
-  const dirName = dir.dir;
   let clips = sheetGeomCache.get(body);
   if (!clips) { clips = new Map(); sheetGeomCache.set(body, clips); }
-  let dirs = clips.get(clip);
-  if (!dirs) { dirs = new Map(); clips.set(clip, dirs); }
-  let frames = dirs.get(dirName);
-  if (!frames) { frames = []; dirs.set(dirName, frames); }
-  const ix = fi * 2 + (flip ? 1 : 0);
-  let list = frames[ix];
+  let frames = clips.get(clip);
+  if (!frames) { frames = []; clips.set(clip, frames); }
+  let list = frames[fi];
   if (list) {
     for (let i = 0; i < list.length; i++) {
       const s = list[i];
       if (s.mul === mul && s.widthMul === widthMul) return s.g;
     }
   }
-  const name = clip + '|' + dirName;
+  const name = clip + '|SW';
   const f = body.frames.get(name + '|' + fi) || body.frames.get(name);
   if (!f) return null;
   const scaleH = body.k * mul / 2;
   const scaleW = body.k * widthMul / 2;
   // Shared descriptor: freeze on insertion so no consumer can poison other units' cached geometry.
   const g = Object.freeze({
-    key: 'u:sheet:' + r.bodyKey, source: body.atlas, frame: f, flip,
+    key: 'u:sheet:' + r.bodyKey, source: body.atlas, frame: f,
     width: f.w * scaleW, height: f.h * scaleH, cellH: spriteFeetRow(f, scaleH) + 20,
     px: (f.pivot.x - f.offsetX) / f.w, py: (f.pivot.y - f.offsetY) / f.h,
   });
-  if (!list) list = frames[ix] = [];
+  if (!list) list = frames[fi] = [];
   if (list.length < 8) list.push({ mul, widthMul, g });
   return g;
 }
@@ -933,19 +915,18 @@ export function spriteUnitSheetFrame(unit, sel, eraIndex, gameFrames) {
  * `scale` 1 = 128 px canvas (feet 64,108), 2 = 256 px canvas (feet 128,216); both keep the same on-screen size.
  * `phase` (cycle position in [0,1), optional) picks the baked frame independently of the game frame count (spriteFrameIndex).
  */
-export function buildUnitSprite({ kind, srcDir, pose, carry = null, frame, gameFrames, teamColor, variant, typeId = null, eraIndex = null, dir8 = null, scale = 2, phase = null }) {
+export function buildUnitSprite({ kind, pose, carry = null, frame, gameFrames, teamColor, variant, typeId = null, eraIndex = null, dir8 = null, scale = 2, phase = null }) {
   const r = spriteResolve({ kind, typeId, variant, eraIndex, pose, carry });
   if (!r) return null;
-  let clip, dirName, flip;
+  let clip, dirName;
   if (r.static) {
     clip = 'static';
     const d = Number.isFinite(Number(dir8)) ? ((Math.round(Number(dir8)) % 8) + 8) % 8 : 4;
-    dirName = DIR8_NAME[d]; flip = false;
+    dirName = DIR8_NAME[d];
   } else {
     clip = r.clip || spriteClipForPose(pose);
-    const dir = spriteDirForSource(srcDir);
-    if (!clip || !dir) return null;
-    dirName = dir.dir; flip = dir.flip;
+    if (!clip) return null;
+    dirName = 'SW';
   }
   if (!spriteStats.ready) { spriteStats.notReady++; spriteStats.fallbacks++; return null; }
   const body = bodyFor(r);
@@ -978,7 +959,7 @@ export function buildUnitSprite({ kind, srcDir, pose, carry = null, frame, gameF
     if (!ctx) throw new Error('no 2d context');
     ctx.imageSmoothingEnabled = true;
     ctx.translate(64 * sc + padX, feetRow * sc);
-    ctx.scale((flip ? -1 : 1) * KW, KH);
+    ctx.scale(KW, KH);
     const wItems = r.weapons ? (body.weaponFrames.get(clip + '|' + dirName + '|' + fi) || []) : [];
     const weaponPass = (front) => {
       for (const it of wItems) {

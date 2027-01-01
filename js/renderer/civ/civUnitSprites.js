@@ -5,7 +5,7 @@
  * falling back to the legacy manifest sheets in assets/sprites/units/
  * (js/renderer/core/unitSpriteAtlas.js) when a type has no atlas entry, and rasterises
  * team-tinted copies into a bounded LRU canvas cache. Trimmed sprites are placed
- * by unitSpriteLayout(); SE/E/NE reuse SW/W/NW mirrored at draw time.
+ * by unitSpriteLayout(); each animation mirrors a single view at draw time.
  * Death poses/corpses are render-only (performance.now() timing, never sim state).
  * Render-only: this module never writes unit/state fields.
  */
@@ -125,31 +125,6 @@ let lastFallbackPerfFrame = null;
 /* -------------------------------------------------------------------------- */
 
 function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
-
-/**
- * Per-source-direction anatomy. `stride` = screen move direction, `right` =
- * the figure's anatomical-right screen vector (tool-arm side), `face` =
- * 1 front, 0.85 front-3/4, 0.5 profile, 0.35 back-3/4, 0 back.
- */
-const DIR5 = Object.freeze({
-  4: { name: 'S', stride: [0, 1], right: [-1, 0], face: 1, shoulderW: 17, hipW: 15, headW: 13, spread: 7 },
-  3: { name: 'SE', stride: [0.89, 0.45], right: [-0.45, 0.89], face: 0.85, shoulderW: 15, hipW: 13, headW: 12, spread: 6 },
-  2: { name: 'E', stride: [1, 0], right: [0, 1], face: 0.5, shoulderW: 11, hipW: 10, headW: 11.5, spread: 3.4 },
-  1: { name: 'NE', stride: [0.89, -0.45], right: [0.45, 0.89], face: 0.35, shoulderW: 14, hipW: 12, headW: 12, spread: 6 },
-  0: { name: 'N', stride: [0, -1], right: [1, 0], face: 0, shoulderW: 16, hipW: 14, headW: 12.5, spread: 7 },
-});
-
-/** screenDir8 (0 N .. 7 NW) -> { src: sourceDir8, mirror } */
-const DIR8_MAP = Object.freeze([
-  { src: 0, mirror: false }, // N
-  { src: 1, mirror: false }, // NE
-  { src: 2, mirror: false }, // E
-  { src: 3, mirror: false }, // SE
-  { src: 4, mirror: false }, // S
-  { src: 3, mirror: true },  // SW  <- mirror SE
-  { src: 2, mirror: true },  // W   <- mirror E
-  { src: 1, mirror: true },  // NW  <- mirror NE
-]);
 
 /* -------------------------------------------------------------------------- */
 /* Public kind / era / pose / direction resolution                            */
@@ -537,31 +512,17 @@ export function unitPoseFor(unit, tick = 0, now = nowMs(), eraIndex = null, kind
   }
 
   const dir8 = resolveUnitDir8(u);
-  const mapped = DIR8_MAP[dir8];
   const carry = pose === 'hit' ? baseCarry : (kind === 'villager' ? workerResource(u, pose) : null);
   return {
     kind, pose, frame, carry, dir8,
-    srcDir: mapped.src, mirror: mapped.mirror, sub, phase,
+    mirror: personFlip(dir8, u.screenFacing), sub, phase,
     deathAlpha, deathDone, firstDeadTime,
   };
 }
 
-/* -------------------------------------------------------------------------- */
-/* Pose tables: body-basis hand offsets + tool directions per frame           */
-/*                                                                            */
-/* Hand offset = stride*fwd + sideVec*out + (0,-up). Tool direction is given */
-/* in the same basis: {stride, side, up} mixed by (stride, right, up).       */
-/* -------------------------------------------------------------------------- */
-
-
-/**
- * Bake (or fetch) one vector sprite. `srcDir8` is a SOURCE direction
- * (0 N, 1 NE, 2 E, 3 SE, 4 S); mirroring happens at draw time.
- * `eraIndex`: 0 = Stone, 1 = Bronze, 3 = Medieval (normalized & included in cache key).
- */
-export function getUnitSprite(kind, srcDir8, pose, frame, teamColor, carryType = null, eraIndex = 0, sub = 0, variant = undefined, typeId = null, realEraIndex = null, zoom = null, phase = null) {
+/** Decode or reuse the shared canvas. Mirroring happens at draw time. */
+function getUnitSprite(kind, pose, frame, teamColor, carryType = null, variant = undefined, typeId = null, realEraIndex = null, zoom = null, phase = null) {
   const k = VALID_KINDS.has(kind) ? kind : (unitSpriteKindForTypeId(kind) || 'villager');
-  const dirKey = DIR5[srcDir8] ? Number(srcDir8) : 3;
   const p = normalizeUnitPose(k, pose);
   const frames = framesForUnitPose(p);
   const f = ((Math.round(Number(frame) || 0) % frames) + frames) % frames;
@@ -577,14 +538,14 @@ export function getUnitSprite(kind, srcDir8, pose, frame, teamColor, carryType =
       const sc = spriteScaleFor(zoom);
       // baked frame (not the game frame) in the key: bakes may have more frames than the vector cycle (spriteFrameIndex)
       const fk = spriteFrameKey({ kind: k, typeId, variant, eraIndex: realEraIndex, pose: p, carry, frame: f, gameFrames: frames, phase }) || f;
-      const gk = 'sprite|' + k + '|' + dirKey + '|' + p + '|' + fk + '|' + colorKey + '|e' + (realEraIndex ?? '-') + '|s' + sc + '|' + spriteVariantKey(k, variant, typeId, realEraIndex, p, carry);
+      const gk = 'sprite|' + k + '|' + p + '|' + fk + '|' + colorKey + '|e' + (realEraIndex ?? '-') + '|s' + sc + '|' + spriteVariantKey(k, variant, typeId, realEraIndex, p, carry);
       const gh = spriteCache.get(gk);
       if (gh) {
         spriteCache.delete(gk);
         spriteCache.set(gk, gh);
         return gh;
       }
-      const gs = buildUnitSprite({ kind: k, srcDir: dirKey, pose: p, carry, frame: f, gameFrames: frames, teamColor: colorKey, variant, typeId, eraIndex: realEraIndex, scale: sc, phase });
+      const gs = buildUnitSprite({ kind: k, pose: p, carry, frame: f, gameFrames: frames, teamColor: colorKey, variant, typeId, eraIndex: realEraIndex, scale: sc, phase });
       if (gs) {
         gs.key = gk;
         putSprite(gk, gs);
@@ -593,7 +554,7 @@ export function getUnitSprite(kind, srcDir8, pose, frame, teamColor, carryType =
     }
   }
   // The vector figure has no flinch pose: stand still while a 'hit' SPRITE body is not available.
-  if (p === 'hit') return getUnitSprite(kind, srcDir8, 'idle', 0, teamColor, carryType, eraIndex, 0, variant, typeId, realEraIndex, zoom, null);
+  if (p === 'hit') return getUnitSprite(kind, 'idle', 0, teamColor, carryType, variant, typeId, realEraIndex, zoom, null);
   return null;
 }
 
@@ -674,7 +635,6 @@ export function drawFootLockedShadow(ctx, feet, mirror = false) {
 function drawDeathSheet(ctx, sheet) {
   const f = sheet.frame;
   const w = sheet.width / SPRITE_ART_SCALE, h = sheet.height / SPRITE_ART_SCALE;
-  if (sheet.flip) ctx.scale(-1, 1);
   ctx.drawImage(sheet.source, f.x, f.y, f.w, f.h, -sheet.px * w, -sheet.py * h + (sheet.cellH - SPRITE_CELL_H) / SPRITE_ART_SCALE, w, h);
 }
 
@@ -690,14 +650,7 @@ function drawDirectSprite(ctx, spr, scale) {
   const src = spr && spr.canvas;
   if (!src || !(src.width > 0) || !(spr.worldW > 0) || !(spr.worldH > 0)) return false;
   const w = spr.worldW * scale, h = spr.worldH * scale;
-  if (spr.flip) {
-    ctx.save();
-    ctx.scale(-1, 1);
-    ctx.drawImage(src, spr.sx, spr.sy, spr.sw, spr.sh, -spr.pivotX * scale, -spr.pivotY * scale, w, h);
-    ctx.restore();
-  } else {
-    ctx.drawImage(src, spr.sx, spr.sy, spr.sw, spr.sh, -spr.pivotX * scale, -spr.pivotY * scale, w, h);
-  }
+  ctx.drawImage(src, spr.sx, spr.sy, spr.sw, spr.sh, -spr.pivotX * scale, -spr.pivotY * scale, w, h);
   return true;
 }
 
@@ -771,7 +724,6 @@ export function collectDetachedCorpses(state, now = nowMs(), tick = 0) {
     const dir8 = Number.isFinite(corpse.screenDir8)
       ? ((Math.round(corpse.screenDir8) % 8) + 8) % 8
       : resolveUnitDir8(corpse);
-    const mapped = DIR8_MAP[dir8];
     const sink = computeNavalSink(corpse.typeId, corpse.firstDeadTime, now);
     let entry = _corpsePool[poolIdx];
     if (!entry) {
@@ -780,7 +732,7 @@ export function collectDetachedCorpses(state, now = nowMs(), tick = 0) {
         frame: 0,
         alpha: 1,
         dir8: 0,
-        sel: { srcDir: mapped.src, mirror: mapped.mirror, dir8: 0, pose: 'death', frame: 0, carry: null },
+        sel: { mirror: false, dir8: 0, pose: 'death', frame: 0, carry: null },
         depth: 0,
         sinkOffset: 0,
         sinkTiltRad: 0,
@@ -796,8 +748,7 @@ export function collectDetachedCorpses(state, now = nowMs(), tick = 0) {
     entry.sinkOffset = sink.offset;
     entry.sinkTiltRad = sink.tilt;
     const sel = entry.sel;
-    sel.srcDir = mapped.src;
-    sel.mirror = mapped.mirror;
+    sel.mirror = personFlip(dir8, corpse.screenFacing);
     sel.dir8 = dir8;
     sel.pose = 'death';
     sel.frame = dt.frame;
@@ -915,12 +866,11 @@ function renderDetachedCorpses(ctx, zoom, now, state, renderer) {
     const dir8 = Number.isFinite(c.screenDir8)
       ? ((Math.round(c.screenDir8) % 8) + 8) % 8
       : resolveUnitDir8(c);
-    const mapped = DIR8_MAP[dir8];
-    const sel = { srcDir: mapped.src, mirror: mapped.mirror, dir8: dir8, pose: 'death', frame: entry.frame, carry: c.carry };
+    const sel = { mirror: personFlip(dir8, c.screenFacing), dir8, pose: 'death', frame: entry.frame, carry: c.carry };
     const held = heldPose(c, sel, c.realEra, c.factionColor);
     sp.y -= flightLift(c.typeId, held.frame) * zoom;
     const key = pixel && personFrameKey(pixel, held, c, c.realEra);
-    if (key && drawPersonCanvas(ctx, key, c.factionColor, sp.x, sp.y, zoom, personFlip(held.dir8, pixel, c.screenFacing), entry.alpha)) {
+    if (key && drawPersonCanvas(ctx, key, c.factionColor, sp.x, sp.y, zoom, sel.mirror, entry.alpha)) {
       drawn++;
       continue;
     }
@@ -930,7 +880,7 @@ function renderDetachedCorpses(ctx, zoom, now, state, renderer) {
     const deathSt = { shadowRx: 19 };
     ctx.save();
     ctx.translate(sp.x, sp.y + (entry.sinkOffset || 0) * zoom);
-    if (entry.sinkTiltRad) ctx.rotate(entry.sinkTiltRad * (mapped.mirror ? -1 : 1));
+    if (entry.sinkTiltRad) ctx.rotate(entry.sinkTiltRad * (sel.mirror ? -1 : 1));
     ctx.globalAlpha *= entry.alpha;
     if (sprite && sprite.direct) {
       if (sprite.kind === 'vector') {
@@ -939,15 +889,14 @@ function renderDetachedCorpses(ctx, zoom, now, state, renderer) {
         drawUnitGroundShadow(ctx, true, deathSt);
         ctx.restore();
       }
+      if (!sel.mirror) ctx.scale(-1, 1); // Offline sheets face right.
       drawDirectSprite(ctx, sprite, zoom);
     } else {
       ctx.scale(s * SPRITE_ART_SCALE, s * SPRITE_ART_SCALE);
       drawUnitGroundShadow(ctx, true, deathSt);
+      if (sel.mirror && !sprite?.static) ctx.scale(-1, 1);
       if (sheet) drawDeathSheet(ctx, sheet);
-      else {
-        if (mapped.mirror) ctx.scale(-1, 1);
-        drawSpriteCanvas(ctx, sprite);
-      }
+      else drawSpriteCanvas(ctx, sprite);
     }
     ctx.restore();
     drawn++;
@@ -1095,7 +1044,7 @@ export function noteSpriteTypeDraw(key) { spriteTypeDrawCounts[key] = (spriteTyp
  * anim entries (riders, animals, mechs) use the same pose / dir / frame mapping as the vector kinds.
  * Returns null while the body is loading or when the type is not mapped.
  */
-export function getTypeUnitSprite(unit, sel, teamColor, realEra = null, zoom = null) {
+function getTypeUnitSprite(unit, sel, teamColor, realEra = null, zoom = null) {
   if (!unit || typeof unit.typeId !== 'string' || !sel) return null;
   const typeId = unit.typeId;
   const r = spriteResolve({ kind: null, typeId, variant: unit.id, eraIndex: realEra });
@@ -1104,7 +1053,7 @@ export function getTypeUnitSprite(unit, sel, teamColor, realEra = null, zoom = n
   const colorKey = typeof teamColor === 'string' && teamColor ? teamColor.toLowerCase() : '#3b82f6';
   const sc = spriteScaleFor(zoom);
   const fk = r.static ? '' : (spriteFrameKey({ kind: null, typeId, variant: unit.id, eraIndex: realEra, pose: sel.pose, frame: sel.frame, gameFrames: framesForUnitPose(sel.pose), phase: sel.phase }) || sel.frame);
-  const posePart = r.static ? 'd' + sel.dir8 : sel.srcDir + '|' + sel.pose + '|' + fk;
+  const posePart = r.static ? 'd' + sel.dir8 : sel.pose + '|' + fk;
   const gk = 'spriteT|' + typeId + '|' + posePart + '|' + colorKey + '|e' + (realEra ?? '-') + '|s' + sc + '|' + spriteVariantKey(null, unit.id, typeId, realEra);
   const hit = spriteCache.get(gk);
   if (hit) {
@@ -1113,7 +1062,7 @@ export function getTypeUnitSprite(unit, sel, teamColor, realEra = null, zoom = n
     return hit;
   }
   const gs = buildUnitSprite({
-    kind: null, srcDir: sel.srcDir, pose: sel.pose, frame: sel.frame, gameFrames: framesForUnitPose(sel.pose),
+    kind: null, pose: sel.pose, frame: sel.frame, gameFrames: framesForUnitPose(sel.pose),
     teamColor: colorKey, variant: unit.id, typeId, eraIndex: realEra, dir8: sel.dir8, scale: sc, phase: sel.phase ?? null,
   });
   if (!gs) return null;
@@ -1139,14 +1088,13 @@ function getOfflineUnitSprite(unit, sel, teamColor, realEra) {
   const typeId = offlineTypeIdFor(unit && unit.typeId);
   const era = Number.isFinite(Number(realEra)) ? Number(realEra) : 0;
   const action = sel && typeof sel.pose === 'string' ? sel.pose : 'idle';
-  const dir8 = sel && Number.isFinite(Number(sel.dir8)) ? Number(sel.dir8) : 3;
   const frame = sel && Number.isFinite(Number(sel.frame)) ? Number(sel.frame) : 0;
   const tc = typeof teamColor === 'string' && teamColor ? teamColor.toLowerCase() : '#3b82f6';
-  const key = typeId + '|' + era + '|' + action + '|' + dir8 + '|' + frame + '|' + tc;
+  const key = typeId + '|' + era + '|' + action + '|' + frame + '|' + tc;
   const hit = offlineSpriteCache.get(key);
   if (hit && hit.canvas && hit.canvas.width > 0) return hit;
   if (hit) offlineSpriteCache.delete(key);
-  const desc = getAtlasUnitSprite(typeId, era, { action, dir8, frame, teamColor: tc });
+  const desc = getAtlasUnitSprite(typeId, era, { action, frame, teamColor: tc });
   if (!desc || !desc.canvas) return null;
   const out = Object.assign({}, desc, { direct: true, static: false });
   if (offlineSpriteCache.size >= OFFLINE_SPRITE_CACHE_MAX) {
@@ -1170,8 +1118,8 @@ export function getFinalUnitSprite(unit, sel, teamColor, realEra = null, zoom = 
   const kind = unitSpriteKindForTypeId(typeId);
   if (kind) {
     const sprite = getUnitSprite(
-      kind, sel.srcDir, sel.pose, sel.frame, teamColor, sel.carry,
-      normalizeUnitSpriteEra(era ?? 0), sel.sub, unit.id, typeId, era, zoom, sel.phase ?? null,
+      kind, sel.pose, sel.frame, teamColor, sel.carry,
+      unit.id, typeId, era, zoom, sel.phase ?? null,
     );
     if (sprite) return sprite;
     return getOfflineUnitSprite({ typeId }, sel, teamColor, era);
@@ -1181,26 +1129,17 @@ export function getFinalUnitSprite(unit, sel, teamColor, realEra = null, zoom = 
   return getOfflineUnitSprite({ typeId }, sel, teamColor, era);
 }
 
-/** Back-compat alias used by the GPU path, death/corpse renderer and tests: always final sprites. */
-export function getUnitDrawSprite(unit, sel, teamColor, realEra = null, zoom = null) {
-  return getFinalUnitSprite(unit, sel, teamColor, realEra, zoom);
-}
-
 /** Convert a legacy SPRITE/vector sprite object (trimmed cell canvas + pivot) to the uniform portrait descriptor. */
 function spriteToPortraitDescriptor(spr, flip = false) {
-  if (!spr || !spr.direct) {
-    if (!spr || !spr.canvas || !(spr.canvas.width > 0)) return null;
-    const L = unitSpriteLayout(spr);
-    const k = ((SPRITE_CELL_W / SPRITE_ART_SCALE) / L.full) * (UNIT_SPRITE_SCALE * SPRITE_ART_SCALE);
-    return {
-      canvas: spr.canvas, sx: 0, sy: 0, sw: spr.canvas.width, sh: spr.canvas.height,
-      worldW: spr.canvas.width * k, worldH: spr.canvas.height * k,
-      pivotX: (L.px - L.ox) * k, pivotY: (L.py - L.oy) * k,
-      flip: Boolean(flip), kind: 'sprite', key: spr.key || 'sprite', direct: true,
-    };
-  }
-  if (!spr.canvas || !(spr.canvas.width > 0)) return null;
-  return Object.assign({}, spr, { flip: Boolean(flip) || Boolean(spr.flip) });
+  if (!spr || !spr.canvas || !(spr.canvas.width > 0)) return null;
+  const L = unitSpriteLayout(spr);
+  const k = ((SPRITE_CELL_W / SPRITE_ART_SCALE) / L.full) * (UNIT_SPRITE_SCALE * SPRITE_ART_SCALE);
+  return {
+    canvas: spr.canvas, sx: 0, sy: 0, sw: spr.canvas.width, sh: spr.canvas.height,
+    worldW: spr.canvas.width * k, worldH: spr.canvas.height * k,
+    pivotX: (L.px - L.ox) * k, pivotY: (L.py - L.oy) * k,
+    flip: Boolean(flip), kind: 'sprite', key: spr.key || 'sprite', direct: true,
+  };
 }
 
 /** Uniform descriptor for UI portraits / model viewer: existing SPRITE sheet first, else offline atlas; sync after preload. */
@@ -1212,16 +1151,15 @@ export function getFinalUnitSpriteForType(typeId, eraIndex = 0, opts = {}) {
   const frame = Number(opts.frame) || 0;
   const era = Number.isFinite(Number(eraIndex)) ? Math.max(0, Math.trunc(Number(eraIndex))) : 0;
   const d8 = ((Math.round(Number(opts.dir8 ?? 4) || 0) % 8) + 8) % 8;
-  const mapped = DIR8_MAP[d8] || DIR8_MAP[4];
   const pose = normalizeUnitPose(unitSpriteKindForTypeId(normTypeId), action);
-  const sel = { srcDir: mapped.src, mirror: mapped.mirror, dir8: d8, pose, frame, carry: null, sub: 0, phase: null };
+  const sel = { mirror: personFlip(d8), dir8: d8, pose, frame, carry: null, sub: 0, phase: null };
   const spr = getFinalUnitSprite({ id: opts.variant ?? 0, typeId: normTypeId }, sel, teamColor, era, null);
   if (!spr) return null;
-  if (spr.direct) return Object.assign({}, spr, { flip: Boolean(spr.flip) });
-  return spriteToPortraitDescriptor(spr, Boolean(mapped.mirror) && !spr.static);
+  if (spr.direct) return { ...spr, flip: !sel.mirror };
+  return spriteToPortraitDescriptor(spr, Boolean(sel.mirror) && !spr.static);
 }
 
-/** Portrait descriptor (idle, facing S) for HUD icons: final SPRITE / offline atlas sprite, or null when not loaded. */
+/** Portrait descriptor (idle) for HUD icons: final SPRITE / offline atlas sprite, or null when not loaded. */
 export function getUnitPortraitSprite(typeId, eraIndex = 0, teamColor = '#2563eb', variant = 0) {
   return getFinalUnitSpriteForType(typeId, eraIndex, { action: 'idle', dir8: 4, frame: 0, teamColor, variant });
 }

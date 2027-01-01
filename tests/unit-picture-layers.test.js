@@ -36,8 +36,10 @@ describe('layered unit pictures', () => {
     for (const [typeId, era, equipment, light] of cases) {
       const unit = { id: 77, typeId, artId: 0, equipment };
       const kind = personKindFor(typeId, 0, era);
-      for (const [pose, n] of Object.entries(PEOPLE_CLIPS[kind])) for (const dir8 of [4, 5, 0]) for (let frame = 0; frame < Math.min(n, 4); frame++) {
-        const key = personFrameKey(kind, { pose, frame, dir8, carry: pose === 'haul' ? 'wood' : null, light: light || null }, unit, era);
+      for (const [pose, n] of Object.entries(PEOPLE_CLIPS[kind])) for (let frame = 0; frame < Math.min(n, 4); frame++) {
+        const sel = { pose, frame, dir8: 5, carry: pose === 'haul' ? 'wood' : null, light: light || null };
+        const key = personFrameKey(kind, sel, unit, era);
+        for (const d of [0, 4]) expect(personFrameKey(kind, { ...sel, dir8: d }, unit, era)).toBe(key);
         const full = drawFrame(key), parts = personPictureParts(key);
         expect(parts).not.toBeNull();
         expect(parts.length).toBeGreaterThan(0);

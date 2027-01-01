@@ -39,6 +39,24 @@ try{
  fs.writeFileSync(path.join(T,'cfg.json'),JSON.stringify(cfg));
  const o3=path.join(T,'out-cfg'); r=run(['--config',path.join(T,'cfg.json'),'--out',o3]);
  ok(r.status===0&&JSON.parse(fs.readFileSync(path.join(o3,'manifest.json'),'utf8')).frames.length===2,'custom-bounds config: '+r.err.trim());
+ // single SW grid packs one-view atlas with mirror
+ const oSw=path.join(T,'out-sw'); r=run(['--source',path.join(T,'alpha.png'),'--cols','2','--rows','1','--clip','walk','--dirs','SW','--id','synth_sw','--out',oSw]);
+ ok(r.status===0,'single SW grid exits 0: '+r.err.trim());
+ const aSw=JSON.parse(fs.readFileSync(path.join(oSw,'atlas.json'),'utf8'));
+ const pSw=PNG.sync.read(fs.readFileSync(path.join(oSw,'atlas.png')));
+ ok(JSON.stringify(aSw.dirs)==='["SW"]'&&JSON.stringify(aSw.mirror)==='{"SE":"flip(SW)"}','single SW atlas dirs/mirror');
+ ok(aSw.frames.length===2&&aSw.frames.every(f=>f.dir==='SW'&&f.x>=0&&f.y>=0&&f.x+f.w<=pSw.width&&f.y+f.h<=pSw.height),'single SW atlas packs valid SW rects');
+ // multi-source 5-dir config packs only SW view with mirror
+ const fivePng=png(40,50,(x,y)=>{const cx=Math.floor(x/20)*20,cy=Math.floor(y/10)*10; return (x>=cx+4&&x<cx+14&&y>=cy+2&&y<cy+8)?[40,120,240,255]:[0,0,0,0];});
+ fs.writeFileSync(path.join(T,'five-idle.png'),fivePng); fs.writeFileSync(path.join(T,'five-walk.png'),fivePng);
+ const multiCfg={id:'synth_multi',background:'alpha',dirs:['S','N','W','NW','SW'],rows:[0,10,20,30,40,50],cols:[0,20,40],clips:{idle:{source:'five-idle.png',fps:6},walk:{source:'five-walk.png',fps:8}}};
+ fs.writeFileSync(path.join(T,'multi.json'),JSON.stringify(multiCfg));
+ const oMulti=path.join(T,'out-multi'); r=run(['--config',path.join(T,'multi.json'),'--out',oMulti]);
+ ok(r.status===0,'multi-source 5-dir config exits 0: '+r.err.trim());
+ const aMulti=JSON.parse(fs.readFileSync(path.join(oMulti,'atlas.json'),'utf8'));
+ const pMulti=PNG.sync.read(fs.readFileSync(path.join(oMulti,'atlas.png')));
+ ok(JSON.stringify(aMulti.dirs)==='["SW"]'&&JSON.stringify(aMulti.mirror)==='{"SE":"flip(SW)"}','multi-source atlas dirs/mirror');
+ ok(aMulti.frames.length===4&&aMulti.frames.every(f=>f.dir==='SW'&&f.x>=0&&f.y>=0&&f.x+f.w<=pMulti.width&&f.y+f.h<=pMulti.height),'multi-source atlas packs only SW frames (2 clips x 2)');
  // reproducibility
  const o1b=path.join(T,'out-alpha2'); r=run(['--source',path.join(T,'alpha.png'),'--cols','2','--rows','1','--clip','walk','--out',o1b]);
  ok(r.status===0&&sha(path.join(o1,'manifest.json'))===sha(path.join(o1b,'manifest.json'))&&sha(path.join(o1,'frames/walk/S/0.png'))===sha(path.join(o1b,'frames/walk/S/0.png')),'rerun byte-identical');

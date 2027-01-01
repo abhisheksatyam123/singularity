@@ -848,18 +848,20 @@ function medianNum(xs) {
 }
 
 export function packAndWrite(scaledItems, clipOrder, clipMetaMap, opts, metaOverrides) {
-  const pack = shelfPack(scaledItems, 2);
+  const items = scaledItems.filter(it => it.dir === 'SW');
+  if (!items.length) throw new Error('packAndWrite: no SW frames to pack');
+  const pack = shelfPack(items, 2);
   const atlas = new PNG({ width: pack.W, height: pack.H });
-  const maxLeft = Math.max(...scaledItems.map(it => it.localFootX));
-  const maxRight = Math.max(...scaledItems.map(it => it.w - it.localFootX));
+  const maxLeft = Math.max(...items.map(it => it.localFootX));
+  const maxRight = Math.max(...items.map(it => it.w - it.localFootX));
   const halfW = Math.ceil(Math.max(maxLeft, maxRight) + 3);
   const cellW = halfW * 2;
-  const cellH = Math.ceil(Math.max(...scaledItems.map(it => it.h)) + 16);
+  const cellH = Math.ceil(Math.max(...items.map(it => it.h)) + 16);
   const pivotX = halfW;
   const pivotY = cellH - 8;
 
   const framesOut = [];
-  for (const it of scaledItems) {
+  for (const it of items) {
     const pos = pack.placed.get(it);
     for (let y = 0; y < it.h; y++) {
       for (let x = 0; x < it.w; x++) {
@@ -910,8 +912,8 @@ export function packAndWrite(scaledItems, clipOrder, clipMetaMap, opts, metaOver
     mask: null,
     size: { w: pack.W, h: pack.H },
     pivot: { x: pivotX, y: pivotY },
-    dirs: ['S', 'SW', 'W', 'NW', 'N'],
-    mirror: { SE: 'flip(SW)', E: 'flip(W)', NE: 'flip(NW)' },
+    dirs: ['SW'],
+    mirror: { SE: 'flip(SW)' },
     clips: clipsOut,
     frames: framesOut,
   };
@@ -935,7 +937,7 @@ export function packAndWrite(scaledItems, clipOrder, clipMetaMap, opts, metaOver
       era: opts.era,
       kind: 'anim',
       clips: clipsIndex,
-      dirs: ['S', 'SW', 'W', 'NW', 'N'],
+      dirs: ['SW'],
       bytes: finalPng.length,
       hasMask: false,
       atlasRevision: atlasRevision(finalPng),
@@ -962,7 +964,7 @@ export function packAndWrite(scaledItems, clipOrder, clipMetaMap, opts, metaOver
 
   if (opts.verify) {
     const cols = opts.framesPerRow;
-    const rows = clipOrder.length * 5;
+    const rows = clipOrder.length;
     const cw = Math.max(84, cellW + 8), ch = Math.max(80, cellH + 8);
     const v = new PNG({ width: cols * cw, height: rows * ch });
     for (let y = 0; y < v.height; y++) {
@@ -977,9 +979,9 @@ export function packAndWrite(scaledItems, clipOrder, clipMetaMap, opts, metaOver
     }
     const rowIndex = new Map();
     let ri = 0;
-    for (const c of clipOrder) for (const rm of ROW_MAP) rowIndex.set(c + '|' + rm.dir, ri++);
+    for (const c of clipOrder) rowIndex.set(c, ri++);
     for (const f of framesOut) {
-      const r = rowIndex.get(f.clip + '|' + f.dir);
+      const r = rowIndex.get(f.clip);
       if (r === undefined) continue;
       const ox = f.frame * cw + Math.round((cw - cellW) / 2 + f.offsetX);
       const oy = r * ch + Math.round((ch - cellH) / 2 + f.offsetY);
@@ -1087,14 +1089,16 @@ function main() {
     replaceFrames(rawByKey, opts.replace);
     for (const s of patchSheets) {
       const rawFrames = s.rawFrames;
-      // Match patched clip S-row median height to existing clip S-row median height (fallback: oldMeta.figurePx)
-      const oldClipSH = oldMeta.frames.filter(f => f.clip === s.clip && f.dir === 'S').map(f => f.h);
-      const targetH = oldClipSH.length && s.clip !== 'gather' ? medianNum(oldClipSH) : oldMeta.figurePx;
-      const rawSH = rawFrames.filter(rf => rf.dir === 'S').map(rf => rf.cell.bh);
+      // Match patched clip SW-row median height to existing SW (fallback S for legacy multi-view atlases, then figurePx)
+      const oldClipSW = oldMeta.frames.filter(f => f.clip === s.clip && f.dir === 'SW').map(f => f.h);
+      const refDir = oldClipSW.length ? 'SW' : 'S';
+      const oldClipH = oldClipSW.length ? oldClipSW : oldMeta.frames.filter(f => f.clip === s.clip && f.dir === 'S').map(f => f.h);
+      const targetH = oldClipH.length && s.clip !== 'gather' ? medianNum(oldClipH) : oldMeta.figurePx;
+      const rawRefH = rawFrames.filter(rf => rf.dir === refDir).map(rf => rf.cell.bh);
       // A new gathering cycle starts upright and then kneels; scaling by its median would enlarge the character.
-      const sourceH = s.clip === 'gather' ? rawSH[0] : medianNum(rawSH);
+      const sourceH = s.clip === 'gather' ? rawRefH[0] : medianNum(rawRefH);
       const scale = targetH / sourceH;
-      console.log('  [' + s.clip + '] reference S h=' + sourceH + 'px -> target h=' + targetH + 'px (scale=' + scale.toFixed(4) + ')');
+      console.log('  [' + s.clip + '] reference ' + refDir + ' h=' + sourceH + 'px -> target h=' + targetH + 'px (scale=' + scale.toFixed(4) + ')');
 
       for (const rf of rawFrames) {
         const rs = resizePreMult(rf.cell, scale);

@@ -1,7 +1,5 @@
-// Jointed figure in body space, projected into any of the five views.
-// It draws every frame except the approved ones in sideview.js and the
-// falling bodies in fallen.js. What differs between characters comes from
-// their own files, through character.js.
+// Jointed figure in body space, projected into the SW view (mirrored at draw time).
+// Draws every frame except the approved ones in sideview.js and the falling bodies in fallen.js.
 import { CHIPS, DUST } from './art.js';
 import { LOADS, ROCK_CHIPS, SOIL, SPARK } from './views.js';
 import { GROUND, HAND_GAP } from './geometry.js';
@@ -12,19 +10,12 @@ import { CHARACTERS } from './character.js';
 import { LIFT, WALK_SWING, IDLE_BOB } from './sideview.js';
 import { carryLight, LAMP } from './lights.js';
 
-// ---------------------------------------------------------------- Views
+// ---------------------------------------------------------------- View
 
-// Where one pixel forward and one pixel to his right go on the screen.
+// Where one pixel forward and one pixel to his right go on the screen (SW, mirrored at draw time).
 // near: how much each of them brings a point towards the viewer.
 // middle: column of the spine. outside: 1 when his right hand is on the screen left.
-export const VIEWS = {
-  S: { forward: [0, 0.3], right: [-1, 0], near: [1, 0], middle: 0, outside: 1 },
-  SW: { forward: [-0.72, 0.22], right: [-0.86, -0.1], near: [0.7, -0.7], middle: 0, outside: 1 },
-  W: { forward: [-1, 0], right: [-0.72, -0.08], near: [0, -1], middle: -1, outside: 1 },
-  NW: { forward: [-0.72, -0.22], right: [0.86, -0.1], near: [-0.7, -0.7], middle: 0, outside: -1 },
-  N: { forward: [0, -0.3], right: [1, 0], near: [-1, 0], middle: 0, outside: -1 },
-};
-const SIDE_VIEWS = ['SW', 'W'];
+const SW_VIEW = { forward: [-0.72, 0.22], right: [-0.86, -0.1], near: [0.7, -0.7], middle: 0, outside: 1 };
 
 // ---------------------------------------------------------------- Vectors
 
@@ -52,44 +43,34 @@ function yawed([f, r, z], degrees) {
 
 // ---------------------------------------------------------------- Walk
 
-// Sole offsets on the screen for the eight phases of one leg.
+// Sole offsets on the screen for the eight phases of one leg (SW).
 // Phases 0-4 are planted and step evenly; 5-7 swing the leg forward.
-// side: pixels per frame in W, half: in SW and NW. Both must be whole numbers.
+// side: stride scale for body-space knee bend, half: SW screen pixels per frame.
 export function stepsOf(side = 4, half = 2) {
-  const across = [-2 * side, -side, 0, side, 2 * side, 2 * side + 3, 2 * side, -1.5 * side];
   const slanted = [-2 * half, -half, 0, half, 2 * half, 2 * half + 1];
-  const still = [0, 0, 0, 0, 0, 0, 0, 0];
   return {
-    S: { x: still, y: [1, 1, 0, 0, -1, -1, 0, 1], base: 5, ground: [40, 40] },
     SW: { x: [...slanted, half, -0.5 * half].map(Math.round), y: [0, 0, 0, 0, -1, -1, -1, 0], base: 7, ground: [40, 41] },
-    W: { x: across.map(Math.round), y: still, base: 1, ground: [41, 41] },
-    NW: { x: [...slanted, 1.5 * half, -0.5 * half].map(Math.round), y: [-1, 0, 0, 0, 0, 0, 0, -1], base: 7, ground: [40, 41] },
-    N: { x: still, y: [-1, 0, 0, 0, 1, 1, 0, -1], base: 5, ground: [40, 40] },
     // The same stride in body space, for the bend of the knees.
     forward: [7, 3.5, 0, -3.5, -7, -8, -4, 4].map((value) => (value * side) / 4),
   };
 }
 const STEPS = stepsOf();
 
-function walkingFoot(character, dir, phase, isRight) {
+function walkingFoot(character, phase, isRight) {
   const table = character.steps ?? STEPS;
-  const steps = table[dir];
-  const { right } = VIEWS[dir];
-  const across = Math.sign(right[0]) * (isRight ? 1 : -1);
+  const steps = table.SW;
+  const across = isRight ? -1 : 1;
   const wider = character.build.walkWider;
-  const wide = dir === 'W' ? 0 : wider[dir] ?? (typeof wider === 'number' ? wider : 0);
+  const wide = wider.SW ?? (typeof wider === 'number' ? wider : 0);
   // A swinging far foot keeps clear of the leg that carries the weight.
-  const clear = dir === 'SW' && isRight && phase > 4 ? -2 : dir === 'NW' && isRight && phase > 5 ? 2 : 0;
-  const high = (character.lift ?? LIFT)[phase] + (dir === 'S' || dir === 'N' ? (phase > 4 ? 2 : 0) : 0);
-  let boot = 'flat';
-  if (SIDE_VIEWS.includes(dir)) boot = (character.bootPhases ?? ['heel', 'flat', 'flat', 'flat', 'toe', 'toe', 'hang', 'heel'])[phase];
-  else if (phase > 4 && phase < 7) boot = 'lift';
-  if (dir === 'SW' && phase === 0) boot = 'flat';
+  const clear = isRight && phase > 4 ? -2 : 0;
+  const high = (character.lift ?? LIFT)[phase];
+  const boot = phase === 0 ? 'flat' : (character.bootPhases ?? ['heel', 'flat', 'flat', 'flat', 'toe', 'toe', 'hang', 'heel'])[phase];
   return {
     boot,
     phase,
     at: [(steps.base + wide) * across + steps.x[phase] + clear, steps.ground[isRight ? 0 : 1] + steps.y[phase] - high],
-    space: [table.forward[phase], (isRight ? 1 : -1) * (dir === 'W' ? 3 : 5), 2 + high],
+    space: [table.forward[phase], (isRight ? 1 : -1) * 5, 2 + high],
   };
 }
 
@@ -129,7 +110,7 @@ const CYCLES = {
 };
 
 // What the figure does in one frame: a pose in body space.
-function planFor(character, clip, frame, dir) {
+function planFor(character, clip, frame) {
   const action = character.clips[clip];
   let plan;
   if (clip === 'death') {
@@ -140,37 +121,36 @@ function planFor(character, clip, frame, dir) {
     const armed = Boolean(action.tool);
     plan = { feet: action.feet, also: action.also, tool: armed, swings: armed, action: true, ...action.frames[frame] };
   }
-  return { ...plan, ...action.views?.[dir], ...plan.views?.[dir] };
+  return { ...plan, ...action.views?.SW, ...plan.views?.SW };
 }
 
 export const toolNamed = (character, name) => ({ ...TOOLS[name], ...character.tools[name] });
 
 // ---------------------------------------------------------------- Pose
 
-export function rigPose(kind, clip, frame, dir, character = CHARACTERS.get(kind)) {
+export function rigPose(kind, clip, frame, character = CHARACTERS.get(kind)) {
+  const dir = 'SW';
   const { build, bones } = character;
   const action = character.clips[clip];
-  const view = VIEWS[dir];
-  let plan = planFor(character, clip, frame, dir);
-  if (character.light) plan = carryLight(character, clip, dir, plan, view.outside);
+  const view = SW_VIEW;
+  let plan = planFor(character, clip, frame);
+  if (character.light) plan = carryLight(character, clip, plan, view.outside);
   const { bob = 0, drop = 0, lean = 0, hip = 0, twist = 0, swing = 0, slide = 0 } = plan;
   const low = bob + drop;
-  const turns = character.swing[dir];
+  const turns = character.swing.SW;
   const cocked = (action.cocks ?? [1, 2]).includes(frame);
   const swinging = plan.swings && !action.recoil;
-  // turn: one direction for the whole clip. Otherwise the views turn the swing.
-  const yaw = plan.straight ? 0 : action.turn ? action.turn[dir] : swinging ? turns[cocked ? 'cocked' : 'struck'] : 0;
+  // turn: one direction for the whole clip. Otherwise SW turns the swing.
+  const yaw = plan.straight ? 0 : action.turn ? action.turn.SW : swinging ? turns[cocked ? 'cocked' : 'struck'] : 0;
   const twoHanded = typeof plan.lh === 'string' || typeof plan.lh === 'number';
   const together = twoHanded || Boolean(action.turn);
-  // Where the plan puts the right hand, moved clear of the body in this view.
+  // Where the plan puts the right hand, moved clear of the body in SW.
   let reach = yawed(plan.rh, yaw);
   if (swinging && cocked && !action.turn && !plan.straight) reach = add(reach, [0, turns.out, 0]);
-  if (action.nudge?.[dir] && !plan.views?.[dir]) reach = add(reach, action.nudge[dir]);
-  if (plan.tool && !swinging && plan.hand !== 'left') reach = add(reach, character.carry[dir] ?? turns.carry);
-  if (action.reach) reach = add(reach, action.reach[dir]);
-  // Seen from the front or behind, a man thrown back also sways to his left.
-  const sways = (action.recoil || clip === 'death') && (dir === 'S' || dir === 'N');
-  const aside = plan.aside ?? (sways ? lean * 0.8 : 0);
+  if (action.nudge?.SW && !plan.views?.SW) reach = add(reach, action.nudge.SW);
+  if (plan.tool && !swinging && plan.hand !== 'left') reach = add(reach, character.carry.SW ?? turns.carry);
+  if (action.reach) reach = add(reach, action.reach.SW);
+  const aside = plan.aside ?? 0;
   const project = ([f, r, z]) => [
     view.middle + view.forward[0] * f + view.right[0] * r,
     GROUND - z + view.forward[1] * f + view.right[1] * r,
@@ -203,12 +183,12 @@ export function rigPose(kind, clip, frame, dir, character = CHARACTERS.get(kind)
       front: (nearness(joint) + nearness(end)) / 2 > -2,
     };
   };
-  const aim = unit(yawed(plan.aim ?? [0, 0, 1], clip === 'death' ? SINKING[dir] : yaw));
+  const aim = unit(yawed(plan.aim ?? [0, 0, 1], clip === 'death' ? SINKING.SW : yaw));
   let right = arm(1, reach);
   let left;
   if (!twoHanded) {
     let rest = action.turn ? yawed(plan.lh, yaw) : plan.lh;
-    if (action.reach) rest = add(rest, action.reach[dir].map((value, i) => (i === 1 ? -value : value)));
+    if (action.reach) rest = add(rest, action.reach.SW.map((value, i) => (i === 1 ? -value : value)));
     left = arm(-1, rest);
   } else {
     // The left hand slides along the haft, and the tool comes closer, until both hands reach it.
@@ -229,14 +209,13 @@ export function rigPose(kind, clip, frame, dir, character = CHARACTERS.get(kind)
     const isRight = side === 1;
     let foot;
     if (action.cycle === 'walk' || action.cycle === 'haul') {
-      foot = walkingFoot(character, dir, (frame + (isRight ? 4 : 0)) % 8, isRight);
+      foot = walkingFoot(character, (frame + (isRight ? 4 : 0)) % 8, isRight);
     } else {
       const [f, wide, up = 0] = plan.feet?.[isRight ? 0 : 1] ?? [0, side * build.idleFeet];
       const r = wide * build.stance;
       const at = project([f, r, up]).map(Math.round);
       at[1] = Math.min(GROUND, at[1]);
-      const back = SIDE_VIEWS.includes(dir) ? 'toe' : 'lift';
-      foot = { boot: plan.kneel || up > 0 ? back : 'flat', at, space: [f, r, 2 + up] };
+      foot = { boot: plan.kneel || up > 0 ? 'toe' : 'flat', at, space: [f, r, 2 + up] };
     }
     const hipJoint = [hip, side * build.hips, (action.cycle === 'idle' ? build.idleHip : build.hip) - low];
     const { joint, end } = reachFor(hipJoint, foot.space, bones.thigh, bones.shin, [1, side * (plan.kneesOut ?? 0.35), 0]);
@@ -269,7 +248,7 @@ export function rigPose(kind, clip, frame, dir, character = CHARACTERS.get(kind)
   // held: every tool in this frame. hand: 'right', 'left', 'back' or 'ground'.
   const main = action.tool ?? character.weapon;
   const held = [];
-  if (main && plan.dropped) held.push({ name: main, hand: 'ground', at: droppedWeapon(character, dir) });
+  if (main && plan.dropped) held.push({ name: main, hand: 'ground', at: droppedWeapon(character) });
   else if (main && plan.tool) held.push({ name: main, hand: plan.hand ?? 'right', aim: plan.aim ?? [0, 0, 1], slide });
   for (const other of plan.also ?? []) held.push({ ...other, aim: other.aim ?? [0, 0, 1] });
   for (const item of held) {
@@ -293,13 +272,13 @@ export function rigPose(kind, clip, frame, dir, character = CHARACTERS.get(kind)
     chest: project([lean, aside, shoulderHeight]),
     waist: project([hip, 0, build.belt - low]),
     skull: project([lean + (lean - hip) * 0.3 + (plan.head ?? 0), aside * 1.4, shoulderHeight]),
-    load: plan.load ? project(dir === 'NW' ? add(plan.load, [0, -6, -1]) : plan.load) : null,
+    load: plan.load ? project(plan.load) : null,
   };
 }
 
 // The weapon after it has fallen: flat on the ground, the same in every frame.
-export function droppedWeapon(character, dir) {
-  const { outside } = VIEWS[dir];
+export function droppedWeapon(character) {
+  const { outside } = SW_VIEW;
   const { grip, angle, slide = 0 } = character.dropped;
   const turned = (angle * outside * Math.PI) / 180;
   const raise = toolNamed(character, character.weapon).lyingRaise ?? 0;
@@ -317,13 +296,13 @@ export function fitted(rows, count, slide) {
 }
 
 // bare: without tools, to judge the figure by its body alone.
-export function rigRows(kind, clip, frame, dir, load, bare = false, character = CHARACTERS.get(kind)) {
+export function rigRows(kind, clip, frame, load, bare = false, character = CHARACTERS.get(kind)) {
+  const dir = 'SW';
   const { build, skin, arms, legs: legWear, fists, boots, draw } = character;
-  const pose = rigPose(kind, clip, frame, dir, character);
+  const pose = rigPose(kind, clip, frame, character);
   const { view, plan, right, left, twoHanded } = pose;
   const canvas = createCanvas(plan.action ? 'o' : 'm', character.size);
   const { paint, cellsOf, bone, join } = canvas;
-  const side = SIDE_VIEWS.includes(dir);
   const tools = bare ? pose.held.filter((item) => item.light) : pose.held;
 
   // Where the art of head, chest and waist goes; also what a character's own drawing gets.
@@ -340,7 +319,7 @@ export function rigRows(kind, clip, frame, dir, load, bare = false, character = 
     const wear = legWear[isRight ? 'right' : 'left'] ?? legWear;
     const thigh = bone(root, knee, ...build.thigh, tones, wear.thigh);
     const shin = bone(knee, ankle, ...build.shin, tones, wear.shin);
-    const rows = side ? boots.side[boot][shaded ? 'far' : 'near'] : boots.view[dir][boot];
+    const rows = boots.side[boot][shaded ? 'far' : 'near'];
     const shoe = cellsOf(at[0] + boots.left, at[1] + 1 - rows.length, rows);
     paint('leg', join(thigh, shin, shoe), { over: ['leg'], contour: 'o' });
   }
@@ -422,10 +401,10 @@ export function rigRows(kind, clip, frame, dir, load, bare = false, character = 
     const [x, y] = onBack ? pose.chest : left.wrist;
     const kind = character.shield, cells = [];
     const oy = onBack ? 4 : 0;
-    const narrow = dir === 'W' ? 1.65 : 1.15;
+    const narrow = 1.15;
     if (kind === 'scutum') {
       // Curved rectangular Iron legionary shield: team-colour face, brass rim, gold wing bar, steel boss (no fixed red).
-      const hw = dir === 'W' ? 4 : 5;
+      const hw = 5;
       for (let j = -9; j <= 9; j++) for (let i = -hw; i <= hw; i++) {
         const edge = Math.abs(i) === hw || Math.abs(j) === 9;
         const boss = Math.hypot(i * 1.1, j) < 2.2;
@@ -437,7 +416,7 @@ export function rigRows(kind, clip, frame, dir, load, bare = false, character = 
     } else if (kind === 'heater') {
       // Medieval steel-trimmed heater shield (distinct compact shield for skirmisher/general).
       for (let j = -7; j <= 7; j++) {
-        const hw = Math.round((j < -1 ? 4.8 : 4.8 * Math.max(0, 1 - (j + 1) / 9)) / (dir === 'W' ? 1.35 : 1));
+        const hw = Math.round(j < -1 ? 4.8 : 4.8 * Math.max(0, 1 - (j + 1) / 9));
         for (let i = -hw; i <= hw; i++) {
           const edge = Math.abs(i) === hw || j === -7;
           const rim = i + j < 0;
@@ -449,7 +428,7 @@ export function rigRows(kind, clip, frame, dir, load, bare = false, character = 
     } else if (kind === 'kite') {
       // Medieval heater/kite shield: flat top, tapering point, steel rim, team heraldry.
       for (let j = -8; j <= 9; j++) {
-        const hw = Math.round((j < -1 ? 5.5 : 5.5 * Math.max(0, 1 - (j + 1) / 11)) / (dir === 'W' ? 1.35 : 1));
+        const hw = Math.round(j < -1 ? 5.5 : 5.5 * Math.max(0, 1 - (j + 1) / 11));
         for (let i = -hw; i <= hw; i++) {
           const edge = Math.abs(i) === hw || j === -8;
           const rim = i + j < 0;
@@ -470,7 +449,7 @@ export function rigRows(kind, clip, frame, dir, load, bare = false, character = 
     } else {
       const metal = kind === 'scale';
       for (let j = -7; j <= 7; j++) for (let i = -6; i <= 6; i++) {
-        const r = Math.hypot(i * (dir === 'W' ? 1.65 : 1.2), j);
+        const r = Math.hypot(i * 1.2, j);
         if (r > 7.2) continue;
         const rim = i + j < 0;
         const face = metal ? (rim ? 'T' : 't') : (j % 3 ? 'b' : 'r');
@@ -482,7 +461,7 @@ export function rigRows(kind, clip, frame, dir, load, bare = false, character = 
   }
 
   function drawLoad() {
-    const art = LOADS[load ?? 'hide'][dir === 'S' || dir === 'N' ? 'end' : 'side'];
+    const art = LOADS[load ?? 'hide'].side;
     const wide = Math.max(...art.map((row) => row.length));
     paint('load', cellsOf(pose.load[0] - wide / 2, pose.load[1] - art.length / 2, art), {
       over: ['torso', 'head', 'nearArm'], contour: 'o',
@@ -502,12 +481,11 @@ export function rigRows(kind, clip, frame, dir, load, bare = false, character = 
   const leftHolds = twoHanded || holds('left');
 
   // Back to front.
-  const behind = view.near[0] >= 0 && view.near[1] <= 0 && dir !== 'NW' && dir !== 'N';
   const shield = !bare && character.shield && clip !== 'death' && clip !== 'gather';
   const onBack = plan.lightPlace === 'left' || (character.shieldOnBack ?? (character.weapon === 'spear' || character.weapon === 'bow' || character.weapon === 'pike' || character.weapon === 'halberd' || character.weapon === 'crossbow' || character.weapon === 'handgonne'));
   if (shield && !onBack && !left.front) drawShield();
   drawLayers('start');
-  if (behind) drawTools('back');
+  drawTools('back');
   pose.legs.forEach(drawLeg);
   drawLayers('legs');
   if (!right.front) {
@@ -528,13 +506,8 @@ export function rigRows(kind, clip, frame, dir, load, bare = false, character = 
   drawLayers('head');
   drawKilt();
   drawLayers('kilt');
-  if (shield && onBack && (dir === 'N' || dir === 'NW')) drawShield();
-  if (!behind) { drawTools('back'); drawTools('belt'); }
-  // From behind on the left the load hides the hand that steadies it.
-  const hidden = pose.load && dir === 'NW';
-  if (hidden) drawArm(left, true);
   if (pose.load) drawLoad();
-  if (left.front && !twoHanded && !hidden) {
+  if (left.front && !twoHanded) {
     drawArm(left, true);
     drawTools('left');
     drawFist(left, leftHolds);
@@ -551,10 +524,10 @@ export function rigRows(kind, clip, frame, dir, load, bare = false, character = 
     drawFist(left, true);
   }
   drawLayers('arms');
-  if (behind) drawTools('belt');
-  if (plan.lightPlace === 'chest' && dir !== 'N' && dir !== 'NW') {
+  drawTools('belt');
+  if (plan.lightPlace === 'chest') {
     const [x, y] = pose.chest;
-    paint('lamp', cellsOf(x + (dir === 'W' ? -5 : dir === 'SW' ? -4 : 2), y + 3, ['kkkk', 'k' + LAMP + LAMP + 'k', 'k' + LAMP + LAMP + 'k', 'kkkk']));
+    paint('lamp', cellsOf(x - 4, y + 3, ['kkkk', 'k' + LAMP + LAMP + 'k', 'k' + LAMP + LAMP + 'k', 'kkkk']));
   }
   drawTools('ground');
 
@@ -569,11 +542,11 @@ const BURSTS = { chips: CHIPS, rock: ROCK_CHIPS, soil: SOIL, spark: SPARK, dust:
 // Strike: a crescent behind the tool head, or a streak behind a thrust.
 // Impact: chips, rock, soil, sparks or dust.
 function drawEffects(canvas, pose, character) {
-  const { kind, clip, frame, dir, headAt, right, action } = pose;
+  const { kind, clip, frame, headAt, right, action } = pose;
   if (!action.tool || action.recoil || action.cycle) return;
   const smearAt = action.smearAt ?? 3;
   if (frame === smearAt && action.smear !== false) {
-    const before = rigPose(kind, clip, frame - 1, dir, character).headAt;
+    const before = rigPose(kind, clip, frame - 1, character).headAt;
     if (action.smear === 'streak') {
       canvas.streak(headAt, pose.held[0].at, action.streak);
     } else {

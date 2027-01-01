@@ -5,7 +5,7 @@
 import { art, recolour } from './art.js';
 import { ERA_DIRS } from './eraPalette.js';
 
-const dirMap = (front, back = front) => ({ S: front, SW: front, W: front, NW: back, N: back });
+const dirMap = (front) => ({ SW: front });
 
 function lateLayer(on, rows, top, left) {
   const mapped = typeof rows === 'object' && !Array.isArray(rows)
@@ -349,17 +349,6 @@ export const LATE_HATS = {
 
 // Plain late-era man's head (hair and face, no helmet) for general and spy.
 export const LATE_FACE = {
-  S: art(`
-    ..mmmmhhh..
-    .mmhhhhmmh.
-    .mhllllhmh.
-    .hmlwllwlm.
-    .hmewllewm.
-    ..hllllssm.
-    ..mmllssb..
-    ...mmsssb..
-    ...mmhhh...
-    ....bb.....`),
   SW: art(`
     ..mmmmhhh..
     .mmhhhhmmh.
@@ -370,39 +359,6 @@ export const LATE_FACE = {
     ..mmllssb..
     ...mmssb...
     ...mmhhh...
-    ....bb.....`),
-  W: art(`
-    ..mmmmhhh..
-    .mmhhhhmmh.
-    .mhlllhmh..
-    .hmllwlhm..
-    .hmewlehm..
-    ..mllssbm..
-    ..mmllssb..
-    ...mmssb...
-    ...mmhhh...
-    ....bb.....`),
-  NW: art(`
-    ..mmmmhhh..
-    .mmhhhhmmh.
-    .mhhhhhhmm.
-    .mhhhhhhhm.
-    .mhhmmhhhm.
-    ..mhhhhhm..
-    ..mmhhhmm..
-    ...mmhmm...
-    ...mmhh....
-    ....bb.....`),
-  N: art(`
-    ..mmmmhhh..
-    .mmhhhhmmh.
-    .mhhhhhhmm.
-    .mhhhhhhhm.
-    .mhhmmhhhm.
-    ..mhhhhhm..
-    ..mmhhhmm..
-    ...mmhmm...
-    ...mmhh....
     ....bb.....`),
 };
 
@@ -519,7 +475,7 @@ export function applyLateOutfit(c, age, gear, vest) {
   c.lay = { ...c.lay };
   const torso = (rows) => {
     c.torso = rows;
-    c.torsoLeft = { S: -5, SW: -5, W: -4, NW: -5, N: -5 };
+    c.torsoLeft = { SW: -5 };
     c.torsoTop = 1;
   };
   const hat = (rows, top = -2, left = -2) => c.layers.push(lateLayer('head', rows, top, left));
@@ -534,7 +490,7 @@ export function applyLateOutfit(c, age, gear, vest) {
   };
   const setFace = () => {
     c.heads = LATE_FACE;
-    c.headLeft = { S: -5, SW: -6, W: -6, NW: -6, N: -5 };
+    c.headLeft = { SW: -6 };
     c.headTop = 9.5;
     c.headNeck = [5, 8];
   };
@@ -548,13 +504,13 @@ export function applyLateOutfit(c, age, gear, vest) {
       c.layers.push(lateLayer('chest', KIT.collar, -1, -8));
       c.layers.push(lateLayer('waist', KIT.tails, -3, -7));
     } else if (era === 'industrial') {
-      c.layers.push({ on: 'waist', after: 'kilt', name: 'torso', top: -2, rows: Object.fromEntries(ERA_DIRS.map((d) => [d, KIT.satchel])), left: { S: 6, SW: 5, W: 4, NW: -8, N: -8 } });
+      c.layers.push({ on: 'waist', after: 'kilt', name: 'torso', top: -2, rows: { SW: KIT.satchel }, left: { SW: 5 } });
     } else if (era === 'modern') {
-      c.layers.push({ on: 'chest', after: 'start', name: 'torso', top: -2, rows: { S: KIT.packFront, SW: KIT.packSide, W: KIT.packSide }, left: { S: -6, SW: 3, W: 4 } });
-      c.layers.push({ on: 'chest', after: 'torso', name: 'torso', top: -1, rows: { NW: KIT.packBack, N: KIT.packBack }, left: { NW: -6, N: -6 }, over: ['torso'] });
+      c.layers.push({ on: 'chest', after: 'start', name: 'torso', top: -2, rows: { SW: KIT.packSide }, left: { SW: 3 } });
+      c.layers.push({ on: 'chest', after: 'torso', name: 'torso', top: -1, rows: {}, left: {}, over: ['torso'] });
     } else if (era === 'singularity') {
-      c.layers.push({ on: 'chest', after: 'start', name: 'torso', top: -3, rows: { S: KIT.fins, SW: KIT.finSide, W: KIT.finSide }, left: { S: -7, SW: 3, W: 2 } });
-      c.layers.push({ on: 'chest', after: 'torso', name: 'torso', top: -3, rows: { NW: KIT.fins, N: KIT.fins }, left: { NW: -7, N: -7 }, over: ['torso'] });
+      c.layers.push({ on: 'chest', after: 'start', name: 'torso', top: -3, rows: { SW: KIT.finSide }, left: { SW: 3 } });
+      c.layers.push({ on: 'chest', after: 'torso', name: 'torso', top: -3, rows: {}, left: {}, over: ['torso'] });
       c.layers.push(lateLayer('chest', KIT.pauldrons, -1, -8));
     }
   };
@@ -566,7 +522,7 @@ export function applyLateOutfit(c, age, gear, vest) {
       uTTTTTTt
       TTTTTTTT
       tTTTTTTt`);
-    c.layers.push({ on: 'waist', after: 'kilt', name: 'kilt', top: 0, rows: { S: panel, SW: panel, W: panel }, left: { S: -4, SW: -4, W: -3 }, over: ['kilt'] });
+    c.layers.push({ on: 'waist', after: 'kilt', name: 'kilt', top: 0, rows: { SW: panel }, left: { SW: -4 }, over: ['kilt'] });
   };
 
   // ---------------------------------------------------------- Workers (villager / villager_f)
@@ -602,7 +558,7 @@ export function applyLateOutfit(c, age, gear, vest) {
         hat(LATE_HATS.exo_w, -2, -2);
       }
       c.kilt = recolour(dirMap(KIT.womanKilt), c.skirtMap);
-      c.kiltLeft = { S: -5, SW: -5, W: -4, NW: -5, N: -5 };
+      c.kiltLeft = { SW: -5 };
       const skirtMap = c.skirtMap;
       const paintRow = (row) => [...row].map((ch) => skirtMap[ch] ?? ch).join('');
       const hideRowLate = (w, depth) => Array.from({ length: w }, (_, i) => {
@@ -654,11 +610,6 @@ export function applyLateOutfit(c, age, gear, vest) {
   if (age === 'scribe_gunpowder' || age === 'scribe_industrial' || age === 'scribe_modern' || age === 'scribe_ai') {
     // Remove Stone Age long back-hair so it does not read as a white beard on the back under late hats.
     c.layers = c.layers.filter((l) => !(l.on === 'head' && l.rows?.NW && l.rows?.N));
-    c.heads = {
-      ...c.heads,
-      NW: recolour(c.heads.NW, { W: 'n', X: 'i', Z: 'I' }),
-      N: recolour(c.heads.N, { W: 'n', X: 'i', Z: 'I' }),
-    };
     c.clips = { ...c.clips, attack: { ...c.clips.attack, effect: STAFF_SPARKLE, effectInAir: true, effectTip: true, effectGap: 2 } };
     const era = { scribe_gunpowder: 'gunpowder', scribe_industrial: 'industrial', scribe_modern: 'modern', scribe_ai: 'singularity' }[age];
     kit(era);
@@ -774,7 +725,7 @@ export function applyLateOutfit(c, age, gear, vest) {
   if (c.kind === 'monk') {
     // Strip the medieval cowl's bottom blue collar rows so blue never covers the monk's chin/face.
     const collarSwap = age === 'modern' ? { u: 'V', T: 'v', t: 'N' } : age === 'singularity' ? { u: 'v', T: 'N', t: 'M' } : { u: 'w', T: 'H', t: 'G' };
-    c.heads = Object.fromEntries(ERA_DIRS.map((d) => {
+    c.heads = Object.fromEntries(['SW'].map((d) => {
       const rows = c.heads[d];
       return [d, rows.map((row, idx) => (idx >= rows.length - 2 ? [...row].map((ch) => collarSwap[ch] ?? ch).join('') : row))];
     }));

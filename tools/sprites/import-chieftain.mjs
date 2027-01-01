@@ -679,7 +679,7 @@ function extractWalkItems(walkPath, oldMeta, opts) {
     console.log('Walk row ' + r + ' (' + ROW_MAP[r].label + '): baseline y=' + baseY.toFixed(1) + ', 8 frames');
   }
   // 5. One common scale: reference standing height = current atlas idle S frame 0 height (64).
-  const idleRef = oldMeta.frames.find(f => f.clip === 'idle' && f.dir === 'S' && f.frame === 0);
+  const idleRef = oldMeta.frames.find(f => f.clip === 'idle' && f.dir === 'SW' && f.frame === 0) || oldMeta.frames.find(f => f.clip === 'idle' && f.dir === 'S' && f.frame === 0);
   const targetH = idleRef ? idleRef.h : (opts.figurePx || 64);
   const refBh = rawCells[0][0].cell.bh;
   let scale = targetH / refBh;
@@ -751,11 +751,12 @@ function patchWalkFromAtlas(opts) {
     }
   }
   // Geometry must stay identical (cell/pivot) so all other clips render unchanged.
-  const maxLeft = Math.max(...scaledItems.map(it => it.localFootX));
-  const maxRight = Math.max(...scaledItems.map(it => it.w - it.localFootX));
+  const packed = scaledItems.filter(it => it.dir === 'SW');
+  const maxLeft = Math.max(...packed.map(it => it.localFootX));
+  const maxRight = Math.max(...packed.map(it => it.w - it.localFootX));
   const halfW = Math.ceil(Math.max(maxLeft, maxRight) + 3);
   const cellW = halfW * 2;
-  const cellH = Math.ceil(Math.max(...scaledItems.map(it => it.h)) + 16);
+  const cellH = Math.ceil(Math.max(...packed.map(it => it.h)) + 16);
   const pivotX = halfW, pivotY = cellH - 8;
   if (cellW !== oldMeta.cell.w || cellH !== oldMeta.cell.h || pivotX !== oldMeta.pivot.x || pivotY !== oldMeta.pivot.y) {
     throw new Error('Walk patch would change atlas geometry: cell ' + cellW + 'x' + cellH + ' pivot ' + pivotX + ',' + pivotY + ' vs existing ' + JSON.stringify(oldMeta.cell) + ' ' + JSON.stringify(oldMeta.pivot));
@@ -773,7 +774,7 @@ function patchWalkFromAtlas(opts) {
     pxPerUnit: oldMeta.pxPerUnit || opts.figurePx,
     figurePx: oldMeta.figurePx || opts.figurePx,
   });
-  console.log('Walk-only patch complete: 40 walk frames replaced, ' + (scaledItems.length - 40) + ' other frames preserved (scale=' + scale.toFixed(4) + ', foot baselines=' + baseYs.map(v => v.toFixed(1)).join('/') + ')');
+  console.log('Walk-only patch complete: ' + packed.filter(it => it.clip === 'walk').length + ' SW walk frames replaced, ' + packed.filter(it => it.clip !== 'walk').length + ' other SW frames preserved (scale=' + scale.toFixed(4) + ', foot baselines=' + baseYs.map(v => v.toFixed(1)).join('/') + ')');
 }
 
 function main() {

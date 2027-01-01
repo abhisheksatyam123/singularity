@@ -242,7 +242,7 @@ const headcloth = art(`
   .wwwwHHHGG..
   .wHHGGGGggg.
   uuTTTTTTtttt`);
-const dirs = ['S', 'SW', 'W', 'NW', 'N'];
+const dirs = ['SW'];
 function layer(on, rows, top, left) {
   const rowMap = typeof rows === 'object' && !Array.isArray(rows)
     ? rows
@@ -320,7 +320,7 @@ export function dressed(base, outfit) {
     } else if (c.kind === 'pikeman') {
       c.layers.push(layer('head', HELMETS.kettle, -1, -1));
     } else if (c.kind === 'general') {
-      // Tall-plumed gilded knight helm (directional smooth back in NW/N!)
+      // Tall-plumed gilded knight helm
       c.layers.push(layer('head', HELMETS.knight_helm, -2, 0));
     } else if (c.kind === 'skirmisher') {
       // Steel kettle helm + heater shield + team-pennant javelins (distinct from Iron Age!)

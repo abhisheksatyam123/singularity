@@ -2,23 +2,12 @@
 // Tall two-handed sarissa pike (halberd in Medieval), iron mail & bold full team tabard,
 // smooth-backed steel helm (kettle helm in Medieval), consistent no-buckler silhouette.
 // Team colour: full chest/back tabard panels, waist sash, and thigh hose.
-import { art, recolour } from './art.js';
+import { art } from './art.js';
 import { WIDE, SQUAT } from './clips.js';
 import { defineCharacter } from './character.js';
 import { ERA_INK, ironSpearShape, halberdShape } from './eraPalette.js';
 
 const HEADS = {
-  S: art(`
-    ....iNv...
-    ...iNNvI..
-    ..iNNvvNI.
-    .INNNNNvNI
-    INNNvvNNNI
-    qIlwllwsIq
-    .elwllwes.
-    .sllllssb.
-    ..slmmss..
-    ..bssssb..`),
   SW: art(`
     ...iNv....
     ..iNNvI...
@@ -30,51 +19,8 @@ const HEADS = {
     .slwlssb..
     ..smmssb..
     ..bssssb..`),
-  W: art(`
-    ...iNv....
-    ..iNNvI...
-    .iNNvvNI..
-    INNNNNvNI.
-    INNNvvNNIi
-    qIllssbIq.
-    .ewlssbs..
-    wllssbsm..
-    .smmssb...
-    ..ssssb...`),
-  // Smooth rounded steel helmet back — NO pale vertical slit!
-  NW: art(`
-    ...iNi....
-    ..iNNNI...
-    .iNNNNNI..
-    .IINNNNNI.
-    IINNNNNNIi
-    qIIINNNIIq
-    .qINNNIIq.
-    ..IIiIIq..
-    ..mmhhq...
-    ...bssr...`),
-  N: art(`
-    ...iNi....
-    ..iNNNI...
-    .iNNNNNI..
-    IINNNNNNIi
-    IINNNNNNIi
-    qIIINNNIIq
-    .qINNNIIq.
-    ..IIiIIq..
-    ..mmhhq...
-    ...bssr...`),
 };
 
-const TORSO_S = art(`
-  .INTTTTTNI.
-  INnTTTTTNnI
-  iNvTTTTTvNI
-  INnTTTTTNnI
-  iNvTTTTTvNI
-  INnTTTTTNnI
-  .IqqyyqqqI.
-  .uTTTTTTTt.`);
 const TORSO_SIDE = art(`
   .INTTTTNI.
   INnTTTTNnI
@@ -84,24 +30,8 @@ const TORSO_SIDE = art(`
   INnTTTTNnI
   .IqqyyqqI.
   .uTTTTTTt.`);
-const TORSO_N = art(`
-  .INTTTTTNI.
-  INnTTTTTNnI
-  iNnTTTTTnNI
-  INnTTTTTNnI
-  iNnTTTTTnNI
-  INnTTTTTNnI
-  .IqqqqqqqI.
-  .uTTTTTTTt.`);
 
 const KILT = {
-  S: art(`
-    .uTTTTTTTtt.
-    .INuTTTTvNI.
-    INnI.TTT.NnI
-    iNvI.tTt.NvI
-    INnI.tTt.NnI
-    .I...ttt..I.`),
   SW: art(`
     .uTTTTTTtt.
     .INuTTTvNI.
@@ -109,16 +39,7 @@ const KILT = {
     iNvI.tT.NvI
     INnI.tt.NnI
     .I...tt..I.`),
-  W: art(`
-    .uTTTTTtt.
-    .INuTTvNI.
-    INnITtNnI.
-    iNvItTNvI.
-    INnIttNnI.
-    .I..tt.I..`),
 };
-KILT.NW = recolour(KILT.S, { u: 'T' });
-KILT.N = KILT.NW;
 
 const THRUST = {
   tool: 'pike',
@@ -148,11 +69,11 @@ defineCharacter({
   heads: HEADS,
   headTop: 10.5,
   headNeck: [4.5, 9],
-  torso: { S: TORSO_S, SW: TORSO_SIDE, W: TORSO_SIDE, NW: TORSO_N, N: TORSO_N },
-  torsoLeft: { S: -5, SW: -5, W: -4, NW: -5, N: -5 },
+  torso: { SW: TORSO_SIDE },
+  torsoLeft: { SW: -5 },
   torsoTop: 2,
   kilt: KILT,
-  kiltLeft: { S: -6, SW: -5, W: -5, NW: -6, N: -6 },
+  kiltLeft: { SW: -5 },
   arms: {
     left: { upper: { from: 0, to: 0.95, tones: 'vNI' }, fore: { from: 0, to: 0.9, tones: 'vNI' } },
     right: { upper: { from: 0, to: 0.95, tones: 'vNI' }, fore: { from: 0, to: 0.9, tones: 'vNI' } },
@@ -169,7 +90,7 @@ defineCharacter({
   rest: { rh: [4, 9.5, 19], lh: 'fore', aim: [0.32, 0.14, 0.94], sway: 0 },
   dropped: { grip: [-14, 39], angle: -88 },
   clips: {
-    idle: { cycle: 'idle', views: { NW: { rh: [2, 5, 21], lh: -5 }, N: { rh: [4, 6.8, 20.5] } } },
+    idle: { cycle: 'idle' },
     walk: { cycle: 'walk', frames: [0, 1, 2, 3, 4, 5, 6, 7].map(() => ({ aim: [0.46, 0.1, 0.88] })) },
     attack: THRUST,
     hit: {

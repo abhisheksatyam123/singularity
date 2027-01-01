@@ -3,7 +3,7 @@
 // height and casts the shadow itself. Every frame's lowest pixel rests on the
 // canvas bottom row so the lead's bottom anchor holds.
 //
-// Death: the aircraft banks gently (steepest side-on, much calmer in S and N)
+// Death: the aircraft banks gently
 // and keeps its full shape on the bottom row; in the last two frames the broken
 // wreck lies there with fire, a rising smoke plume joined to the engine, and
 // small angled wreckage parts tucked beside it. Nothing shrinks, spins wildly,
@@ -22,7 +22,7 @@ const DRONE_DEATH = { ang: [0.05, 0.10, 0.16, 0.22, 0.27, 0.30], fall: [0, 0, 0,
 // the bottom row. Returns the canvas position of a spot in local 3D coords.
 function crashInto(p, drawFn, angle, fall, spot) {
   const { w, h } = p;
-  const t = rig(w, h, 'idle', 0, p.view);
+  const t = rig(w, h, 'idle', 0);
   t.noWash = true;
   drawFn(t);
   const low = t.lowest();
@@ -45,7 +45,8 @@ function crashInto(p, drawFn, angle, fall, spot) {
 }
 
 // Flame at (ex, ey) with a joined, overlapping smoke plume drifting along (tx, ty).
-function fireAndSmoke(p, ex, ey, k, tx, ty, size = 1, nBase = 3) {
+function fireAndSmoke(p, ex, ey, k, size = 1, nBase = 3) {
+  const tx = 0.8, ty = -0.7;
   const L = (x, y) => [Math.round(x - p.w / 2), Math.round(y - (p.h - 2))];
   // Clamp origin slightly inward so fire & smoke stay cleanly inside canvas borders
   const cx = Math.max(10, Math.min(p.w - 11, ex));
@@ -67,16 +68,14 @@ function fireAndSmoke(p, ex, ey, k, tx, ty, size = 1, nBase = 3) {
   }
 }
 
-// Smoke ALWAYS rises upward in screen space (negative ty), even in N view.
-const trailOf = p => [p.dx ? -Math.sign(p.dx) * 0.8 : (p.view === 0 ? 0.2 : -0.2), p.dx ? -0.7 : -1.0];
 
 // Small irregular dust tufts tucked right around the impact point (not a row of flat bars).
-function wreckDust(p, side, spread) {
+function wreckDust(p, spread) {
   const L = (x, y) => [Math.round(x - p.w / 2), Math.round(y - (p.h - 2))];
   const cx = p.w / 2;
   const pts = [
-    [cx + side * spread * 0.55, p.h - 5, 4, 2, 'n'],
-    [cx - side * spread * 0.35, p.h - 4, 3, 2, 'n'],
+    [cx + spread * 0.55, p.h - 5, 4, 2, 'n'],
+    [cx - spread * 0.35, p.h - 4, 3, 2, 'n'],
   ];
   for (const [x0, y0, rw, rh, col] of pts) {
     const x = Math.max(8 + rw, Math.min(p.w - 9 - rw, x0));
@@ -106,10 +105,9 @@ function shard(p, pts, fill, edge = 'S') {
 
 // ---------------------------------------------------------------- fighter_jet
 function drawJet(p) {
-  const { point, line, oval, dot, walk, shot, f, view } = p;
-  const vertical = view === 0 || view === 4;
+  const { point, line, oval, dot, walk, shot, f } = p;
   const at = (a, b, z) => point(a, b, z + 46);
-  // Smooth fuselage taper (slightly gentler slope toward the nose & tail so NW isn't hunched)
+  // Smooth fuselage taper
   const fusW = a => a > 12 ? 6 * Math.max(0, 1 - (a - 12) / 34) : (a < -22 ? 6 * Math.max(0, 1 - (-22 - a) / 23) : 6);
   const fusZ = a => a > 12 ? 7 - Math.max(0, (a - 24) * 0.08) : (a < -22 ? 7 - Math.max(0, (-22 - a) * 0.04) : 7);
   const wingW = a => 6 + Math.max(0, Math.min((15 - a) / 1.45, (a + 30) / 0.35));
@@ -132,7 +130,7 @@ function drawJet(p) {
     line(...at(a, -w, 3), ...at(a, w, 3), 'G', 2);
     dot(...at(a, -w, 4), 'H'); dot(...at(a, w, 4), 'S');
   }
-  // Fuselage (dense sampling so diagonal NW/SW have zero jagged steps)
+  // Fuselage
   for (let a = -44; a <= 46; a += 0.5) {
     const w = Math.round(fusW(a));
     const zc = fusZ(a);
@@ -167,20 +165,19 @@ function drawJet(p) {
     dot(...at(a - 0.5, -wc + 1, 12), 'v'); dot(...at(a, wc, 11), 'q');
   }
   line(...at(22, -3, 12), ...at(22, 3, 12), 'S');
-  // Twin canted vertical tail fins (wider & canted outward so S/N read as fins, not poles)
+  // Twin canted vertical tail fins
   for (const s of [-1, 1]) {
     for (let z = 5; z <= 17; z++) {
       const t = (z - 5) / 12;
-      const bOff = s * (8 + t * (vertical ? 6.5 : 3.5)); // cant outward clearly head-on
+      const bOff = s * (8 + t * 3.5);
       const aLead = -26 - t * 11;
       const aTrail = -43 + t * 5;
       line(...at(aTrail, bOff, z), ...at(aLead, bOff, z), t < 0.15 ? 'I' : 'S', 2);
       if (z >= 10 && z <= 14) line(...at(aTrail + 1, bOff, z), ...at(aLead - 1, bOff, z), z < 12 ? 'T' : 't', 2);
-      // Shaded side thickness in head-on view
-      if (vertical) dot(...at((aLead + aTrail) / 2, bOff - s, z), 'G');
+
     }
     // Highlight right on the fin tip (aLead at z=17 is -37, NOT floating at -43!)
-    const tipB = s * (8 + (vertical ? 6.5 : 3.5));
+    const tipB = s * (8 + 3.5);
     dot(...at(-37, tipB, 17), 'H');
     dot(...at(-38, tipB, 17), 'G');
   }
@@ -188,11 +185,11 @@ function drawJet(p) {
   const [gx, gy] = at(47, 0, 6);
   if (shot === 3) p.flash(gx, gy, false, 0.9);
   else if (shot === 4) {
-    // Muzzle smoke sitting on the nose cannon; a darker rim makes it read against the pale nose in S too.
-    const sx = gx + (p.dx ? p.dx * 1 : 0), sy = gy + (view === 4 ? 2 : -1);
+    // Muzzle smoke sitting on the nose cannon; a darker rim makes it read against the pale nose.
+    const sx = gx + p.dx, sy = gy - 1;
     oval(sx, sy, 5, 3, 'S');
-    oval(sx + (p.dx ? p.dx : 0), sy - 1, 4, 2, 'n');
-    oval(sx + (p.dx ? p.dx : 1), sy - 1, 2, 1, 'H');
+    oval(sx + p.dx, sy - 1, 4, 2, 'n');
+    oval(sx + p.dx, sy - 1, 2, 1, 'H');
   } else if (shot === 5) {
     oval(gx + p.dx * 3, gy - 4, 3, 2, 'G');
     oval(gx + p.dx * 2, gy - 3, 2, 2, 'H');
@@ -202,23 +199,19 @@ function drawJet(p) {
 export function fighterJet(p) {
   if (p.pose !== 'death') { drawJet(p); p.settle(); return; }
   const k = p.death;
-  const vertical = p.view === 0 || p.view === 4;
-  const sign = p.dx < 0 ? -1 : 1;
-  const ang = sign * JET_DEATH.ang[k] * (vertical ? 0.36 : 1);
+  const ang = -JET_DEATH.ang[k];
   const [ex, ey] = crashInto(p, drawJet, ang, JET_DEATH.fall[k], [-40, 0, 51]);
-  const [tx, ty] = trailOf(p);
-  fireAndSmoke(p, ex, ey, k, tx, ty, 1, vertical ? 4 : 3);
+  fireAndSmoke(p, ex, ey, k, 1, 3);
   if (k >= 4) {
-    const side = p.dx < 0 ? 1 : -1;
     // Small crumpled angled wingtip/fin shard lying beside the wreck (not a bar row)
-    const wx = side * 38;
+    const wx = 38;
     shard(p, [[wx - 6, -1], [wx + 5, -1], [wx + 9, -5], [wx + 2, -8], [wx - 4, -5]], 'G', 'S');
     p.line(wx - 2, -5, wx + 6, -5, 'T', 2);
     p.dot(wx + 2, -7, 'H');
     // Second tiny broken flap fragment tucked close on the other side
-    const bx = -side * 24;
+    const bx = -24;
     shard(p, [[bx - 4, -1], [bx + 3, -1], [bx + 5, -3], [bx - 1, -4]], 'I', 'S');
-    wreckDust(p, side, 32);
+    wreckDust(p, 32);
   }
 }
 
@@ -273,7 +266,7 @@ function drawBomber(p) {
   }
   if (shot === 3) p.flash(bx, by + 4, false, 1.05);
   if (shot >= 2) {
-    // The iron bomb drops clear of the wing (reads under the wing in SW, W and NW)
+    // The iron bomb drops clear of the wing
     const drop = [0, 0, 12, 18, 24, 30][shot];
     const [bombX, bombY] = at(-8, 0, -drop);
     oval(bombX, bombY, 2, 4, 'o'); oval(bombX, bombY - 1, 1, 3, 'S'); dot(bombX, bombY - 2, 'H'); dot(bombX, bombY + 3, 'd');
@@ -287,24 +280,20 @@ function drawBomber(p) {
 export function stealthBomber(p) {
   if (p.pose !== 'death') { drawBomber(p); p.settle(); return; }
   const k = p.death;
-  const vertical = p.view === 0 || p.view === 4;
-  const sign = p.dx < 0 ? -1 : 1;
-  const ang = sign * BOMB_DEATH.ang[k] * (vertical ? 0.36 : 1);
+  const ang = -BOMB_DEATH.ang[k];
   const [ex, ey] = crashInto(p, drawBomber, ang, BOMB_DEATH.fall[k], [-8, 0, 40]);
-  const [tx, ty] = trailOf(p);
-  fireAndSmoke(p, ex, ey, k, tx, ty, 1.1, vertical ? 4 : 3);
+  fireAndSmoke(p, ex, ey, k, 1.1, 3);
   if (k >= 4) {
-    const side = p.dx < 0 ? 1 : -1;
     // Angled torn sawtooth wing corner with chevron paint tucked next to the wreck
-    const wx = side * 46;
+    const wx = 46;
     shard(p, [[wx - 9, -1], [wx + 7, -1], [wx + 12, -5], [wx + 1, -9], [wx - 6, -4]], 'G', 'S');
     p.line(wx - 4, -5, wx + 6, -6, 'T', 2);
     p.dot(wx + 1, -8, 'H');
     // Small dark engine cowling piece on the opposite flank
-    const cx = -side * 34;
+    const cx = -34;
     shard(p, [[cx - 5, -1], [cx + 4, -1], [cx + 3, -5], [cx - 3, -4]], 'I', 'd');
     p.dot(cx - 1, -3, 'q');
-    wreckDust(p, side, 40);
+    wreckDust(p, 40);
   }
 }
 
@@ -376,20 +365,16 @@ function drawDrone(p) {
 export function autonomousDrone(p) {
   if (p.pose !== 'death') { drawDrone(p); p.settle(); return; }
   const k = p.death;
-  const vertical = p.view === 0 || p.view === 4;
-  const sign = p.dx < 0 ? -1 : 1;
-  const ang = sign * DRONE_DEATH.ang[k] * (vertical ? 0.55 : 1);
+  const ang = -DRONE_DEATH.ang[k];
   const [ex, ey] = crashInto(p, drawDrone, ang, DRONE_DEATH.fall[k], [0, 0, 41]);
-  const [tx, ty] = trailOf(p);
-  fireAndSmoke(p, ex, ey, k, tx, ty, 0.72, 1);
+  fireAndSmoke(p, ex, ey, k, 0.72, 1);
   if (k >= 4) {
     // Small real drone debris lying beside the wreck (broken thruster ring + bent antenna vane)
-    const side = p.dx < 0 ? 1 : -1;
-    const vx = side * 20;
+    const vx = 20;
     shard(p, [[vx - 4, -1], [vx + 4, -1], [vx + 3, -5], [vx - 2, -6]], 'S', 'd');
     p.dot(vx, -3, 'u'); p.dot(vx - 1, -4, 'H');
     // Bent antenna strut resting beside the hull
-    const ax = -side * 16;
-    p.line(ax, -1, ax + side * 6, -4, 'S', 1); p.dot(ax + side * 6, -5, 'y');
+    const ax = -16;
+    p.line(ax, -1, ax + 6, -4, 'S', 1); p.dot(ax + 6, -5, 'y');
   }
 }

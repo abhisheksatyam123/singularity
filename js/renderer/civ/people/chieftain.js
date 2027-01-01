@@ -10,32 +10,6 @@ import { defineCharacter } from './character.js';
 // Hood and horns, brow band with a bone plate, face, and the beard, which
 // reaches down over the chest. The neck is column 13, row 17.
 const HEADS = {
-  S: art(`
-    ....w.................w....
-    ...ww.................wH...
-    ..www....kgggggkk.....wwH..
-    ..wwH...kgggggggkk....wwH..
-    ..wwwH.kggggggggkkk..wwwH..
-    ..wwwwHkggkggggkgkkkwwwwH..
-    ...wwwwggggggggggkkwwwwH...
-    ....HHHuTTTTTTTTTTtHHHH....
-    ......kuTTTTwwHTTTttd......
-    ......mgkkgkkgkkgkkkh......
-    ......mhllllllllllshh......
-    ......mhhhhllllhhhhsh......
-    ......mhllewlllewlshh......
-    ......mhllllwwsllssbh......
-    ......mmjjllwssbssjhh......
-    ......mmrrmrrmmrmmmhh......
-    ......mrmmmbbbbmmmhhh......
-    ......mrmrmmmmmmmhmhh......
-    .......mrmmrmmmrmmhh.......
-    .......mrmrmmrmmhmhh.......
-    ........mrmmrmmmmhh........
-    ........mmrmmmmhmhh........
-    .........mmrmmmmhh.........
-    ..........mmmmhhh..........
-    ............mh.............`),
   SW: art(`
     ...w..................w....
     ..ww..................wH...
@@ -62,103 +36,17 @@ const HEADS = {
     ........mmmrmmmhhh.........
     .........mmmmmhhh..........
     ...........mmh.............`),
-  W: art(`
-    .........w.................
-    ........ww......w..........
-    .......wwH......wH.........
-    .......wwHkgggk.wwH........
-    .......wwwHggggkwwHk.......
-    .......wwwwHgggwwwHkk......
-    ......kgwwwwwwwwwHkkkk.....
-    ......kggHwwwwwHHgkkkd.....
-    .....uTTTTTHHHTTTTTttd.....
-    .....uTTTTTTTTTTTTtttd.....
-    .....gkkgkkgkkhhmkkkd......
-    ......lllllsshhhmmkkd......
-    ......hhhllssjhhhmmkd......
-    ......lewlllsjbhhhmmk......
-    .....wwllllssbbhhhmmh......
-    .....wwljjlssbmhhhmmh......
-    ......mrrmmrmmmmhhmhh......
-    .....mbbbmmmmmmmmhhh.......
-    .....mrmmrmmmrmmhhhh.......
-    .....mrmmmmrmmmmhhh........
-    ......mrmmrmmmmhhh.........
-    ......mmrmmmmmhhh..........
-    .......mrmmmmhhh...........
-    .......mmmmhhh.............
-    .........mh................`),
-  NW: art(`
-    ....w................w.....
-    ...ww................wH....
-    ..wwH....kggggkk.....wwH...
-    ..wwH...kggggggkkk...wwH...
-    ..wwwH.kggggggggkkk.wwwH...
-    ..wwwwHkgggkgggggkkkwwwH...
-    ...wwwwwggggggkggkkwwwH....
-    ....HHHgggkggggggkkHHH.....
-    ......uTTTTTTTTTTTTtk......
-    ......uTTTTTTTTTTTTtkd.....
-    ......kggkggggkggkkkkd.....
-    .....shmkggkggggkggkkh.....
-    .....lshmmgkhggkhgkhhh.....
-    .....jlhmmhmmhhmmhhmhh.....
-    .....mshmrmmhmmhhmhhhh.....
-    .....mmhmmrmhmrmhhmhhh.....
-    .....mmmhmmmhhmmhhmhh......
-    ......mm.mmrmhmmhhhhh......
-    .........mmmhhmmhmhh.......
-    ..........mmhmmhhhh........
-    ............mhhh...........`),
-  N: art(`
-    ....w.................w....
-    ...ww.................wH...
-    ..www....kgggggkk.....wwH..
-    ..wwH...kgggggggkk....wwH..
-    ..wwwH.kggggggggkkk..wwwH..
-    ..wwwwHkgggkggggkgkkwwwwH..
-    ...wwwwgggggggkgggkwwwwH...
-    ....HHHgggkgggggggkHHHH....
-    ......uTTTTTTTTTTTTtt......
-    ......uTTTTTTTTTTTTttd.....
-    ......kggkggggkggkkkkd.....
-    ......mkggkgkggkggkkkh.....
-    ......mmhkggkhkgkhkhhh.....
-    ......mrmhmmhhmmhhmhhh.....
-    ......mmrmhmmhmmhhmmhh.....
-    ......mrmmhmrmhmmhhmhh.....
-    ......mmrmhmmmhmmhhhhh.....
-    .......mmmhmrmhhmhhmh......
-    ........mmhhmmhmmhhh.......
-    ..........mhmmhhhh.........
-    ............mhh............`),
 };
 
 // The mouth wide open, for battle cries: three rows over the moustache.
 const CRY = {
-  S: { at: [9, 15], rows: ['mreeeeemm', 'mewwwwehm', 'mreJJJemh', '.mreeeemh'] },
   SW: { at: [7, 15], rows: ['reeeeemm', 'ewwwwemm', 'reJJJemm', '.meeeemm'] },
-  W: { at: [5, 16], rows: ['.eeeemm', 'ewwwemm', 'eJJemmm', '.eeemmm'] },
 };
 
 // ---------------------------------------------------------------- Chest
 
 // Bare chest with a necklace of fangs, and the deep belly of a big man.
 const CHEST = {
-  S: art(`
-    ........ssssbb.........
-    ....llssssssssbbbbb....
-    ..lllllssssssssllsbbb..
-    .llllllllssssllllsssbb.
-    .lllllllllsbllllllssbb.
-    .bllllllllsbllllllssbb.
-    .bbsllllllsblllllssbbr.
-    ..bbsssssssbbsssssbbr..
-    ...bbbsllllsllllsbbb...
-    ...sllssssssssssssbb...
-    ...slllllssbllllssbb...
-    ...bslllllsbllllssbr...
-    ....bssssssbssssbbr....`),
   SW: art(`
     .......ssssbb.........
     ...llssssssssbbbbb....
@@ -173,57 +61,8 @@ const CHEST = {
     ..slllllssbllllssbb...
     ..bsllllssblllsssbr...
     ...bsssssbsssssbbr....`),
-  W: art(`
-    .....sssbb........
-    ..lsssssssbbbb....
-    .lllllsssssllsbb..
-    llllllllsslllssbb.
-    lllllllssbllllsbb.
-    blllllssbbllllsbb.
-    bbslllssbblllssbr.
-    .bbsssssbbssssbbr.
-    .bslllllssllssbb..
-    .lllllssssssssbb..
-    .llllllssbllssbb..
-    .bslllllssllssbr..
-    ..bssssssssssbr...`),
-  NW: art(`
-    .......ssbb.........
-    ...llssssssbbbb.....
-    ..llllssssssllsbb...
-    .llllllsbssllllsbb..
-    .lllllssbsslllssbb..
-    .lllllssbssllllsbb..
-    .bslllssbsslllssbr..
-    ..bbsssbbssssssbb...
-    ...bslssbssllssb....
-    ...slllsbslllsbb....
-    ...slllsbslllsbb....
-    ...bsslsbssllsbr....
-    ....bsssbssssbr.....`),
-  N: art(`
-    ........ssssbb.........
-    ....llssssssssbbbbb....
-    ..llllssssssssllssbbb..
-    .llllllssbbssllllssbbb.
-    .llllllssbbsslllllssbb.
-    .lllllsssbbssllllsssbb.
-    .bsllllssbbssllllssbbr.
-    ..bbsssssbbsssssssbbr..
-    ...bbslllsbsllllsbbb...
-    ...sllllssbssllllsbb...
-    ...slllllsbslllllsbb...
-    ...bslllssbssllllsbr...
-    ....bsssssbssssssbr....`),
 };
 const FANGS = {
-  S: art(`
-    k...............k
-    .kk..........kkk.
-    ..wkkwwkkwwkkwk..
-    ..H..wH.wH.wH.H..
-    .....H..wH..H....
-    ........H........`),
   SW: art(`
     k.............k
     kk.........kkk.
@@ -231,33 +70,11 @@ const FANGS = {
     .H..wH.wH.w.H..
     ....H..wH.H....
     .......H.......`),
-  W: art(`
-    k........k
-    kkwkkwkkk.
-    wH.wH.wH..
-    H..wH.H...
-    ...H......`),
 };
 
 // ---------------------------------------------------------------- Belt, pelt and loincloth
 
 const PELT = {
-  S: art(`
-    ...bbbbbbwwwbbbbbrr...
-    ...rbbJbbwHwbbJbrrm...
-    ..kgggkuTTTTTtgkkkkd..
-    ..gggggkTTTTTtkgkkkkd.
-    .kgggkguTTTTTtggkkkkd.
-    .gggggguTTTTTtgkgkkkd.
-    .ggkgggkTTTTTtkggkkkd.
-    .gggggkuTTTTTtgkkkkdd.
-    .kgkggguTTTTTtggkkkkd.
-    .kkgkkgkTTTTTtkkkdkdd.
-    ..k.kk.uTTTTTt.kd.kd..
-    .......uTTTTTt........
-    .......uTTTTTt........
-    .......TTTTttt........
-    .......w.wH.wH........`),
   SW: art(`
     ...bbbbwwwbbbbbbbrr...
     ...rbJbwHwbbJbbbrrm...
@@ -274,64 +91,12 @@ const PELT = {
     ......uTTTTTt.........
     ......TTTTttt.........
     ......w.wH.wH.........`),
-  W: art(`
-    ..bwwbbbbbbbbrr...
-    ..bwHbbJbbbbrrm...
-    .uTTTtggggkkkkd...
-    .uTTTtgggggkkkkd..
-    .uTTTtgkggggkkkd..
-    .uTTTtggggkgkkkd..
-    .uTTTtgggggggkkd..
-    .uTTTtgkggggkkkd..
-    .uTTTtggggkgkkdd..
-    .uTTTtkkgkkkkdkd..
-    .uTTTt.kk.kkd.d...
-    .uTTTt............
-    .uTTTt............
-    .TTTtt............
-    .w.wH.............`),
 };
-PELT.NW = art(`
-    ...bbbbbbbbbbbrr....
-    ...rbbJbbbbJbrrm....
-    ..kggggggggkkkkkd...
-    ..gggkgggggggkkkkd..
-    .kggggggkggggkkkkd..
-    .gggggggggggkgkkkd..
-    .ggkgggggkggggkkkd..
-    .gggggkgggggggkkdd..
-    .kgkggggggkggkkkkd..
-    .kkgkkgkkggkkkdkdd..
-    ..k.kk.kk.kk.kd.d...`);
-PELT.N = art(`
-    ...bbbbbbbbbbbbbrr....
-    ...rbbJbbbbbbJbrrm....
-    ..kggggggggggkkkkkd...
-    ..gggkggggggggkkkkkd..
-    .kggggggkgggggkkkkkd..
-    .gggggggggggkggkkkkd..
-    .ggkgggggkgggggkkkkd..
-    .gggggkggggggggkkkdd..
-    .kgkggggggkgggkkkkkd..
-    .kkgkkgkkggkkgkkdkdd..
-    ..k.kk.kk.kk.kk.kd....`);
 
 // ---------------------------------------------------------------- Mantle and cape
 
 // Thick fur over both shoulders, open over the chest.
 const MANTLE = {
-  S: art(`
-    ......gggggkkkkkkggkkkkk......
-    ...ggggggggggkkkgggggkkkkkk...
-    ..gggggggggggggggggggggkkkkk..
-    .ggGggggggggk....kgggggggkkkk.
-    ggGgggggkgggk......kggggggkkkk
-    ggggggkgggkk........kgkgggkkkk
-    gggkggggkkk..........kggkkkkkd
-    kggggkkgkk............kkgkkkkd
-    kkgkkkkkk..............kkkkkdd
-    .kkkdkkk................kkddd.
-    ..kd.kd..................d.d..`),
   SW: art(`
     ......gggggkkkkkggkkkkk......
     ...gggggggggkkkgggggkkkkkk...
@@ -344,18 +109,6 @@ const MANTLE = {
     kkgkkkkk.............kkkkkddd
     .kkkdkk...............kkdddd.
     ..kd.k.................d.dd..`),
-  W: art(`
-    ....ggggkkkgggkkkk....
-    ..gggggggggggggkkkkk..
-    .gGgggggggggggggkkkkk.
-    ggggggk..kgggggggkkkkk
-    gggkgk....kggggggkkkkk
-    ggggk.....kgkgggkkkkkd
-    kgkk.......kggkkkkkkkd
-    kkk........kkgkkkkkkdd
-    .k..........kkkkkkkdd.
-    ............kkdkkkdd..
-    .............d.dd.d...`),
 };
 const PAD = {
   front: art(`
@@ -402,33 +155,11 @@ function capeRows({ length, top, bottom, light = 0.45, strip = 0, tilt = 0 }) {
   return rows;
 }
 const BEHIND = {
-  S: capeRows({ length: 33, top: 24, bottom: 36, light: 0.1 }),
   SW: capeRows({ length: 33, top: 22, bottom: 30, light: 0.1, tilt: 4 }),
-  W: capeRows({ length: 33, top: 14, bottom: 20, light: 0.2, tilt: 5 }),
 };
-const CAPE = {
-  NW: capeRows({ length: 34, top: 26, bottom: 30, strip: 5, tilt: 2 }),
-  N: capeRows({ length: 34, top: 28, bottom: 32, strip: 5 }),
-};
+const CAPE = {};
 // Fur collar over the top of the cape.
-const COLLAR = {
-  NW: art(`
-    ......ggggggggkkkk......
-    ...ggGgggggggggkkkkkk...
-    ..gGggggkggggggggkkkkk..
-    .ggggggggggkgggggkkkkkd.
-    .gkgggkggggggggkggkkkkd.
-    ..kkgkkkgkkkgkkkkkkkdd..
-    ....k..kk..kk..kd.dd....`),
-  N: art(`
-    .......ggggggggggkkkk.......
-    ....ggGgggggggggggkkkkkk....
-    ..ggGgggggkggggggggggkkkkk..
-    .gggggggggggggkggggggkkkkkd.
-    .gkgggkggggggggggkgggkkkkkd.
-    ..kkgkkkgkkkgkkkgkkkkkkkdd..
-    ....k..kk..kk..kk..kd.dd....`),
-};
+const COLLAR = {};
 
 // ---------------------------------------------------------------- Boots and hands
 
@@ -473,66 +204,7 @@ const NEAR_BOOTS = {
 const FAR_BOOTS = recolour(NEAR_BOOTS, { G: 'g', g: 'k', k: 'd', r: 'm', b: 'r', m: 'h' });
 const BOOTS = {
   side: Object.fromEntries(Object.keys(NEAR_BOOTS).map((boot) => [boot, { near: NEAR_BOOTS[boot], far: FAR_BOOTS[boot] }])),
-  view: {
-    S: {
-      flat: art(`
-        ...gGGgk.
-        ...ggGgk.
-        ...kgkkd.
-        ...brrmh.
-        ...brrmh.
-        ..bbrrmh.
-        ..bbrrmh.
-        ..mmmmhh.`),
-      lift: art(`
-        ...gGGgk.
-        ...ggGgk.
-        ...kgkkd.
-        ...brrmh.
-        ..bbrrmh.
-        ..bbrrmh.
-        ...mmmh..
-        ....hh...`),
-    },
-    NW: {
-      flat: art(`
-        ...gGGgk.
-        ...ggGgk.
-        ...kgkkd.
-        ...rrrmh.
-        ...rrrmh.
-        ..brrrmh.
-        ..brrmmh.
-        ..mmmhhh.`),
-      lift: art(`
-        ....gGGgk
-        ....ggGgk
-        ....kgkkd
-        ....rrrmh
-        ...rrrmh.
-        ..mrrmh..
-        ..mhhh...`),
-    },
-    N: {
-      flat: art(`
-        ...gGGgk.
-        ...ggGgk.
-        ...kgkkd.
-        ...rrrmh.
-        ...rrrmh.
-        ...rrrmh.
-        ..rrrmmh.
-        ..mmmhhh.`),
-      lift: art(`
-        ...gGGgk.
-        ...ggGgk.
-        ...kgkkd.
-        ...rrrmh.
-        ...mhhhd.
-        ...mhhhd.
-        ....hhd..`),
-    },
-  },
+  view: {},
   lying: art(`
     .bb.......
     .bbb......
@@ -638,49 +310,44 @@ defineCharacter({
   size: { width: 144, height: 100 },
   bones: { thigh: 12.2, shin: 12, upper: 9.8, fore: 9 },
   build: {
-    half: 10.4, shoulders: 39.6, belt: 30, hip: 25.5, idleHip: 26.2, hips: 4.4, spine: 15, idleFeet: 7.5, walkWider: { S: 3, SW: 2, NW: 2, N: 3 },
+    half: 10.4, shoulders: 39.6, belt: 30, hip: 25.5, idleHip: 26.2, hips: 4.4, spine: 15, idleFeet: 7.5, walkWider: { SW: 2 },
     armClear: 6, lyingHalf: 10, heavy: true,
     thigh: [4.4, 3.2], shin: [3.2, 2.6], upper: [4.3, 3.2], fore: [3.4, 2.5],
   },
   heads: HEADS,
   headTop: 19.5,
   headNeck: [13, 17],
-  headLeft: { S: -13, SW: -14, W: -13, NW: -13, N: -13 },
+  headLeft: { SW: -14 },
   lyingNeck: 2,
   neckline: 5,
   torso: CHEST,
-  torsoLeft: { S: -11, SW: -11, W: -8, NW: -9, N: -11 },
+  torsoLeft: { SW: -11 },
   kilt: PELT,
-  kiltLeft: { S: -10, SW: -10, W: -8, NW: -9, N: -10 },
+  kiltLeft: { SW: -10 },
   boots: BOOTS,
   fists: { hold: FIST, holdAt: [2.5, 2], free: FIST, past: 2.2, contour: undefined },
   arms: {
     left: { upper: { from: 0.62, to: 0.98, tones: 'TTt' }, fore: { from: 0.36, to: 0.84, tones: 'rmh' } },
     right: { upper: { from: 0.62, to: 0.98, tones: 'TTt' }, fore: { from: 0.36, to: 0.84, tones: 'rmh' } },
   },
-  shoulderPiece: { S: PAD.front, SW: PAD.front, W: PAD.front, NW: PAD.front, N: PAD.front },
+  shoulderPiece: { SW: PAD.front },
   shoulderPieceAt: [6, 6],
   layers: [
-    { on: 'chest', after: 'start', name: 'cape', rows: BEHIND, left: { S: -18, SW: -16, W: -6 }, top: 1, trail: (pose, row) => (pose.dir === 'S' ? pose.swing : 2 * Math.abs(pose.swing) + pose.lean * 0.3) * (row / 33) },
-    { on: 'chest', after: 'torso', name: 'torso', rows: FANGS, left: { S: -8, SW: -9, W: -8 }, top: 4 },
-    { on: 'chest', after: 'torso', name: 'torso', rows: MANTLE, left: { S: -15, SW: -15, W: -10 }, top: -1 },
-    { on: 'chest', after: 'kilt', name: 'torso', rows: CAPE, left: { NW: -16, N: -16 }, over: ['leg', 'kilt', 'farArm', 'nearArm'], contour: 'o', trail: (pose, row) => pose.swing * 1.4 * (row / 34) },
-    { on: 'chest', after: 'kilt', name: 'torso', rows: COLLAR, left: { NW: -12, N: -14 }, top: -1, over: ['torso'], contour: 'd' },
-    { on: 'head', after: 'kilt', name: 'head', rows: { NW: HEADS.NW, N: HEADS.N }, lying: false },
+    { on: 'chest', after: 'start', name: 'cape', rows: BEHIND, left: { SW: -16 }, top: 1, trail: (pose, row) => (2 * Math.abs(pose.swing) + pose.lean * 0.3) * (row / 33) },
+    { on: 'chest', after: 'torso', name: 'torso', rows: FANGS, left: { SW: -9 }, top: 4 },
+    { on: 'chest', after: 'torso', name: 'torso', rows: MANTLE, left: { SW: -15 }, top: -1 },
+    { on: 'chest', after: 'kilt', name: 'torso', rows: CAPE, left: {}, over: ['leg', 'kilt', 'farArm', 'nearArm'], contour: 'o', trail: (pose, row) => pose.swing * 1.4 * (row / 34) },
+    { on: 'chest', after: 'kilt', name: 'torso', rows: COLLAR, left: {}, top: -1, over: ['torso'], contour: 'd' },
   ],
   draw: { afterHead: drawCry, afterArms: drawFinger, effects: drawShock },
   weapon: 'war_staff',
   tools: { war_staff: { shape: warStaff, head: 23, reach: 62, lyingRaise: 4 } },
   rest: { rh: PLANTED, aim: UP, sway: 0, lh: [2, -14.5, 24], walkLeft: [-14, 24], walkSlide: -5 },
   walkBob: [1, 2, 0, 0],
-  carry: { S: [0, 0, 0], SW: [0, 0, 0], W: [0, 0, 0], NW: [-4, 1, 0], N: [0, 2, 0] },
+  carry: { SW: [0, 0, 0] },
   swing: {
-    S: { struck: 32, cocked: -15, out: 4, carry: [0, 0, 0] },
-    SW: { struck: 0, cocked: 25, out: 0, carry: [0, 0, 0] },
-    W: { struck: 0, cocked: 25, out: 0, carry: [0, 0, 0] },
-    NW: { struck: -42, cocked: 0, out: 4, carry: [0, 0, 0] },
-    N: { struck: 60, cocked: 0, out: 4, carry: [0, 0, 0] },
-  },
+  SW: { struck: 0, cocked: 25, out: 0, carry: [0, 0, 0] },
+},
   dropped: { grip: [-22, 38.6] },
   fallenLift: 3,
   dying: [
@@ -697,7 +364,7 @@ defineCharacter({
       tool: 'war_staff', effect: 'spark', feet: FEET,
       frames: [
         { drop: 3, lean: 1, twist: -10, rh: [12, 9, 31], aim: [0.5, 0.3, 0.85], lh: -11, slide: -7 },
-        { drop: 5, lean: -3, hip: -1, twist: -35, rh: [-2, 14, 34], aim: [-0.75, 0.5, 0.5], lh: -11, slide: -8, views: { SW: OVER_NEAR_SHOULDER, W: OVER_NEAR_SHOULDER } },
+        { drop: 5, lean: -3, hip: -1, twist: -35, rh: [-2, 14, 34], aim: [-0.75, 0.5, 0.5], lh: -11, slide: -8, views: { SW: OVER_NEAR_SHOULDER } },
         { drop: 2, lean: -1, twist: -25, rh: [4, 12, 42], aim: [-0.35, 0.5, 0.8], lh: -11, slide: -9 },
         { drop: 4, lean: 6, hip: 2, twist: 25, rh: [20, 7, 35], aim: [0.9, 0.2, 0.35], lh: -11, slide: -11 },
         { drop: 6, lean: 8, hip: 4, twist: 35, rh: [20, 2, 29], aim: [1, -0.15, 0], lh: -11, slide: -11 },
@@ -720,9 +387,9 @@ defineCharacter({
         still({ lh: [3, -14, 25] }),
         still({ lean: -1, twist: 6, lh: [9, -10, 31], head: -1 }),
         still({ lean: -2, twist: 14, lh: [6, -11, 38], head: -1, cry: true }),
-        still({ lean: 2, twist: -12, lh: [19, -11, 38], cry: true, points: true, views: { S: { lh: [10, -24, 38] }, N: { lh: [10, -25, 39] }, NW: { lh: [17, -17, 40] } } }),
-        still({ lean: 4, hip: 1, twist: -20, lh: [23, -9, 39], cry: true, points: true, views: { S: { lean: 2, lh: [11, -26, 39] }, N: { lean: 2, lh: [11, -27, 40] }, NW: { lh: [20, -17, 41] } } }),
-        still({ lean: 3, hip: 1, twist: -15, lh: [21, -12, 41], points: true, views: { S: { lean: 1, lh: [10, -25, 43] }, N: { lean: 1, lh: [10, -26, 43] }, NW: { lh: [18, -18, 43] } } }),
+        still({ lean: 2, twist: -12, lh: [19, -11, 38], cry: true, points: true }),
+        still({ lean: 4, hip: 1, twist: -20, lh: [23, -9, 39], cry: true, points: true }),
+        still({ lean: 3, hip: 1, twist: -15, lh: [21, -12, 41], points: true }),
         still({ lean: 1, twist: -4, lh: [12, -14, 32] }),
         still({ lh: [5, -14.5, 26] }),
       ],

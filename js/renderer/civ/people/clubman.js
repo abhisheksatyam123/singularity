@@ -1,13 +1,12 @@
-// The clubman. His idle, walk and attack in SW and W come from sideview.js.
+// The clubman. His idle, walk and attack in SW come from sideview.js.
 import { HEADS, BRAWN, MANTLE, FLAP, KILT, FIST } from './art.js';
-import { VIEW_HEADS, VIEW_BRAWN, VIEW_MANTLE, VIEW_KILT, VIEW_FLAP } from './views.js';
 import { WIDE } from './clips.js';
 import { TOOLS } from './tools.js';
 import { defineCharacter } from './character.js';
 
 const armband = { tones: 'TTt' };
 const bracer = { from: 0.46, to: 0.78, tones: 'gkk' };
-const mantle = { ...VIEW_MANTLE, ...MANTLE };
+const mantle = MANTLE;
 
 defineCharacter({
   kind: 'clubman',
@@ -15,21 +14,21 @@ defineCharacter({
     half: 7.2, shoulders: 28.5, idleFeet: 6, walkWider: 1, armClear: 4.4, lyingHalf: 7, heavy: true,
     thigh: [3.25, 2.15], shin: [2.2, 1.7], upper: [3.2, 2.3], fore: [2.5, 1.8],
   },
-  heads: { ...VIEW_HEADS.clubman, ...HEADS.clubman },
+  heads: HEADS.clubman,
   headTop: 12.5,
   lyingNeck: 1,
-  torso: { ...VIEW_BRAWN, SW: BRAWN, W: BRAWN },
-  torsoLeft: { S: -8, SW: -9, W: -7, NW: -7, N: -8 },
+  torso: { SW: BRAWN },
+  torsoLeft: { SW: -9 },
   torsoTop: 3,
   lyingTorsoAnchor: (rows) => [8, rows.length],
-  kilt: { ...VIEW_KILT, SW: KILT, W: KILT },
+  kilt: { SW: KILT },
   arms: { left: { upper: { from: 0.55, to: 0.88, ...armband }, fore: bracer } },
   lyingArms: { left: { upper: { from: 0.5, to: 0.86, ...armband }, fore: bracer } },
-  shoulderPiece: { S: VIEW_FLAP, SW: FLAP, W: FLAP, NW: VIEW_FLAP, N: VIEW_FLAP },
+  shoulderPiece: { SW: FLAP },
   fists: { free: FIST, past: 1.6, contour: undefined },
   layers: [
     // The fur mantle hangs from the shoulders, over the chest.
-    { on: 'chest', after: 'torso', name: 'torso', rows: mantle, left: { S: -10, SW: -11, W: -8, NW: -9, N: -10 }, lying: { over: ['arm', 'leg', 'weapon', 'torso'], contour: 'd', column: { SW: 7.5, W: 5.5 } } },
+    { on: 'chest', after: 'torso', name: 'torso', rows: mantle, left: { SW: -11 }, lying: { over: ['arm', 'leg', 'weapon', 'torso'], contour: 'd', column: { SW: 7.5 } } },
   ],
   weapon: 'club',
   tools: { club: { ...TOOLS.club, lyingRaise: 2.5 } },

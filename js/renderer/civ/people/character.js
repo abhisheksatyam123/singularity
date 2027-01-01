@@ -1,6 +1,6 @@
 // The list of characters, and what a character file may say. HOWTO.md explains it.
 import { INK, FIST, SMALL_FIST, BOOTS, ANKLES } from './art.js';
-import { VIEW_BOOTS, FALLEN_BOOT } from './views.js';
+import { FALLEN_BOOT } from './views.js';
 import { THIGH, SHIN, UPPER_ARM, FOREARM, canvasSize } from './geometry.js';
 import { DYING, DROPPED, SWING } from './clips.js';
 
@@ -37,19 +37,19 @@ export function defineCharacter(given) {
     headTop: given.headTop ?? 11.5,
     headNeck: given.headNeck ?? [4.5, 10],
     lyingNeck: given.lyingNeck ?? 2,
-    headLeft: given.headLeft ?? { S: -5, SW: -6, W: -7, NW: -6, N: -5 },
-    torsoLeft: given.torsoLeft ?? { S: -7, SW: -7, W: -5, NW: -6, N: -7 },
+    headLeft: given.headLeft ?? { SW: -6 },
+    torsoLeft: given.torsoLeft ?? { SW: -7 },
     torsoTop: given.torsoTop ?? 0,
     neckline: given.neckline ?? 3.5,
     lyingTorsoAnchor: given.lyingTorsoAnchor ?? ((rows) => [widest(rows) / 2 - 0.5, rows.length - 0.5]),
-    kiltLeft: given.kiltLeft ?? { S: -6, SW: -7, W: -6, NW: -6, N: -6 },
+    kiltLeft: given.kiltLeft ?? { SW: -7 },
     skin: { lit: 'lsb', shaded: 'sbr', ...given.skin },
     arms: given.arms ?? {},
     lyingArms: given.lyingArms ?? given.arms ?? {},
     legs: given.legs ?? {},
     fists: { hold: FIST, holdAt: [2, 1.5], free: SMALL_FIST, past: 1.2, contour: 'o', ...given.fists },
     boots: {
-      side: BOOTS, view: VIEW_BOOTS, lying: FALLEN_BOOT, left: -4, lyingAnchor: [4.5, 3], ...given.boots,
+      side: BOOTS, lying: FALLEN_BOOT, left: -4, lyingAnchor: [4.5, 3], ...given.boots,
       ankles: { ...ANKLES, lift: [-0.5, -4], ...given.boots?.ankles },
     },
     layers: given.layers ?? [],

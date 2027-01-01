@@ -14,8 +14,8 @@ export function withRiderLight(style, draw) {
 }
 
 const solid = (rows, x, y) => (rows[y]?.[x] ?? '.') !== '.';
-/** Share of the way from the front to the rear, for each view N, NW, W, SW, S. */
-const REAR = [0.62, 0.68, 0.74, 0.68, 0.38];
+/** Share of the way from the front to the rear in the SW view. */
+const REAR = 0.68;
 const PATCH = 6, SEARCH = 8;
 
 /** A spot with something to stand on, at about the height of a man, near the rear of the rig. */
@@ -62,7 +62,7 @@ POLES.lamp = POLES.lantern;
 export const hasLamp = (rows) => rows.some((row) => row.includes(LAMP));
 
 /** `rows` with a light standing on the rig; `still` is its picture at rest. rear: where along it, front 0 to rear 1. */
-export function mountLight(rows, still, view, style, rear = REAR[view]) {
+export function mountLight(rows, still, style, rear = REAR) {
   const spot = footing(still, rear);
   if (!spot) return rows;
   const { x, y } = rows === still ? spot : follow(still, rows, spot);

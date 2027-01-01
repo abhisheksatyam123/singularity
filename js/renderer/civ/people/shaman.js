@@ -9,26 +9,6 @@ import { defineCharacter } from './character.js';
 
 // Eight rows of antlers, three of skull, the band, then the face. The neck is column 9.
 const HEADS = {
-  S: art(`
-    .w..w.........w..w.
-    wH..wH.......wH..wH
-    wH..wH.......wH..wH
-    wwH.wH.......wH.wwH
-    .wwwwH.......wwwwH.
-    ..wwwH.......wwwH..
-    ....wwH.....wwH....
-    .....wwH...wwH.....
-    .....wwwwwwHHG.....
-    ....wSSwwwwSSHG....
-    ....wwwwSwSHHGG....
-    ....uTTTTTTTTtt....
-    ...mhllllllllshh...
-    ...mhlhhlllhhshh...
-    ...mhlewlllewshh...
-    ...mhllllwssshhh...
-    ...mhslmmmmsbhhh...
-    ...mh.slmhsb.hhh...
-    ...mh..mmhh..hh....`),
   SW: art(`
     ...w..w......w..w..
     ...wH.wH.....wH.wH.
@@ -49,74 +29,10 @@ const HEADS = {
     .....slmmmsbmhhh...
     ......lmmhsbhhhh...
     ......mmhhbhhhh....`),
-  W: art(`
-    .....w.......w.....
-    ..w..wH......wH..w.
-    ..wH.wH......wH.wH.
-    ..wwwwH......wwwwH.
-    ....wwH.....wwwH...
-    .....wwH...wwH.....
-    ......wwH.wwH......
-    .......wwwwH.......
-    .....wwwwwHHGG.....
-    ...wwwwSSwwHHGG....
-    ..wSwwwwwwHHGGG....
-    ....uTTTTTTTTtt....
-    .....llllshhhhh....
-    .....hhlsshhhhh....
-    .....ewlsbhhhhh....
-    ....wllssbmhhhh....
-    .....mmssbmhhhh....
-    .....mmmsbhhhhh....
-    .....mhh.bhhhh.....`),
-  NW: art(`
-    ..w..w......w..w...
-    ..wH.wH.....wH.wH..
-    ..wH.wH.....wH.wH..
-    ..wwHwH.....wHwwH..
-    ...wwwH.....wwwH...
-    ....wwH....wwwH....
-    .....wwH..wwH......
-    ......wwwwwH.......
-    .....wwwwwHHGG.....
-    ....wwwwwwHHHGG....
-    ....wwHwwwHHGGG....
-    ....uTTTTTTTTtt....
-    ....mhhmhhThhhh....
-    ....shhmhTTThhh....
-    ....smhhhTtThhh....
-    ....bmhhmThthhh....
-    .....mhhmhhhhhh....
-    .....mmhhmhhhhh....
-    ......mhhhmhhh.....`),
-  N: art(`
-    .w..w.........w..w.
-    wH..wH.......wH..wH
-    wH..wH.......wH..wH
-    wwH.wH.......wH.wwH
-    .wwwwH.......wwwwH.
-    ..wwwH.......wwwH..
-    ....wwH.....wwH....
-    .....wwH...wwH.....
-    .....wwwwwHHGG.....
-    ....wwwwwwwHHGG....
-    ....wwwwHwwHHGG....
-    ....TTTTuTTTTtt....
-    ....mhhhhTThhhh....
-    ....mhmhTuTThhh....
-    ....mhhhTTtthhh....
-    ....mmhhhThhmhh....
-    ....mhhmhhhhhhh....
-    .....hhmhhmhhh.....
-    .....mhhhhmhhh.....`),
 };
 
 // Long hair below the shoulders: locks in front, one thick braid behind.
 const LOCKS = {
-  S: art(`
-    mh.........hh
-    mh.........hh
-    .h.........h.`),
   SW: art(`
     mhhh
     hmhh
@@ -124,33 +40,6 @@ const LOCKS = {
     mhh.
     .hh.
     .h..`),
-  W: art(`
-    mhhh
-    hmhh
-    hhh.
-    mhh.
-    .hh.
-    .h..`),
-  NW: art(`
-    mhh
-    hmh
-    mhh
-    hhm
-    mhh
-    hmh
-    wwG
-    mhh
-    .h.`),
-  N: art(`
-    mhh
-    hmh
-    mhh
-    hhm
-    mhh
-    hmh
-    wwG
-    mhh
-    .h.`),
 };
 
 // ---------------------------------------------------------------- Robe
@@ -158,18 +47,6 @@ const LOCKS = {
 // Fur collar, a necklace of teeth, and the stole: two painted strips in front,
 // one wide panel behind.
 const ROBE = {
-  S: art(`
-    ...HHsssbGG....
-    ..HHGwsswGGGk..
-    .HGHuTwwuTtGGk.
-    .brbuTtruTtmmm.
-    .brruTtwuTtrmm.
-    .brruTtruTtrmm.
-    ..bruTtwuTtrm..
-    ..bruTtruTtrm..
-    ..bruTtruTtrm..
-    ..bruTtruTtrm..
-    ..bruTtruTtrm..`),
   SW: art(`
     ...HHssbGG....
     ..HGwsswGGGk..
@@ -182,50 +59,10 @@ const ROBE = {
     ..buTtruTtrm..
     ..buTtruTtrm..
     ..buTtruTtrm..`),
-  W: art(`
-    ...HHbGG....
-    ..HwsGGGk...
-    .HwuTtGGGk..
-    .rbuTtrrmm..
-    .bruTtrrmm..
-    .bruTtrrmm..
-    ..buTtrrm...
-    ..buTtrrm...
-    ..buTtrrm...
-    ..buTtrrm...
-    ..buTtrrm...`),
-  NW: art(`
-    ....GGbHH....
-    ..HHGGGHGGk..
-    .HHGHGHGGGGk.
-    .brGuTTTtGmm.
-    .brruTTTtrmm.
-    .brruTTTtrmm.
-    ..bruTTTtrm..
-    ..bruTTTtrm..
-    ..bruTTTtrm..
-    ..bruTTTtrm..
-    ..bruTTTtrm..`),
-  N: art(`
-    .....GbbG......
-    ..HHHGGHGGGGk..
-    .HHGHHGHGGGGGk.
-    .brGuTTTTTtGmm.
-    .brruTTTTTtrmm.
-    .brruTTTTTtrmm.
-    ..bruTTTTTtrm..
-    ..bruTTTTTtrm..
-    ..bruTTTTTtrm..
-    ..bruTTTTTtrm..
-    ..bruTTTTTtrm..`),
 };
 // Where the stole goes on below the belt: columns from the spine.
 const STOLE = {
-  S: [[-3, 'uTt'], [1, 'uTt']],
   SW: [[-4, 'uTt'], [0, 'uTt']],
-  W: [[-3, 'uTt']],
-  NW: [[-2, 'uTTTt']],
-  N: [[-3, 'uTTTTTt']],
 };
 const HEM = 36;
 
@@ -276,7 +113,7 @@ function drawSkirt({ canvas, pose, dir }) {
   paint('kilt', cells, { over: ['leg'], contour: 'o' });
   // Rope belt with a knot, and a medicine pouch on his right hip.
   paint('kilt', cellsOf(middle - 5, top - 1, ['kkdkkdkkdkd']));
-  const pouch = { S: -7, SW: -7, W: -3, NW: 3, N: 4 }[dir];
+  const pouch = { SW: -7 }[dir];
   paint('kilt', cellsOf(middle + pouch, top, ['.kk.', 'jjJm', 'jJJm', '.mm.']), { over: ['kilt'], contour: 'h' });
 }
 
@@ -395,7 +232,7 @@ function drawGlow({ canvas, pose }) {
 
 // Drawn back behind the head, clear of the antlers.
 const OVER_NEAR_SHOULDER = { straight: true, twist: 30, rh: [-2, -7, 25], aim: [-0.85, -0.3, 0.5] };
-const STILL = { S: 0, SW: 0, W: 0, NW: 0, N: 0 };
+const STILL = { SW: 0 };
 // Hand on the upright staff, with its foot on the ground.
 const PLANTED = [8, 12, 22.2];
 
@@ -405,20 +242,19 @@ defineCharacter({
   palette: { x: '#96d6c0', X: '#48a596' },
   effectColours: 'xX',
   build: {
-    half: 5.3, shoulders: 28.8, idleFeet: 4.2, walkWider: { S: -1, SW: -1, NW: 0, N: -1 }, stance: 0.85, lyingHalf: 5.5,
+    half: 5.3, shoulders: 28.8, idleFeet: 4.2, walkWider: { SW: -1 }, stance: 0.85, lyingHalf: 5.5,
     thigh: [2.4, 1.7], shin: [1.8, 1.4], upper: [2.2, 2.2], fore: [1.7, 1.35],
   },
   heads: HEADS,
   headTop: 19.5,
   headNeck: [9, 18],
-  headLeft: { S: -9, SW: -10, W: -10, NW: -10, N: -9 },
+  headLeft: { SW: -10 },
   torso: ROBE,
   kilt: ROBE,
   draw: { kilt: drawSkirt, effects: drawGlow },
   lay: { kilt: laySkirt, afterLeg: layLeg },
   layers: [
-    { on: 'head', after: 'head', name: 'head', rows: { S: LOCKS.S }, left: { S: 3 }, top: 19, lying: false },
-    { on: 'head', after: 'kilt', name: 'head', rows: { SW: LOCKS.SW, W: LOCKS.W, NW: LOCKS.NW, N: LOCKS.N }, left: { SW: 12, W: 11, NW: 9, N: 8 }, top: { SW: 18, W: 18, NW: 19, N: 19 } },
+    { on: 'head', after: 'kilt', name: 'head', rows: { SW: LOCKS.SW }, left: { SW: 12 }, top: { SW: 18 } },
   ],
   // Wide hide sleeves, and a bracer on his right arm.
   arms: {
@@ -438,7 +274,7 @@ defineCharacter({
       tool: 'staff', effect: 'spark', feet: STANCE,
       frames: [
         { drop: 1, lean: 2, rh: [10, 6, 23], aim: [0.35, 0.1, 0.95], lh: -8, slide: -3 }, // ready
-        { drop: 2, lean: -1, twist: -20, rh: [4, 8, 29], aim: [-0.3, 0.35, 0.9], lh: -8, slide: -3, views: { SW: OVER_NEAR_SHOULDER, W: OVER_NEAR_SHOULDER } }, // drawn back
+        { drop: 2, lean: -1, twist: -20, rh: [4, 8, 29], aim: [-0.3, 0.35, 0.9], lh: -8, slide: -3, views: { SW: OVER_NEAR_SHOULDER } }, // drawn back
         { drop: 0, lean: -1, twist: -10, rh: [4, 6, 36], aim: [-0.6, 0.2, 0.8], lh: -8, slide: -4 }, // peak
         { drop: 2, lean: 4, hip: 1, twist: 15, rh: [14, 4, 29], aim: [0.9, 0, 0.5], lh: -8, slide: -5 }, // strike
         { drop: 4, lean: 6, hip: 2, twist: 20, rh: [14, 3, 21], aim: [1, 0, -0.12], lh: -8, slide: -5 }, // impact

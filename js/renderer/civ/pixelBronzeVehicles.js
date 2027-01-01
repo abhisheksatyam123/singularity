@@ -1,5 +1,5 @@
 // Bronze transport and war rigs. Same fine grid, team inks and ground pivot as
-// pixelPeople. The world mirrors the three east views after packing the frame.
+// pixelPeople. Single SW view; east/west mirroring is handled externally.
 import { INK, art, recolour } from './people/art.js';
 import { crewVest } from './mountedCrew.js';
 import { mountLight } from './mountedLights.js';
@@ -16,7 +16,7 @@ export function vehicleKey(unit, sel) {
   const pose = ['walk', 'attack', 'death'].includes(sel.pose) ? sel.pose : 'idle';
   const count = pose === 'walk' ? 8 : pose === 'idle' ? 4 : 6;
   const index = Number.isFinite(sel.phase) && pose !== 'death' ? Math.floor(sel.phase * count) : sel.frame;
-  return ['vehicle', typeId, pose, Math.max(0, Math.min(count - 1, index | 0)), Math.min(sel.dir8, 8 - sel.dir8), armed ? 1 : 0].join(':') + (vest ? ':' + vest : '');
+  return ['vehicle', typeId, pose, Math.max(0, Math.min(count - 1, index | 0)), armed ? 1 : 0].join(':') + (vest ? ':' + vest : '');
 }
 
 const horse = art(`
@@ -199,22 +199,28 @@ function boat(pic, war, armed, pose, f) {
 }
 
 export function vehicleRows(key) {
+  if (typeof key !== 'string') return null;
   const [rig, light] = key.split('#'), rows = plainRows(rig);
   if (!rows || !light) return rows;
-  const [, type, pose, frame, view, ...gear] = rig.split(':');
-  // Every view shows the rig from its side.
-  return mountLight(rows, pose === 'idle' && frame === '0' ? rows : plainRows(['vehicle', type, 'idle', 0, view, ...gear].join(':')), 2, light, type === 'war_chariot' ? 0.93 : undefined);
+  const [, type, pose, frame, ...gear] = rig.split(':');
+  const still = pose === 'idle' && frame === '0' ? rows : plainRows(['vehicle', type, 'idle', 0, ...gear].join(':'));
+  // Preserve side-view lamp footing share for bronze rigs.
+  return mountLight(rows, still, light, type === 'war_chariot' ? 0.93 : 0.74);
 }
 
 function plainRows(key) {
-  const [, type, pose, frame, view, armed, vest = ''] = key.split(':');
+  const parts = key.split(':');
+  if (parts.length !== 5 && parts.length !== 6) return null;
+  const [prefix, type, pose, frame, armed, vest = ''] = parts;
+  if (prefix !== 'vehicle' || (parts.length === 6 && !vest)) return null;
   if (!Object.hasOwn(RIDERS, vest)) return null;
-  if (!isBronzeVehicle(type) || !/^[0-7]$/.test(frame) || !/^[0-4]$/.test(view)) return null;
+  if (!isBronzeVehicle(type) || !['idle', 'walk', 'attack', 'death'].includes(pose)) return null;
+  if (!/^[0-7]$/.test(frame) || (armed !== '0' && armed !== '1')) return null;
   const pic = picture(), f = Number(frame);
   if (type === 'war_chariot' || type === 'bullock_cart') cart(pic, type === 'bullock_cart', armed === '1', pose, f, vest);
   else boat(pic, type === 'galley', armed === '1', pose, f);
-  // Pitch the carriage or hull towards/away from camera, keeping the feet grounded.
-  const slope = (2 - Number(view)) * 0.105;
+  // Pitch the carriage or hull in the SW view, keeping the feet grounded.
+  const slope = -0.105;
   const rows = Array.from({ length: 88 }, () => Array(104).fill('.'));
   for (let x = 1; x < 103; x++) {
     const lift = Math.max(0, Math.round(Math.abs(slope) * 46 - (x - 52) * slope));

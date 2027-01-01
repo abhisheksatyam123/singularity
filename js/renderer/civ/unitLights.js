@@ -2,6 +2,7 @@
  * Units carry a light at night: a torch, later a lantern, later electric lamps and headlights. The drawn frame says
  * where it is (personFrame().lamps); here are the flame on it and the light it throws. Render-only.
  */
+import { MACHINE_DX as dx, MACHINE_DY as dy } from './pixelMachinesCore.js';
 import { MACHINE_FLY_HEIGHT } from './pixelMachines.js';
 import { drawFx, fxRows } from './fxSprites.js';
 
@@ -32,13 +33,10 @@ const HEADLIGHTS = {
   fighter_jet: [30, 0, 10], stealth_bomber: [20, 0, 10], autonomous_drone: [14, 0, 10], battleship: [80, 0, 34], aircraft_carrier: [90, 0, 34],
 };
 export const HEADLIGHT_TYPES = Object.keys(HEADLIGHTS);
-const DX = [0, -0.77, -1, -0.77, 0], DY = [-0.48, -0.33, 0, 0.33, 0.48];
-
-/** Lamps of a machine as offsets from its ground point in unit pixels, for one of the five drawn views. */
-export function headlights(typeId, view) {
-  const [length, wide, height] = HEADLIGHTS[typeId], dx = DX[view], dy = DY[view], depth = dx ? 1 : 0.62;
-  const floor = length * Math.abs(dy) * depth + (wide * Math.abs(dx)) / 2;
-  return (wide ? [-wide, wide] : [0]).map((b) => ({ x: length * dx * depth + b * dy * 2, y: length * dy * depth - (b * dx) / 2 - height - floor }));
+/** Lamp anchors match the machine projection; the beam still follows its actual heading. */
+export function headlights(typeId) {
+  const [length, wide, height] = HEADLIGHTS[typeId];
+  return (wide ? [-wide, wide] : [0]).map((b) => ({ x: length * dx + b * dy * 2, y: (wide - b) * dx / 2 - height }));
 }
 
 /**

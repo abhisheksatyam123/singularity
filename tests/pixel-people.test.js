@@ -1,6 +1,6 @@
 // Native pixel-art people: every pose the game can ask for has a frame, facings and team colours are right.
 import { describe, expect, test } from 'bun:test';
-import { PEOPLE_CLIPS, PEOPLE_DIRS, PEOPLE_KINDS } from '../js/renderer/civ/people/people.js';
+import { PEOPLE_CLIPS, PEOPLE_KINDS } from '../js/renderer/civ/people/people.js';
 import { personFlip, personFrame, personFrameKey, personHeadHeight, personKindFor, personSlot, teamRamp } from '../js/renderer/civ/pixelPeople.js';
 import { paletteColour, pixelRows, sharedColours } from '../js/renderer/civ/pixelSprites.js';
 import { STONE_AGE_UNITS } from '../js/renderer/core/spriteAtlases.js';
@@ -25,13 +25,19 @@ describe('pixel people', () => {
     expect(compact).toEqual({ ...high, fine: false, slot: tried[1] });
   });
 
-  test('every action of every Stone Age unit has a frame in all eight directions', () => {
-    for (const typeId of Object.keys(JOBS)) for (const action of JOBS[typeId]) for (let dir8 = 0; dir8 < 8; dir8++) for (const id of [2, 3]) {
+  test('every action of every Stone Age unit reuses one SW frame across all eight directions', () => {
+    for (const typeId of Object.keys(JOBS)) for (const action of JOBS[typeId]) for (const id of [2, 3]) {
       for (const carryType of ['wood', 'food', 'stone', 'gold', 'iron']) {
-        const unit = { id: typeId + id + dir8 + action + carryType, typeId, action, screenDir8: dir8, carryType, carryAmt: 5, walkDist: 0.4 };
-        const sel = unitPoseFor(unit, 30, 1000, 0);
-        const key = personFrameKey(personKindFor(typeId, unit.id, 0), sel);
-        expect(pixelRows(key), key).toBeTruthy();
+        const keys = new Set();
+        for (let dir8 = 0; dir8 < 8; dir8++) {
+          const unit = { id: typeId + id + action + carryType, typeId, action, screenDir8: dir8, carryType, carryAmt: 5, walkDist: 0.4 };
+          const sel = unitPoseFor(unit, 30, 1000, 0);
+          const key = personFrameKey(personKindFor(typeId, unit.id, 0), sel);
+          expect(key, key).toContain(':SW');
+          expect(pixelRows(key), key).toBeTruthy();
+          keys.add(key);
+        }
+        expect(keys.size, typeId + ' ' + action + ' ' + carryType).toBe(1);
       }
     }
   });
@@ -59,7 +65,8 @@ describe('pixel people', () => {
       }
       expect(keys.size).toBe(count);
     }
-    expect([0, 1, 2, 3, 4, 5, 6, 7].map(personFlip)).toEqual([false, true, true, true, false, false, false, false]);
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map((d) => personFlip(d))).toEqual([false, true, true, true, false, false, false, false]);
+    expect([personFlip(0, 1), personFlip(4, 1), personFlip(0, 0), personFlip(4, 0)]).toEqual([true, true, false, false]);
   });
 
   test('vertical turns keep the last horizontal facing through idle and death', () => {
@@ -71,22 +78,25 @@ describe('pixel people', () => {
       for (let i = 1; i <= 20; i++) { state.tick = i; civMotionFrame(state, i * 25); }
       const { unit } = civDisplayUnit(u);
       expect(unit.screenDir8).toBe(0);
-      expect(personFlip(unit.screenDir8, 'villager', unit.screenFacing)).toBe(right);
+      expect(personFlip(unit.screenDir8, unit.screenFacing)).toBe(right);
       recordDeadUnitCorpse(unit, '#2563eb', 0, 500, state);
       state.civUnits = [];
       const [body] = collectDetachedCorpses(state, 600);
-      expect(personFlip(body.sel.dir8, 'villager', body.corpse.screenFacing)).toBe(right);
+      expect(personFlip(body.sel.dir8, body.corpse.screenFacing)).toBe(right);
       clearUnitCorpses();
     }
   });
 
-  test('riders, machines and vehicles still use their five directional drawings', () => {
+  test('riders, machines and vehicles share one mirrored SW picture across all headings', () => {
     for (const [typeId, era] of [['knight', 3], ['battle_tank', 6], ['war_chariot', 1]]) {
       const kind = personKindFor(typeId, 2, era), keys = new Set();
       for (let dir8 = 0; dir8 < 8; dir8++) keys.add(personFrameKey(kind, { pose: 'walk', frame: 2, dir8 }, { typeId, id: 2 }, era));
-      expect(keys.size).toBe(5);
-      expect(personFlip(0, kind, 1)).toBe(false);
+      expect(keys.size, typeId).toBe(1);
     }
+    expect(personFlip(0, 1)).toBe(true);
+    expect(personFlip(4, 1)).toBe(true);
+    expect(personFlip(1, 0)).toBe(true);
+    expect(personFlip(5, 0)).toBe(false);
   });
 
   test('native people cover Stone through the later ages', () => {
@@ -101,8 +111,8 @@ describe('pixel people', () => {
   });
 
   test('trimmed frames keep the ground point in place and stay on even pixels', () => {
-    for (const kind of PEOPLE_KINDS) for (const dir of PEOPLE_DIRS) for (const pose of ['idle0', 'walk3', 'death5']) {
-      const key = kind + ':' + pose + ':' + dir, f = personFrame(key), full = pixelRows(key);
+    for (const kind of PEOPLE_KINDS) for (const pose of ['idle0', 'walk3', 'death5']) {
+      const key = kind + ':' + pose + ':SW', f = personFrame(key), full = pixelRows(key);
       expect(f.w % 2).toBe(0); expect(f.h % 2).toBe(0);
       const x = f.px * f.w, y = f.py * f.h;
       expect(Math.abs(x - Math.round(x)) < 1e-9 && Math.abs(y - Math.round(y)) < 1e-9).toBe(true);

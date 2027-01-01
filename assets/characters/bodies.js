@@ -16,7 +16,6 @@ const UNITS = standalone ? ['axeman'] : [
   'clubman', 'spearman', 'villager_stone_age_male', 'villager_stone_age_female', 'stone_age_miner', 'stone_age_archer',
   'stone_age_chief', 'stone_age_scout', 'stone_age_shaman', 'stone_age_oldman', 'stone_age_stone_thrower'
 ];
-const DIRS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const GAME_PX = 35;                 // one figure at game size on screen (CSS px), as in the game
 const DEFAULT_FIG_PX = 41;          // figure height in cell px of the game atlases (atlas.json pivot note); HD atlases carry figurePx
 const FIT_FRACTION = 0.6;           // 'Fit' (default): figure height share of the stage height, leaves room above for action
@@ -29,7 +28,7 @@ const LAST_ZOOM_KEY = 'bodies.zoom';
 const HD_ENABLED = !standalone && params.get('hd') === '1';
 
 const state = {
-  unit: initialUnit(params.get('character')), clip: defaultClipFor(initialUnit(params.get('character'))), dir: 'S', zoom: 'fit', speed: 1, playing: true, pixel: false, large: false, t: 0,
+  unit: initialUnit(params.get('character')), clip: defaultClipFor(initialUnit(params.get('character'))), dir: 'SW', zoom: 'fit', speed: 1, playing: true, pixel: false, large: false, t: 0,
   source: 'game'                      // 'game' | 'hd' (hd only when ?hd=1 and the review index loaded)
 };
 // cache.units: game atlases for the roster and game-size stage (current roster). cache.hd: one HD atlas at a time.
@@ -67,7 +66,7 @@ function decodeImage(url) {
     img.src = url.href;
   });
 }
-// one atlas.json + atlas.png pair -> drawable record. Returns { atlas, img, frames, counts, mirror, dirs, figurePx, bytes }
+// one atlas.json + atlas.png pair -> drawable record. Returns { atlas, img, frames, counts, figurePx, bytes }
 async function loadAtlas(jsonUrl, bytesHint) {
   const atlas = await fetchJson(jsonUrl);
   const img = await decodeImage(versionedUrl(new URL(atlas.image, jsonUrl), new URL(jsonUrl).searchParams.get('v')));
@@ -76,13 +75,11 @@ async function loadAtlas(jsonUrl, bytesHint) {
   if (expW && expH && (img.naturalWidth !== expW || img.naturalHeight !== expH)) throw new Error('atlas size mismatch ' + img.naturalWidth + 'x' + img.naturalHeight + ' vs metadata ' + expW + 'x' + expH);
   const frames = new Map(); const counts = {};
   for (const f of atlas.frames) {
-    frames.set(f.clip + '|' + f.dir + '|' + f.frame, f);
-    if (f.dir === 'S') counts[f.clip] = (counts[f.clip] || 0) + 1;
+    if (f.dir !== 'SW') continue;
+    frames.set(f.clip + '|' + f.frame, f);
+    counts[f.clip] = (counts[f.clip] || 0) + 1;
   }
-  const mirror = {};
-  for (const [d, src] of Object.entries(atlas.mirror || {})) { const m = /^flip\((\w+)\)$/.exec(src); if (m) mirror[d] = m[1]; }
-  const dirs = new Set([...(atlas.dirs || []), ...Object.keys(mirror)]);
-  return { atlas, img, frames, counts, mirror, dirs, figurePx: atlas.figurePx || DEFAULT_FIG_PX, bytes: bytesHint || 0,
+  return { atlas, img, frames, counts, figurePx: atlas.figurePx || DEFAULT_FIG_PX, bytes: bytesHint || 0,
     decoded: img.naturalWidth * img.naturalHeight * 4 };
 }
 // game atlas for one unit (roster and game-size stage): status 'ready' | 'missing' | 'error'
@@ -127,7 +124,6 @@ async function loadHd(stem) {
 // ---- drawing ---------------------------------------------------------------
 function clipInfo(u, clip) { return u && u.atlas && u.atlas.clips && u.atlas.clips[clip]; }
 function hasClip(u, clip) { return !!(u && u.status === 'ready' && u.counts[clip]); }
-function resolveDir(u, dir) { return u && u.status === 'ready' && u.dirs.has(dir) ? dir : null; }
 // frame index for clip at time t (seconds); death holds its last frame, other clips loop
 function frameAt(u, clip, t) {
   const n = u.counts[clip] || 1;
@@ -169,10 +165,8 @@ function safeMult(u, cssW, cssH, feetFrac, maxMult) {
 function drawUnit(ctx, u, o) {
   if (!u || u.status !== 'ready') return;
   const clip = hasClip(u, o.clip) ? o.clip : 'idle';
-  const wanted = resolveDir(u, o.dir) || 'S';
-  const src = u.mirror[wanted] || wanted;
-  const flip = !!u.mirror[wanted];
-  const f = u.frames.get(clip + '|' + src + '|' + frameAt(u, clip, o.t));
+  const flip = o.dir === 'SE';
+  const f = u.frames.get(clip + '|' + frameAt(u, clip, o.t));
   if (!f) return;
   ctx.save();
   ctx.imageSmoothingEnabled = !o.pixel;
@@ -253,7 +247,7 @@ function updateCaption() {
   if (u.status === 'error') { meta.textContent = 'Sprite failed to load: ' + u.message; $('#sa-frame').textContent = '0 / 0'; return; }
   const clip = hasClip(u, state.clip) ? state.clip : 'idle';
   const n = u.counts[clip] || 0;
-  meta.textContent = clipLabel(clip, state.unit) + ' · ' + (resolveDir(u, state.dir) || 'S') + ' · ' + fpsOf(u, clip) + ' fps · figure ' + GAME_PX + ' px at game size';
+  meta.textContent = clipLabel(clip, state.unit) + ' · ' + state.dir + ' · ' + fpsOf(u, clip) + ' fps · figure ' + GAME_PX + ' px at game size';
   $('#sa-frame').textContent = (n ? frameAt(u, clip, state.t) + 1 : 0) + ' / ' + n;
 }
 function render() { renderStage(); renderTiles(); updateCaption(); }
@@ -275,8 +269,6 @@ function reflect() {
     b.setAttribute('aria-pressed', String(state.clip === b.dataset.clip));
   });
   document.querySelectorAll('[data-dir]').forEach(b => {
-    const ok = !u || u.status !== 'ready' || !!u.dirs.has(b.dataset.dir);
-    b.disabled = !ok;
     b.setAttribute('aria-pressed', String(state.dir === b.dataset.dir));
   });
   document.querySelectorAll('[data-zoom]').forEach(b => b.setAttribute('aria-pressed', String(String(state.zoom) === b.dataset.zoom)));

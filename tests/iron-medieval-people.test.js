@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { PEOPLE_CLIPS } from '../js/renderer/civ/people/people.js';
-import { personFlip, personFrame, personArtKey, personKindFor } from '../js/renderer/civ/pixelPeople.js';
+import { personFlip, personFrame, personFrameKey, personKindFor } from '../js/renderer/civ/pixelPeople.js';
 import { paletteColour, pixelRows, sharedColours } from '../js/renderer/civ/pixelSprites.js';
 
 const ERA2_UNITS = ['villager', 'clubman', 'spearman', 'archer', 'pikeman', 'skirmisher', 'general', 'iron_smith', 'scholar'];
@@ -37,7 +37,7 @@ describe('iron & medieval foot units', () => {
     expect(personKindFor('war_chariot', 2, 2)).toBe('mounted:war_chariot');
   });
 
-  test('every clip frame exists in all 8 directions, uses only shared palette colours, and has no edge clips', () => {
+  test('every clip frame exists in single SW view, reuses that key across all 8 headings, uses only shared palette colours, and has no edge clips', () => {
     const shared = new Set(sharedColours());
     const checked = new Set();
     for (const [era, units] of [[2, ERA2_UNITS], [3, ERA3_UNITS]]) {
@@ -47,45 +47,50 @@ describe('iron & medieval foot units', () => {
           const unit = { id, typeId };
           const kind = personKindFor(typeId, id, era);
           for (const [pose, count] of Object.entries(PEOPLE_CLIPS[kind])) {
-            for (let dir8 = 0; dir8 < 8; dir8++) {
-              for (let f = 0; f < count; f++) {
-                const carry = pose === 'haul' ? 'wood' : null;
-                const k = personArtKey(kind, { pose, frame: f, dir8, carry }, unit, era);
-                expect(k, typeId + ' ' + pose + f + ' d' + dir8).toBeTruthy();
-                if (checked.has(k)) continue;
-                checked.add(k);
-                const rows = pixelRows(k);
-                expect(rows, k).toBeTruthy();
-                for (const ch of new Set(rows.join(''))) {
-                  if (ch === '.') continue;
-                  const col = paletteColour(ch, k);
-                  expect(shared.has(col), k + ' ' + ch + '=' + col).toBe(true);
-                }
-                if (pose !== 'death' && pose !== 'dead') {
-                  expect(/[^.]/.test(rows[0]), k + ' top clip').toBe(false);
-                  expect(rows.some((r) => r[0] !== '.'), k + ' left clip').toBe(false);
-                  expect(rows.some((r) => r[r.length - 1] !== '.'), k + ' right clip').toBe(false);
-                }
-                const pf = personFrame(k);
-                expect(pf.w % 2).toBe(0);
-                expect(pf.h % 2).toBe(0);
+            for (let f = 0; f < count; f++) {
+              const carry = pose === 'haul' ? 'wood' : null;
+              const k = personFrameKey(kind, { pose, frame: f, dir8: 5, carry }, unit, era);
+              expect(k, typeId + ' ' + pose + f).toBeTruthy();
+              expect(k).toContain(':SW');
+              for (let dir8 = 0; dir8 < 8; dir8++) {
+                expect(personFrameKey(kind, { pose, frame: f, dir8, carry }, unit, era), typeId + ' ' + pose + f + ' d' + dir8).toBe(k);
               }
+              if (checked.has(k)) continue;
+              checked.add(k);
+              const rows = pixelRows(k);
+              expect(rows, k).toBeTruthy();
+              for (const ch of new Set(rows.join(''))) {
+                if (ch === '.') continue;
+                const col = paletteColour(ch, k);
+                expect(shared.has(col), k + ' ' + ch + '=' + col).toBe(true);
+              }
+              if (pose !== 'death' && pose !== 'dead') {
+                expect(/[^.]/.test(rows[0]), k + ' top clip').toBe(false);
+                expect(rows.some((r) => r[0] !== '.'), k + ' left clip').toBe(false);
+                expect(rows.some((r) => r[r.length - 1] !== '.'), k + ' right clip').toBe(false);
+              }
+              const pf = personFrame(k);
+              expect(pf.w % 2).toBe(0);
+              expect(pf.h % 2).toBe(0);
             }
           }
         }
       }
     }
-    expect(checked.size).toBeGreaterThan(2000);
+    expect(checked.size).toBeGreaterThan(400);
   }, 30000);
 
-  test('eastern directions mirror western drawings for new era 2-3 units', () => {
+  test('all 8 headings share one SW key and mirror via personFlip for era 2-3 units', () => {
     for (const typeId of ['pikeman', 'skirmisher', 'general', 'iron_smith', 'champion', 'crossbowman', 'hand_cannoneer', 'monk', 'spy']) {
       const era = ERA3_ONLY.includes(typeId) ? 3 : 2;
       const kind = personKindFor(typeId, 2, era);
-      const at = (dir8) => personArtKey(kind, { pose: 'idle', frame: 0, phase: 0, dir8 }, { id: 2, typeId }, era);
-      expect([1, 2, 3].map(at), typeId).toEqual([7, 6, 5].map(at));
+      const at = (dir8) => personFrameKey(kind, { pose: 'idle', frame: 0, phase: 0, dir8 }, { id: 2, typeId }, era);
+      const sw = at(5);
+      expect(sw).toContain(':SW');
+      for (let dir8 = 0; dir8 < 8; dir8++) expect(at(dir8), typeId + ' d' + dir8).toBe(sw);
     }
-    expect([0, 1, 2, 3, 4, 5, 6, 7].map(personFlip)).toEqual([false, true, true, true, false, false, false, false]);
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map((d) => personFlip(d))).toEqual([false, true, true, true, false, false, false, false]);
+    expect([personFlip(0, 1), personFlip(4, 1)]).toEqual([true, true]);
   });
 
   test('villagers support all work clips and carry loads in eras 2 and 3', () => {
@@ -95,11 +100,11 @@ describe('iron & medieval foot units', () => {
         const kind = personKindFor('villager', id, era);
         for (const pose of ['idle', 'walk', 'chop', 'mine', 'build', 'forage', 'farm', 'attack', 'hit', 'death']) {
           expect(PEOPLE_CLIPS[kind][pose], pose).toBeGreaterThan(0);
-          const k = personArtKey(kind, { pose, frame: 0, dir8: 5 }, unit, era);
+          const k = personFrameKey(kind, { pose, frame: 0, dir8: 5 }, unit, era);
           expect(pixelRows(k), k).toBeTruthy();
         }
         for (const carry of ['wood', 'food', 'stone', 'gold']) {
-          const k = personArtKey(kind, { pose: 'haul', frame: 0, dir8: 5, carry }, unit, era);
+          const k = personFrameKey(kind, { pose: 'haul', frame: 0, dir8: 5, carry }, unit, era);
           expect(k).toContain(':' + carry);
           expect(pixelRows(k), k).toBeTruthy();
         }
@@ -110,7 +115,7 @@ describe('iron & medieval foot units', () => {
   test('real era 2-3 equipment items visibly change rendered units', () => {
     const kOf = (typeId, era, eq, pose = 'idle', frame = 0) => {
       const u = { id: 2, typeId, equipment: eq };
-      return personArtKey(personKindFor(typeId, 2, era), { pose, frame, dir8: 5 }, u, era);
+      return personFrameKey(personKindFor(typeId, 2, era), { pose, frame, dir8: 5 }, u, era);
     };
     const cases = [
       ['clubman', 2, {}, { weapon: 'wpn_iron_gladius', armor: 'arm_iron_mail' }],
@@ -136,24 +141,24 @@ describe('iron & medieval foot units', () => {
       const era = typeId === 'crossbowman' || typeId === 'hand_cannoneer' ? 3 : 2;
       const kind = personKindFor(typeId, 2, era);
       expect(PEOPLE_CLIPS[kind].attack, typeId).toBe(6);
-      expect(pixelRows(personArtKey(kind, { pose: 'attack', frame: 3, dir8: 5 }, { id: 2, typeId }, era))).toBeTruthy();
+      expect(pixelRows(personFrameKey(kind, { pose: 'attack', frame: 3, dir8: 5 }, { id: 2, typeId }, era))).toBeTruthy();
     }
     for (const typeId of ['clubman', 'spearman', 'pikeman', 'general', 'iron_smith', 'champion', 'monk', 'spy', 'scholar']) {
       const era = ['champion', 'monk', 'spy'].includes(typeId) ? 3 : 2;
       const kind = personKindFor(typeId, 2, era);
       expect(PEOPLE_CLIPS[kind].attack, typeId).toBe(6);
-      expect(pixelRows(personArtKey(kind, { pose: 'attack', frame: 4, dir8: 5 }, { id: 2, typeId }, era))).toBeTruthy();
+      expect(pixelRows(personFrameKey(kind, { pose: 'attack', frame: 4, dir8: 5 }, { id: 2, typeId }, era))).toBeTruthy();
     }
     // Hand cannoneer muzzle flash frame 3 must differ from frame 2 and frame 4
-    const g = (f) => pixelRows(personArtKey('hand_cannoneer', { pose: 'attack', frame: f, dir8: 5 }, { id: 2, typeId: 'hand_cannoneer' }, 3)).join('\n');
+    const g = (f) => pixelRows(personFrameKey('hand_cannoneer', { pose: 'attack', frame: f, dir8: 5 }, { id: 2, typeId: 'hand_cannoneer' }, 3)).join('\n');
     expect(g(3)).not.toBe(g(2));
     expect(g(3)).not.toBe(g(4));
   });
 
-  test('Stone and Bronze pixel output is unchanged against the pre-edit baseline', () => {
+  test('canonical SW Stone and Bronze pixel output is unchanged against the pre-edit baseline', () => {
     const baseline = JSON.parse(readFileSync('tests/fixtures/stone-bronze-baseline.json', 'utf8'));
     const keys = Object.keys(baseline);
-    expect(keys.length).toBeGreaterThan(1000);
+    expect(keys.length).toBe(322);
     for (const k of keys) {
       const rows = pixelRows(k);
       expect(rows, k).toBeTruthy();
@@ -165,7 +170,6 @@ describe('iron & medieval foot units', () => {
 describe('iron & medieval review fixes', () => {
   const TEAM = new Set(['T', 't', 'u']);
   const RED = new Set(['f', 'F', 'c']);
-  const DIRS = [['S', 4], ['SW', 5], ['W', 6], ['NW', 7], ['N', 0]];
   const countChars = (rows, set) => {
     let n = 0;
     for (const r of rows) for (const ch of r) if (set.has(ch)) n++;
@@ -199,15 +203,13 @@ describe('iron & medieval review fixes', () => {
     return union ? diff / union : 0;
   };
 
-  test('every era 2 and era 3 foot unit meets team-colour minimum (>= 40 in all 5 facings)', () => {
+  test('every era 2 and era 3 foot unit meets team-colour minimum (>= 40 in SW)', () => {
     for (const [era, units] of [[2, ERA2_UNITS], [3, ERA3_UNITS]]) {
       for (const typeId of units) {
         const kind = personKindFor(typeId, 2, era);
-        for (const [dir, dir8] of DIRS) {
-          const k = personArtKey(kind, { pose: 'idle', frame: 0, dir8 }, { id: 2, typeId }, era);
-          const tc = countChars(pixelRows(k), TEAM);
-          expect(tc, typeId + ' era' + era + ' ' + dir + ' team=' + tc).toBeGreaterThanOrEqual(40);
-        }
+        const k = personFrameKey(kind, { pose: 'idle', frame: 0, dir8: 5 }, { id: 2, typeId }, era);
+        const tc = countChars(pixelRows(k), TEAM);
+        expect(tc, typeId + ' era' + era + ' SW team=' + tc).toBeGreaterThanOrEqual(40);
       }
     }
   });
@@ -216,34 +218,30 @@ describe('iron & medieval review fixes', () => {
     for (const [era, units] of [[2, ERA2_UNITS], [3, ERA3_UNITS]]) {
       for (const typeId of units) {
         const kind = personKindFor(typeId, 2, era);
-        for (const [dir, dir8] of DIRS) {
-          const k = personArtKey(kind, { pose: 'idle', frame: 0, dir8 }, { id: 2, typeId }, era);
-          const rc = countChars(pixelRows(k), RED);
-          expect(rc, typeId + ' era' + era + ' ' + dir + ' red=' + rc).toBe(0);
-        }
+        const k = personFrameKey(kind, { pose: 'idle', frame: 0, dir8: 5 }, { id: 2, typeId }, era);
+        const rc = countChars(pixelRows(k), RED);
+        expect(rc, typeId + ' era' + era + ' SW red=' + rc).toBe(0);
       }
     }
   });
 
-  test('clubman, champion and general have clearly distinct silhouettes in Iron and Medieval', () => {
-    const get = (t, era, d8 = 5) => pixelRows(personArtKey(personKindFor(t, 2, era), { pose: 'idle', frame: 0, dir8: d8 }, { id: 2, typeId: t }, era));
-    for (const d8 of [4, 5, 0]) {
-      expect(diffRatio(get('clubman', 2, d8), get('general', 2, d8)), 'iron club vs gen d' + d8).toBeGreaterThan(0.5);
-      expect(diffRatio(get('clubman', 3, d8), get('champion', 3, d8)), 'med club vs champ d' + d8).toBeGreaterThan(0.5);
-      expect(diffRatio(get('clubman', 3, d8), get('general', 3, d8)), 'med club vs gen d' + d8).toBeGreaterThan(0.5);
-      expect(diffRatio(get('champion', 3, d8), get('general', 3, d8)), 'med champ vs gen d' + d8).toBeGreaterThan(0.5);
-    }
+  test('clubman, champion and general have clearly distinct silhouettes in Iron and Medieval (SW)', () => {
+    const get = (t, era) => pixelRows(personFrameKey(personKindFor(t, 2, era), { pose: 'idle', frame: 0, dir8: 5 }, { id: 2, typeId: t }, era));
+    expect(diffRatio(get('clubman', 2), get('general', 2)), 'iron club vs gen').toBeGreaterThan(0.5);
+    expect(diffRatio(get('clubman', 3), get('champion', 3)), 'med club vs champ').toBeGreaterThan(0.5);
+    expect(diffRatio(get('clubman', 3), get('general', 3)), 'med club vs gen').toBeGreaterThan(0.5);
+    expect(diffRatio(get('champion', 3), get('general', 3)), 'med champ vs gen').toBeGreaterThan(0.5);
   });
 
   test('Medieval skirmisher, iron_smith and archer visibly differ from Iron Age', () => {
-    const get = (t, era) => pixelRows(personArtKey(personKindFor(t, 2, era), { pose: 'idle', frame: 0, dir8: 5 }, { id: 2, typeId: t }, era));
+    const get = (t, era) => pixelRows(personFrameKey(personKindFor(t, 2, era), { pose: 'idle', frame: 0, dir8: 5 }, { id: 2, typeId: t }, era));
     for (const t of ['skirmisher', 'iron_smith', 'archer']) {
       expect(diffRatio(get(t, 2), get(t, 3)), t + ' iron vs medieval').toBeGreaterThan(0.22);
     }
   });
 
   test('spy height matches peer units (40-43 px)', () => {
-    const rows = pixelRows(personArtKey(personKindFor('spy', 2, 3), { pose: 'idle', frame: 0, dir8: 4 }, { id: 2, typeId: 'spy' }, 3));
+    const rows = pixelRows(personFrameKey(personKindFor('spy', 2, 3), { pose: 'idle', frame: 0, dir8: 5 }, { id: 2, typeId: 'spy' }, 3));
     const h = bodyHeight(rows);
     expect(h).toBeGreaterThanOrEqual(40);
     expect(h).toBeLessThanOrEqual(43);

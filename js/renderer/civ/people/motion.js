@@ -1,6 +1,6 @@
 /**
  * Motion from rules: a walk from a gait formula, a strike from three key poses. The result is an ordinary character for
- * rig.js, so outfits, weapons, views and shading work as they do for hand-made poses.
+ * rig.js, so outfits, weapons and shading work as they do for hand-made poses.
  * Finished experiment kept on purpose: only tests/motion.test.js imports it.
  */
 
@@ -37,15 +37,8 @@ export const sinkAt = (frame, bounce) => bounce * (1 + Math.cos((frame / FRAMES)
 function gaitSteps(style) {
   const feet = Array.from({ length: FRAMES }, (_, phase) => footAt(phase, style));
   const slant = Math.max(1, whole(style.stride * 0.6)) / style.stride;
-  const still = feet.map(() => 0);
-  const depth = (toViewer) => feet.map((foot) => whole(toViewer * foot.forward / 8));
-  const across = (scale) => feet.map((foot) => whole(-foot.forward * scale));
   return {
-    S: { x: still, y: depth(1), base: 5, ground: [40, 40] },
-    SW: { x: across(slant), y: still, base: 7, ground: [40, 41] },
-    W: { x: across(1), y: still, base: 1, ground: [41, 41] },
-    NW: { x: across(slant), y: still, base: 7, ground: [40, 41] },
-    N: { x: still, y: depth(-1), base: 5, ground: [40, 40] },
+    SW: { x: feet.map((foot) => whole(-foot.forward * slant)), y: feet.map(() => 0), base: 7, ground: [40, 41] },
     forward: feet.map((foot) => foot.forward * 0.875),
   };
 }
@@ -73,11 +66,9 @@ export function between(a, b, t) {
     else if (Array.isArray(from) && Array.isArray(to)) pose[name] = from.map((value, i) => value + (to[i] - value) * t);
     else pose[name] = from;
   }
-  // A view with its own values blends them with the plain pose of the other key.
-  const views = new Set([...Object.keys(a.views ?? {}), ...Object.keys(b.views ?? {})]);
-  if (views.size) {
-    const seen = ({ views: own, ...plain }, dir) => ({ ...plain, ...own?.[dir] });
-    pose.views = Object.fromEntries([...views].map((dir) => [dir, between(seen(a, dir), seen(b, dir), t)]));
+  if (a.views?.SW || b.views?.SW) {
+    const seen = ({ views, ...plain }) => ({ ...plain, ...views?.SW });
+    pose.views = { SW: between(seen(a), seen(b), t) };
   }
   return pose;
 }

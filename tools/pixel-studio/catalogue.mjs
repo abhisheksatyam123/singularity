@@ -2,7 +2,7 @@
 import { PIXEL_PLANT_KINDS, generatedRows } from '../../js/renderer/civ/pixelSprites.js';
 import { PIXEL_TREES } from '../../js/renderer/civ/pixelTrees.js';
 import { PIXEL_DEPOSITS } from '../../js/renderer/civ/pixelDeposits.js';
-import { PEOPLE_CLIPS, PEOPLE_DIRS, PEOPLE_KINDS, PEOPLE_LOADS } from '../../js/renderer/civ/people/people.js';
+import { PEOPLE_CLIPS, PEOPLE_KINDS, PEOPLE_LOADS } from '../../js/renderer/civ/people/people.js';
 import { DEAD_KINDS, WILDLIFE_CLIPS } from '../../js/renderer/civ/wildlifeClips.js';
 
 /** Group name per animal; the names the studio already used. */
@@ -15,10 +15,10 @@ export function animalKeys(kind) {
   return poses.flatMap((p) => (kind === 'deer' ? [kind + ':' + p + ':0', kind + ':' + p + ':1'] : [kind + ':' + p]));
 }
 
-/** Key of every frame of a person, one facing after another; `:<load>` for the things they carry. */
+/** Key of every frame of a person (single mirrored SW view); `:<load>` for the things they carry. */
 export function personKeys(kind) {
-  return PEOPLE_DIRS.flatMap((dir) => Object.entries(PEOPLE_CLIPS[kind]).flatMap(([clip, n]) => (
-    ['', ...(clip === 'haul' ? PEOPLE_LOADS.map((l) => ':' + l) : [])].flatMap((load) => Array.from({ length: n }, (_, f) => kind + ':' + clip + f + ':' + dir + load)))));
+  return Object.entries(PEOPLE_CLIPS[kind]).flatMap(([clip, n]) => (
+    ['', ...(clip === 'haul' ? PEOPLE_LOADS.map((l) => ':' + l) : [])].flatMap((load) => Array.from({ length: n }, (_, f) => kind + ':' + clip + f + ':SW' + load))));
 }
 
 /** @returns {Map<string, string[]>} group -> keys */

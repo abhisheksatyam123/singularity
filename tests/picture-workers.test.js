@@ -30,7 +30,7 @@ test('a broken worker hands the drawing back', () => {
 });
 
 test('a real worker makes the same art as the main thread', async () => {
-  const keys = ['villager:walk1:S', 'clubman:idle0:W', 'villager:idle0:S#torch'], got = new Map();
+  const keys = ['villager:walk1:SW', 'clubman:idle0:SW', 'villager:idle0:SW#torch'], got = new Map();
   const pool = createPictureWorkers({ threads: 1, onPicture: (k, f) => got.set(k, f) });
   for (const k of keys) pool.request(k);
   pool.feed();
@@ -48,7 +48,7 @@ test('a unit keeps its earlier pose until the worker answers, and never for long
   setFrameClock({ now: () => 0, schedule: (fn) => { next = fn; } });
   const pool = { active: true, request: (k) => { asked.push(k); return true; }, cancel() {}, feed() {} };
   setPictureWorkers(pool);
-  const unit = { id: 1, typeId: 'clubman' }, sel = (pose, frame) => ({ pose, frame, dir8: 4, srcDir: 4 });
+  const unit = { id: 1, typeId: 'clubman' }, sel = (pose, frame) => ({ pose, frame, dir8: 4 });
   expect(heldPose(unit, sel('idle', 0), 0, '#fff').pose).toBe('idle');
   expect(heldPose(unit, sel('walk', 1), 0, '#fff').pose).toBe('idle');
   expect(asked.length).toBeGreaterThan(0);

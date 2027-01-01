@@ -1,4 +1,4 @@
-// Hand-placed art of the woman villager, all five views, and her dress.
+// Hand-placed SW art of the woman villager and her dress.
 // Same tribe as the man: headband and sash in team colour, pale hide over the
 // left shoulder, shell pendant, leather boots. Her skirt is built row by row,
 // because it has to follow both knees.
@@ -10,20 +10,6 @@ import { VILLAGER_WORK } from './villager.js';
 
 // Parted hair, soft jaw, two clear eyes; locks beside the face, the rest tied back.
 const WOMAN_HEADS = {
-  S: art(`
-    ..mmmhhh..
-    .mrmhhmhh.
-    mrmhhhmhhh
-    uuTTTTTTtt
-    mhllllllhh
-    mlhhllhhsh
-    mlewllewsh
-    mjllslljsh
-    hhllJJlshh
-    hmhlllshhh
-    mh..sb..hh
-    mh......hh
-    .h......h.`),
   SW: art(`
     ..mmmhhh..
     .mrmhhhhh.
@@ -36,42 +22,6 @@ const WOMAN_HEADS = {
     .slJJlsmhh
     ..lllsshh.
     ...lsb.h..`),
-  W: art(`
-    ..mmmhhh..
-    .mrmhhhhh.
-    mmmhhhhhhh
-    uTTTTTTTtt
-    .lllshhhhh
-    .hhlshmhhh
-    .lewlhlshh
-    .wlljsbhhh
-    ..lJlshhh.
-    ..llsbhh..
-    ....lsb...`),
-  NW: art(`
-    ..mmmhhh..
-    .mrmhhhhh.
-    mrmhhhhhhh
-    uTTTTTTTtt
-    mhhmhTthhh
-    hlshmhhThh
-    hbshhmhhhh
-    .hhmhhhhhh
-    .hhhmhhhh.
-    ..hhhhhh..
-    ...bsbr...`),
-  N: art(`
-    ..mmmhhh..
-    .mrmhhmhh.
-    mrmhhhmhhh
-    TTTTuTTTtt
-    mhhhTthhhh
-    mhmTtTthhh
-    mhmhhhmhhh
-    hhhmhhhhhh
-    .hhhmmhhh.
-    ..hhhhhh..
-    ...bhhr...`),
 };
 
 // The tied hair, placed from the top left of the head. It swings behind her.
@@ -88,62 +38,12 @@ const WOMAN_TAIL = {
     .....mh
     .....hh
     .....h.`) },
-  W: { at: [9, 6], rows: art(`
-    hh.....
-    kkk....
-    .mhh...
-    ..mhh..
-    ...mhh.
-    ....mhh
-    ....hmh
-    ....hhh
-    .....mh
-    .....hh
-    .....h.`) },
-  NW: { at: [4, 8], rows: art(`
-    hhhh
-    kggk
-    mhhh
-    mmhh
-    mhhh
-    mhmh
-    hmhh
-    hhhh
-    .hhh
-    .mh.
-    .hh.
-    ..h.`) },
-  N: { at: [3, 8], rows: art(`
-    hhhh
-    kggk
-    mhhh
-    mmhh
-    mhhh
-    mhmh
-    hmhh
-    hhhh
-    .hhh
-    .mh.
-    .hh.
-    ..h.`) },
 };
 
 // ---------------------------------------------------------------- Dress
 
 // Bodice: right shoulder bare, hide over the left one, narrow waist.
 const WOMAN_BODICE = {
-  S: art(`
-    ....ssbbkHH..
-    ..llssbbkHHG.
-    .lllswwskHwHG
-    .llllsskHwwHG
-    .sllsskHwwHGg
-    .bskkkHwwwHGg
-    ..kHwwwGHwGg.
-    ..HwwwwHHGGg.
-    ...HwwHHGGg..
-    ...HwwHHGGg..
-    ..HHwHHHGGgg.`),
   SW: art(`
     ...ssbbkHH..
     .llssbbkHHG.
@@ -156,74 +56,16 @@ const WOMAN_BODICE = {
     ..HwwHHGGg..
     ..HwwHHGGg..
     .HHwHHHGGgg.`),
-  W: art(`
-    ..ssbbkH..
-    .lssbbkHG.
-    llwwskHwHG
-    lllsskHwHG
-    sllskHwwHG
-    bkkkHwwHGg
-    kHwwwwHHGg
-    HwwwwHHGg.
-    .HwwHHGg..
-    .HwwHHGg..
-    HHwHHHGGg.`),
-  NW: art(`
-    ..HHkssb....
-    .HwwHkssbb..
-    .HwwwHkssbb.
-    GHwwwHHkssb.
-    GHwwwwHHkkb.
-    GHHwwwwHHHk.
-    .GHHwwwHGGg.
-    .GGHHwwHGGg.
-    ..GHHwHGGg..
-    ..GHHwHGGg..
-    .GGHHHHGGgg.`),
-  N: art(`
-    ..HHkssbb....
-    .HwwHkssbbb..
-    .HwwwHkssbbb.
-    GHwwwHHkssbb.
-    GHwwwwHHkksb.
-    GHHwwwwHHHkk.
-    .GHHwwwHHGGg.
-    .GGHHwwHHGGg.
-    ..GHHwHHGGg..
-    ..GHHwHHGGg..
-    .GGHHHHHGGgg.`),
 };
 
 // Sash: knotted over her left hip in front, in the middle behind.
 const WOMAN_SASH = {
-  S: art(`
-    .TTTuuTTTt.
-    .tTTTTTTtt.
-    .......Tt..
-    .......TTt.
-    ........Tt.`),
   SW: art(`
     .TTuuTTTTt.
     .tTTTTTTtt.
     ......Tt...
     ......TTt..
     .......Tt..`),
-  W: art(`
-    .TuuTTTTt..
-    .tTTTTTtt..
-    .....Tt....
-    .....TTt...
-    ......Tt...`),
-  NW: art(`
-    .TTTTTTTtt.
-    .tTTTuTttt.
-    ....tTTt...
-    ....Tt.T...`),
-  N: art(`
-    .TTTTTTTtt.
-    .tTTuTTttt.
-    ...tTTt....
-    ...T..Tt...`),
 };
 
 // One row of hide, lit from the left, with folds that open towards the hem.
@@ -298,7 +140,7 @@ function drawTail({ canvas, pose, dir, headLeft, headTop }) {
   const tail = WOMAN_TAIL[dir];
   if (!tail) return;
   const { view, lean, hip, swing } = pose;
-  const trail = -view.forward[0] * (lean - hip) * 0.3 + (dir === 'N' || dir === 'NW' ? swing * 1.4 : -Math.abs(swing) * 0.6);
+  const trail = -view.forward[0] * (lean - hip) * 0.3 - Math.abs(swing) * 0.6;
   const cells = canvas.cellsOf(headLeft + tail.at[0], headTop + tail.at[1], tail.rows, (row) => Math.round((trail * row) / tail.rows.length));
   canvas.paint('head', cells);
 }
@@ -325,12 +167,12 @@ function laySkirt({ canvas, pose: { hip, across }, back, dir, character }) {
 defineCharacter({
   kind: 'villager_f',
   build: {
-    half: 5.2, shoulders: 27.4, stance: 0.78, idleFeet: 5.7, walkWider: { S: -1, SW: -1, NW: 0, N: -1 }, lyingHalf: 5,
+    half: 5.2, shoulders: 27.4, stance: 0.78, idleFeet: 5.7, walkWider: { SW: -1 }, lyingHalf: 5,
     thigh: [2.3, 1.6], shin: [1.6, 1.25], upper: [1.95, 1.45], fore: [1.55, 1.2],
   },
   heads: WOMAN_HEADS,
   torso: WOMAN_BODICE,
-  torsoLeft: { S: -6, SW: -6, W: -5, NW: -6, N: -6 },
+  torsoLeft: { SW: -6 },
   lyingTorsoAnchor: (rows) => [rows[0].length / 2 - 0.5, rows.length - 0.5],
   arms: { left: { fore: { from: 0.46, to: 0.78, tones: 'gkk' } } },
   fists: { hold: WOMAN_FIST, free: SMALL_FIST },

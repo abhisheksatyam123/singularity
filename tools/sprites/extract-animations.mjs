@@ -192,7 +192,7 @@ function exportSheets(out, { id, items, clips, dirs, warnings }) {
       preview.data[i+3] = 255;
     }
   }
-  if (dirs.length === 5 && gameDirs.every(d => dirs.includes(d))) {
+  if ((dirs.length === 1 && dirs[0] === 'SW') || (dirs.length === 5 && gameDirs.every(d => dirs.includes(d)))) {
     packAndWrite(items, Object.keys(clips), clips, { out }, { id, role: id, figurePx: 64, pxPerUnit: 64 });
   }
   const frames = items.map(it => {

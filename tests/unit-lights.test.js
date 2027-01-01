@@ -1,4 +1,4 @@
-// Protects per-unit torches/headlights across ages/facings/actions, untouched daytime frames, dropped torches on death and crowd caps.
+// Protects per-unit torches/headlights in the single SW view across ages/actions, untouched daytime frames, dropped torches on death and crowd caps.
 // Covers pixelPeople.js, people.js and settlementLights.js.
 import { test, expect } from 'bun:test';
 import { CIV_UNIT_BY_ID } from '../js/config/civ/civUnits.js';
@@ -8,10 +8,9 @@ import { PEOPLE_CLIPS } from '../js/renderer/civ/people/people.js';
 import { FLOATS_PER_LIGHT } from '../js/renderer/civ/settlementLights.js';
 import { HEADLIGHT_TYPES, MAX_UNIT_LIGHTS, carriesLight, flushUnitLights, headlights, lightStyleFor, lightUnit } from '../js/renderer/civ/unitLights.js';
 
-const DIRS = [0, 7, 6, 5, 4]; // N, NW, W, SW, S
 const NIGHT_CLIPS = ['idle', 'walk', 'attack', 'haul', 'chop', 'build', 'forage'];
 
-test('every unit type shows a burning light in every age, facing and action', () => {
+test('every unit type shows a burning light in every age and action (single SW view reused across headings)', () => {
   const shown = new Set();
   let frames = 0, hidden = 0;
   for (const typeId of Object.keys(CIV_UNIT_BY_ID)) {
@@ -23,12 +22,12 @@ test('every unit type shows a burning light in every age, facing and action', ()
       shown.add(typeId);
       if (kind.startsWith('machine:')) { expect(HEADLIGHT_TYPES).toContain(typeId); continue; }
       const clips = PEOPLE_CLIPS[kind] || { idle: 4, walk: 8, attack: 6 };
-      for (const pose of NIGHT_CLIPS) for (const dir8 of clips[pose] ? DIRS : []) for (const frame of [0, clips[pose] >> 1]) {
-        const key = personFrameKey(kind, { pose, frame, dir8, light: style }, { id: 2, typeId }, era);
+      for (const pose of NIGHT_CLIPS) if (clips[pose]) for (const frame of [0, clips[pose] >> 1]) {
+        const key = personFrameKey(kind, { pose, frame, dir8: 5, light: style }, { id: 2, typeId }, era);
+        for (let dir8 = 0; dir8 < 8; dir8++) expect(personFrameKey(kind, { pose, frame, dir8, light: style }, { id: 2, typeId }, era)).toBe(key);
         const art = personFrame(key);
         expect(art, key).toBeTruthy();
         for (const ch of new Set(art.rows.join(''))) if (ch !== '.') expect(paletteColour(ch, key), key + ' ' + ch).toBeTruthy();
-        if (style === 'lamp' && (dir8 === 0 || dir8 === 7) && PEOPLE_CLIPS[kind]) continue; // on his chest, seen from behind
         frames++;
         if (!art.lamps.length) hidden++;
       }
@@ -58,7 +57,10 @@ test('torches light up one by one, headlights point ahead, a crowd is not burnt 
   expect([lit(0.2), lit(1)]).toEqual([0, 200]);
   expect(lit(0.5)).toBeGreaterThan(50);
   expect(lit(0.5)).toBeLessThan(170);
-  for (const lamp of headlights('battle_tank', 2)) expect(lamp.x).toBeLessThan(-20);
+  for (const lamp of headlights('battle_tank')) {
+    expect(lamp.x).toBeLessThan(-18);
+    expect(lamp.x).toBeGreaterThan(-40);
+  }
 
   const one = { style: 'torch', lamps: null, y: 100, flip: false, dir8: 4, unitPx: 1, zoom: 1, tick: 0 };
   const collect = (n, gap) => {

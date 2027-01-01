@@ -66,7 +66,7 @@ export function lightPlace(character, clip, plan) {
 }
 
 /** The plan of a frame with the light added to it. */
-export function carryLight(character, clip, dir, plan, outside) {
+export function carryLight(character, clip, plan, outside) {
   const place = lightPlace(character, clip, plan), { style } = character.light, { build } = character;
   if (place === 'dropped') {
     const { name, at } = droppedLight(character, outside) ?? {};
@@ -78,20 +78,17 @@ export function carryLight(character, clip, dir, plan, outside) {
   const out = { ...plan, lightPlace: place };
   if (place === 'left' || place === 'right') {
     const side = place === 'left' ? -1 : 1;
-    // Clear of the face in every view: from behind the hand goes further out.
-    const wide = side * (build.half + (dir === 'N' || dir === 'NW' ? 5.5 : 4.5));
-    // In profile a hand held forward would cover the face, so it stays beside the shoulder.
+    const wide = side * (build.half + 4.5);
     out[place === 'left' ? 'lh' : 'rh'] = style === 'torch'
-      ? [lean + (dir === 'W' ? -2 : 6), wide, build.shoulders - 1 - low] : [lean + (dir === 'NW' ? -2 : 5), wide, build.shoulders - 7 - low];
+      ? [lean + 6, wide, build.shoulders - 1 - low] : [lean + 5, wide, build.shoulders - 7 - low];
     if (style === 'torch') item.aim = [0.16, side * 0.22, 1];
   } else if (place === 'back') {
     item.at = style === 'torch' ? [-4, -5, 0] : [0, -build.half - 1, -9];
     if (style === 'torch') item.aim = [-0.22, -0.34, 1];
     else item.hand = 'belt';
   } else if (place === 'ground') {
-    // Behind him when he works to the left of the picture, else beside him.
-    const x = (dir === 'N' ? -1 : 1) * 15;
-    item.at = style === 'torch' ? standing(x, 32, 0.1 * Math.sign(x)) : standing(x, 30);
+    const x = 15;
+    item.at = style === 'torch' ? standing(x, 32, 0.1) : standing(x, 30);
   }
   out.also = [...(plan.also ?? []), item];
   return out;

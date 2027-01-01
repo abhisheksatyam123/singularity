@@ -396,13 +396,9 @@
     "death": 8
    },
    "dirs": [
-    "S",
-    "SW",
-    "W",
-    "NW",
-    "N"
+    "SW"
    ],
-   "bytes": 1186459,
+   "bytes": 72484,
    "hasMask": false,
    "role": "archer",
    "cell": {
@@ -416,7 +412,8 @@
    "pxPerUnit": 64,
    "figurePx": 64,
    "gear": "embedded",
-   "source": "sheet-direct"
+   "source": "sheet-direct",
+   "atlasRevision": "52708789575a9000"
   },
   "characters/stone_age_shaman": {
    "category": "characters",
@@ -431,15 +428,11 @@
     "death": 8
    },
    "dirs": [
-    "S",
-    "SW",
-    "W",
-    "NW",
-    "N"
+    "SW"
    ],
-   "bytes": 1309059,
+   "bytes": 77845,
    "hasMask": false,
-   "atlasRevision": "4aa5bd6260beedfb",
+   "atlasRevision": "e9a7ef472b4a69d5",
    "role": "shaman",
    "cell": {
     "w": 94,
@@ -467,13 +460,9 @@
     "death": 8
    },
    "dirs": [
-    "S",
-    "SW",
-    "W",
-    "NW",
-    "N"
+    "SW"
    ],
-   "bytes": 1125879,
+   "bytes": 70206,
    "hasMask": false,
    "role": "scout",
    "cell": {
@@ -487,7 +476,8 @@
    "pxPerUnit": 64,
    "figurePx": 64,
    "gear": "embedded",
-   "source": "sheet-direct"
+   "source": "sheet-direct",
+   "atlasRevision": "1d4bf5ae6053de2d"
   },
   "characters/clubman": {
    "category": "characters",
@@ -502,15 +492,11 @@
     "death": 8
    },
    "dirs": [
-    "S",
-    "SW",
-    "W",
-    "NW",
-    "N"
+    "SW"
    ],
-   "bytes": 1281161,
+   "bytes": 78656,
    "hasMask": false,
-   "atlasRevision": "5c769760f12c4c36",
+   "atlasRevision": "3058b0e8094afd7e",
    "role": "clubman",
    "cell": {
     "w": 112,
@@ -538,13 +524,9 @@
     "death": 8
    },
    "dirs": [
-    "S",
-    "SW",
-    "W",
-    "NW",
-    "N"
+    "SW"
    ],
-   "bytes": 1078197,
+   "bytes": 68134,
    "hasMask": false,
    "role": "elder",
    "cell": {
@@ -558,7 +540,8 @@
    "pxPerUnit": 64,
    "figurePx": 64,
    "gear": "embedded",
-   "source": "sheet-direct"
+   "source": "sheet-direct",
+   "atlasRevision": "3d320fd430af03f4"
   },
   "characters/villager_stone_age_female": {
    "category": "characters",
@@ -571,13 +554,9 @@
     "attack": 8
    },
    "dirs": [
-    "S",
-    "SW",
-    "W",
-    "NW",
-    "N"
+    "SW"
    ],
-   "bytes": 475697,
+   "bytes": 28506,
    "hasMask": false,
    "role": "gatherer",
    "cell": {
@@ -591,7 +570,8 @@
    "pxPerUnit": 64,
    "figurePx": 64,
    "gear": "embedded",
-   "source": "sheet-direct"
+   "source": "sheet-direct",
+   "atlasRevision": "144f9a8ccc9d6f2d"
   },
   "characters/stone_age_chief": {
    "category": "characters",
@@ -609,13 +589,9 @@
     "ground_slam": 8
    },
    "dirs": [
-    "S",
-    "SW",
-    "W",
-    "NW",
-    "N"
+    "SW"
    ],
-   "bytes": 2286727,
+   "bytes": 136038,
    "hasMask": false,
    "role": "chief",
    "cell": {
@@ -630,7 +606,7 @@
    "figurePx": 64,
    "gear": "embedded",
    "source": "sheet-direct",
-   "atlasRevision": "07548fa9181262a9"
+   "atlasRevision": "52a40eebc24f20f8"
   },
   "characters/stone_age_stone_thrower": {
    "category": "characters",
@@ -645,13 +621,9 @@
     "death": 8
    },
    "dirs": [
-    "S",
-    "SW",
-    "W",
-    "NW",
-    "N"
+    "SW"
    ],
-   "bytes": 1047502,
+   "bytes": 66328,
    "hasMask": false,
    "role": "stone_thrower",
    "cell": {
@@ -665,7 +637,8 @@
    "pxPerUnit": 64,
    "figurePx": 64,
    "gear": "embedded",
-   "source": "sheet-direct"
+   "source": "sheet-direct",
+   "atlasRevision": "58efb83a5bdedd58"
   },
   "characters/villager_stone_age_male": {
    "category": "characters",
@@ -680,15 +653,11 @@
     "death": 8
    },
    "dirs": [
-    "S",
-    "SW",
-    "W",
-    "NW",
-    "N"
+    "SW"
    ],
-   "bytes": 1199480,
+   "bytes": 70976,
    "hasMask": false,
-   "atlasRevision": "f90a681fb35a47ac",
+   "atlasRevision": "65aaa16a3ad8324b",
    "role": "farmer",
    "cell": {
     "w": 108,
@@ -717,15 +686,11 @@
     "death": 8
    },
    "dirs": [
-    "S",
-    "SW",
-    "W",
-    "NW",
-    "N"
+    "SW"
    ],
-   "bytes": 1387998,
+   "bytes": 84255,
    "hasMask": false,
-   "atlasRevision": "8a8aac4112ca2404",
+   "atlasRevision": "5802acd87c6e4bd6",
    "role": "spearman",
    "cell": {
     "w": 128,
@@ -752,13 +717,9 @@
     "death": 8
    },
    "dirs": [
-    "S",
-    "SW",
-    "W",
-    "NW",
-    "N"
+    "SW"
    ],
-   "bytes": 700604,
+   "bytes": 41641,
    "hasMask": false,
    "role": "miner",
    "cell": {
@@ -772,151 +733,8 @@
    "pxPerUnit": 64,
    "figurePx": 64,
    "gear": "embedded",
-   "source": "sheet-direct"
-  },
-  "characters/lion": {
-   "category": "characters",
-   "dir": "characters/lion/",
-   "era": "stone_age",
-   "kind": "anim",
-   "clips": {
-    "walk": 8,
-    "sleep": 8,
-    "attack": 8,
-    "death": 8,
-    "pet": 8
-   },
-   "dirs": [
-    "S",
-    "SW",
-    "W",
-    "NW",
-    "N"
-   ],
-   "bytes": 701844,
-   "hasMask": false,
-   "atlasRevision": "5d98e7fc19cc5874",
-   "role": "lion",
-   "cell": {
-    "w": 74,
-    "h": 67
-   },
-   "pivot": {
-    "x": 37,
-    "y": 59
-   },
-   "pxPerUnit": 64,
-   "figurePx": 64,
-   "gear": "embedded",
-   "source": "sheet-direct"
-  },
-  "characters/lioness": {
-   "category": "characters",
-   "dir": "characters/lioness/",
-   "era": "stone_age",
-   "kind": "anim",
-   "clips": {
-    "walk": 8,
-    "sleep": 8,
-    "attack": 8,
-    "death": 8,
-    "pet": 8
-   },
-   "dirs": [
-    "S",
-    "SW",
-    "W",
-    "NW",
-    "N"
-   ],
-   "bytes": 616311,
-   "hasMask": false,
-   "atlasRevision": "f91b676798300e85",
-   "role": "lioness",
-   "cell": {
-    "w": 72,
-    "h": 64
-   },
-   "pivot": {
-    "x": 36,
-    "y": 56
-   },
-   "pxPerUnit": 64,
-   "figurePx": 64,
-   "gear": "embedded",
-   "source": "sheet-direct"
-  },
-  "characters/tiger": {
-   "category": "characters",
-   "dir": "characters/tiger/",
-   "era": "stone_age",
-   "kind": "anim",
-   "clips": {
-    "walk": 8,
-    "sleep": 8,
-    "attack": 8,
-    "death": 8,
-    "pet": 8
-   },
-   "dirs": [
-    "S",
-    "SW",
-    "W",
-    "NW",
-    "N"
-   ],
-   "bytes": 675536,
-   "hasMask": false,
-   "atlasRevision": "2f1254a49d17b436",
-   "role": "tiger",
-   "cell": {
-    "w": 74,
-    "h": 66
-   },
-   "pivot": {
-    "x": 37,
-    "y": 58
-   },
-   "pxPerUnit": 64,
-   "figurePx": 64,
-   "gear": "embedded",
-   "source": "sheet-direct"
-  },
-  "characters/tigress": {
-   "category": "characters",
-   "dir": "characters/tigress/",
-   "era": "stone_age",
-   "kind": "anim",
-   "clips": {
-    "walk": 8,
-    "sleep": 8,
-    "attack": 8,
-    "death": 8,
-    "pet": 8
-   },
-   "dirs": [
-    "S",
-    "SW",
-    "W",
-    "NW",
-    "N"
-   ],
-   "bytes": 641599,
-   "hasMask": false,
-   "atlasRevision": "266f122058a3d866",
-   "role": "tigress",
-   "cell": {
-    "w": 74,
-    "h": 64
-   },
-   "pivot": {
-    "x": 37,
-    "y": 56
-   },
-   "pxPerUnit": 64,
-   "figurePx": 64,
-   "gear": "embedded",
-   "source": "sheet-direct"
+   "source": "sheet-direct",
+   "atlasRevision": "3a55438a3cebd3c7"
   },
   "trees/ancient_oak_tree": {
    "category": "trees",
@@ -1652,26 +1470,6 @@
    ],
    "weapons": [],
    "mount": null
-  },
-  "lion": {
-   "entries": [
-    "characters/lion"
-   ]
-  },
-  "lioness": {
-   "entries": [
-    "characters/lioness"
-   ]
-  },
-  "tiger": {
-   "entries": [
-    "characters/tiger"
-   ]
-  },
-  "tigress": {
-   "entries": [
-    "characters/tigress"
-   ]
   }
  }
 }

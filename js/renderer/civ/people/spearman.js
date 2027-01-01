@@ -10,24 +10,6 @@ import { defineCharacter } from './character.js';
 
 // Five rows of tied hair, then twelve of head. The tie is team colour.
 const HEADS = {
-  S: art(`
-    ....m.r....
-    ..m.rmmr...
-    ..mrmmmh...
-    ...mrmhh...
-    ...uTTt....
-    ...rmmmh...
-    ..mrrmmmh..
-    .mrrmmmmhh.
-    mmrmmrmmhhh
-    mrmlmmslmhh
-    mmlllllllhh
-    mhhhllhhhsh
-    mhewllewshh
-    hslllwssbhh
-    hsllllsssbh
-    .hslmmssbh.
-    ...bsssb...`),
   SW: art(`
     ......r.m..
     .....mrmmr.
@@ -46,80 +28,12 @@ const HEADS = {
     .slllssshh.
     ..smmssb...
     ..bssssb...`),
-  W: art(`
-    .......r.m.
-    ......mrmmr
-    .....mrmmmh
-    .....rmmhh.
-    .....uTTt..
-    ...rmmmhh..
-    ..mrrmmmhh.
-    .mrrmmmmhhh
-    mmrmmrmmhhh
-    .mlmslmmmhh
-    .lllllmmhhh
-    .hhlssmshhh
-    .ewlssbshhh
-    wllssbsmhh.
-    .sllssbmh..
-    .smmssb....
-    ..ssssb....`),
-  NW: art(`
-    .....r.m...
-    ....mrmmr..
-    ...mrmmmh..
-    ....rmmhh..
-    ....uTTt...
-    ...rmmmhh..
-    ..mrrmmmhh.
-    .mrrmmmmhhh
-    mrmmrmmmhhh
-    mmrmmmrmhhh
-    mmmrmmmmhhh
-    smmmmrmmhhh
-    lsmrmmmhhhh
-    .smmmmrmhh.
-    ..mrmmmhhh.
-    ..m.mmh.h..
-    ....ssb....`),
-  N: art(`
-    ....m.r....
-    ..r.mmrm...
-    ..mrmmmh...
-    ...mrmhh...
-    ...uTTt....
-    ...rmmmh...
-    ..mrrmmmh..
-    .mrrmmmmhh.
-    mrmmrmmmhhh
-    mmrmmmrmhhh
-    mmmrmmmmhhh
-    mrmmmrmmhhh
-    mmmrmmmhhhh
-    mmmmmrmmhh.
-    .mrmmmmhhh.
-    .m.mrmh.hh.
-    ....ssb....`),
 };
 
 // ---------------------------------------------------------------- Torso
 
 // Broad shoulders, narrow waist, a claw necklace; the strap runs from his left
-// shoulder to his right hip, so it leans the other way when seen from behind.
 const TORSO = {
-  S: art(`
-    .....sssbb.....
-    ..llsHssHbuTt..
-    .lllsHwHsuTTbb.
-    .llllllsuTTtbb.
-    .lllllluTTtsbb.
-    .bsllluTTtssbb.
-    ..bbsuTTtsbbb..
-    ..lluTTtllsbb..
-    ...uTTtslssb...
-    ...TTtsllsbb...
-    ...Ttssllsb....
-    ...tsslsssb....`),
   SW: art(`
     .....ssbb.....
     ..llssssbuTt..
@@ -133,61 +47,11 @@ const TORSO = {
     ..TTtsllsbb...
     ..Ttsslssb....
     ..tssslssb....`),
-  W: art(`
-    ...ssbb....
-    .lsssbuTt..
-    lHlssuTTtb.
-    llHsuTTtbb.
-    llluTTtsbb.
-    bluTTtssbb.
-    .uTTtsbbb..
-    .TTtllsbb..
-    .Ttsllsb...
-    .tsllsbb...
-    .ssllsb....
-    .sslssb....`),
-  NW: art(`
-    ....ssbb.....
-    ..uTtssbbb...
-    .luTTtsssbbb.
-    .lluTTtsssbb.
-    .lsluTTtssbb.
-    .lsssuTTtsbb.
-    ..bssbuTTtbb.
-    ..lssbsuTTt..
-    ...lsbssuTT..
-    ...lsbsssuT..
-    ....ssbssbu..
-    ....ssbssb...`),
-  N: art(`
-    .....ssbb......
-    ..uTtsssbbbb...
-    .luTTtsssssbbb.
-    .lluTTtssbssbb.
-    .lsluTTtsbssbb.
-    .lssluTTtsssbb.
-    ..bsssuTTtsbb..
-    ..lssbsuTTtbb..
-    ...lsbssuTTt...
-    ...lssbssuTT...
-    ....ssbsssuT...
-    ....ssbsssbu...`),
 };
 
 // ---------------------------------------------------------------- Pelt and loincloth
 
 const PELT = {
-  S: art(`
-    ..dhhhhhhhdd.
-    .rbrruTTtrmrm
-    .rrrruTTtrrmm
-    .rrbruTTtmrrm
-    .mrrmuTTtmrmh
-    .m.mmuTTtm.mh
-    .....uTTt....
-    .....uTTt....
-    .....TTTt....
-    .....Tt.t....`),
   SW: art(`
     ..dhhhhhhhdd.
     .rruTTtbrrmrm
@@ -199,39 +63,6 @@ const PELT = {
     ...uTTt......
     ...TTTt......
     ...Tt.t......`),
-  W: art(`
-    ..dhhhhhhdd..
-    .uTTrrbrrmTt.
-    .uTTrrrrbmTt.
-    .uTTrbrrrmTt.
-    .uTTmrrrmmTt.
-    .uTTm.mrmhTt.
-    .uTT...m..Tt.
-    .uTT......tt.
-    .TTt......t..
-    .T.t.........`),
-  NW: art(`
-    ..dhhhhhhhdd.
-    .rrbrrmuTTtmm
-    .rrrrrmuTTtmm
-    .rbrrrmuTTtrm
-    .mrrmrmuTTtmh
-    .m.mrmmuTTtmh
-    ....m..uTTt..
-    .......uTTt..
-    .......TTTt..
-    .......T.tt..`),
-  N: art(`
-    ..dhhhhhhhdd.
-    .rbrruTTTtmrm
-    .rrrruTTTtrmm
-    .rrbruTTTtrrm
-    .mrrmuTTTtmmh
-    .m.mmuTTTt.mh
-    .....uTTTt...
-    .....uTTTt...
-    .....TTTTt...
-    .....T.t.t...`),
 };
 
 // ---------------------------------------------------------------- Bare feet
@@ -266,52 +97,7 @@ const NEAR_FEET = {
 const FAR_FEET = recolour(NEAR_FEET, { l: 's', s: 'b', b: 'r' });
 const FEET = {
   side: Object.fromEntries(Object.keys(NEAR_FEET).map((boot) => [boot, { near: NEAR_FEET[boot], far: FAR_FEET[boot] }])),
-  view: {
-    S: {
-      flat: art(`
-        ..lsb
-        ..lsb
-        ..lsb
-        .llssb
-        .rmmmm`),
-      lift: art(`
-        ..lsb
-        ..lsb
-        ..lsb
-        ..lssb
-        ..lsb.
-        ..mm..`),
-    },
-    NW: {
-      flat: art(`
-        ..lsb
-        ..lsb
-        ..lsb
-        .llsb
-        .mmmm`),
-      lift: art(`
-        ...lsb
-        ...lsb
-        ..llsb
-        ..lsb.
-        ..mm..`),
-    },
-    N: {
-      flat: art(`
-        ..lsb
-        ..lsb
-        ..lsb
-        ..lsb
-        ..mmm`),
-      lift: art(`
-        ..lsb
-        ..lsb
-        ..lsb
-        ..bbr
-        ..brm
-        ...m.`),
-    },
-  },
+  view: {},
   lying: art(`
     .ls....
     .lss...
@@ -348,9 +134,6 @@ function spear(across, along, lit) {
 // slide: the hand has moved towards the butt, so more of the spear reaches ahead.
 const LUNGE = [[9, 6], [-9, -6.5]];
 const THRUST = { slide: -6, lh: -11 };
-
-// From behind the lean does not show, so the knees bend outwards and he sinks lower.
-const LOW_FROM_BEHIND = { N: { drop: 7, kneesOut: 1.4, rh: [16, 5, 23] } };
 
 // While he gathers, the spear is slung across his back.
 const SLUNG = [{ name: 'spear', hand: 'back', at: [-4, 0, -3], aim: [-0.6, 0.45, 0.75], slide: -1 }];
@@ -389,22 +172,19 @@ defineCharacter({
     // Two-handed thrust at chest height. The weight goes from the rear foot to the front one.
     attack: {
       tool: 'spear', effect: 'spark', smear: 'streak', streak: { near: 9, far: 16, apart: 3.4 }, feet: LUNGE,
-      // Seen from behind on the left, the other foot leads, or the legs would hide each other.
-      views: { NW: { feet: [[-8, 6], [9, -6]] } },
-      turn: { S: 36, SW: 0, W: 0, NW: -42, N: 58 },
+      turn: { SW: 0 },
       frames: [
         { ...THRUST, drop: 2, rh: [8, 6, 25], aim: [1, 0, 0.1] }, // ready
-        { ...THRUST, drop: 3, lean: -3, hip: -2, twist: -15, rh: [3, 7, 25], aim: [1, 0, 0.06], views: { NW: { lean: -1, twist: 0, rh: [8, 6, 26] }, N: { lean: -1, twist: 0, rh: [7, 6, 25] } } }, // drawn back
-        { ...THRUST, drop: 4, lean: -4, hip: -3, twist: -30, rh: [0, 8, 27], aim: [1, 0, -0.06], views: { NW: { lean: -2, hip: -2, twist: 0, rh: [6, 7, 28] }, N: { lean: -2, hip: -2, twist: 0, rh: [5, 6, 27] } } }, // coiled
-        { ...THRUST, drop: 4, lean: 4, hip: 3, twist: 20, rh: [14, 5, 25.5], aim: [1, 0, 0], views: LOW_FROM_BEHIND }, // thrust
-        { ...THRUST, drop: 5, lean: 8, hip: 5, twist: 30, rh: [18, 4, 24.5], aim: [1, 0, 0], views: LOW_FROM_BEHIND }, // full reach
+        { ...THRUST, drop: 3, lean: -3, hip: -2, twist: -15, rh: [3, 7, 25], aim: [1, 0, 0.06] }, // drawn back
+        { ...THRUST, drop: 4, lean: -4, hip: -3, twist: -30, rh: [0, 8, 27], aim: [1, 0, -0.06] }, // coiled
+        { ...THRUST, drop: 4, lean: 4, hip: 3, twist: 20, rh: [14, 5, 25.5], aim: [1, 0, 0] }, // thrust
+        { ...THRUST, drop: 5, lean: 8, hip: 5, twist: 30, rh: [18, 4, 24.5], aim: [1, 0, 0] }, // full reach
         { ...THRUST, drop: 3, lean: 2, hip: 1, twist: 5, rh: [11, 6, 24], aim: [1, 0, 0.05] }, // back to guard
       ],
     },
     // Crouched over a berry bush; the hands take turns.
     gather: {
       feet: SQUAT, reach: PICKING_REACH, also: SLUNG,
-      views: { S: { feet: [[2, 9.5], [-2, -9.5]] } },
       frames: [
         { drop: 10, lean: 6, hip: -1, rh: [13, 5, 8], lh: [12, -5, 9] },
         { drop: 11, lean: 7, hip: -1, twist: 15, rh: [15, 4, 5], lh: [9, -5, 12] },

@@ -1,22 +1,13 @@
-// Death, frames 3-5: the body falls, lands and lies still. 'dead' repeats frame 5.
-//
-// These frames are laid out on the screen. Tables describe a body whose head
-// points right; S and NW mirror them. On his back: S, SW, W. On his face: NW, N.
+// Death, frames 3-5 in SW: the body falls onto its back, lands and lies still. 'dead' repeats frame 5.
 import { BLOOD } from './views.js';
 import { polar } from './geometry.js';
 import { createCanvas, awayFrom } from './canvas.js';
 import { drawTool } from './tools.js';
 import { CHARACTERS } from './character.js';
-import { droppedWeapon, toolNamed, VIEWS } from './rig.js';
+import { droppedWeapon, toolNamed } from './rig.js';
 import { droppedLight } from './lights.js';
 
-const LAYOUT = {
-  S: { head: -1, prone: false, tilt: -5 },
-  SW: { head: 1, prone: false, tilt: -9 },
-  W: { head: 1, prone: false, tilt: 0 },
-  NW: { head: -1, prone: true, tilt: 7 },
-  N: { head: 1, prone: true, tilt: 4 },
-};
+const SW_TILT = -9;
 
 // Angles in degrees: 0 down, 90 towards the head, -90 towards the feet, 180 up.
 // spine: tilt of the body from upright. near/far: the limbs at his lower and upper edge.
@@ -37,59 +28,42 @@ const SUPINE = {
     arms: { near: [-68, 158], far: [135, 100] },
   },
 };
-const PRONE = {
-  3: {
-    hip: [-3, 26], spine: 52,
-    legs: { near: [-8, -72], far: [-22, -84] },
-    arms: { near: [50, 84], far: [95, 112] },
-  },
-  4: {
-    hip: [-2, 27], spine: 86,
-    legs: { near: [-72, -112], far: [-92, -128] },
-    arms: { near: [62, 100], far: [120, 95] },
-  },
-  5: {
-    hip: [-2, 28], spine: 90,
-    legs: { near: [-64, -112], far: [-92, -86] },
-    arms: { near: [58, 140], far: [138, 96] },
-  },
-};
-
 const radians = (degrees) => (degrees * Math.PI) / 180;
 
-export function fallenPose(kind, frame, dir) {
+export function fallenPose(kind, frame) {
   const character = CHARACTERS.get(kind);
   const { build, bones, fallenLift } = character;
-  const { head, prone, tilt } = LAYOUT[dir];
-  const table = ((prone ? PRONE : SUPINE)[frame]);
-  const custom = (prone ? character.fall?.prone : character.fall?.supine)?.[frame];
+  const head = 1, prone = false;
+  const table = SUPINE[frame];
+  const custom = character.fall?.supine?.[frame];
   const limbs = custom ? { ...table, ...custom, legs: custom.legs ?? table.legs, arms: custom.arms ?? table.arms } : table;
-  const lean = tilt * (frame === 3 ? 0.4 : 1);
-  const angle = radians(((custom?.spine ?? table.spine) + lean) * head);
+  const lean = SW_TILT * (frame === 3 ? 0.4 : 1);
+  const angle = radians((custom?.spine ?? table.spine) + lean);
   const up = [Math.sin(angle), -Math.cos(angle)];
   // A lying body shows less of its width.
   const flat = 1 - 0.22 * Math.abs(Math.sin(angle));
   const across = [Math.cos(angle) * flat, Math.sin(angle) * flat];
   const from = (point, u, v) => [point[0] + up[0] * u + across[0] * v, point[1] + up[1] * u + across[1] * v];
-  const hip = [table.hip[0] * head, table.hip[1] - fallenLift];
+  const hip = [table.hip[0], table.hip[1] - fallenLift];
   const chest = from(hip, build.spine, 0);
   const lower = Math.sign(across[1]) || 1;
   const limb = (root, [first, second], a, b) => {
-    const joint = polar(root, radians(first * head), a);
-    return { root, joint, end: polar(joint, radians(second * head), b) };
+    const joint = polar(root, radians(first), a);
+    return { root, joint, end: polar(joint, radians(second), b) };
   };
   const leg = (side) => limb(from(hip, -2, side * (build.hips + 0.4) * lower), limbs.legs[side < 0 ? 'far' : 'near'], bones.thigh, bones.shin);
   const arm = (side) => limb(from(chest, -1.5, side * build.lyingHalf * lower), limbs.arms[side < 0 ? 'far' : 'near'], bones.upper, bones.fore);
   return {
-    kind, frame, dir, head, prone, up, across, hip, chest,
+    kind, frame, dir: 'SW', head, prone, up, across, hip, chest,
     legs: { far: leg(-1), near: leg(1) },
     arms: { far: arm(-1), near: arm(1) },
   };
 }
 
-export function fallenRows(kind, frame, dir, bare = false, character = CHARACTERS.get(kind)) {
+export function fallenRows(kind, frame, bare = false, character = CHARACTERS.get(kind)) {
+  const dir = 'SW';
   const { build, skin, lyingArms, legs: legWear, fists, boots, lay } = character;
-  const pose = fallenPose(kind, frame, dir);
+  const pose = fallenPose(kind, frame);
   const { head, prone, up, across, hip, chest, legs, arms } = pose;
   const canvas = createCanvas('o', character.size);
   const { paint, cellsOf, turned, bone, join } = canvas;
@@ -185,11 +159,11 @@ export function fallenRows(kind, frame, dir, bare = false, character = CHARACTER
   // The weapon lies in front of him, where it fell.
   if (!bare && character.weapon) {
     const tool = toolNamed(character, character.weapon);
-    const item = { name: character.weapon, hand: 'ground', at: droppedWeapon(character, dir) };
+    const item = { name: character.weapon, hand: 'ground', at: droppedWeapon(character) };
     if (tool.draw) tool.draw({ ...context, item });
     else drawTool(canvas, tool, item.at);
   }
-  const out = droppedLight(character, VIEWS[dir].outside);
+  const out = droppedLight(character, 1);
   if (out) drawTool(canvas, toolNamed(character, out.name), out.at);
   canvas.outline();
   if (still) canvas.burst(chest[0] - 4 - head * 2, 34 - character.fallenLift, BLOOD);

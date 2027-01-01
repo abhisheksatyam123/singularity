@@ -1,6 +1,6 @@
 /**
  * Registry and row builder for pixel-art humanoid characters in js/renderer/civ/people/.
- * personRows('<kind>:<clip><frame>:<dir>') returns rows of palette characters (optional ':load', '@outfit', '#light');
+ * personRows('<kind>:<clip><frame>:SW') returns rows of palette characters (optional ':load', '@outfit', '#light');
  * unknown keys return null. Add a character module here (keep list order) plus its outfit/weapon entries in equipment.js.
  * Note: motion.js is a finished experiment kept on purpose and imported only by tests/motion.test.js.
  */
@@ -41,8 +41,6 @@ const all = [...CHARACTERS.values()];
 const byKind = (pick) => Object.fromEntries(all.map((character) => [character.kind, pick(character)]));
 
 export const PEOPLE_KINDS = all.map((character) => character.kind);
-// Authoring views. Map units use SW and its mirror (pixelPeople.js).
-export const PEOPLE_DIRS = ['S', 'SW', 'W', 'NW', 'N'];
 export const PEOPLE_LOADS = LOAD_NAMES;
 export const PEOPLE_CLIPS = byKind((character) => character.counts);
 export const PEOPLE_PALETTES = byKind((character) => ({ ...ERA_INK, ...character.palette }));
@@ -59,12 +57,12 @@ export function parseKey(key) {
   const [, kind, clip, digit, dir, load] = match;
   const frame = Number(digit);
   const character = CHARACTERS.get(kind);
-  if (!character || !PEOPLE_DIRS.includes(dir)) return null;
+  if (!character || dir !== 'SW') return null;
   if (!Object.hasOwn(character.counts, clip) || frame >= character.counts[clip]) return null;
   if (load !== undefined && (character.clips[clip].cycle !== 'haul' || !PEOPLE_LOADS.includes(load))) return null;
   // Which module draws it.
   let source = 'rig';
-  if ((dir === 'SW' || dir === 'W') && character.sideClips.includes(clip)) source = 'side';
+  if (character.sideClips.includes(clip)) source = 'side';
   if (clip === 'dead' || (clip === 'death' && frame > 2)) source = 'fallen';
   return { kind, clip, frame, dir, load, source };
 }
@@ -74,26 +72,26 @@ export function personRows(key) {
   const [body, outfit] = figure.split('@');
   const parts = parseKey(body);
   if (!parts) return null;
-  const { kind, clip, frame, dir, load, source } = parts;
-  // The approved side drawings have fixed tools. For inventory variants the
-  // jointed view draws the same outfit in every direction, including falls. So it does for a light.
+  const { kind, clip, frame, load, source } = parts;
+  // The approved side drawings have fixed tools. For inventory variants and lights the
+  // jointed SW rig draws the figure, including falls.
   if (outfit || light) {
     const plain = CHARACTERS.get(kind);
     const character = lightBearer(outfit ? dressed(plain, outfit) : plain, light);
-    if (source === 'fallen') return fallenRows(kind, clip === 'dead' ? 5 : frame, dir, false, character);
-    return rigRows(kind, clip, frame, dir, load, false, character);
+    if (source === 'fallen') return fallenRows(kind, clip === 'dead' ? 5 : frame, false, character);
+    return rigRows(kind, clip, frame, load, false, character);
   }
   if (source === 'side') return sideRows(key);
-  if (source === 'fallen') return fallenRows(kind, clip === 'dead' ? 5 : frame, dir);
-  return rigRows(kind, clip, frame, dir, load);
+  if (source === 'fallen') return fallenRows(kind, clip === 'dead' ? 5 : frame);
+  return rigRows(kind, clip, frame, load);
 }
 
 // The same figure without its tools: he must be recognisable by body and head alone.
 export function bareRows(key) {
   const parts = parseKey(key);
   if (!parts) return null;
-  const { kind, clip, frame, dir, source } = parts;
-  if (source === 'fallen') return fallenRows(kind, clip === 'dead' ? 5 : frame, dir, true);
-  return rigRows(kind, clip, frame, dir, undefined, true);
+  const { kind, clip, frame, source } = parts;
+  if (source === 'fallen') return fallenRows(kind, clip === 'dead' ? 5 : frame, true);
+  return rigRows(kind, clip, frame, undefined, true);
 }
 

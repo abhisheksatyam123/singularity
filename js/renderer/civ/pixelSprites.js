@@ -91,7 +91,7 @@ export function generatedRows(key) {
   if (kind === 'deposit') return PIXEL_DEPOSITS[pose]?.[Number(antlers) || 0] || null; // deposit:<type>:<fill 0..2>
   if (CAT_KINDS.includes(kind)) return catRows(kind, pose);
   if (HOOFED_KINDS.includes(kind)) return hoofedRows(kind, pose, antlers === '1');
-  if (PEOPLE_KINDS.includes(kind)) return personRows(key); // <kind>:<clip><frame>:<facing>[:<load>], see pixelPeople.js
+  if (PEOPLE_KINDS.includes(kind)) return personRows(key); // <kind>:<clip><frame>:SW[:<load>], see pixelPeople.js
   if (Object.hasOwn(GARDEN_PALETTES, kind)) return gardenRows(kind, pose);
   if (NEW_ANIMAL_KINDS.includes(kind)) return newAnimalRows(kind, pose);
   return FAUNA_KINDS.includes(kind) ? faunaRows(kind, pose) : null;
