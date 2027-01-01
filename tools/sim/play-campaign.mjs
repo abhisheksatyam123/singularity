@@ -95,13 +95,14 @@ function tools(page) {
     return found;
   }, [w, h, count]);
   const isMobile = () => state(() => Boolean(document.querySelector('#singularity-hud.is-mobile')));
+  const isDock = () => state(() => Boolean(document.querySelector('#singularity-hud.is-dock')));
   const panel = () => state(() => document.querySelector('.shud-tray')?.getAttribute('data-panel') ?? null);
   const hudHidden = () => state(() => {
     const vis = (sel) => { const e = document.querySelector(sel), r = e?.getBoundingClientRect(); return Boolean(r?.width && r?.height && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden' && Number(getComputedStyle(e).opacity) > 0); };
     return vis('.shud-restore') && !vis('.shud-topbar');
   });
   async function openPanel(name) {
-    if (!await isMobile() || await panel() === name) return await panel() === name;
+    if (!await isDock() || await panel() === name) return await panel() === name;
     await page.locator('.shud-nav [data-panel="' + name + '"]').first().tap();
     await wait(350);
     return await panel() === name;
@@ -113,11 +114,11 @@ function tools(page) {
     for (let i = 1; i <= 8; i++) { await send('touchMove', { x: from.x + (to.x - from.x) * i / 8, y: from.y + (to.y - from.y) * i / 8 }); await wait(25); }
     await send('touchEnd'); await cdp.detach().catch(() => {}); await wait(450);
   }
-  const deselect = async () => { if (await isMobile() && await state(() => window.__app.rtsController.selectedUnitIds.length > 0)) await openPanel('select'); await page.getByRole('button', { name: 'Deselect' }).first().tap({ timeout: 1500 }).catch(() => {}); };
+  const deselect = async () => { if (await isDock() && await state(() => window.__app.rtsController.selectedUnitIds.length > 0)) await openPanel('select'); await page.getByRole('button', { name: 'Deselect' }).first().tap({ timeout: 1500 }).catch(() => {}); };
   /** The full building list behind the "Buildings" button: every category tab. Returns false when it stays hidden. */
   async function catalogue(label) {
     const tabs = page.locator('.civ-campaign-build-tab:visible');
-    if (!await tabs.count()) { if (await isMobile()) await openPanel('town'); await button('Buildings'); }
+    if (!await tabs.count()) { if (await isDock()) await openPanel('town'); await button('Buildings'); }
     await page.locator('.civ-campaign-build-tab:visible').first().waitFor({ timeout: 3000 }).catch(() => {});
     for (let i = 0; i < await tabs.count(); i++) {
       await tabs.nth(i).tap(); await wait(300);
@@ -129,7 +130,7 @@ function tools(page) {
   /** Palette (or catalogue) button, tap on the ground, Confirm. Returns the new building, if any. */
   async function build(label, typeId, spot) {
     const before = (await player()).buildings.map((b) => b.id);
-    if (await isMobile()) await openPanel('build');
+    if (await isDock()) await openPanel('build');
     const palette = page.locator('button.shud-build:visible', { hasText: label }).first();
     if (await palette.count()) { await palette.tap(); await wait(450); } else if (!await catalogue(label)) return null;
     await tap(spot[0], spot[1]);
@@ -155,7 +156,7 @@ function tools(page) {
     }
     return { small: [...small], off: [...off], clipped: [...clipped] };
   }).then(async (r) => { await shot(name); note('audit ' + name + ': under 44 px [' + r.small.join('; ') + ']' + (r.off.length ? ' off screen [' + r.off.join('; ') + ']' : '') + (r.clipped.length ? ' text cut [' + r.clipped.join('; ') + ']' : '')); return r; });
-  return { wait, state, shot, button, speed, at, tap, player, selected, daylight, selectVillager, freeSpots, build, catalogue, deselect, grant, text, audit, isMobile, panel, hudHidden, openPanel, swipe };
+  return { wait, state, shot, button, speed, at, tap, player, selected, daylight, selectVillager, freeSpots, build, catalogue, deselect, grant, text, audit, isMobile, isDock, panel, hudHidden, openPanel, swipe };
 }
 
 const stages = {};
@@ -418,7 +419,7 @@ await run('catalogue', async () => {
     await p.state(() => { const s = window.__game.state, f = s.civFactions[0]; f.eraIndex = 1; f.eraId = 'bronze_age'; if (s.history10k) s.history10k.historicalYear = -3000; });
     note('fixture: ' + label + ' Bronze Age, technologies and materials granted');
     const isOpen = () => p.state(() => document.body.classList.contains('shud-catalog'));
-    const toggle = async () => { await p.deselect(); if (await p.isMobile()) await p.openPanel('town'); await p.page.getByRole('button', { name: 'Buildings' }).first().tap(); await p.wait(700); };
+    const toggle = async () => { await p.deselect(); if (await p.isDock()) await p.openPanel('town'); await p.page.getByRole('button', { name: 'Buildings' }).first().tap(); await p.wait(700); };
     await toggle();
     check(label + ' Buildings opens the list', await p.page.locator('.civ-campaign-build-tab:visible').count() > 0);
     const tabs = p.page.locator('.civ-campaign-build-tab:visible'), seen = [];
@@ -452,7 +453,8 @@ await run('catalogue', async () => {
       await p.selectVillager();
       const had = (await p.player()).buildings.length;
       // With the builder still selected: the common tiles, else "All buildings" and the right tab.
-      if (await p.isMobile()) await p.openPanel('build');
+      if (await p.isDock()) await p.openPanel('build');
+      if (await p.isDock() && await p.panel() !== 'build') await p.openPanel('build');
       const tile = p.page.locator('button.shud-build:visible', { hasText: name }).first();
       if (await tile.count()) await tile.tap();
       else {
@@ -471,7 +473,7 @@ await run('catalogue', async () => {
       check(label + ' ' + name + ' is placed', (await p.player()).buildings.length > had);
     }
     await p.selectVillager();
-    if (await p.isMobile()) await p.openPanel('select');
+    if (await p.isDock()) await p.openPanel('select');
     await p.page.getByRole('button', { name: /^Farm|Cultivate/ }).first().tap(); await p.wait(400);
     await p.tap(spots[3][0] + 1, spots[3][1] + 1); await p.speed(4); await p.wait(5000);
     check(label + ' a farm field is laid', await p.state(([x, y]) => window.__game.state.map.tiles.filter((t) => t.building?.farmland).length > 0, spots[3]));
@@ -551,8 +553,7 @@ await run('portrait', async () => {
     if (await p.isMobile()) check(w + 'x' + h + ' villager selection opens select tray', await p.panel() === 'select', String(await p.panel()));
     await p.audit('21-villager-' + w);
     await p.deselect();
-    if (await p.isMobile()) await p.openPanel('town');
-    await p.button('Tech Tree'); await p.audit('22-tech-' + w); await p.button(/Close/);
+    if (await p.isDock()) await p.openPanel('town'); await p.button('Tech Tree'); await p.audit('22-tech-' + w); await p.button(/Close/);
     await p.page.getByText('☰').tap(); await p.wait(600); await p.audit('23-menu-' + w);
     await p.context.close();
   }

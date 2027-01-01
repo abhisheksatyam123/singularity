@@ -1039,7 +1039,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
   });
 
   const mobile = createMobileHud(el, { info, options, overview, grid, selbar, orders: ord, age: ageGateEl, livestock: livestockBox,
-    clock: clockEl, speed, topRight: right, controls,
+    clock: clockEl, speed, topRight: right, controls, bottomLeft: bl,
     openCatalogue: () => onCommand('build') });
   const originalParent = minimapWrap?.parentNode;
   const originalNext = minimapWrap?.nextSibling;
