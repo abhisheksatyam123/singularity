@@ -1,0 +1,13 @@
+/* Touch icon-first label hiding and floating press-and-hold reveal bubble.
+   Names stay in the DOM for screen readers, desktop labels, and the 500ms press-and-hold reveal. */
+:root[data-ui-mode=phone] #singularity-hud .ui-name,
+:root[data-ui-mode=tablet] #singularity-hud .ui-name {
+  position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
+}
+
+.ui-dock__bubble {
+  position:absolute; left:50%; bottom:calc(100% + 6px); transform:translateX(-50%); z-index:40; pointer-events:none;
+  padding:4px 8px; border:2px solid var(--ink); background:#281b19; color:var(--paper);
+  font:14px/1 var(--pixel); white-space:nowrap; text-shadow:0 2px var(--ink); box-shadow:0 0 0 2px #1b1119;
+}
+.ui-dock__bubble[hidden] { display:none; }

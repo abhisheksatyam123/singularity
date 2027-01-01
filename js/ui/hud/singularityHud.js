@@ -219,7 +219,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
   const clockEl = h('div', 'shud-clock', '', right);
   function command(parent, id, label, title) {
     const button = h('button', 'shud-command', label, parent);
-    button.type = 'button'; button.title = title;
+    button.type = 'button'; button.title = title; button.dataset.act = id;
     button.setAttribute('aria-label', title);
     button.addEventListener('click', () => onCommand(id));
     return button;
@@ -268,9 +268,9 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
   const options = h('div', 'shud-options', null, overview);
   const utilIcons = [];
   for (const [id,label,key] of [['home','Capital','housing'],['tech','Tech Tree','science'],['goals','Objectives','military'],['build','Buildings','city'],['guide','Guide','radar'],['tools','Commands','depot']]) {
-    const btn = command(options, id, label, label);
-    btn.dataset.act = id;
+    const btn = command(options, id, '', label);
     btn.prepend(hudIcon(key));
+    h('span', 'ui-name', label, btn);
     utilIcons.push([btn, key]);
   }
 
@@ -516,7 +516,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
         // Mixed box selections show ALL actions from ALL selected unit types; only capable units perform each action.
         canBuild: hasGatherer,
         acts: [['move', 'Move'],
-          ...(hasGatherer ? [['gather', 'Gather'], ['farm', 'Farm']] : []),
+          ...(hasGatherer ? [['gather', 'Gather'], ['build', 'Build'], ['farm', 'Farm']] : []),
           ...(hasCombat ? [['attack', 'Attack-move']] : []),
           ...(anyNeedsGear ? [['equip', 'Equip']] : []),
           ['stop', 'Stop'], ['deselect', 'Deselect']] };
@@ -717,7 +717,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
         hint = openCount ? 'Farm: tap cleared land (' + openCount + ' open nearby). Press Done to exit.' : 'Farm: no cleared land near camp. Clear trees first.';
       }
     }
-    else if (sel.rallyArmed) hint = 'Tap the ground to set the rally point.';
+    else if (sel.rallyArmed) hint = 'Tap ground to move or a resource to gather.';
     else if (sel.touchSelectMode) hint = 'Box select • Drag over units or tap to add/remove.';
     else if (sel.attackMoveArmed) hint = 'Attack-move • Choose a destination for soldiers.';
     setText(selHint, hint);
@@ -783,6 +783,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
       }
       else if (act === 'mud_hut' || act === 'lumber_camp') onBuildAction?.({ actionType: 'civBuilding', targetId: act });
       else if (act.startsWith('camp:')) onBuildAction?.({ actionType: 'civBuilding', targetId: act.slice(5) });
+      else if (act === 'build') mobile.toggleBuild();
       else if (act === 'construct') onCommand?.('build');
       else if (act === 'research') onCommand?.('tech');
       else if (act === 'home') onCommand?.('home');
@@ -884,7 +885,9 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
       const close = document.createElement('button');
       close.type = 'button';
       close.className = 'shud-cat-close';
-      close.textContent = '✕ Close';
+      close.textContent = '✕';
+      close.setAttribute('aria-label', 'Close buildings');
+      close.title = 'Close buildings';
       close.addEventListener('click', () => document.body.classList.remove('shud-catalog'));
       list.prepend(close);
       list.addEventListener('click', (e) => { if (e.target.closest('button[data-building-id]')) document.body.classList.remove('shud-catalog'); });
@@ -1019,7 +1022,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
         return;
       }
       if (b.classList.contains('is-locked')) {
-        if (b.title) setHint(b.title);
+        if (b.title) setHint(el.classList.contains('is-mobile') && b.dataset.reason ? b.dataset.reason : b.title);
         return;
       }
       runInspectorAction(b.dataset.act);
@@ -1038,9 +1041,9 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
     if (b && onToggleLens) onToggleLens(b.dataset.id);
   });
 
-  const mobile = createMobileHud(el, { info, options, overview, grid, selbar, orders: ord, age: ageGateEl, livestock: livestockBox,
+  const mobile = createMobileHud(el, { overview, grid, selbar, orders: ord,
     clock: clockEl, speed, topRight: right, controls, bottomLeft: bl,
-    openCatalogue: () => onCommand('build') });
+    clearSelection: () => getRts?.()?.clearSelection?.() });
   const originalParent = minimapWrap?.parentNode;
   const originalNext = minimapWrap?.nextSibling;
   let visible = null;
@@ -1087,6 +1090,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
     setText(popEl, p.current + '/' + p.cap);
     setText(milEl, m.current + '/' + m.cap);
     setText(pause, rate ? 'Ⅱ' : '▶');
+    pause.classList.toggle('is-paused', !rate);
     setText(speed, (rate || 0) + '×');
     setText(date, Number.isFinite(year) ? formatEraYear(year, era.index) + '  ·  ' + era.name : era.name);
     setText(summary, (p.current - m.current) + ' civilians  ·  ' + m.current + ' military');
@@ -1263,27 +1267,31 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
           b.dataset.act = id;
           const farmLocked = id === 'farm' && getGame?.()?.state?.history10k?.enabled && !hasAgricultureTech(getGame?.()?.state, 1);
           if (farmLocked) { b.classList.add('is-locked'); b.dataset.lock = 'tech'; }
-          b.title = farmLocked ? techLockMessage(AGRICULTURE_TECH_ID) : (({ stop: 'Stop current orders and keep units selected', deselect: 'Deselect without stopping orders', attack: 'Attack-move with soldiers only', gather: 'Gather with villagers only', farm: 'Cultivate cleared land into farmland' })[id] || label);
+          b.title = farmLocked ? techLockMessage(AGRICULTURE_TECH_ID) : (({ stop: 'Stop current orders and keep units selected', deselect: 'Deselect without stopping orders', attack: 'Attack-move with soldiers only', gather: 'Gather with villagers only', build: 'Build structures with selected villager', farm: 'Cultivate cleared land into farmland' })[id] || label);
           b.setAttribute('aria-label', b.title);
+          b.dataset.holdLabel = label;
           const ic = h('i', 'shud-pix-ico', null, b);
           ic.style.setProperty('--ot', String(ACT_TILE[id] ?? 0));
-          h('span', null, label, b);
+          h('span', 'ui-name', label, b);
         }
       }
-      // The ten tiles are only the common buildings. This one opens the whole list and keeps the selected builders.
-      if (items.some((it) => it.actionType === 'civBuilding')) {
-        const all = h('button', 'shud-build shud-build-all', null, grid); all.type = 'button';
-        all.title = 'All buildings';
-        all.append(hudIcon('city'));
-        h('span', 'shud-build-label', 'All buildings', all);
-        all.addEventListener('click', (e) => { e.stopPropagation(); document.body.classList.toggle('shud-catalog'); });
+      if (items.length) {
+        const bStrip = h('div', 'shud-build-strip', null, grid);
+        // The ten tiles are only the common buildings. This one opens the whole list and keeps the selected builders.
+        if (items.some((it) => it.actionType === 'civBuilding')) {
+          const all = h('button', 'shud-build shud-build-all', null, bStrip); all.type = 'button';
+          all.title = 'All buildings';
+          h('i', 'shud-village', null, all);
+          h('span', 'shud-build-label', 'All buildings', all);
+          all.addEventListener('click', (e) => { e.stopPropagation(); document.body.classList.toggle('shud-catalog'); });
+        }
+        items.forEach((it) => {
+          const b = h('button', 'shud-build', null, bStrip); b.type = 'button';
+          b.append(hudIcon(iconOf(it))); b.title = it.label; h('span', 'shud-build-label', it.label, b);
+          h('span', 'shud-build-lock', '', b).hidden = true;
+          gridBtns.push(b);
+        });
       }
-      items.forEach((it) => {
-        const b = h('button', 'shud-build', null, grid); b.type = 'button';
-        b.append(hudIcon(iconOf(it))); b.title = it.label; h('span', 'shud-build-label', it.label, b);
-        h('span', 'shud-build-lock', '', b).hidden = true;
-        gridBtns.push(b);
-      });
     }
     items.forEach((it, i) => {
       const b = gridBtns[i]; if (!b) return;
@@ -1326,6 +1334,7 @@ export function createSingularityHud({ container, minimapWrap, onCommand, onTogg
     el, update,
     setVisible,
     refreshSelection: updateSelbar,
+    back: mobile.back,
     destroy() { mobile.destroy(); setVisible(false); el.remove(); },
   };
 }

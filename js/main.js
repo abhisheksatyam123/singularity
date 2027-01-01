@@ -387,7 +387,16 @@ async function main() {
     getTool: () => app.tool,
     onLeaveTool: () => app.setTool(null),
     onCommand: (cmd) => {
-      if (cmd === 'menu') openTitleMenu(app);
+      if (cmd === 'menu') openTitleMenu(app, {
+        campaignActions: [
+          ['Tech Tree', () => document.dispatchEvent(new CustomEvent('campaign-open-tech', { detail: {} }))],
+          ['Objectives', () => civRtsHud.toggleObjectives()],
+          ['Buildings', () => document.body.classList.toggle('shud-catalog')],
+          ['Capital', () => centerOnCivCapital(app.game)],
+          ['Box Select', () => rtsController.setTouchSelectMode?.(!rtsController.touchSelectMode)],
+          ['Idle Villager', () => rtsController.focusNextIdleVillager?.()],
+        ],
+      });
       if (cmd === 'pause') app.togglePause();
       if (cmd === 'speed') app.setSpeed(app.speed === 1 ? 2 : app.speed === 2 ? 4 : 1);
       if (cmd === 'tech') document.dispatchEvent(new CustomEvent('campaign-open-tech', { detail: {} }));
@@ -457,9 +466,6 @@ async function main() {
       refreshSingularityHud();
     },
   });
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') document.body.classList.remove('shud-catalog');
-  }, { signal });
   app.singularityHud = singularityHud;
   app.rtsOverlay = createRtsOverlay({ container: $('viewport'), getRenderer: () => renderer, getRts: () => rtsController, getGame: () => app.game, getTool: () => app.tool,
     onRaid: ({ species, count }) => {

@@ -6,7 +6,6 @@ import {
   ERA_BY_ID,
   EXTRA_BUILDING_IDS,
   HUD_BUILDINGS,
-  TECH_BY_ID,
 } from '../data.js';
 import {
   campaignBuildCategoryFor,
@@ -15,6 +14,7 @@ import {
   getBuildingTrainNames,
   isBuildingDefWonder,
 } from '../format.js';
+import { techDisplayName } from '../../livestockUi.js';
 import { campaignBuildingIconSvg } from '../icons.js';
 import { campaignBuildCost } from '../../../../simulation/civ/progression/techGates.js';
 import { lastEraIndex } from '../../../../simulation/progression/ageCap.js';
@@ -226,7 +226,7 @@ export function createBuildPalette(ctx, { getUnifiedTab, startBuild }) {
         btn.hidden = !tabOk || reqEraIdx > lastEraIndex(ctx.game?.state);
       }
       const reqEraName = ERA_BY_ID[b.eraId]?.name || b.eraId;
-      const reqTechName = b.techReq ? (TECH_BY_ID[b.techReq]?.name || b.techReq) : null;
+      const reqTechName = techDisplayName(b.techReq);
       const trains = getBuildingTrainNames(b);
       const trainsNote = trains.length ? ` • Trains: ${trains.join(', ')}` : '';
       const wonderNote = isWonder

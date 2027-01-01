@@ -103,6 +103,43 @@ export function openTitleMenu(app, opts = {}) {
     return button;
   }
   if (opts.boot !== 'new') menu.append(action(opts.boot ? 'Continue' : 'Resume', 8, null));
+  if (!opts.boot && Array.isArray(opts.campaignActions) && opts.campaignActions.length) {
+    overlay.classList.add('tm-has-campaign');
+    const campGrid = el('div.tm-campaign-grid');
+    for (const [label, fn] of opts.campaignActions) {
+      campGrid.append(el('button.tm-btn.tm-mini', { type: 'button', text: label, onclick: () => { play('click'); close(); fn(); } }));
+    }
+    menu.append(campGrid);
+    const faction = (app.game?.state?.civFactions || []).find((f) => f && f.id === 1);
+    if (faction && typeof app.game?.civSetCommander === 'function') {
+      const MODES = {
+        steward: ['manual', 'balanced', 'economy', 'war'],
+        quartermaster: ['auto', 'manual'],
+        marshal: ['defend', 'guard', 'rally', 'manual'],
+      };
+      const capWord = (v) => String(v || '').replace(/^./, (c) => c.toUpperCase());
+      const cmdRow = el('div.tm-cmd-row');
+      for (const [role, title] of [['steward', 'Steward'], ['quartermaster', 'Armory'], ['marshal', 'Marshal']]) {
+        const valEl = el('span.tm-cmd-val');
+        const syncCmd = () => {
+          const cur = faction.commanders?.[role]?.mode || MODES[role][0];
+          valEl.textContent = capWord(cur);
+          btn.classList.toggle('is-active', cur !== 'manual');
+        };
+        const btn = el('button.tm-btn.tm-cmd-btn', { type: 'button', onclick: () => {
+          const modes = MODES[role];
+          const cur = faction.commanders?.[role]?.mode || modes[0];
+          const next = modes[(modes.indexOf(cur) + 1) % modes.length];
+          app.game.civSetCommander(role, next);
+          play('click');
+          syncCmd();
+        } }, el('b', { text: title }), valEl);
+        syncCmd();
+        cmdRow.append(btn);
+      }
+      menu.append(cmdRow);
+    }
+  }
   // a game is running (not the menu before the first one): it can be saved by hand
   if (opts.boot !== 'new') menu.append(action('Save Game', 1, 'save'));
   const inLocalMatch = app.game?.state?.civLan && app.mp?.isActiveGame?.(); // it has to be left first

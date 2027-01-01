@@ -1,0 +1,11 @@
+/* Design tokens for the game HUD: sizes, spacing, type. Components in css/ui/ read these, so a value changes here,
+   not in six stylesheets. The screen mode is on <html> (data-ui-mode, data-ui-orient, data-ui-width), set by js/ui/layout/uiMode.js. */
+:root {
+  --ui-touch: 44px;        /* smallest tap target on any screen */
+  --ui-gap-xs: 3px;        /* between neighbouring tabs */
+  --ui-gap: 6px;           /* between the icon and label inside a tab */
+  --ui-font: 14px;         /* tab label */
+  --ui-font-phone: 13px;   /* tab label on a phone */
+  --ui-font-narrow: 12px;  /* tab label on a phone narrower than 360px */
+  --ui-icon-phone: 18px;   /* sprite cell on a phone */
+}

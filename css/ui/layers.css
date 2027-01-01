@@ -1,0 +1,289 @@
+/* Dockless selection-driven bottom-up HUD:
+   Idle (nothing selected) : 0px bottom footprint; 100% open map at the bottom edge.
+   Entity selected         : Tray rises flush from the bottom edge:
+     Layer 1 (Bottom)      : Direct entity actions / sub-tabs (.bp-header, .shud-cmd-strip, .civ-campaign-build-tabs).
+     Layer 2 (Middle)      : Compact leaf items / Villager build strip expanding upward (.bp-page, .shud-build-strip, .civ-cmd-grid).
+     Layer 3 (Top)         : Entity status header (.bp-card, .shud-inspect-info). */
+
+/* ---- Selection tray flush at bottom edge, hugging content horizontally ---- */
+#singularity-hud .shud-tray:not([data-panel=''])::before { inset:0; }
+#singularity-hud .shud-tray:not([data-panel='']) { padding:8px 10px max(8px, var(--safe-b)); }
+#singularity-hud .shud-tray .shud-sheet { padding:0; }
+#singularity-hud .shud-tray[data-panel='']:not(.is-targeting) { padding:0; }
+
+/* Side-by-side compact tray on tablet, desktop, and landscape phone: shrink-wrap to content, no empty wood void. */
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray:not([data-panel='']) {
+  width:fit-content; max-width:min(94vw, 760px);
+}
+:root[data-ui-mode=desktop] #singularity-hud .shud-tray:not([data-panel='']) {
+  width:fit-content; max-width:min(94vw, 880px);
+}
+:root[data-ui-mode=phone][data-ui-orient=landscape] #singularity-hud .shud-tray:not([data-panel='']) {
+  width:fit-content; max-width:min(94vw, 620px); margin-inline:auto;
+}
+:root[data-ui-mode=phone][data-ui-orient=landscape] #singularity-hud .shud-tray .shud-sheet {
+  max-height:52dvh;
+}
+:root[data-ui-mode=tablet] #singularity-hud.is-inspecting .shud-tray[data-panel=select] .shud-sheet,
+:root[data-ui-mode=desktop] #singularity-hud.is-inspecting .shud-tray[data-panel=select] .shud-sheet,
+:root[data-ui-mode=phone][data-ui-orient=landscape] #singularity-hud.is-inspecting .shud-tray[data-panel=select] .shud-sheet {
+  display:grid; grid-template-columns:minmax(0, auto) minmax(0, 1fr); gap:8px; align-items:center;
+  width:auto; max-width:100%;
+}
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray[data-panel=select] .shud-overview,
+:root[data-ui-mode=desktop] #singularity-hud .shud-tray[data-panel=select] .shud-overview {
+  width:auto; max-width:264px;
+}
+:root[data-ui-mode=phone][data-ui-orient=landscape] #singularity-hud .shud-tray[data-panel=select] .shud-overview {
+  width:auto; max-width:224px;
+}
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray[data-panel=select] .shud-build-grid,
+:root[data-ui-mode=desktop] #singularity-hud .shud-tray[data-panel=select] .shud-build-grid,
+:root[data-ui-mode=phone][data-ui-orient=landscape] #singularity-hud .shud-tray[data-panel=select] .shud-build-grid {
+  width:auto; min-width:0; padding-top:0;
+}
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .shud-selbar,
+:root[data-ui-mode=desktop] #singularity-hud .shud-tray .shud-selbar,
+:root[data-ui-mode=phone][data-ui-orient=landscape] #singularity-hud .shud-tray .shud-selbar {
+  grid-column:1 / -1; max-width:none;
+}
+
+/* Compact unit info card: tight portrait, single-line stats, readable health meter, no wasted dead space. */
+#singularity-hud .shud-tray .shud-profile:not(.is-group) { grid-template-columns:44px minmax(0, 1fr); gap:3px 8px; }
+#singularity-hud .shud-tray .shud-meter { min-width:52px; }
+#singularity-hud .shud-tray .shud-name { font-size:17px; margin:0 0 2px; }
+#singularity-hud .shud-tray .shud-stats { gap:2px 8px; }
+#singularity-hud .shud-tray :is(.shud-stat,.shud-task,.shud-carried,.shud-hp) { font-size:13px; }
+#singularity-hud .shud-tray .shud-order-btn[data-act=deselect] { width:52px; min-width:52px; padding:0; gap:0; }
+#singularity-hud .shud-tray .shud-order-btn[data-act=deselect] .ui-name { display:none; }
+
+/* ---- Unit / Resource bottom-up layout (Layer 1 actions at bottom, Layer 2 Villager build strip expanding up, Layer 3 card on top) ---- */
+#singularity-hud .shud-tray[data-panel=select] .shud-build-grid:not(.bp-deck) {
+  display:flex; flex-direction:column; gap:4px; padding:4px 0 0; overflow:visible;
+}
+#singularity-hud .shud-tray[data-panel=select] .shud-cmd-strip {
+  order:2; position:static; display:flex; flex-wrap:nowrap; align-items:center; height:auto;
+  gap:4px; padding:0; border:0; background:none;
+}
+#singularity-hud .shud-tray[data-panel=select] .shud-build-strip {
+  order:1; display:none; gap:4px; overflow-x:auto; overflow-y:hidden;
+  overscroll-behavior:contain; scrollbar-width:none; scroll-snap-type:x proximity;
+}
+#singularity-hud .shud-tray[data-panel=select][data-build=open] .shud-build-strip { display:flex; }
+#singularity-hud .shud-tray .shud-build-strip > .shud-build {
+  flex:0 0 76px; height:66px; flex-direction:column; justify-content:center; align-items:center;
+  padding:3px 2px; gap:2px; scroll-snap-align:start;
+}
+#singularity-hud .shud-tray .shud-build-strip > .shud-build :is(img,svg,.shud-village) {
+  width:46px; height:32px; max-height:32px; flex:none; margin:0; align-self:center; object-fit:contain; filter:none;
+}
+#singularity-hud .shud-tray .shud-build-strip > .shud-build .shud-build-label {
+  flex:none; display:block; max-width:100%; text-align:center; font:12px/1 var(--pixel);
+  letter-spacing:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .shud-build-strip > .shud-build,
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .shud-build-strip > .shud-build {
+  flex:0 0 66px; height:56px; padding:2px; gap:2px;
+}
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .shud-build-strip > .shud-build :is(img,svg,.shud-village),
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .shud-build-strip > .shud-build :is(img,svg,.shud-village) {
+  width:40px; height:28px; max-height:28px;
+}
+
+/* Touch screens: icon-only 44x44 action buttons for units & resources (matching Building Layer 1), with Deselect pinned right. */
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .shud-cmd-strip,
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .shud-cmd-strip { gap:3px; }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .shud-order-btn,
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .shud-order-btn {
+  flex:0 0 var(--ui-touch); width:var(--ui-touch); min-width:var(--ui-touch); max-width:var(--ui-touch);
+  height:var(--ui-touch); min-height:var(--ui-touch); padding:0; gap:0;
+}
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .shud-order-btn[data-act=deselect],
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .shud-order-btn[data-act=deselect] { margin-left:auto; }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .shud-order-btn .shud-pix-ico,
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .shud-order-btn .shud-pix-ico {
+  width:20px; height:20px; background-position:calc(var(--ot, 0) * -20px) 0;
+}
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .shud-order-btn:is([data-act=farm],[data-act=build],[data-act^="camp:"]) .shud-pix-ico,
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .shud-order-btn:is([data-act=farm],[data-act=build],[data-act^="camp:"]) .shud-pix-ico {
+  background-size:900% 100%; background-position:calc(-20px * var(--icon)) 0;
+}
+
+/* ---- Building panel (Select -> Building) ---- */
+#singularity-hud .shud-tray .bp-card { container-type:normal; width:100%; height:auto; gap:5px; }
+#singularity-hud .shud-tray .bp-head { gap:8px; }
+#singularity-hud .shud-tray .bp-scene { width:56px; height:46px; flex:none; }
+#singularity-hud .shud-tray .bp-identity { gap:3px; }
+#singularity-hud .shud-tray .bp-name { font-size:17px; }
+#singularity-hud .shud-tray .bp-health .bp-meter { min-width:48px; }
+#singularity-hud .shud-tray .bp-stats { flex-wrap:wrap; overflow:hidden; }
+#singularity-hud .shud-tray .bp-tasks { border:0; background:none; box-shadow:none; }
+#singularity-hud .shud-tray .bp-task { min-height:0; padding:0 4px; }
+#singularity-hud .shud-tray .bp-task .bp-art { --size:20px; }
+#singularity-hud .shud-tray :is(.bp-task-line,.bp-subject) { display:inline; margin-right:6px; font-size:14px; }
+
+/* Bottom-up building deck: Layer 2 (.bp-page) expands UP above Layer 1 (.bp-header) on every screen size. */
+#singularity-hud.has-building .shud-tray[data-panel=select] .bp-deck {
+  display:flex; flex-direction:column; gap:6px; height:126px; padding:4px 0 0; overflow:visible;
+}
+#singularity-hud .shud-tray .bp-deck .bp-page {
+  order:1; flex:1 1 0; min-height:0; display:flex; align-items:stretch; gap:6px;
+  overflow-x:auto; overflow-y:hidden; scrollbar-width:none;
+}
+#singularity-hud .shud-tray .bp-deck .bp-header {
+  order:2; flex:none; gap:4px; overflow-x:auto; scrollbar-width:none;
+}
+#singularity-hud .shud-tray .bp-tools { gap:4px; }
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .bp-tools,
+:root[data-ui-mode=desktop] #singularity-hud .shud-tray .bp-tools,
+:root[data-ui-mode=phone][data-ui-orient=landscape] #singularity-hud .shud-tray .bp-tools { padding-left:6px; }
+#singularity-hud .shud-tray .bp-header button {
+  flex:none; min-width:var(--ui-touch); min-height:var(--ui-touch); padding:0 6px; font-size:var(--ui-font); white-space:nowrap;
+}
+#singularity-hud .shud-tray .bp-header .bp-command:disabled { display:none; }
+#singularity-hud .shud-tray .bp-page > .bp-product {
+  flex:0 0 168px; flex-direction:row; justify-content:flex-start; align-items:center;
+  text-align:left; height:100%; padding:4px 8px; line-height:1.1; position:relative;
+}
+#singularity-hud .shud-tray .bp-page[data-page=Stores] .bp-good { flex:0 0 auto; }
+
+/* Order inside Layer 2: unlocked items first (0), active queue immediately beside them (1), locked items after (2). */
+#singularity-hud .shud-tray .bp-page > .bp-queue-list { order:1; }
+#singularity-hud .shud-tray .bp-page > .bp-product.bp-is-locked { order:2; }
+
+/* Grey overlay + lock badge on locked units and recipes (all screen sizes). */
+#singularity-hud .shud-tray .bp-page > .bp-product.bp-is-locked {
+  border-color:#4b4e57; overflow:hidden;
+}
+#singularity-hud .shud-tray .bp-page > .bp-product.bp-is-locked::after {
+  content:''; position:absolute; inset:0; background:rgba(48, 52, 60, 0.46); pointer-events:none; z-index:1;
+}
+#singularity-hud .shud-tray .bp-page > .bp-product.bp-is-locked .bp-art > :first-child {
+  filter:grayscale(1) brightness(1.05); opacity:0.88;
+}
+#singularity-hud .shud-tray .bp-page > .bp-product.bp-is-locked .bp-lock { z-index:2; }
+#singularity-hud .shud-tray .bp-page > .bp-product.bp-is-locked .bp-cost { display:none; }
+#singularity-hud .shud-tray .bp-page > .bp-product.bp-is-locked .bp-reason,
+#singularity-hud .shud-tray .bp-page > .bp-product.bp-is-locked .bp-item-name {
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; position:relative; z-index:2;
+}
+
+/* Touch screens (phone & tablet): uniform 44x44 icon bar and compact 56px vertical tiles across Train/Craft/Breed/Stores. */
+:root[data-ui-mode=phone] #singularity-hud .shud-tray :is(.bp-header,.bp-tools),
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray :is(.bp-header,.bp-tools) { gap:3px; }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-header button,
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .bp-header button {
+  width:var(--ui-touch); min-width:var(--ui-touch); max-width:var(--ui-touch);
+  height:var(--ui-touch); min-height:var(--ui-touch); padding:0; gap:0; --size:20px;
+}
+
+#singularity-hud .shud-tray .bp-page .bp-divider { display:none; }
+
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-page > .bp-product,
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .bp-page > .bp-product {
+  flex:0 0 auto; min-width:60px; height:56px; min-height:56px;
+  flex-direction:column; justify-content:center; align-items:center; text-align:center;
+  gap:2px; padding:2px 6px; overflow:hidden;
+}
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-page > .bp-product.bp-is-locked,
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .bp-page > .bp-product.bp-is-locked {
+  width:56px; min-width:56px; padding:2px; gap:0;
+}
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-page > .bp-product.bp-is-locked .bp-art,
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .bp-page > .bp-product.bp-is-locked .bp-art { --size:34px; }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-page > .bp-product.bp-is-locked .bp-product-body,
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .bp-page > .bp-product.bp-is-locked .bp-product-body { display:none; }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-page .bp-art,
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .bp-page .bp-art { --size:28px; position:relative; }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-page .bp-product-body,
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .bp-page .bp-product-body {
+  display:flex; flex-direction:column; align-items:center; gap:0; min-width:0;
+}
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-page .bp-cost,
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .bp-page .bp-cost {
+  justify-content:center; gap:4px; flex-wrap:nowrap; font-size:12px; --size:13px;
+}
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-page .bp-cost .bp-stat,
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .bp-page .bp-cost .bp-stat { gap:2px; --size:13px; }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-page .bp-reason,
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .bp-page .bp-reason { display:none; }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-page .bp-lock,
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .bp-page .bp-lock { width:16px; height:16px; right:-6px; bottom:-2px; }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-page :is(.bp-count,.bp-order-count),
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .bp-page :is(.bp-count,.bp-order-count) {
+  font-size:11px; padding:0 2px; line-height:1.1; right:-8px;
+}
+
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-page[data-page=Stores] .bp-good,
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .bp-page[data-page=Stores] .bp-good {
+  flex:1 0 74px; max-width:116px; height:56px; min-height:56px;
+  flex-direction:column; justify-content:center; align-items:center; gap:3px; padding:3px 4px 6px;
+  --size:22px; font-size:12px; white-space:nowrap;
+  background:linear-gradient(100deg,var(--bp-well),var(--slot-bg));
+  border:1px solid var(--ink);
+  box-shadow:inset 0 0 0 1px var(--bp-trim),inset 0 4px 5px #0007,0 1px var(--ink);
+}
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-page[data-page=Stores] .bp-value,
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .bp-page[data-page=Stores] .bp-value { margin-left:0; }
+
+:root[data-ui-mode=tablet] #singularity-hud.has-building .shud-tray[data-panel=select] .bp-deck {
+  height:auto; gap:6px;
+}
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .bp-deck .bp-page { flex:0 0 auto; }
+
+:root[data-ui-mode=phone] #singularity-hud.has-building .shud-tray .shud-inspect-info { padding:5px 6px; }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-card { grid-template:auto / minmax(0,1fr); gap:3px; font-size:var(--ui-font-phone); }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-head { gap:6px; }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-scene { width:38px; height:34px; --size:26px; }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-identity { display:flex; flex-wrap:wrap; align-items:center; gap:2px 7px; }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-name { font-size:15px; }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-health { flex:1 0 auto; --size:14px; gap:2px; font-size:12px; }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-health .bp-meter { height:6px; margin-left:2px; }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-stats { flex-basis:100%; gap:1px 7px; }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray :is(.bp-stat,.bp-muted,.bp-state,.bp-subject,.bp-queued) {
+  --size:14px; font-size:12px; gap:2px;
+}
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-idle .bp-tasks { display:none; }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-task { gap:4px; padding:0; }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-task .bp-art { --size:16px; }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-pct { font-size:var(--ui-font); }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-work { height:4px; margin-top:2px; }
+:root[data-ui-mode=phone] #singularity-hud.has-building .shud-tray[data-panel=select] .bp-deck {
+  height:auto; gap:4px; padding-top:4px;
+}
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-deck .bp-page { flex:0 0 auto; gap:4px; }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-simple .bp-header { display:none; }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-simple .bp-command {
+  --size:18px; flex:1; min-height:var(--ui-touch); font-size:var(--ui-font-phone); gap:3px; padding:2px 4px;
+}
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-queue-list,
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .bp-queue-list {
+  display:flex; flex:none; align-items:center; height:56px; padding:0 3px; margin:0;
+}
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-queue-head,
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .bp-queue-head,
+:root[data-ui-mode=phone] #singularity-hud .shud-tray [data-page=Train] .bp-queue-pic,
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray [data-page=Train] .bp-queue-pic { display:none; }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-queue-info,
+:root[data-ui-mode=tablet] #singularity-hud .shud-tray .bp-queue-info { flex-direction:column; }
+:root[data-ui-mode=phone] #singularity-hud .shud-tray .bp-queued { margin-left:5px; }
+:root[data-ui-mode=phone] #singularity-hud.has-building .shud-tray .shud-selhint:not(:empty) { padding:3px 5px; font-size:var(--ui-font-phone); }
+:root[data-ui-mode=phone][data-ui-width=narrow] #singularity-hud .shud-tray .bp-scene,
+:root[data-ui-mode=phone][data-ui-orient=landscape] #singularity-hud .shud-tray .bp-scene { display:none; }
+:root[data-ui-mode=phone][data-ui-width=narrow] #singularity-hud.has-building .shud-tray[data-panel=select] {
+  padding-inline:max(5px,var(--safe-l)) max(5px,var(--safe-r));
+}
+:root[data-ui-mode=phone][data-ui-width=narrow] #singularity-hud .shud-tray :is(.bp-header,.bp-tools) { gap:0; }
+
+/* ---- Building catalogue: Layer 1 category tabs at bottom, Layer 2 cards expanding upward ---- */
+body.shud-dock.shud-catalog .civ-rts-cmdbar .civ-cmd-build {
+  display:grid; grid-template-columns:minmax(0,1fr) var(--ui-touch); grid-template-rows:max-content auto; gap:4px;
+  padding:0; border:0; align-content:start; scroll-padding-bottom:56px;
+}
+body.shud-dock.shud-catalog .civ-cmd-build .civ-cmd-grid { grid-area:1/1/auto/-1; overflow:visible; grid-template-rows:auto; }
+body.shud-dock.shud-catalog .civ-cmd-build .civ-campaign-build-tabs {
+  grid-area:2/1; position:sticky; bottom:0; top:auto; z-index:2; margin:0; background:#30201b;
+}
+body.shud-dock.shud-catalog .civ-cmd-build .shud-cat-close {
+  grid-area:2/2; position:sticky; bottom:0; z-index:2; min-width:var(--ui-touch); margin:0; align-self:stretch; font-size:18px;
+}

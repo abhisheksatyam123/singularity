@@ -98,14 +98,28 @@ function tools(page) {
   const isDock = () => state(() => Boolean(document.querySelector('#singularity-hud.is-dock')));
   const panel = () => state(() => document.querySelector('.shud-tray')?.getAttribute('data-panel') ?? null);
   const hudHidden = () => state(() => {
-    const vis = (sel) => { const e = document.querySelector(sel), r = e?.getBoundingClientRect(); return Boolean(r?.width && r?.height && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden' && Number(getComputedStyle(e).opacity) > 0); };
-    return vis('.shud-restore') && !vis('.shud-topbar');
+    const r = document.querySelector('.shud-tray')?.getBoundingClientRect();
+    return !r || r.height <= 1;
   });
   async function openPanel(name) {
-    if (!await isDock() || await panel() === name) return await panel() === name;
-    await page.locator('.shud-nav [data-panel="' + name + '"]').first().tap();
-    await wait(350);
+    if (name === 'build') {
+      const btn = page.locator('.shud-order-btn[data-act="build"]:visible').first();
+      if (await btn.count()) {
+        if (await state(() => document.querySelector('.shud-tray')?.dataset.build !== 'open')) {
+          await btn.tap();
+          await wait(300);
+        }
+        return true;
+      }
+      return false;
+    }
     return await panel() === name;
+  }
+  async function openMenuAction(label) {
+    await page.locator('.shud-controls [data-act=menu]').tap();
+    await page.locator('.tm-overlay').waitFor();
+    await page.locator('.tm-campaign-grid button', { hasText: label }).first().tap();
+    await wait(450);
   }
   async function swipe(from, to) {
     const cdp = await page.context().newCDPSession(page);
@@ -114,11 +128,11 @@ function tools(page) {
     for (let i = 1; i <= 8; i++) { await send('touchMove', { x: from.x + (to.x - from.x) * i / 8, y: from.y + (to.y - from.y) * i / 8 }); await wait(25); }
     await send('touchEnd'); await cdp.detach().catch(() => {}); await wait(450);
   }
-  const deselect = async () => { if (await isDock() && await state(() => window.__app.rtsController.selectedUnitIds.length > 0)) await openPanel('select'); await page.getByRole('button', { name: 'Deselect' }).first().tap({ timeout: 1500 }).catch(() => {}); };
+  const deselect = async () => { await page.locator('[data-act=deselect]:visible').first().tap({ timeout: 1500 }).catch(() => {}); };
   /** The full building list behind the "Buildings" button: every category tab. Returns false when it stays hidden. */
   async function catalogue(label) {
     const tabs = page.locator('.civ-campaign-build-tab:visible');
-    if (!await tabs.count()) { if (await isDock()) await openPanel('town'); await button('Buildings'); }
+    if (!await tabs.count()) { await openMenuAction('Buildings'); }
     await page.locator('.civ-campaign-build-tab:visible').first().waitFor({ timeout: 3000 }).catch(() => {});
     for (let i = 0; i < await tabs.count(); i++) {
       await tabs.nth(i).tap(); await wait(300);
@@ -156,7 +170,7 @@ function tools(page) {
     }
     return { small: [...small], off: [...off], clipped: [...clipped] };
   }).then(async (r) => { await shot(name); note('audit ' + name + ': under 44 px [' + r.small.join('; ') + ']' + (r.off.length ? ' off screen [' + r.off.join('; ') + ']' : '') + (r.clipped.length ? ' text cut [' + r.clipped.join('; ') + ']' : '')); return r; });
-  return { wait, state, shot, button, speed, at, tap, player, selected, daylight, selectVillager, freeSpots, build, catalogue, deselect, grant, text, audit, isMobile, isDock, panel, hudHidden, openPanel, swipe };
+  return { wait, state, shot, button, speed, at, tap, player, selected, daylight, selectVillager, freeSpots, build, catalogue, deselect, grant, text, audit, isMobile, isDock, panel, hudHidden, openPanel, openMenuAction, swipe };
 }
 
 const stages = {};
@@ -419,7 +433,7 @@ await run('catalogue', async () => {
     await p.state(() => { const s = window.__game.state, f = s.civFactions[0]; f.eraIndex = 1; f.eraId = 'bronze_age'; if (s.history10k) s.history10k.historicalYear = -3000; });
     note('fixture: ' + label + ' Bronze Age, technologies and materials granted');
     const isOpen = () => p.state(() => document.body.classList.contains('shud-catalog'));
-    const toggle = async () => { await p.deselect(); if (await p.isDock()) await p.openPanel('town'); await p.page.getByRole('button', { name: 'Buildings' }).first().tap(); await p.wait(700); };
+    const toggle = async () => { await p.deselect(); await p.openMenuAction('Buildings'); await p.wait(300); };
     await toggle();
     check(label + ' Buildings opens the list', await p.page.locator('.civ-campaign-build-tab:visible').count() > 0);
     const tabs = p.page.locator('.civ-campaign-build-tab:visible'), seen = [];
@@ -441,9 +455,8 @@ await run('catalogue', async () => {
     await tabs.nth(longest).tap(); await p.wait(400);
     const before = await p.state(() => { const l = document.querySelector('.civ-cmd-build'); l.scrollTop = 0; return { more: l.scrollHeight - l.clientHeight, box: l.getBoundingClientRect().toJSON() }; });
     if (before.more > 4) {
-      const cdp = await p.context.newCDPSession(p.page);
-      await cdp.send('Input.synthesizeScrollGesture', { x: Math.round(before.box.x + before.box.width / 2), y: Math.round(before.box.y + before.box.height - 30), yDistance: -200, gestureSourceType: 'touch', speed: 600 });
-      await p.wait(700);
+      const from = { x: before.box.x + before.box.width / 4, y: before.box.bottom - 30 };
+      await p.swipe(from, { x: from.x, y: from.y - 180 });
       check(label + ' a swipe scrolls the list', await p.state(() => document.querySelector('.civ-cmd-build').scrollTop > 0));
     } else note(label + ': every tab fits without scrolling');
     await p.page.locator('.shud-cat-close').tap(); await p.wait(400);
@@ -454,7 +467,6 @@ await run('catalogue', async () => {
       const had = (await p.player()).buildings.length;
       // With the builder still selected: the common tiles, else "All buildings" and the right tab.
       if (await p.isDock()) await p.openPanel('build');
-      if (await p.isDock() && await p.panel() !== 'build') await p.openPanel('build');
       const tile = p.page.locator('button.shud-build:visible', { hasText: name }).first();
       if (await tile.count()) await tile.tap();
       else {
@@ -559,61 +571,140 @@ await run('portrait', async () => {
   }
 });
 
+// Dockless bottom-up building UI: flush at bottom, sub-tabs locked below compact Leaf tiles.
+await run('mobile-building', async () => {
+  const p = await open(412, 814, URL_, true);
+  try {
+    await p.speed(0);
+    await p.state(() => {
+      const cc = window.__game.state.civBuildings.find((b) => b.factionId === 1 && b.typeId === 'civic_center');
+      window.__app.rtsController.selectBuilding(cc.id);
+    });
+    const villager = p.page.locator('.bp-product[data-unit-id=villager]');
+    await villager.waitFor();
+    for (const [width, height, limit] of [[412, 814, 185], [320, 615, 185], [844, 390, 140]]) {
+      await p.page.setViewportSize({ width, height });
+      await p.wait(250);
+      const layout = await p.state((vpH) => {
+        const tray = document.querySelector('.shud-tray'), tr = tray.getBoundingClientRect();
+        const header = tray.querySelector('.bp-header'), branch = header.getBoundingClientRect();
+        const leaf = [...tray.querySelectorAll('.bp-page')].find((e) => !e.hidden && e.offsetWidth).getBoundingClientRect();
+        const buttons = [...tray.querySelectorAll('.bp-deck button')].filter((b) => b.offsetWidth);
+        return { height: tray.offsetHeight, overflow: header.scrollWidth - header.clientWidth,
+          bottomUp: Math.abs(tr.bottom - vpH) <= 2 && branch.y >= leaf.bottom - 2,
+          tappable: buttons.length > 0 && buttons.every((b) => b.offsetWidth >= 44 && b.offsetHeight >= 44) };
+      }, height);
+      check(width + ' dockless bottom-up building and reachable commands', layout.height <= limit && layout.overflow <= 1 && layout.bottomUp && layout.tappable, JSON.stringify(layout));
+    }
+    await p.page.setViewportSize({ width: 412, height: 814 });
+    await p.wait(200);
+    const tabMetrics = [];
+    for (const name of ['Train', 'Craft', 'Stores']) {
+      await p.page.locator('.bp-tab[aria-label=' + name + ']').tap();
+      await p.wait(150);
+      tabMetrics.push(await p.state(() => {
+        const tray = document.querySelector('.shud-tray').getBoundingClientRect();
+        const h = document.querySelector('.bp-header').getBoundingClientRect();
+        const xs = [...document.querySelectorAll('.bp-header button')].filter((b) => b.offsetWidth).map((b) => Math.round(b.getBoundingClientRect().x));
+        const leaf = [...document.querySelectorAll('.bp-page')].find((e) => !e.hidden && e.offsetWidth).getBoundingClientRect();
+        const v = document.querySelector('.bp-product[data-unit-id=villager]')?.getBoundingClientRect();
+        const locked = document.querySelectorAll('.bp-page:not([hidden]) .bp-product.bp-is-locked').length;
+        return { trayH: Math.round(tray.height), leafH: Math.round(leaf.height), bottom: Math.round(h.bottom), leafAbove: h.y >= leaf.bottom - 2, xs: xs.join(','), vW: v ? Math.round(v.width) : 0, locked };
+      }));
+    }
+    check('switching Train/Craft/Stores keeps all 3 layers identical height with compact Villager + locked tiles',
+      tabMetrics.every((m) => m.leafAbove && Math.abs(m.bottom - tabMetrics[0].bottom) <= 2 && m.trayH === tabMetrics[0].trayH && m.leafH === tabMetrics[0].leafH && m.xs === tabMetrics[0].xs) &&
+      tabMetrics[0].vW > 0 && tabMetrics[0].vW <= 96 && tabMetrics[0].locked >= 5 && tabMetrics[1].locked >= 7,
+      JSON.stringify(tabMetrics));
+    await p.page.locator('.bp-tab[aria-label=Train]').tap();
+    await villager.tap();
+    const cancel = p.page.locator('.bp-queue-cancel');
+    await cancel.waitFor();
+    check('training shows progress and a cancel control', await p.page.locator('.bp-work').isVisible() && (await cancel.boundingBox()).height >= 44);
+    await cancel.tap();
+    await cancel.waitFor({ state: 'hidden' });
+    await p.page.locator('.bp-tab[aria-label=Craft]').tap();
+    check('switching tabs shows recipes', !await villager.isVisible() && await p.page.locator('.bp-product[data-craft-id]').first().isVisible());
+    await p.page.locator('.bp-tab[aria-label=Train]').tap();
+    await p.page.locator('.bp-command[data-act=deselect]').tap();
+    await p.wait(200);
+    check('deselecting building clears bottom tray completely', !await villager.isVisible() && await p.hudHidden());
+  } finally { await p.context.close(); }
+});
+
+// The browser can restore the same live page rather than loading a new game.
+await run('mobile-restore', async () => {
+  const p = await open(412, 814, URL_.replace('simworker=0', 'simworker=1'), true);
+  try {
+    await p.state(() => {
+      const nodes = window.__game.state.civResources;
+      window.__app.rtsController.selectResource((nodes.find((n) => n.type === 'iron') || nodes[0]).id);
+    });
+    await p.page.locator('.shud-order-btn[data-act=send]').waitFor();
+    const tray = await p.page.locator('.shud-tray').boundingBox();
+    check('resource details fit in a compact tray', tray.height <= 115, tray.height);
+    await p.openMenuAction('Buildings');
+    await p.page.locator('.civ-campaign-build-tab[data-campaign-build-tab=shelters]').tap();
+    await p.page.locator('.civ-cmd-build .shud-cat-pic:visible').first().waitFor();
+    const catalogue = await p.page.locator('.civ-rts-cmdbar').boundingBox();
+    check('Shelters uses one row of short building cards', catalogue.height <= 140, catalogue.height);
+    const before = await p.state(() => {
+      const tick = window.__game.state.tick;
+      window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+      return tick;
+    });
+    await p.page.waitForFunction((tick) => window.__renderer.gpuUsable && window.__renderer._lastTick > tick + 10, before);
+    check('the world keeps rendering after returning to the catalogue', await p.page.locator('.shud-cat-close').isVisible());
+  } finally { await p.context.close(); }
+});
+
 await run('mobile', async () => {
   const p = await open(390, 844, URL_, true);
   const space = () => p.state(() => {
     const vis = (e) => { const r = e?.getBoundingClientRect(), cs = e && getComputedStyle(e); return Boolean(r?.width && r?.height && cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0); };
     const top = document.querySelector('.shud-topbar'), t = vis(top) ? Math.max(0, top.getBoundingClientRect().bottom) : 0;
-    const bots = [...document.querySelectorAll('.shud-nav, .shud-tray, .shud-restore')].filter(vis), b = bots.length ? Math.min(innerHeight, ...bots.map((e) => e.getBoundingClientRect().top)) : innerHeight;
+    const bots = [...document.querySelectorAll('.shud-tray')].filter(vis), b = bots.length ? Math.min(innerHeight, ...bots.map((e) => e.getBoundingClientRect().top)) : innerHeight;
     return { t: Math.round(t), b: Math.round(b), freeH: Math.max(0, Math.round(b - t)), ratio: +((Math.max(0, b - t)) / innerHeight).toFixed(2) };
   });
-  const nav = () => p.state(() => { const r = document.querySelector('.shud-nav')?.getBoundingClientRect(); return r?.height ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; });
   const sized = async (label, sel) => {
     const r = await p.state((s) => { const es = [...document.querySelectorAll(s)].filter((e) => { const b = e.getBoundingClientRect(), cs = getComputedStyle(e); return b.width && b.height && cs.display !== 'none' && cs.visibility !== 'hidden'; }); return { n: es.length, bad: es.filter((e) => { const b = e.getBoundingClientRect(); return b.width < 43.5 || b.height < 43.5; }).map((e) => (e.innerText || e.className).trim().slice(0, 16) + ':' + Math.round(e.getBoundingClientRect().width) + 'x' + Math.round(e.getBoundingClientRect().height)) }; }, sel);
     check(label, r.n > 0 && !r.bad.length, JSON.stringify(r));
   };
-  check('mobile HUD enabled and tray closed', await p.isMobile() && await p.panel() === '', String(await p.panel()));
-  const closedSpace = await space();
-  check('390x844 keeps majority map space', closedSpace.ratio >= 0.55, JSON.stringify(closedSpace));
-  await sized('390x844 nav/hide targets >= 44px', '.shud-nav button, .shud-hide');
+  check('mobile HUD enabled with zero bottom root dock when idle', await p.isMobile() && await p.panel() === '' && await p.hudHidden());
+  const idleSpace = await space();
+  check('390x844 keeps >90% map space when idle', idleSpace.ratio >= 0.9, JSON.stringify(idleSpace));
+  await sized('390x844 top controls >= 44px', '.shud-controls button');
   await p.audit('70-mobile-start');
-  const n1 = await nav();
-  await p.swipe(n1, { x: n1.x, y: n1.y - 120 });
-  check('swipe up opens tray', Boolean(await p.panel()), String(await p.panel()));
-  await p.shot('71-mobile-open');
-  const n2 = await nav();
-  await p.swipe(n2, { x: n2.x, y: Math.min(842, n2.y + 120) });
-  check('swipe down closes tray', await p.panel() === '', String(await p.panel()));
-  const n3 = await nav();
-  await p.swipe(n3, { x: n3.x, y: n3.y + 100 });
-  const hiddenSpace = await space();
-  check('second swipe down hides HUD and expands map', await p.hudHidden() && hiddenSpace.freeH > closedSpace.freeH, JSON.stringify({ hidden: await p.hudHidden(), closedSpace, hiddenSpace }));
-  await p.shot('72-mobile-hidden');
-  await sized('restore target >= 44px', '.shud-restore');
-  await p.page.locator('.shud-restore').tap(); await p.wait(400);
-  check('tap restore brings HUD back', !await p.hudHidden() && await p.panel() === '');
-  check('town/build tabs open, the active tab closes, there is no map', await p.openPanel('town') && await p.page.locator('.shud-options button:visible', { hasText: 'Buildings' }).count() > 0 && await p.openPanel('build') && await p.page.locator('button.shud-build:visible').count() > 0 && await p.page.locator('#minimap:visible').count() === 0 && (await p.page.locator('.shud-nav [data-panel="build"]').tap(), await p.wait(350), await p.panel() === ''));
+  check('no minimap cluttering phone', await p.page.locator('#minimap:visible').count() === 0);
   const vid = await p.selectVillager();
   check('selecting villager auto-opens select tray', vid != null && await p.panel() === 'select', JSON.stringify({ vid, panel: await p.panel() }));
   await sized('order buttons >= 44px', '.shud-order-btn');
   await p.audit('73-mobile-select');
   await p.openPanel('build');
+  check('Villager Build button expands build strip upward', await p.page.locator('button.shud-build:visible').count() > 0);
+  await p.page.keyboard.press('Escape');
+  check('first Escape closes build drawer and keeps villager selected', await p.panel() === 'select' && (await p.selected()).includes(vid) && await p.state(() => document.querySelector('.shud-tray').dataset.build === ''));
+  await p.openPanel('build');
   await p.page.locator('button.shud-build:not(.shud-build-all):visible:not(:disabled)').first().tap(); await p.wait(400);
-  check('arming placement closes tray and hides nav', await p.panel() === '' && !await nav());
+  check('arming placement closes selection tray', await p.panel() === '');
   const [spot] = await p.freeSpots(2, 2, 1);
   if (spot) {
     await p.tap(spot[0], spot[1]);
     check('placement Confirm/Cancel visible', await p.page.getByRole('button', { name: 'Confirm' }).first().isVisible() && await p.page.getByRole('button', { name: 'Cancel' }).first().isVisible());
     await p.shot('74-mobile-place');
     await p.page.getByRole('button', { name: 'Cancel' }).first().tap(); await p.wait(350);
-    check('Cancel restores nav', Boolean(await nav()));
+    check('Cancel returns to selected villager tray', await p.panel() === 'select');
   }
   await p.page.setViewportSize({ width: 844, height: 390 }); await p.wait(500);
-  check('844x390 landscape stays mobile', await p.isMobile() && (await space()).freeH >= 180, JSON.stringify(await space()));
+  check('844x390 landscape stays mobile', await p.isMobile() && (await space()).freeH >= 150, JSON.stringify(await space()));
   await p.audit('75-mobile-landscape');
   await p.openPanel('build');
   const box = await p.state(() => document.querySelector('.shud-tray')?.getBoundingClientRect().toJSON());
   check('844x390 tray fits viewport', Boolean(box && box.top >= -1 && box.bottom <= 391), JSON.stringify(box));
+  await p.page.locator('.shud-order-btn[data-act=deselect]').tap(); await p.wait(250);
+  check('Deselect clears bottom tray completely', await p.hudHidden());
   await p.page.setViewportSize({ width: 1180, height: 820 }); await p.wait(500);
   check('1180x820 desktop clears .is-mobile', !await p.isMobile());
   await p.context.close();

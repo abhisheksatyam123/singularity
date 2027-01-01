@@ -3,7 +3,8 @@
  * Builds pure view models (`buildingPanelModel`) and DOM controls (`createBuildingPanel`) for the selected building.
  */
 import { CIV_BUILDING_BY_ID, CIV_UNIT_BY_ID } from '../../config/civ/civUnits.js';
-import { CIV_WEAPON_BY_ID } from '../../config/civ/civWeapons.js';
+import { CIV_WEAPONS, CIV_WEAPON_BY_ID } from '../../config/civ/civWeapons.js';
+import { CIV_ERAS, CIV_TECH_BY_ID } from '../../config/civ/civRtsEras.js';
 import { campaignTechById } from '../../config/civ/campaignResearch.js';
 import { getBuildingTrainRoster } from '../../config/progression/techUnlockRegistry.js';
 import { ARMORY_PICKUP_BUILDINGS, getCraftableGearForBuilding } from '../../simulation/civ/economy/civArmory.js';
@@ -42,6 +43,7 @@ const itemArt = {
   tool_iron_implements: 'pick', tool_precision_machined: 'industry',
   wpn_steel_crossbow_warbow: 'bow', wpn_shaped_charge_rocket: 'air_ordnance',
 };
+const ERA_INDEX_BY_ID = Object.fromEntries(CIV_ERAS.map((e, i) => [e.id, i]));
 const gearArt = item => earlyGear.includes(item.id) ? item.id : itemArt[item.id] || (item.kind === 'armor' ? 'armor' : item.track);
 const label = id => String(id || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
 const percent = (value, total) => Math.max(0, Math.min(100, Math.round(100 * value / Math.max(1, total))));
@@ -68,10 +70,32 @@ export function buildingPanelModel(state, b, era) {
   const stock = faction?.stockpile || {};
   const done = b.completed !== false && (b.hp ?? def.hp) > 0;
   const capital = id === 'civic_center' || id === 'town_center';
-  const roster = done ? getBuildingTrainRoster(def, faction, faction?.eraIndex ?? era) : { all: [] };
+  const curEra = faction?.eraIndex ?? era;
+  const roster = done ? getBuildingTrainRoster(def, faction, curEra) : { all: [], currentEra: [], pastEras: [] };
+  const shownUnits = new Set(roster.all.map(e => e.id));
+  const lockedRoster = done ? (def.trainsUnits || []).map(uid => CIV_UNIT_BY_ID[uid]).filter(u => u && !u.battleLabOnly && !shownUnits.has(u.id)).map(uDef => {
+    const uEra = Number.isFinite(uDef.eraMin) ? uDef.eraMin : (ERA_INDEX_BY_ID[uDef.eraId] ?? 0);
+    const techReq = uDef.techReq || null;
+    const techDef = techReq ? (CIV_TECH_BY_ID[techReq] || campaignTechById.get(techReq) || null) : null;
+    return {
+      id: uDef.id, def: uDef, eraIndex: uEra, eraName: CIV_ERAS[uEra]?.name || uDef.eraId || 'Era ' + (uEra + 1),
+      techReq, techName: techDef?.name || techReq || '', techLocked: true, eraLocked: uEra > curEra,
+    };
+  }).sort((a, b) => (a.eraIndex - b.eraIndex) || a.def.name.localeCompare(b.def.name)) : [];
   const trainingOnly = id === 'barracks' && state.civBuildings.some(x =>
     x?.typeId === 'armory_workshop' && x.factionId === b.factionId && x.completed && x.hp > 0);
-  const recipes = done && !trainingOnly && ARMORY_PICKUP_BUILDINGS.has(id) ? getCraftableGearForBuilding(id, faction) : [];
+  const canCraftHere = done && !trainingOnly && ARMORY_PICKUP_BUILDINGS.has(id);
+  const recipes = canCraftHere ? getCraftableGearForBuilding(id, faction) : [];
+  const shownGear = new Set(recipes.map(i => i.id));
+  const lockedRecipes = canCraftHere ? CIV_WEAPONS.filter(w => w.craftRecipe?.buildings?.includes(id) && !shownGear.has(w.id)).map(w => {
+    const wEra = ERA_INDEX_BY_ID[w.eraId] ?? 0;
+    const techReq = w.techReq || null;
+    const techDef = techReq ? (CIV_TECH_BY_ID[techReq] || campaignTechById.get(techReq) || null) : null;
+    return {
+      ...w, techLocked: true, eraIndex: wEra, eraName: CIV_ERAS[wEra]?.name || '',
+      techReq, techName: techDef?.name || techReq || '',
+    };
+  }).sort((a, b) => (a.eraIndex - b.eraIndex) || ((a.tier || 0) - (b.tier || 0)) || a.name.localeCompare(b.name)) : [];
   const training = Array.isArray(b.trainQueue) ? b.trainQueue : Array.isArray(b.queue) ? b.queue : [];
   const queued = Array.isArray(b.craftQueue) ? b.craftQueue : [];
   const isPen = id === 'animal_pen';
@@ -130,7 +154,7 @@ export function buildingPanelModel(state, b, era) {
   if (full.length && tasks[0][0] === 'storage') tasks[0] = ['storage', 'Storage full', full.map(label).join(', ')];
   return { kind: 'building', id: b.id, bid: b.id, typeId: id, name: def.name || label(id), def, done, era,
     hp: Math.max(0, Math.round(b.hp ?? def.hp ?? 0)), maxHp: b.maxHp || def.hp || 1, tasks, stats, acts, storage, goods,
-    roster, recipes, breeding, breedQueue, livestock, training, queued, stock, inventory: faction?.armory?.stock || {}, desc: def.desc || '' };
+    roster, lockedRoster, recipes, lockedRecipes, breeding, breedQueue, livestock, training, queued, stock, inventory: faction?.armory?.stock || {}, desc: def.desc || '' };
 }
 
 function part(parent, cls, text, tag = 'div') {
@@ -187,6 +211,7 @@ function stat(parent, key, value, title) {
 function renderStatus(card, m, src) {
   card.replaceChildren();
   card.classList.toggle('bp-busy', m.tasks.length > 1);
+  card.classList.toggle('bp-idle', m.tasks.length === 1 && m.tasks[0][1] === 'Idle');
   const head = part(card, 'bp-head');
   const frame = part(head, 'bp-scene');
   if (src) {
@@ -241,18 +266,29 @@ function productionCard(host, entry, era, isCraft) {
   const cost = isCraft ? item.craftRecipe.inputs : item.cost;
   const action = isCraft ? 'craft' : 'train';
   const btn = button(host, 'bp-product', item.name, action + ':' + item.id);
-  if (isCraft) btn.dataset.craftId = item.id;
-  else {
+  if (isCraft) {
+    btn.dataset.craftId = item.id;
+    if (entry.techReq) btn.dataset.techReq = entry.techReq;
+  } else {
     btn.dataset.unitId = item.id;
     btn.dataset.eraIndex = String(entry.eraIndex);
     if (entry.techReq) btn.dataset.techReq = entry.techReq;
   }
   const art = part(btn, 'bp-art');
-  if (isCraft) icon(art, gearArt(item)); else portrait(art, item.id, era);
+  if (isCraft) icon(art, gearArt(item)); else portrait(art, item.id, Math.max(era, entry.eraIndex || 0));
   const body = part(btn, 'bp-product-body');
-  part(body, 'bp-item-name', item.name);
+  part(body, 'bp-item-name ui-name', item.name);
   const costs = part(body, 'bp-cost');
-  const cells = Object.entries(cost || {}).map(([key, n]) => [key, n, stat(costs, key, n)]);
+  const cells = Object.entries(cost || {}).map(([key, n]) => {
+    const cell = stat(costs, key, n);
+    let haveEl = null;
+    if (isCraft) {
+      haveEl = document.createElement('span');
+      haveEl.className = 'bp-have ui-name';
+      cell.insertBefore(haveEl, cell.lastChild);
+    }
+    return [key, n, cell, haveEl];
+  });
   const needAnimals = !isCraft ? livestockNeed(item.id) : null;
   const animalCells = needAnimals
     ? Object.entries(needAnimals).map(([k, n]) => {
@@ -266,20 +302,23 @@ function productionCard(host, entry, era, isCraft) {
   reasonEl.hidden = true;
   const count = part(art, 'bp-count');
   const order = part(art, 'bp-order-count');
-  const locked = entry.techLocked;
-  if (locked) part(art, 'bp-lock');
+  const locked = Boolean(entry.techLocked);
+  if (locked) {
+    btn.classList.add('bp-is-locked');
+    part(art, 'bp-lock');
+  }
   const title = label(action) + ' ' + item.name;
   return m => {
     const qty = isCraft ? m.inventory[item.id] || 0 : m.training.filter(t => t.typeId === item.id).length;
     const queued = isCraft ? m.queued.filter(id => id === item.id).length : 0;
     const costLine = [], missing = [], missingAnimals = [];
-    for (const [key, n, cell] of cells) {
+    for (const [key, n, cell, haveEl] of cells) {
       const have = Math.floor(m.stock[key] || 0);
       const text = label(key) + ' ' + have + '/' + n;
       costLine.push(text);
       if (have < n) missing.push(text);
       cell.classList.toggle('bp-short', have < n);
-      if (isCraft) cell.lastChild.textContent = have + '/' + n;
+      if (haveEl) haveEl.textContent = have + '/';
       cell.title = text;
       cell.setAttribute('aria-label', text);
     }
@@ -293,12 +332,13 @@ function productionCard(host, entry, era, isCraft) {
       if (have < n) missingAnimals.push('Need ' + formatLivestockNeed({ [k]: n }) + ' (have ' + have + ')');
     }
     const reason = locked
-      ? (entry.techReq ? techLockMessage(entry.techReq) : 'Research ' + entry.techName + ' first')
+      ? (entry.techReq ? techLockMessage(entry.techReq) : entry.eraName ? 'Reach ' + entry.eraName : 'Research ' + entry.techName + ' first')
       : missingAnimals.length
         ? missingAnimals[0]
         : missing.length
           ? 'Need ' + missing.join(', ')
           : '';
+    btn.dataset.reason = reason;
     const showShortReason = locked || missingAnimals.length > 0;
     reasonEl.hidden = !showShortReason;
     if (showShortReason) reasonEl.textContent = reason;
@@ -310,6 +350,7 @@ function productionCard(host, entry, era, isCraft) {
     order.textContent = '+' + queued;
     count.hidden = !qty;
     count.textContent = '×' + qty;
+    btn.dataset.holdLabel = item.name + (locked ? ' · ' + reason : '');
     btn.title = [title, reason || costLine.join(', '), isCraft && qty ? qty + ' in stock' : '', queued ? queued + ' queued' : '', item.desc].filter(Boolean).join(' · ');
     btn.setAttribute('aria-label', btn.title);
   };
@@ -326,10 +367,10 @@ function breedingCard(host, kind) {
   const ownedBadge = part(art, 'bp-count');
   const qBadge = part(art, 'bp-order-count');
   const body = part(btn, 'bp-product-body');
-  part(body, 'bp-item-name', def.name);
+  part(body, 'bp-item-name ui-name', def.name);
   const costs = part(body, 'bp-cost');
   const foodCell = stat(costs, 'food', String(def.breedCost.food));
-  const timeEl = part(costs, 'bp-breed-time', '', 'span');
+  const timeEl = part(costs, 'bp-breed-time ui-name', '', 'span');
   const reasonEl = part(body, 'bp-reason');
   reasonEl.hidden = true;
   return model => {
@@ -349,7 +390,9 @@ function breedingCard(host, kind) {
     reasonEl.hidden = !info.reason;
     reasonEl.textContent = info.reason;
     btn.dataset.lock = info.lockKind;
+    btn.classList.toggle('bp-is-locked', info.lockKind === 'tech');
     btn.classList.toggle('is-locked', !info.canBreed);
+    btn.dataset.holdLabel = info.name + (info.reason ? ' · ' + info.reason : ' · ' + info.timeText);
     btn.classList.toggle('bp-pending', queued > 0);
     btn.title = ['Breed ' + info.name, info.have + ' owned', info.foodCost + ' food', info.timeText, info.reason].filter(Boolean).join(' · ');
     btn.setAttribute('aria-label', btn.title);
@@ -389,7 +432,7 @@ function renderOrders(grid, m) {
   function page(title, art, count = 0) {
     const tab = button(header, 'bp-tab', title);
     header.insertBefore(tab, tools);
-    icon(tab, art); part(tab, '', count > 2 ? title + ' (' + count + ')' : title, 'span');
+    icon(tab, art); part(tab, 'ui-name', count > 2 ? title + ' (' + count + ')' : title, 'span');
     const pane = part(grid, 'bp-page');
     pane.dataset.page = title;
     pages.push({ tab, pane });
@@ -417,13 +460,14 @@ function renderOrders(grid, m) {
       if (sig !== lastBQ) { lastBQ = sig; renderQueueRows(bQueue, model.breedQueue, 'breed'); }
     });
   }
-  if (m.roster.all.length) {
+  if (m.roster.all.length || m.lockedRoster.length) {
     const train = page('Train', 'villagers', m.roster.all.length);
     for (const entry of m.roster.currentEra) updates.push(productionCard(train, entry, m.era, false));
     if (m.roster.pastEras.length) {
       part(train, 'bp-divider', 'Past eras');
       for (const entry of m.roster.pastEras) updates.push(productionCard(train, entry, m.era, false));
     }
+    for (const entry of m.lockedRoster) updates.push(productionCard(train, entry, m.era, false));
     const tQueue = part(train, 'bp-queue-list');
     tQueue.hidden = true;
     let lastTQ = '';
@@ -432,20 +476,23 @@ function renderOrders(grid, m) {
       if (sig !== lastTQ) { lastTQ = sig; renderQueueRows(tQueue, model.training, 'train'); }
     });
   }
-  if (m.recipes.length) {
+  if (m.recipes.length || m.lockedRecipes.length) {
     const craft = page('Craft', 'craft', m.recipes.length);
     for (const item of m.recipes) updates.push(productionCard(craft, item, m.era, true));
+    for (const item of m.lockedRecipes) updates.push(productionCard(craft, item, m.era, true));
   }
   if (m.goods.length) {
     const stores = page('Stores', 'storage');
     part(stores, 'bp-divider', 'Settlement stock / capacity');
     for (const key of m.goods) {
       const cell = part(stores, 'bp-good');
-      icon(cell, key); part(cell, '', label(key));
+      cell.title = label(key); cell.setAttribute('aria-label', label(key));
+      icon(cell, key); part(cell, 'bp-good-name ui-name', label(key), 'span');
       const value = part(cell, 'bp-value');
       updates.push(model => {
         const { have, cap } = model.storage[key];
         value.textContent = Math.floor(have) + '/' + cap;
+        cell.dataset.holdLabel = label(key) + ' ' + Math.floor(have) + '/' + cap;
         cell.style.setProperty('--stored', percent(have, cap) + '%');
         cell.classList.toggle('bp-short', have >= cap * 0.9);
       });
@@ -461,7 +508,7 @@ function renderOrders(grid, m) {
     const tip = { villagers: 'Select Villagers', craft_cancel_last: 'Cancel last queued craft', craft_clear: 'Clear craft queue', rally: 'Set rally point', farm: 'Cultivate farmland' }[id] || name;
     const btn = button(commands, 'bp-command', tip, id);
     icon(btn, id);
-    if (id !== 'deselect' || !pages.length) part(btn, '', name, 'span');
+    if (id !== 'deselect' || !pages.length) part(btn, pages.length ? 'ui-name' : '', name, 'span');
     if (id === 'craft_cancel_last' || id === 'craft_clear') {
       if (m.recipes.length) { queueTools.push(btn); btn.hidden = !!m.roster.all.length; }
       updates.push(model => { btn.disabled = !model.queued.length; });
@@ -484,7 +531,7 @@ export function createBuildingPanel(parent, grid) {
       return;
     }
     const key = [m.id, m.typeId, m.era, m.done, m.goods, m.breeding.map(b => b.kind), m.roster.all.map(e => e.id + (e.techLocked ? '!' : '')),
-      m.recipes.map(i => i.id), m.acts.map(a => a[0])].join('|');
+      m.lockedRoster.map(e => e.id), m.recipes.map(i => i.id), m.lockedRecipes.map(i => i.id), m.acts.map(a => a[0])].join('|');
     if (layout !== key) {
       layout = key; status = values = null;
       grid.replaceChildren(); grid.classList.remove('bp-simple'); grid.scrollTop = 0;

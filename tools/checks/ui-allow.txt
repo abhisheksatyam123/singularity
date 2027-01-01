@@ -1,0 +1,110 @@
+# Known UI architecture debt
+# Shrink only. See tools/checks/ratchet.js.
+1 breakpoint 1000px css/buildingPanel.css
+1 breakpoint 1000px css/gameSkin.css
+1 breakpoint 1000px css/pixelHud.css
+1 breakpoint 1020px css/civRts.css
+2 breakpoint 1050px css/pixelHud.css
+1 breakpoint 1080px css/mobileHud.css
+1 breakpoint 1100px css/campaignMinimap.css
+2 breakpoint 1100px css/civRts.css
+1 breakpoint 1100px css/theme.css
+1 breakpoint 1150px css/pixelHud.css
+2 breakpoint 1150px css/singularityHud.css
+1 breakpoint 1151px css/gameSkin.css
+1 breakpoint 1200px css/polish.css
+1 breakpoint 1200px css/theme.css
+1 breakpoint 1220px css/gameSkin.css
+1 breakpoint 1250px css/main.css
+1 breakpoint 1350px css/gameSkin.css
+1 breakpoint 1350px css/pixelHud.css
+2 breakpoint 1350px css/singularityHud.css
+6 breakpoint 1360px css/civRts.css
+3 breakpoint 1360px css/singularityHud.css
+1 breakpoint 1380px css/mobileHud.css
+1 breakpoint 1440px css/polish.css
+1 breakpoint 1440px css/theme.css
+1 breakpoint 1500px css/main.css
+1 breakpoint 340px css/gameSkin.css
+1 breakpoint 355px css/buildingPanel.css
+1 breakpoint 360px css/buildingPanel.css
+1 breakpoint 376px css/mobileHud.css
+1 breakpoint 399px css/mobileHud.css
+1 breakpoint 420px css/gameSkin.css
+1 breakpoint 480px css/buildingPanel.css
+1 breakpoint 481px css/buildingPanel.css
+1 breakpoint 495px css/mobileHud.css
+1 breakpoint 520px css/buildingPanel.css
+1 breakpoint 550px css/gameSkin.css
+1 breakpoint 559px css/title.css
+1 breakpoint 560px css/pixelHud.css
+1 breakpoint 560px css/title.css
+1 breakpoint 580px css/buildingPanel.css
+1 breakpoint 590px css/mobileHud.css
+1 breakpoint 600px css/palette.css
+1 breakpoint 600px css/title.css
+1 breakpoint 620px css/multiplayer.css
+1 breakpoint 620px css/singularityHud.css
+1 breakpoint 640px css/campaignMinimap.css
+3 breakpoint 640px css/hud.css
+1 breakpoint 640px css/lensDock.css
+1 breakpoint 640px css/main.css
+1 breakpoint 640px css/multiplayer.css
+1 breakpoint 640px css/quickstart.css
+1 breakpoint 640px css/techTree.css
+1 breakpoint 640px css/theme.css
+1 breakpoint 640px css/toolActionBar.css
+2 breakpoint 640px css/windows.css
+1 breakpoint 641px css/campaignMinimap.css
+1 breakpoint 641px css/hud.css
+1 breakpoint 641px css/lensDock.css
+1 breakpoint 641px css/theme.css
+1 breakpoint 641px css/toolActionBar.css
+1 breakpoint 670px css/buildingPanel.css
+1 breakpoint 740px css/gameSkin.css
+1 breakpoint 740px css/mobileHud.css
+4 breakpoint 740px css/pixelHud.css
+1 breakpoint 741px css/buildingPanel.css
+1 breakpoint 741px css/gameSkin.css
+2 breakpoint 741px css/pixelHud.css
+1 breakpoint 741px css/singularityHud.css
+2 breakpoint 760px css/civRts.css
+1 breakpoint 760px css/researchBoard.css
+1 breakpoint 768px css/polish.css
+3 breakpoint 900px css/campaignMinimap.css
+4 breakpoint 900px css/civRts.css
+1 breakpoint 900px css/gameSkin.css
+1 breakpoint 900px css/hud.css
+1 breakpoint 900px css/lensDock.css
+1 breakpoint 900px css/main.css
+2 breakpoint 900px css/pixelHud.css
+5 breakpoint 900px css/singularityHud.css
+1 breakpoint 900px css/toolActionBar.css
+3 breakpoint 901px css/pixelHud.css
+1 breakpoint 959px css/mobileHud.css
+1 breakpoint 980px css/civRts.css
+6 id-chain css/buildingPanel.css
+8 id-chain css/mobileHud.css
+2 id-chain css/pixelHud.css
+8 id-chain css/singularityHud.css
+1 important css/buildingPanel.css
+1 important css/campaignMinimap.css
+27 important css/civRts.css
+3 important css/gameSkin.css
+9 important css/main.css
+2 important css/mobileHud.css
+5 important css/multiplayer.css
+15 important css/pixelHud.css
+2 important css/quickstart.css
+3 important css/researchBoard.css
+1 important css/roadBuilder.css
+32 important css/singularityHud.css
+18 important css/techTree.css
+4 important css/theme.css
+1 important css/title.css
+1 important css/toolActionBar.css
+5 important css/windows.css
+1 matchMedia js/main.js
+1 matchMedia js/ui/hud/lensDock.js
+1 matchMedia js/ui/hud/quickStartGuide.js
+2 matchMedia js/ui/hud/toolbar.js
